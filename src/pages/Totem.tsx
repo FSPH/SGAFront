@@ -1,0 +1,687 @@
+import { useState, useEffect } from 'react';
+import { useParams, useSearchParams, useNavigate } from 'react-router';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Ticket, Users, DollarSign, Headphones, ShoppingBag, Check, Loader2, Printer, QrCode, X, Settings } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
+import { createPortal } from 'react-dom';
+import type { Service, CreateTicketRequest } from '@/shared/types';
+import { apiClient } from '@/lib/apiClient';
+import { useAlert } from '@/hooks/useAlert';
+
+const iconMap: Record<string, React.ElementType> = {
+  'Financeiro': DollarSign,
+  'Suporte': Headphones,
+  'Comercial': ShoppingBag,
+};
+
+type OutputMode = 'modal' | 'print' | 'qrcode' | null;
+
+interface PriorityType {
+  id: number;
+  name: string;
+  description: string;
+  emoji: string;
+  code: string;
+  is_active: number;
+  display_order: number;
+  priority_level: number;
+}
+
+interface Unit {
+  id: number;
+  name: string;
+  logo_url: string | null;
+  description: string | null;
+}
+
+interface Totem {
+  id: number;
+  name: string;
+  unit_id: number;
+}
+
+declare global {
+  interface Window {
+    electronAPI?: {
+      printTicket: (html: string) => Promise<{ success: boolean; error?: string }>;
+    };
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────
+//  Helper: monta o HTML completo da bobina para o Electron imprimir
+// ─────────────────────────────────────────────────────────────────
+function buildThermalHTML(params: {
+  ticketNumber: string;
+  serviceName: string;
+  isPriority: boolean;
+  priorityName?: string;
+  ticketUrl: string;
+  qrSvgHTML: string;
+}): string {
+  const { ticketNumber, serviceName, isPriority, priorityName, qrSvgHTML } = params;
+  const now = new Date();
+  const date = now.toLocaleDateString('pt-BR');
+  const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    @page { size: 70mm auto; margin: 0; }
+    *, *::before, *::after {
+      box-sizing: border-box; margin: 0; padding: 0;
+      color: #000 !important; background: transparent !important;
+      -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    }
+    html, body { width: 70mm; background: #fff !important; font-family: Arial, Helvetica, sans-serif; }
+    .box {
+      width: 66mm; margin: 0 auto; padding: 5mm 0 6mm;
+      display: flex; flex-direction: column; align-items: center; text-align: center;
+    }
+    .service { font-size: 13pt; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 2mm; }
+    .priority-badge {
+      display: inline-block; border: 1.5pt solid #000; border-radius: 2mm;
+      padding: 0.5mm 2mm; font-size: 7pt; font-weight: bold;
+      text-transform: uppercase; margin-bottom: 2mm;
+    }
+    .number { font-size: 42pt; font-weight: 900; line-height: 1; margin-bottom: 3mm; }
+    .qr-container { margin-bottom: 2mm; }
+    .qr-container svg { width: 35mm !important; height: 35mm !important; }
+    .track-text { font-size: 9pt; font-weight: 900; text-transform: uppercase; margin-bottom: 4mm; }
+    .divider { width: 100%; border-top: 1.5pt dashed #000; margin-bottom: 3mm; }
+    .footer-msg { font-size: 10pt; font-weight: bold; margin-bottom: 2mm; }
+    .footer-date { font-size: 8pt; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="service">${serviceName}</div>
+    ${isPriority ? `<div class="priority-badge">${priorityName ?? 'Prioritário'}</div>` : ''}
+    <div class="number">${ticketNumber}</div>
+    
+    <div class="qr-container">${qrSvgHTML}</div>
+    <div class="track-text">ACOMPANHE PELO CELULAR</div>
+    
+    <div class="divider"></div>
+    
+    <div class="footer-msg">Aguarde a sua chamada no painel!</div>
+    <div class="footer-date">${date} - ${time}</div>
+  </div>
+</body>
+</html>`;
+}
+
+export default function Totem() {
+  const { unitId } = useParams<{ unitId?: string }>();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const totemId = searchParams.get('totemId');
+  const [unit, setUnit] = useState<Unit | null>(null);
+  const [totem, setTotem] = useState<Totem | null>(null);
+  const [services, setServices] = useState<Service[]>([]);
+  const [priorityTypes, setPriorityTypes] = useState<PriorityType[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
+  const [selectedPriority, setSelectedPriority] = useState<string | null>(null);
+
+  const selectedService = services.find(s => s.id === selectedServiceId);
+  const [showPriorityModal, setShowPriorityModal] = useState(false);
+  const [ticketNumber, setTicketNumber] = useState('');
+  const [ticketId, setTicketId] = useState<number | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [outputMode, setOutputMode] = useState<OutputMode>(null);
+  const [isPrinting, setIsPrinting] = useState(false);
+  const { showAlert, alertModal } = useAlert();
+
+  useEffect(() => {
+    if (unitId) fetchUnit(parseInt(unitId));
+    if (totemId) fetchTotem(parseInt(totemId));
+    fetchServices();
+    fetchPriorityTypes();
+  }, [unitId, totemId]);
+
+  const fetchTotem = async (id: number) => {
+    try {
+      const data = await apiClient<Totem>(`/api/admin/totems/${id}`);
+      setTotem(data);
+    } catch (error) {
+      console.error('Error fetching totem:', error);
+    }
+  };
+
+  // ── Dispara a impressão assim que o portal de impressão for montado ──
+  useEffect(() => {
+    if (outputMode !== 'print' || !ticketNumber || isPrinting) return;
+
+    const timer = setTimeout(async () => {
+      setIsPrinting(true);
+
+      if (window.electronAPI) {
+        // ── Modo Electron: impressão silenciosa ──────────────────────
+        await new Promise(r => requestAnimationFrame(r));
+
+        const isPriority = selectedPriority !== 'normal';
+        const priorityName = isPriority
+          ? priorityTypes.find(p => p.code === selectedPriority)?.name
+          : undefined;
+
+        const qrSvg = document.querySelector('#hidden-qr-print svg');
+        const qrSvgHTML = qrSvg ? qrSvg.outerHTML : '';
+
+        const html = buildThermalHTML({
+          ticketNumber,
+          serviceName: selectedService?.name ?? 'ATENDIMENTO',
+          isPriority,
+          priorityName,
+          ticketUrl,
+          qrSvgHTML,
+        });
+
+        const result = await window.electronAPI.printTicket(html);
+        if (!result.success) {
+          showAlert({
+            title: 'Erro na Impressão',
+            description: result.error ?? 'Não foi possível imprimir o ticket.',
+            type: 'error',
+          });
+        }
+      } else {
+        // ── Fallback: impressão pelo navegador ───────────────────────
+        window.print();
+      }
+
+      setTimeout(() => {
+        setIsPrinting(false);
+        resetTotem();
+      }, 600);
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [outputMode, ticketNumber]);
+
+  const fetchUnit = async (id: number) => {
+    try {
+      const data = await apiClient<Unit[]>(`/api/admin/units`);
+      const foundUnit = data.find((u: Unit) => u.id === id);
+      setUnit(foundUnit || null);
+    } catch (error) {
+      console.error('Error fetching unit:', error);
+    }
+  };
+
+  const fetchServices = async () => {
+    try {
+      const data = await apiClient<Service[]>('/api/services');
+      const filteredServices = unitId
+        ? data.filter((s: Service) => s.unit_id === parseInt(unitId))
+        : data;
+      setServices(filteredServices);
+    } catch (error) {
+      console.error('Error fetching services:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchPriorityTypes = async () => {
+    try {
+      const data = await apiClient<PriorityType[]>('/api/admin/priority-types');
+      setPriorityTypes(data);
+    } catch (error) {
+      console.error('Error fetching priority types:', error);
+    }
+  };
+
+  const handleGenerateTicket = async () => {
+    if (!selectedService || selectedPriority === null) return;
+    setGenerating(true);
+    try {
+      const isPriority = selectedPriority !== 'normal';
+      const requestData: CreateTicketRequest = {
+        service_id: selectedService.id,
+        unit_id: unitId ? parseInt(unitId) : 1,
+        is_priority: isPriority,
+        priority_type: isPriority ? selectedPriority : undefined,
+        totem_id: totemId ? parseInt(totemId) : undefined,
+      };
+      const data = await apiClient<{ ticket: { id: number; ticket_number: string } }>('/api/tickets', {
+        method: 'POST',
+        body: JSON.stringify(requestData),
+      });
+      setTicketNumber(data.ticket.ticket_number);
+      setTicketId(data.ticket.id);
+      setOutputMode('modal');
+    } catch (error: unknown) {
+      // Log error for debugging but don't show to user via alertConfig anymore
+      console.error(error);
+      showAlert({ title: 'Erro de Impressão', description: 'Não foi possível imprimir a senha. Tente novamente.', type: 'error' });
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handlePrint = (e?: React.MouseEvent) => {
+    e?.preventDefault();
+    e?.stopPropagation();
+    setOutputMode('print');
+  };
+
+  const handleQRCode = () => setOutputMode('qrcode');
+
+  const resetTotem = () => {
+    setSelectedServiceId(null);
+    setSelectedPriority(null);
+    setShowPriorityModal(false);
+    setTicketNumber('');
+    setTicketId(null);
+    setOutputMode(null);
+  };
+
+  const handlePrioritySelect = (code: string) => {
+    setSelectedPriority(prev => (prev === code ? null : code));
+    setShowPriorityModal(false);
+  };
+
+  const getSelectedPriorityType = () => {
+    if (!selectedPriority || selectedPriority === 'normal') return null;
+    return priorityTypes.find(p => p.code === selectedPriority);
+  };
+
+  const getAvailablePriorities = () => {
+    if (!selectedService?.priority_criteria) return priorityTypes;
+    const criteriaArray = selectedService.priority_criteria.split(',').map((c: string) => c.trim());
+    return priorityTypes.filter(p => criteriaArray.includes(p.code));
+  };
+
+  const ticketUrl = ticketId ? `${window.location.origin}/ticket/${ticketId}` : '';
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-green-50 flex items-center justify-center">
+        <Loader2 className="w-12 h-12 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-screen bg-gradient-to-br from-blue-50 via-white to-green-50 flex items-center justify-center p-4 md:p-6 overflow-hidden">
+      <Card className="w-full max-w-5xl h-full border-2 shadow-2xl flex flex-col overflow-hidden">
+        <CardHeader className="text-center bg-gradient-to-r from-blue-600 to-green-600 text-white rounded-t-xl pb-3 pt-4 shrink-0">
+          <div className="flex flex-col items-center">
+            {unit?.logo_url ? (
+              <img src={unit.logo_url} alt={unit.name} className="h-12 w-auto object-contain mb-1" />
+            ) : (
+              <Ticket className="w-10 h-10 mb-1" />
+            )}
+            <CardTitle className="text-xl md:text-2xl font-bold mb-1 break-words px-4">
+              {unit ? unit.name : 'Bem-vindo!'}
+            </CardTitle>
+            {totem && (
+              <Badge variant="secondary" className="mt-2 bg-white/20 text-white border-none font-bold text-[10px] uppercase tracking-widest">
+                {totem.name}
+              </Badge>
+            )}
+          </div>
+          <CardDescription className="text-blue-50 text-sm opacity-90">
+            Selecione o serviço abaixo para gerar sua senha
+          </CardDescription>
+          <Button 
+            variant="ghost" 
+            size="sm" 
+            onClick={() => navigate('/totem-selection')} 
+            className="absolute top-2 right-2 text-white/20 hover:text-white/100 hover:bg-white/10 transition-all rounded-full p-2 h-auto"
+            title="Voltar para Seleção"
+          >
+            <Settings className="w-4 h-4" />
+          </Button>
+        </CardHeader>
+
+        <CardContent className="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar-thin">
+          <div className="space-y-8">
+            {/* STEP 1 – Serviço */}
+            <div>
+              <h3 className="text-xl font-black text-slate-800 mb-5 flex items-center gap-4">
+                <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-100">
+                  <span className="text-lg font-black">1</span>
+                </div>
+                Escolha o Serviço
+              </h3>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {services.map((service) => {
+                  const Icon = iconMap[service.name] || Headphones;
+                  const isSelected = selectedService?.id === service.id;
+                  return (
+                    <button
+                      key={service.id}
+                      type="button"
+                      onClick={() =>
+                        setSelectedServiceId(prev => {
+                          if (prev === service.id) { setSelectedPriority(null); return null; }
+                          return service.id;
+                        })
+                      }
+                      className={`relative p-5 rounded-3xl border-2 transition-all duration-300 transform active:scale-95 flex flex-col items-center group ${
+                        isSelected
+                          ? 'border-indigo-600 bg-indigo-50/50 shadow-xl ring-4 ring-indigo-500/10'
+                          : 'border-slate-100 hover:border-indigo-200 bg-white hover:bg-slate-50'
+                      }`}
+                    >
+                      <div
+                        className={`w-16 h-16 rounded-2xl flex items-center justify-center mb-4 transition-all duration-300 ${
+                          isSelected ? 'bg-indigo-600 shadow-lg shadow-indigo-200' : 'bg-slate-50'
+                        }`}
+                        style={{ backgroundColor: isSelected ? undefined : `${service.color}15` }}
+                      >
+                        <Icon
+                          className={`w-9 h-9 transition-colors ${isSelected ? 'text-white' : ''}`}
+                          style={{ color: isSelected ? undefined : (service.color || '#666') }}
+                        />
+                      </div>
+                      <span className={`text-base md:text-lg font-black text-center leading-tight ${isSelected ? 'text-indigo-900' : 'text-slate-600'}`}>
+                        {service.name}
+                      </span>
+                      {isSelected && (
+                        <div className="absolute -top-2 -right-2">
+                          <div className="w-7 h-7 bg-indigo-600 rounded-full flex items-center justify-center shadow-lg animate-in zoom-in-50 duration-300 ring-4 ring-white">
+                            <Check className="w-4 h-4 text-white" />
+                          </div>
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* STEP 2 – Tipo de atendimento */}
+            <div className={!selectedServiceId ? 'opacity-30 grayscale pointer-events-none transition-all duration-500' : 'transition-all duration-500'}>
+              <h3 className="text-xl font-black text-slate-800 mb-5 flex items-center gap-4">
+                <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-100">
+                  <span className="text-lg font-black">2</span>
+                </div>
+                Tipo de Atendimento
+              </h3>
+              <div className={`grid gap-5 ${selectedService?.allow_normal !== false ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
+                {selectedService?.allow_normal !== false && (
+                  <button
+                    onClick={() => setSelectedPriority(prev => (prev === 'normal' ? null : 'normal'))}
+                    disabled={!selectedServiceId}
+                    className={`p-6 rounded-3xl border-2 transition-all duration-300 transform active:scale-95 ${
+                      selectedPriority === 'normal'
+                        ? 'border-emerald-500 bg-emerald-50/50 shadow-xl ring-4 ring-emerald-500/10'
+                        : 'border-slate-100 hover:border-emerald-200 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-6">
+                      <div className={`w-16 h-16 rounded-2xl flex items-center justify-center shrink-0 transition-all ${selectedPriority === 'normal' ? 'bg-emerald-500 shadow-lg shadow-emerald-100' : 'bg-slate-50'}`}>
+                        <Users className={`w-10 h-10 ${selectedPriority === 'normal' ? 'text-white' : 'text-slate-400'}`} />
+                      </div>
+                      <div className="text-left flex-1">
+                        <p className={`text-xl font-black leading-tight ${selectedPriority === 'normal' ? 'text-emerald-900' : 'text-slate-700'}`}>Atendimento Normal</p>
+                        <p className="text-sm text-slate-400 font-medium">Chamadas por ordem de chegada</p>
+                      </div>
+                      {selectedPriority === 'normal' && (
+                        <div className="w-8 h-8 rounded-full bg-emerald-500 flex items-center justify-center shadow-md animate-in slide-in-from-right-4 duration-300">
+                          <Check className="w-5 h-5 text-white" />
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                )}
+
+                <button
+                  onClick={() => setShowPriorityModal(true)}
+                  disabled={!selectedService || getAvailablePriorities().length === 0}
+                  className={`p-6 rounded-3xl border-2 transition-all duration-300 transform active:scale-95 ${
+                    selectedPriority && selectedPriority !== 'normal'
+                      ? 'border-amber-500 bg-amber-50/50 shadow-xl ring-4 ring-amber-500/10'
+                      : 'border-slate-100 hover:border-amber-200 bg-white hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-6">
+                    <div className={`w-16 h-16 rounded-2xl flex items-center justify-center shrink-0 transition-all ${selectedPriority && selectedPriority !== 'normal' ? 'bg-amber-500 shadow-lg shadow-amber-100' : 'bg-slate-50'}`}>
+                      {selectedPriority && selectedPriority !== 'normal' ? (
+                        <span className="text-4xl leading-none">{getSelectedPriorityType()?.emoji}</span>
+                      ) : (
+                        <Users className={`w-10 h-10 ${selectedPriority && selectedPriority !== 'normal' ? 'text-white' : 'text-amber-500'}`} />
+                      )}
+                    </div>
+                    <div className="text-left flex-1 truncate">
+                      <p className={`text-xl font-black leading-tight ${selectedPriority && selectedPriority !== 'normal' ? 'text-amber-900' : 'text-slate-700'}`}>
+                        {selectedPriority && selectedPriority !== 'normal' ? getSelectedPriorityType()?.name : 'Atendimento Prioritário'}
+                      </p>
+                      <p className="text-sm text-slate-400 font-medium">Idosos, gestantes e especiais</p>
+                    </div>
+                    {selectedPriority && selectedPriority !== 'normal' && (
+                      <div className="w-8 h-8 rounded-full bg-amber-500 flex items-center justify-center shadow-md animate-in slide-in-from-right-4 duration-300">
+                        <Check className="w-5 h-5 text-white" />
+                      </div>
+                    )}
+                  </div>
+                </button>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+
+        <CardFooter className="p-4 md:p-6 bg-slate-50 border-t shrink-0">
+          <button
+            type="button"
+            onClick={handleGenerateTicket}
+            disabled={generating || !selectedService || !selectedPriority}
+            className={`w-full h-16 rounded-2xl text-xl font-black transition-all duration-300 flex items-center justify-center gap-3 shadow-xl ${
+              !selectedService || !selectedPriority
+                ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+                : 'bg-gradient-to-r from-blue-600 to-green-600 text-white hover:scale-[1.02] active:scale-95 shadow-blue-200'
+            }`}
+          >
+            {generating ? (
+              <><Loader2 className="w-6 h-6 animate-spin" /> PROCESSANDO...</>
+            ) : !selectedService ? (
+              'ESCOLHA O SERVIÇO'
+            ) : !selectedPriority ? (
+              'ESCOLHA O ATENDIMENTO'
+            ) : (
+              <><Ticket className="w-6 h-6" /> GERAR MINHA SENHA</>
+            )}
+          </button>
+        </CardFooter>
+      </Card>
+
+      {/* ── Modal: escolha de saída ───────────────────────────────── */}
+      <Dialog open={outputMode === 'modal'} onOpenChange={(open) => !open && resetTotem()}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader className="space-y-3 pb-4">
+            <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center mx-auto">
+              <Check className="w-8 h-8 text-green-600" />
+            </div>
+            <DialogTitle className="text-3xl text-center">Senha Gerada!</DialogTitle>
+            <DialogDescription className="text-center">
+              <div className="bg-gradient-to-r from-blue-600 to-green-600 text-white rounded-xl py-6 px-8 my-4">
+                <div className="text-5xl font-black tracking-wider">{ticketNumber}</div>
+              </div>
+              Como você deseja receber sua senha?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="grid grid-cols-2 gap-4 py-4 sm:flex-none">
+            <Button onClick={handlePrint} variant="outline" className="h-32 flex flex-col gap-3 border-2 hover:border-blue-600 hover:bg-blue-50">
+              <Printer className="w-12 h-12 text-blue-600" />
+              <span className="text-lg font-semibold">Imprimir</span>
+            </Button>
+            <Button onClick={handleQRCode} variant="outline" className="h-32 flex flex-col gap-3 border-2 hover:border-green-600 hover:bg-green-50">
+              <QrCode className="w-12 h-12 text-green-600" />
+              <span className="text-lg font-semibold">QR Code</span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Modal: QR Code ───────────────────────────────────────── */}
+      <Dialog open={outputMode === 'qrcode'} onOpenChange={(open) => !open && resetTotem()}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader className="space-y-3 pb-4">
+            <DialogTitle className="text-2xl text-center">Escaneie o QR Code</DialogTitle>
+            <DialogDescription className="text-center">
+              Use seu celular para escanear o código e visualizar sua senha
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col items-center gap-6 py-6">
+            <div className="bg-gradient-to-r from-blue-600 to-green-600 text-white rounded-xl py-4 px-8">
+              <div className="text-4xl font-black tracking-wider">{ticketNumber}</div>
+            </div>
+            <div className="bg-white p-6 rounded-xl border-2 border-gray-200">
+              <QRCodeSVG value={ticketUrl} size={256} level="H" includeMargin />
+            </div>
+            {selectedPriority && selectedPriority !== 'normal' && (
+              <Badge className="px-4 py-2 text-base bg-yellow-500">
+                {priorityTypes.find(p => p.code === selectedPriority)?.name || 'Atendimento Prioritário'}
+              </Badge>
+            )}
+            <p className="text-center text-gray-600 text-sm">A senha ficará disponível no seu celular</p>
+            <Button onClick={resetTotem} className="w-full bg-blue-600 hover:bg-blue-700">Concluir</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Portal de impressão (bobina térmica 70mm) ─────────────────── */}
+      {outputMode === 'print' && createPortal(
+        <>
+          <style dangerouslySetInnerHTML={{ __html: `
+            @page { size: 70mm auto; margin: 0; }
+            @media print {
+              html, body {
+                margin: 0 !important; padding: 0 !important;
+                background: #fff !important; width: 70mm !important;
+              }
+              #root { display: none !important; }
+              #thermal-print-root {
+                display: block !important;
+                width: 70mm !important;
+                background: #fff !important;
+              }
+              #thermal-print-root * { visibility: visible !important; }
+            }
+            @media screen { #thermal-print-root { display: none !important; } }
+          ` }} />
+
+          <div id="thermal-print-root">
+            <div style={{
+              width: '66mm',
+              margin: '0 auto',
+              padding: '5mm 0 6mm',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              textAlign: 'center',
+              fontFamily: 'Arial, Helvetica, sans-serif',
+              color: '#000',
+              background: '#fff',
+            }}>
+              {/* Nome do serviço */}
+              <div style={{
+                fontSize: '13pt',
+                fontWeight: 900,
+                textTransform: 'uppercase',
+                letterSpacing: '1px',
+                marginBottom: '2mm',
+              }}>
+                {selectedService?.name ?? 'ATENDIMENTO'}
+              </div>
+
+              {/* Badge de prioridade */}
+              {selectedPriority && selectedPriority !== 'normal' && (
+                <div style={{
+                  display: 'inline-block',
+                  border: '1.5pt solid #000',
+                  borderRadius: '2mm',
+                  padding: '0.5mm 2mm',
+                  fontSize: '7pt',
+                  fontWeight: 'bold',
+                  textTransform: 'uppercase',
+                  marginBottom: '2mm',
+                }}>
+                  {getSelectedPriorityType()?.name ?? 'Prioritário'}
+                </div>
+              )}
+
+              {/* Número grande */}
+              <div style={{
+                fontSize: '42pt',
+                fontWeight: 900,
+                lineHeight: 1,
+                marginBottom: '3mm',
+              }}>
+                {ticketNumber}
+              </div>
+
+              {/* QR Code */}
+              <div style={{ marginBottom: '2mm' }}>
+                <QRCodeSVG value={ticketUrl} size={130} level="M" />
+              </div>
+
+              {/* Acompanhamento */}
+              <div style={{ fontSize: '9pt', fontWeight: 900, textTransform: 'uppercase', marginBottom: '4mm' }}>
+                ACOMPANHE PELO CELULAR
+              </div>
+
+              {/* Divisor */}
+              <div style={{ width: '100%', borderTop: '1.5pt dashed #000', marginBottom: '3mm' }} />
+
+              {/* Rodapé */}
+              <div style={{ fontSize: '10pt', fontWeight: 'bold', marginBottom: '2mm' }}>
+                Aguarde a sua chamada no painel!
+              </div>
+              <div style={{ fontSize: '8pt' }}>
+                {new Date().toLocaleDateString('pt-BR')} - {new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+              </div>
+            </div>
+          </div>
+        </>,
+        document.body
+      )}
+
+      {/* ── Modal de seleção de prioridade ───────────────────────── */}
+      {showPriorityModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
+            <div className="p-8">
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="text-3xl font-bold text-gray-800">Selecione sua Prioridade</h2>
+                <button onClick={() => setShowPriorityModal(false)} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
+                  <X className="w-6 h-6 text-gray-600" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {getAvailablePriorities().map((priority) => (
+                  <button
+                    key={priority.id}
+                    onClick={() => handlePrioritySelect(priority.code)}
+                    className="p-6 rounded-xl border-2 border-gray-200 hover:border-yellow-500 hover:bg-yellow-50 transition-all transform hover:scale-105 bg-white"
+                  >
+                    <div className="flex flex-col items-center gap-3">
+                      <div className="text-5xl">{priority.emoji}</div>
+                      <span className="text-xl font-semibold text-gray-800">{priority.name}</span>
+                      <span className="text-sm text-gray-600 text-center">{priority.description}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Elemento oculto para gerar o SVG do QR Code para impressão */}
+      <div id="hidden-qr-print" style={{ display: 'none', position: 'absolute', left: '-9999px' }}>
+        <QRCodeSVG value={ticketUrl} size={150} level="M" />
+      </div>
+
+      {alertModal}
+    </div>
+  );
+}

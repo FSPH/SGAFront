@@ -1,0 +1,65 @@
+import { apiClient } from "@/lib/apiClient";
+import { Unit, Service, Room, Stats, Ticket, PerformanceData, PriorityType, Workflow, WorkflowStep } from "@/shared/types";
+
+export type { Unit, Service, Room, Stats, Ticket, PerformanceData, PriorityType, Workflow, WorkflowStep };
+
+export const adminService = {
+  getStats: (params?: { from?: string; to?: string; unitId?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.from) query.append("from", params.from);
+    if (params?.to) query.append("to", params.to);
+    if (params?.unitId) query.append("unitId", params.unitId.toString());
+    return apiClient<Stats>(`/api/admin/stats?${query.toString()}`);
+  },
+
+  getTickets: (params?: { page?: number; limit?: number; search?: string; unitId?: number; from?: string; to?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.append("page", params.page.toString());
+    if (params?.limit) query.append("limit", params.limit.toString());
+    if (params?.search) query.append("search", params.search);
+    if (params?.unitId) query.append("unitId", params.unitId.toString());
+    if (params?.from) query.append("from", params.from);
+    if (params?.to) query.append("to", params.to);
+    return apiClient<{ tickets: Ticket[]; total: number; pages: number }>(`/api/admin/tickets?${query.toString()}`);
+  },
+
+  getPerformanceStats: (params?: { from?: string; to?: string; unitId?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.from) query.append("from", params.from);
+    if (params?.to) query.append("to", params.to);
+    if (params?.unitId) query.append("unitId", params.unitId.toString());
+    return apiClient<PerformanceData[]>(`/api/admin/stats/performance?${query.toString()}`);
+  },
+
+  getUnits: () => apiClient<Unit[]>("/api/admin/units"),
+  getServices: () => apiClient<Service[]>("/api/admin/services"),
+  getRooms: () => apiClient<Room[]>("/api/admin/rooms"),
+  getPriorityTypes: () => apiClient<PriorityType[]>("/api/admin/priority-types"),
+  getWorkflows: () => apiClient<Workflow[]>("/api/workflows"),
+  getServiceRooms: (serviceId: number) => apiClient<Room[]>(`/api/admin/services/${serviceId}/rooms`),
+  
+  createUnit: (data: Partial<Unit>) => apiClient("/api/admin/units", { method: "POST", body: JSON.stringify(data) }),
+  updateUnit: (id: number, data: Partial<Unit>) => apiClient(`/api/admin/units/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  toggleUnit: (id: number) => apiClient(`/api/admin/units/${id}/toggle`, { method: "POST" }),
+  deleteUnit: (id: number) => apiClient(`/api/admin/units/${id}`, { method: "DELETE" }),
+  
+  createRoom: (data: Partial<Room>) => apiClient("/api/admin/rooms", { method: "POST", body: JSON.stringify(data) }),
+  updateRoom: (id: number, data: Partial<Room>) => apiClient(`/api/admin/rooms/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  toggleRoom: (id: number) => apiClient(`/api/admin/rooms/${id}/toggle`, { method: "POST" }),
+  deleteRoom: (id: number) => apiClient(`/api/admin/rooms/${id}`, { method: "DELETE" }),
+  
+  createService: (data: Partial<Service>) => apiClient("/api/admin/services", { method: "POST", body: JSON.stringify(data) }),
+  updateService: (id: number, data: Partial<Service>) => apiClient(`/api/admin/services/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  toggleService: (id: number) => apiClient(`/api/admin/services/${id}/toggle`, { method: "POST" }),
+  deleteService: (id: number) => apiClient(`/api/admin/services/${id}`, { method: "DELETE" }),
+
+  createPriorityType: (data: Partial<PriorityType>) => apiClient("/api/admin/priority-types", { method: "POST", body: JSON.stringify(data) }),
+  updatePriorityType: (id: number, data: Partial<PriorityType>) => apiClient(`/api/admin/priority-types/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deletePriorityType: (id: number) => apiClient(`/api/admin/priority-types/${id}`, { method: "DELETE" }),
+  togglePriorityType: (id: number) => apiClient(`/api/admin/priority-types/${id}/toggle`, { method: "POST" }),
+
+  createWorkflow: (data: any) => apiClient("/api/workflows", { method: "POST", body: JSON.stringify(data) }),
+  updateWorkflow: (id: number, data: any) => apiClient(`/api/workflows/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteWorkflow: (id: number) => apiClient(`/api/workflows/${id}`, { method: "DELETE" }),
+  toggleWorkflow: (id: number) => apiClient(`/api/workflows/${id}/toggle`, { method: "POST" })
+};

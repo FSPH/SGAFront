@@ -1,0 +1,46 @@
+import js from "@eslint/js";
+import globals from "globals";
+import reactHooks from "eslint-plugin-react-hooks";
+import reactRefresh from "eslint-plugin-react-refresh";
+import tseslint from "typescript-eslint";
+
+export default tseslint.config(
+  {
+    // Arquivos e pastas ignorados
+    ignores: ["node_modules", "dist", "dist-electron"],
+  },
+  {
+    extends: [js.configs.recommended, ...tseslint.configs.recommended],
+    files: ["**/*.{ts,tsx}"],
+    languageOptions: {
+      ecmaVersion: 2022,
+      globals: {
+        ...globals.browser, // Ambiente browser (window, document, etc)
+      },
+    },
+    plugins: {
+      "react-hooks": reactHooks,
+      "react-refresh": reactRefresh,
+    },
+    rules: {
+      // Regras do React Hooks (detecta hooks fora de ordem, dependências faltando, etc)
+      ...reactHooks.configs.recommended.rules,
+
+      // Garante que componentes exportados são compatíveis com Fast Refresh do Vite
+      "react-refresh/only-export-components": [
+        "warn",
+        { allowConstantExport: true },
+      ],
+
+      // Permite `any` sem bloquear o build — comum em integrações com API
+      "@typescript-eslint/no-explicit-any": "warn",
+
+      // Permite variáveis não usadas prefixadas com _ (padrão para callbacks)
+      "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_" }],
+
+      // Desabilita a exigência de descricão em @ts-ignore
+      "@typescript-eslint/ban-ts-comment": "off",
+    },
+  }
+);
+
