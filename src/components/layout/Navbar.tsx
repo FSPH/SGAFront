@@ -1,8 +1,10 @@
 import { Link, useLocation } from 'react-router'
 import { Home, LayoutDashboard, UserCircle, Menu, X, Zap } from 'lucide-react'
+import { LogOut } from 'lucide-react'
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { logoutRedirect } from '@/utils/authHelpers'
 
 export function Navbar() {
     const location = useLocation()
@@ -57,6 +59,11 @@ export function Navbar() {
                             )
                         })}
                     </div>
+                </div>
+                <div className="px-4 py-6 border-t">
+                    <Button variant="ghost" onClick={() => logoutRedirect()} className="w-full justify-start">
+                        <LogOut className="h-4 w-4 mr-2" /> sair
+                    </Button>
                 </div>
             </aside>
 
@@ -115,6 +122,11 @@ export function Navbar() {
                                     </Link>
                                 )
                             })}
+                            <div className="p-4 border-t">
+                                <Button variant="ghost" className="w-full justify-start" onClick={() => { setMobileMenuOpen(false); logoutRedirect(); }}>
+                                    <LogOut className="h-4 w-4 mr-2" /> sair
+                                </Button>
+                            </div>
                         </div>
                     </div>
                 </div>

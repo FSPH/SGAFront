@@ -12,8 +12,38 @@ import QuickAccessPage from "@/pages/QuickAccess";
 import TotemSelectionPage from "@/pages/TotemSelection";
 
 import { ErrorBoundary } from "@/core/ErrorBoundary";
+import { useEffect, useState } from 'react';
+import { restoreSession } from '@/utils/authHelpers';
+import { syncPermissions } from '@/utils/authPermissions';
+import { useSessionManager } from '@/shared/composables/useSessionManager';
 
 export default function App() {
+  const [ready, setReady] = useState(false);
+
+  useSessionManager();
+
+  useEffect(() => {
+    (async () => {
+      const ok = await restoreSession();
+      if (ok) {
+        // try to load permissions (non-forced) to warm cache
+        try { await syncPermissions(false); } catch (e) { /* ignore */ }
+      } else {
+        // redirect to login
+        const login = import.meta.env.VITE_API_SA || '/';
+        window.location.href = login as string;
+        return;
+      }
+      setReady(true);
+    })();
+  }, []);
+
+  if (!ready) {
+    return (
+      <div className="w-screen h-screen flex items-center justify-center">Carregando...</div>
+    );
+  }
+
   return (
     <ErrorBoundary>
       <Router>
