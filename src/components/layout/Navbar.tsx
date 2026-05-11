@@ -1,21 +1,114 @@
 import { Link, useLocation } from 'react-router'
 import { Home, LayoutDashboard, UserCircle, Menu, X, Zap } from 'lucide-react'
 import { LogOut } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { logoutRedirect } from '@/utils/authHelpers'
+import { syncPermissions } from '@/utils/authPermissions'
+import { readKey } from '@/utils/storage'
+
+type NavLinkItem = {
+    to: string
+    label: string
+    icon: typeof Home
+}
+
+function normalizeRoute(route: string) {
+    const normalized = route.trim().toLowerCase();
+    if (!normalized || normalized === '/') return '/';
+    return normalized.replace(/\/+$/, '');
+}
+
+function routeMatchesPermission(route: string, permission: string) {
+    const normalizedRoute = normalizeRoute(route);
+    const normalizedPermission = normalizeRoute(permission);
+
+    if (normalizedRoute === '/') return true;
+    return normalizedPermission === normalizedRoute || normalizedPermission.startsWith(`${normalizedRoute}/`);
+}
+
+function normalizePermissionList(value: unknown): string[] {
+    if (!Array.isArray(value)) return [];
+
+    return value
+        .map((item) => {
+            if (typeof item === 'string') return item;
+
+            if (item && typeof item === 'object') {
+                const candidate = (item as { path?: unknown; link?: unknown }).path ?? (item as { link?: unknown }).link;
+                if (typeof candidate === 'string') {
+                    return candidate;
+                }
+            }
+
+            return null;
+        })
+        .filter((item): item is string => Boolean(item))
+        .map(normalizeRoute);
+}
 
 export function Navbar() {
     const location = useLocation()
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+    const [permissions, setPermissions] = useState<string[]>(() => normalizePermissionList(readKey('_nav_m')))
+    const [permissionsLoaded, setPermissionsLoaded] = useState(() => permissions.length > 0)
 
-    const navLinks = [
+    const navLinks: NavLinkItem[] = [
         { to: '/', label: 'Início', icon: Home },
         { to: '/quick-access', label: 'Acesso Rápido', icon: Zap },
         { to: '/admin', label: 'Administração', icon: LayoutDashboard },
         { to: '/operator', label: 'Operador', icon: UserCircle },
     ]
+
+    useEffect(() => {
+        let cancelled = false
+
+        async function loadPermissions() {
+            if (permissions.length === 0) {
+                const cachedPermissions = normalizePermissionList(readKey('_nav_m'))
+                if (cachedPermissions.length > 0) {
+                    if (!cancelled) {
+                        setPermissions(cachedPermissions)
+                        setPermissionsLoaded(true)
+                    }
+                    return
+                }
+
+                try {
+                    const syncedPermissions = await syncPermissions(false)
+                    if (!cancelled) {
+                        setPermissions(normalizePermissionList(syncedPermissions))
+                    }
+                } catch (error) {
+                    console.warn('Navbar: failed to load permissions', error)
+                }
+            }
+
+            if (!cancelled) {
+                setPermissionsLoaded(true)
+            }
+        }
+
+        void loadPermissions()
+
+        return () => {
+            cancelled = true
+        }
+    }, [])
+
+    const visibleNavLinks = useMemo(() => {
+        if (!permissionsLoaded) {
+            return navLinks.filter((link) => normalizeRoute(link.to) === '/')
+        }
+
+        return navLinks.filter((link) => {
+            const route = normalizeRoute(link.to)
+            if (route === '/') return true
+
+            return permissions.some((permission) => routeMatchesPermission(route, permission))
+        })
+    }, [permissions, permissionsLoaded])
 
     const isActive = (path: string) => {
         if (path === '/') return location.pathname === '/'
@@ -39,7 +132,7 @@ export function Navbar() {
 
                 <div className="flex-1 overflow-y-auto px-4 py-8">
                     <div className="space-y-2">
-                        {navLinks.map((link) => {
+                        {visibleNavLinks.map((link) => {
                             const Icon = link.icon
                             const active = isActive(link.to)
                             return (
@@ -102,7 +195,7 @@ export function Navbar() {
                             <span className="text-lg font-bold text-slate-800">Menu</span>
                         </div>
                         <div className="flex flex-col gap-2 p-4 flex-1">
-                            {navLinks.map((link) => {
+                            {visibleNavLinks.map((link) => {
                                 const Icon = link.icon
                                 const active = isActive(link.to)
                                 return (

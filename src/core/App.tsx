@@ -16,6 +16,8 @@ import { useEffect, useState } from 'react';
 import { restoreSession } from '@/utils/authHelpers';
 import { syncPermissions } from '@/utils/authPermissions';
 import { useSessionManager } from '@/shared/composables/useSessionManager';
+import { readKey } from '@/utils/storage';
+import { ReactNode } from 'react';
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -24,16 +26,33 @@ export default function App() {
 
   useEffect(() => {
     (async () => {
+    const publicPrefixes = ['/display', '/totem'];
+      const path = window.location.pathname || '/';
+      const isPublic = publicPrefixes.some(p => path === p || path.startsWith(p + '/'));
+
+      if (isPublic) {
+        // allow rendering public routes immediately and try restoring session in background
+        setReady(true);
+        try {
+          const ok = await restoreSession();
+          if (ok) {
+            try { await syncPermissions(false); } catch (e) { /* ignore */ }
+          }
+        } catch (e) {
+          // ignore
+        }
+        return;
+      }
+
       const ok = await restoreSession();
       if (ok) {
-        // try to load permissions (non-forced) to warm cache
         try { await syncPermissions(false); } catch (e) { /* ignore */ }
       } else {
-        // redirect to login
         const login = import.meta.env.VITE_API_SA || '/';
         window.location.href = login as string;
         return;
       }
+
       setReady(true);
     })();
   }, []);
@@ -44,22 +63,32 @@ export default function App() {
     );
   }
 
+  const PrivateRoute = ({ children }: { children: ReactNode }) => {
+    const upf = readKey('_upf');
+    if (!upf) {
+      const login = import.meta.env.VITE_API_SA || '/';
+      window.location.href = login as string;
+      return null;
+    }
+    return <>{children}</>;
+  };
+
   return (
     <ErrorBoundary>
       <Router>
         <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/quick-access" element={<QuickAccessPage />} />
-          <Route path="/totem-selection" element={<TotemSelectionPage />} />
+          <Route path="/" element={<PrivateRoute><HomePage /></PrivateRoute>} />
+          <Route path="/quick-access" element={<PrivateRoute><QuickAccessPage /></PrivateRoute>} />
+          <Route path="/totem-selection" element={<PrivateRoute><TotemSelectionPage /></PrivateRoute>} />
           <Route path="/totem" element={<TotemPage />} />
           <Route path="/totem/:unitId" element={<TotemPage />} />
           <Route path="/display" element={<DisplayPanelsListPage />} />
           <Route path="/display/:panelId" element={<DisplayPage />} />
-          <Route path="/operator" element={<OperatorPage />} />
-          <Route path="/admin" element={<AdminPage />} />
-          <Route path="/admin/totems" element={<AdminTotemsPage />} />
-          <Route path="/workflows" element={<WorkflowManagerPage />} />
-          <Route path="/ticket/:ticketId" element={<TicketViewPage />} />
+          <Route path="/operator" element={<PrivateRoute><OperatorPage /></PrivateRoute>} />
+          <Route path="/admin" element={<PrivateRoute><AdminPage /></PrivateRoute>} />
+          <Route path="/admin/totems" element={<PrivateRoute><AdminTotemsPage /></PrivateRoute>} />
+          <Route path="/workflows" element={<PrivateRoute><WorkflowManagerPage /></PrivateRoute>} />
+          <Route path="/ticket/:ticketId" element={<PrivateRoute><TicketViewPage /></PrivateRoute>} />
         </Routes>
       </Router>
     </ErrorBoundary>

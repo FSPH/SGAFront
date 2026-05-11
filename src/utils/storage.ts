@@ -24,6 +24,13 @@ export function readKey<T = any>(key: string): T | null {
   try {
     const encoded = sessionStorage.getItem(key);
     if (!encoded) return null;
+
+    try {
+      return JSON.parse(encoded) as T;
+    } catch {
+      // fall through to the legacy salted/base64 format below
+    }
+
     const salted = decodeURIComponent(escape(atob(encoded)));
     const parts = salted.split('|');
     parts.shift();

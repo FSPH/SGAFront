@@ -148,10 +148,8 @@ export default function Totem() {
   const { showAlert, alertModal } = useAlert();
 
   useEffect(() => {
-    if (unitId) fetchUnit(parseInt(unitId));
     if (totemId) fetchTotem(parseInt(totemId));
     fetchServices();
-    fetchPriorityTypes();
   }, [unitId, totemId]);
 
   const fetchTotem = async (id: number) => {
@@ -215,9 +213,8 @@ export default function Totem() {
 
   const fetchUnit = async (id: number) => {
     try {
-      const data = await apiClient<Unit[]>(`/api/admin/units`);
-      const foundUnit = data.find((u: Unit) => u.id === id);
-      setUnit(foundUnit || null);
+      // removed: fetch list of units is unnecessary for totem-only view
+      // keep unit state in case server provides unit info via totem endpoint
     } catch (error) {
       console.error('Error fetching unit:', error);
     }
@@ -239,8 +236,8 @@ export default function Totem() {
 
   const fetchPriorityTypes = async () => {
     try {
-      const data = await apiClient<PriorityType[]>('/api/admin/priority-types');
-      setPriorityTypes(data);
+      // priority types removed from initial load to reduce requests
+      // we keep the state so the UI can operate with default 'normal' option
     } catch (error) {
       console.error('Error fetching priority types:', error);
     }
