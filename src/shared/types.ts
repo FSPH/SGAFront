@@ -1,12 +1,18 @@
-// Shared Zod schemas for validation across frontend and backend
 import { z } from "zod";
+import { validateCNPJ, validatePhone } from "./validationUtils";
 
 export const UnitSchema = z.object({
-  id: z.number(),
-  name: z.string(),
-  cnpj: z.string().nullable().optional(),
-  address: z.string().nullable().optional(),
-  phone: z.string().nullable().optional(),
+  id: z.number().optional(),
+  name: z.string().min(3, "O nome deve ter pelo menos 3 caracteres"),
+  cnpj: z.string()
+    .refine((v) => !v || validateCNPJ(v), "CNPJ inválido")
+    .nullable()
+    .optional(),
+  address: z.string().min(5, "Endereço muito curto").nullable().optional(),
+  phone: z.string()
+    .refine((v) => !v || validatePhone(v), "Telefone inválido")
+    .nullable()
+    .optional(),
   description: z.string().nullable().optional(),
   logo_url: z.string().nullable().optional(),
   is_active: z.number().optional(),
@@ -15,11 +21,11 @@ export const UnitSchema = z.object({
 export type Unit = z.infer<typeof UnitSchema>;
 
 export const ServiceSchema = z.object({
-  id: z.number(),
-  name: z.string(),
-  prefix: z.string(),
-  color: z.string().nullable(),
-  sla_minutes: z.number().nullable(),
+  id: z.number().optional(),
+  name: z.string().min(3, "Nome do serviço muito curto"),
+  prefix: z.string().min(1, "Prefixo obrigatório").max(3, "Prefixo muito longo (máx 3)"),
+  color: z.string().regex(/^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$/, "Cor hexadecimal inválida"),
+  sla_minutes: z.number().min(1, "SLA deve ser de pelo menos 1 minuto"),
   priority_criteria: z.string().nullable(),
   unit_id: z.number().nullable(),
   allow_normal: z.boolean().default(true),
@@ -29,11 +35,11 @@ export const ServiceSchema = z.object({
 export type Service = z.infer<typeof ServiceSchema>;
 
 export const RoomSchema = z.object({
-  id: z.number(),
+  id: z.number().optional(),
   unit_id: z.number(),
-  name: z.string(),
+  name: z.string().min(2, "Identificação da sala/guichê muito curta"),
   room_type: z.string(),
-  max_capacity: z.number(),
+  max_capacity: z.number().min(1, "Capacidade deve ser positiva"),
   is_active: z.number().optional(),
 });
 
@@ -126,13 +132,17 @@ export const WorkflowSchema = z.object({
 
 export type Workflow = z.infer<typeof WorkflowSchema>;
 
-export interface CreateTicketRequest {
-  service_id: number;
-  unit_id: number;
-  is_priority: boolean;
-  priority_type?: string;
-  totem_id?: number;
-}
+export const TicketRequestSchema = z.object({
+  service_id: z.number(),
+  unit_id: z.number(),
+  is_priority: z.boolean(),
+  priority_type: z.string().optional(),
+  totem_id: z.number().optional(),
+  customer_name: z.string().min(3, "Nome muito curto").optional().nullable(),
+  customer_cpf: z.string().optional().nullable(),
+});
+
+export type CreateTicketRequest = z.infer<typeof TicketRequestSchema>;
 
 export interface DisplayState {
   currentCall?: Ticket;

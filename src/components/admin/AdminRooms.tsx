@@ -8,7 +8,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { DoorOpen, Plus, Trash2 } from 'lucide-react';
 import { Room, Unit, adminService } from '@/services/adminService';
+import { RoomSchema } from '@/shared/types';
 import { useAlert } from '@/hooks/useAlert';
+import { z } from 'zod';
 
 interface AdminRoomsProps {
   rooms: Room[];
@@ -21,11 +23,14 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
   const [formData, setFormData] = useState<Partial<Room>>({
     name: '', room_type: 'guiche', max_capacity: 1, unit_id: 0
-  });  const { confirm, alertModal } = useAlert();
+  });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const { confirm, alertModal } = useAlert();
 
   const handleOpenCreate = () => {
     setEditingRoom(null);
     setFormData({ name: '', room_type: 'guiche', max_capacity: 1, unit_id: units[0]?.id || 0 });
+    setErrors({});
     setOpenDialog(true);
   };
 
@@ -41,7 +46,11 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
 
   const handleSubmit = async () => {
     try {
-      if (editingRoom) {
+      setErrors({});
+      // Validate with Zod
+      RoomSchema.parse({ ...formData, id: editingRoom?.id || 0 });
+
+      if (editingRoom && editingRoom.id !== undefined) {
         await adminService.updateRoom(editingRoom.id, formData);
       } else {
         await adminService.createRoom(formData);
@@ -49,7 +58,15 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
       setOpenDialog(false);
       onRefresh();
     } catch (error) {
-      console.error('Error saving room:', error);
+      if (error instanceof z.ZodError) {
+        const newErrors: Record<string, string> = {};
+        error.errors.forEach((err) => {
+          if (err.path[0]) newErrors[err.path[0].toString()] = err.message;
+        });
+        setErrors(newErrors);
+      } else {
+        console.error('Error saving room:', error);
+      }
     }
   };
 
@@ -128,11 +145,11 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
                     </div>
                   </div>
                   <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => handleToggle(room.id)}>
+                    <Button variant="outline" size="sm" onClick={() => room.id !== undefined && handleToggle(room.id)}>
                       {room.is_active === 1 ? 'Desativar' : 'Ativar'}
                     </Button>
                     <Button variant="outline" size="sm" onClick={() => handleOpenEdit(room)}>Editar</Button>
-                    <Button variant="outline" size="sm" onClick={() => handleDelete(room.id)} className="text-red-600 hover:bg-red-50">
+                    <Button variant="outline" size="sm" onClick={() => room.id !== undefined && handleDelete(room.id)} className="text-red-600 hover:bg-red-50">
                       <Trash2 className="w-4 h-4" />
                     </Button>
                   </div>
@@ -161,7 +178,13 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
             </div>
             <div className="space-y-2">
               <Label>Nome da Sala/Guichê *</Label>
-              <Input value={formData.name || ''} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="Ex: Guichê 01, Triagem" />
+              <Input 
+                value={formData.name || ''} 
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })} 
+                placeholder="Ex: Guichê 01, Triagem" 
+                className={errors.name ? 'border-red-500' : ''}
+              />
+              {errors.name && <p className="text-red-500 text-xs">{errors.name}</p>}
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -177,7 +200,13 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
               </div>
               <div className="space-y-2">
                 <Label>Capacidade Máx.</Label>
-                <Input type="number" value={formData.max_capacity} onChange={(e) => setFormData({ ...formData, max_capacity: parseInt(e.target.value) || 1 })} />
+                <Input 
+                  type="number" 
+                  value={formData.max_capacity} 
+                  onChange={(e) => setFormData({ ...formData, max_capacity: parseInt(e.target.value) || 1 })} 
+                  className={errors.max_capacity ? 'border-red-500' : ''}
+                />
+                {errors.max_capacity && <p className="text-red-500 text-xs">{errors.max_capacity}</p>}
               </div>
             </div>
           </div>

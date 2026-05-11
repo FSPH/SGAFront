@@ -238,7 +238,7 @@ export default function Totem() {
   };
 
   const handleGenerateTicket = async () => {
-    if (!selectedService || selectedPriority === null) return;
+    if (!selectedService || selectedService.id === undefined || selectedPriority === null) return;
     setGenerating(true);
     try {
       const isPriority = selectedPriority !== 'normal';
@@ -249,6 +249,7 @@ export default function Totem() {
         priority_type: isPriority ? selectedPriority : undefined,
         totem_id: totemId ? parseInt(totemId) : undefined,
       };
+
       const data = await apiClient<{ ticket: { id: number; ticket_number: string } }>('/api/tickets', {
         method: 'POST',
         body: JSON.stringify(requestData),
@@ -257,7 +258,6 @@ export default function Totem() {
       setTicketId(data.ticket.id);
       setOutputMode('modal');
     } catch (error: unknown) {
-      // Log error for debugging but don't show to user via alertConfig anymore
       console.error(error);
       showAlert({ title: 'Erro de Impressão', description: 'Não foi possível imprimir a senha. Tente novamente.', type: 'error' });
     } finally {
@@ -362,7 +362,7 @@ export default function Totem() {
                       onClick={() =>
                         setSelectedServiceId(prev => {
                           if (prev === service.id) { setSelectedPriority(null); return null; }
-                          return service.id;
+                          return service.id ?? null;
                         })
                       }
                       className={`relative p-5 rounded-3xl border-2 transition-all duration-300 transform active:scale-95 flex flex-col items-center group ${
@@ -680,6 +680,7 @@ export default function Totem() {
       <div id="hidden-qr-print" style={{ display: 'none', position: 'absolute', left: '-9999px' }}>
         <QRCodeSVG value={ticketUrl} size={150} level="M" />
       </div>
+
 
       {alertModal}
     </div>

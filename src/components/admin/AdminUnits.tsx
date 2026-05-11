@@ -7,8 +7,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Badge } from '../ui/badge';
 import { Building2, Plus, Trash2 } from 'lucide-react';
 import { Unit, adminService } from '@/services/adminService';
-import { maskCNPJ, maskPhone } from '../../lib/masks';
+import { UnitSchema } from '@/shared/types';
+import { formatCNPJ, formatPhone } from '@/shared/validationUtils';
 import { useAlert } from '@/hooks/useAlert';
+import { z } from 'zod';
 
 interface AdminUnitsProps {
   units: Unit[];
@@ -20,11 +22,14 @@ export const AdminUnits: React.FC<AdminUnitsProps> = ({ units, onRefresh }) => {
   const [editingUnit, setEditingUnit] = useState<Unit | null>(null);
   const [formData, setFormData] = useState<Partial<Unit>>({
     name: '', cnpj: '', address: '', phone: '', description: '', logo_url: ''
-  });  const { confirm, alertModal } = useAlert();
+  });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const { confirm, alertModal } = useAlert();
 
   const handleOpenCreate = () => {
     setEditingUnit(null);
     setFormData({ name: '', cnpj: '', address: '', phone: '', description: '', logo_url: '' });
+    setErrors({});
     setOpenDialog(true);
   };
 
@@ -40,7 +45,11 @@ export const AdminUnits: React.FC<AdminUnitsProps> = ({ units, onRefresh }) => {
 
   const handleSubmit = async () => {
     try {
-      if (editingUnit) {
+      setErrors({});
+      // Validate with Zod
+      UnitSchema.parse({ ...formData, id: editingUnit?.id || 0 });
+
+      if (editingUnit && editingUnit.id !== undefined) {
         await adminService.updateUnit(editingUnit.id, formData);
       } else {
         await adminService.createUnit(formData);
@@ -48,7 +57,15 @@ export const AdminUnits: React.FC<AdminUnitsProps> = ({ units, onRefresh }) => {
       setOpenDialog(false);
       onRefresh();
     } catch (error) {
-      console.error('Error saving unit:', error);
+      if (error instanceof z.ZodError) {
+        const newErrors: Record<string, string> = {};
+        error.errors.forEach((err) => {
+          if (err.path[0]) newErrors[err.path[0].toString()] = err.message;
+        });
+        setErrors(newErrors);
+      } else {
+        console.error('Error saving unit:', error);
+      }
     }
   };
 
@@ -132,11 +149,11 @@ export const AdminUnits: React.FC<AdminUnitsProps> = ({ units, onRefresh }) => {
                     </div>
                   </div>
                   <div className="flex gap-2 flex-shrink-0">
-                    <Button variant="outline" size="sm" onClick={() => handleToggleActive(unit.id)}>
+                    <Button variant="outline" size="sm" onClick={() => unit.id !== undefined && handleToggleActive(unit.id)}>
                       {unit.is_active === 1 ? 'Desativar' : 'Ativar'}
                     </Button>
                     <Button variant="outline" size="sm" onClick={() => handleOpenEdit(unit)}>Editar</Button>
-                    <Button variant="outline" size="sm" onClick={() => handleDelete(unit.id)} className="text-red-600 hover:bg-red-50">
+                    <Button variant="outline" size="sm" onClick={() => unit.id !== undefined && handleDelete(unit.id)} className="text-red-600 hover:bg-red-50">
                       <Trash2 className="w-4 h-4" />
                     </Button>
                   </div>
@@ -156,16 +173,36 @@ export const AdminUnits: React.FC<AdminUnitsProps> = ({ units, onRefresh }) => {
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label>Nome da Unidade *</Label>
-              <Input value={formData.name || ''} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="Ex: Matriz Centro" />
+              <Input 
+                value={formData.name || ''} 
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })} 
+                placeholder="Ex: Matriz Centro" 
+                className={errors.name ? 'border-red-500' : ''}
+              />
+              {errors.name && <p className="text-red-500 text-xs">{errors.name}</p>}
             </div>
             <div className="space-y-2">
               <Label>CNPJ</Label>
-              <Input value={formData.cnpj || ''} onChange={(e) => setFormData({ ...formData, cnpj: maskCNPJ(e.target.value) })} placeholder="00.000.000/0000-00" maxLength={18} />
+              <Input 
+                value={formData.cnpj || ''} 
+                onChange={(e) => setFormData({ ...formData, cnpj: formatCNPJ(e.target.value) })} 
+                placeholder="00.000.000/0000-00" 
+                maxLength={18} 
+                className={errors.cnpj ? 'border-red-500' : ''}
+              />
+              {errors.cnpj && <p className="text-red-500 text-xs">{errors.cnpj}</p>}
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Telefone</Label>
-                <Input value={formData.phone || ''} onChange={(e) => setFormData({ ...formData, phone: maskPhone(e.target.value) })} placeholder="(00) 00000-0000" maxLength={15} />
+                <Input 
+                  value={formData.phone || ''} 
+                  onChange={(e) => setFormData({ ...formData, phone: formatPhone(e.target.value) })} 
+                  placeholder="(00) 00000-0000" 
+                  maxLength={15} 
+                  className={errors.phone ? 'border-red-500' : ''}
+                />
+                {errors.phone && <p className="text-red-500 text-xs">{errors.phone}</p>}
               </div>
               <div className="space-y-2">
                 <Label>Logo (URL)</Label>
