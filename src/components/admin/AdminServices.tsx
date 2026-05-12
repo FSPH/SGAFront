@@ -224,7 +224,7 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, o
                   <SelectValue placeholder="Selecione a unidade..." />
                 </SelectTrigger>
                 <SelectContent className="rounded-2xl border-slate-100 shadow-xl">
-                  {units.map(u => <SelectItem key={u.id} value={u.id.toString()} className="font-medium">{u.name}</SelectItem>)}
+                  {units.map(u => <SelectItem key={u.id} value={u.id?.toString() || ''} className="font-medium">{u.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>

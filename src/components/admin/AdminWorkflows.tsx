@@ -198,8 +198,8 @@ export default function AdminWorkflows({ workflows, onRefresh }: AdminWorkflowsP
     if (!newWorkflowStep.name || newWorkflowStep.room_ids.length === 0) return;
     
     const selectedRooms = workflowServiceRooms
-      .filter(r => newWorkflowStep.room_ids.includes(r.id))
-      .map(r => ({ id: r.id, name: r.name, room_type: r.room_type }));
+      .filter(r => r.id !== undefined && newWorkflowStep.room_ids.includes(r.id))
+      .map(r => ({ id: r.id as number, name: r.name, room_type: r.room_type }));
       
     setWorkflowSteps(prev => [
       ...prev,
@@ -322,7 +322,7 @@ export default function AdminWorkflows({ workflows, onRefresh }: AdminWorkflowsP
                         </SelectTrigger>
                         <SelectContent>
                           {services.map((service) => (
-                            <SelectItem key={service.id} value={service.id.toString()}>
+                            <SelectItem key={service.id} value={service.id?.toString() || ""}>
                               <div className="flex items-center gap-2">
                                 <div className="w-3 h-3 rounded" style={{ backgroundColor: service.color || undefined }} />
                                 {service.name} ({service.prefix})
@@ -461,25 +461,25 @@ export default function AdminWorkflows({ workflows, onRefresh }: AdminWorkflowsP
                       {workflowServiceRooms.map((room) => (
                         <div
                           key={room.id}
-                          onClick={() => toggleWorkflowRoomSelection(room.id)}
+                          onClick={() => room.id !== undefined && toggleWorkflowRoomSelection(room.id)}
                           className={`
                             p-3 px-4 rounded-xl cursor-pointer transition-all border-2 flex items-center justify-between
-                            ${newWorkflowStep.room_ids.includes(room.id)
+                            ${(room.id !== undefined && newWorkflowStep.room_ids.includes(room.id))
                               ? 'bg-indigo-50 border-indigo-500 shadow-sm ring-2 ring-indigo-500/10'
                               : 'bg-white border-slate-100 hover:border-slate-300'
                             }
                           `}
                         >
                           <div className="flex items-center gap-4 flex-1 min-w-0">
-                            <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ${newWorkflowStep.room_ids.includes(room.id) ? 'bg-indigo-600 border-indigo-600' : 'bg-white border-slate-300'}`}>
-                              {newWorkflowStep.room_ids.includes(room.id) && <Check className="w-4 h-4 text-white" />}
+                            <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ${(room.id !== undefined && newWorkflowStep.room_ids.includes(room.id)) ? 'bg-indigo-600 border-indigo-600' : 'bg-white border-slate-300'}`}>
+                              {(room.id !== undefined && newWorkflowStep.room_ids.includes(room.id)) && <Check className="w-4 h-4 text-white" />}
                             </div>
                             <div className="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
                                <span className="text-base font-bold text-slate-800 break-words leading-tight">{room.name}</span>
                                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider whitespace-nowrap">({room.room_type})</span>
                             </div>
                           </div>
-                          {newWorkflowStep.room_ids.includes(room.id) && (
+                          {(room.id !== undefined && newWorkflowStep.room_ids.includes(room.id)) && (
                             <div className="flex-shrink-0 animate-in zoom-in-50 duration-200">
                                <div className="w-5 h-5 rounded-full bg-indigo-600 flex items-center justify-center shadow-lg">
                                  <Check className="w-3 h-3 text-white" />

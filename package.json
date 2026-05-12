@@ -13,18 +13,18 @@
     "build:totem": "cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder"
   },
   "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.510.0",
+    "qrcode.react": "^4.2.0",
+    "radix-ui": "^1.4.3",
     "react": "19.0.0",
     "react-dom": "19.0.0",
     "react-router": "^7.5.3",
-    "lucide-react": "^0.510.0",
-    "clsx": "^2.1.1",
-    "tailwind-merge": "^3.5.0",
-    "class-variance-authority": "^0.7.1",
     "recharts": "^3.8.1",
-    "qrcode.react": "^4.2.0",
-    "radix-ui": "^1.4.3",
-    "zod": "^3.24.1",
-    "ws": "^8.19.0"
+    "tailwind-merge": "^3.5.0",
+    "ws": "^8.19.0",
+    "zod": "^3.24.1"
   },
   "devDependencies": {
     "@types/node": "^22.14.1",
@@ -32,14 +32,14 @@
     "@types/react-dom": "19.0.4",
     "@vitejs/plugin-react": "^5.1.3",
     "autoprefixer": "^10.4.21",
+    "cross-env": "^10.1.0",
+    "electron": "^41.3.0",
+    "electron-builder": "^26.8.1",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",
     "tailwindcss-animate": "^1.0.7",
     "typescript": "5.8.3",
-    "vite": "^7.1.3",
-    "electron": "^41.3.0",
-    "electron-builder": "^24.13.3",
-    "cross-env": "^10.1.0"
+    "vite": "^7.1.3"
   },
   "build": {
     "appId": "com.sga.totem",
