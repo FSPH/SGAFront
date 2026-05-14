@@ -36,12 +36,9 @@ export function useWebSocket(onMessage?: (message: WebSocketMessage) => void) {
     if (wsRef.current && wsRef.current.readyState <= WebSocket.OPEN) return;
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    // Em desenvolvimento, conectamos diretamente ao backend na porta 3001
-    // para evitar problemas com o proxy do Vite. Em produção, usamos o host atual.
-    const isDev = import.meta.env.DEV;
-    const wsUrl = isDev 
-      ? `${protocol}//127.0.0.1:3001/ws` 
-      : `${protocol}//${window.location.host}/ws`;
+    // Usamos o host atual. Em desenvolvimento, o Vite proxy (vite.config.ts)
+    // redireciona a rota /ws para o backend na porta 3001.
+    const wsUrl = `${protocol}//${window.location.host}/ws`;
 
     try {
       const ws = new WebSocket(wsUrl);
