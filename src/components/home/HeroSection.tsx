@@ -1,8 +1,68 @@
 import { Link } from 'react-router';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sparkles, ArrowRight, Zap } from 'lucide-react';
+import { readKey } from '@/utils/storage';
+import { syncPermissions } from '@/utils/authPermissions';
+
+function normalizeRoute(route: string) {
+  const normalized = route.trim().toLowerCase();
+  if (!normalized || normalized === '/') return '/';
+  return normalized.replace(/\/+$/, '');
+}
+
+function matchesAdminRoute(permission: string) {
+  const normalizedPermission = normalizeRoute(permission);
+  return normalizedPermission === '/admin' || normalizedPermission.startsWith('/admin/');
+}
+
+function matchesQuickAccessRoute(permission: string) {
+  const normalizedPermission = normalizeRoute(permission);
+  return normalizedPermission === '/quick-access' || normalizedPermission.startsWith('/quick-access/');
+}
 
 export function HeroSection() {
+  const [canAccessAdmin, setCanAccessAdmin] = useState<boolean | null>(null);
+  const [canAccessQuickAccess, setCanAccessQuickAccess] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadPermission() {
+      const cachedPermissions = readKey('_nav_m');
+      if (Array.isArray(cachedPermissions) && cachedPermissions.some((permission) => typeof permission === 'string' && matchesAdminRoute(permission))) {
+        if (!cancelled) {
+          setCanAccessAdmin(true);
+        }
+      }
+
+      if (Array.isArray(cachedPermissions) && cachedPermissions.some((permission) => typeof permission === 'string' && matchesQuickAccessRoute(permission))) {
+        if (!cancelled) {
+          setCanAccessQuickAccess(true);
+        }
+      }
+
+      try {
+        const permissions = await syncPermissions(false);
+        if (!cancelled) {
+          setCanAccessAdmin(Array.isArray(permissions) && permissions.some((permission) => matchesAdminRoute(permission)));
+          setCanAccessQuickAccess(Array.isArray(permissions) && permissions.some((permission) => matchesQuickAccessRoute(permission)));
+        }
+      } catch {
+        if (!cancelled) {
+          setCanAccessAdmin(false);
+          setCanAccessQuickAccess(false);
+        }
+      }
+    }
+
+    void loadPermission();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <div className="relative overflow-hidden">
       <div className="absolute inset-0 bg-gradient-to-br from-blue-600/5 via-purple-600/5 to-pink-600/5" />
@@ -35,18 +95,22 @@ export function HeroSection() {
 
           {/* CTA Buttons */}
           <div className="flex flex-col sm:flex-row gap-4 justify-center items-center mb-16">
-            <Link to="/admin">
-              <Button size="lg" className="h-14 px-8 text-lg bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 shadow-lg shadow-blue-500/30 group">
-                Acessar Painel Admin
-                <ArrowRight className="ml-2 w-5 h-5 group-hover:translate-x-1 transition-transform" />
-              </Button>
-            </Link>
-            <Link to="/quick-access">
-              <Button size="lg" variant="outline" className="h-14 px-8 text-lg border-2 border-slate-300 hover:border-blue-600 hover:text-blue-600">
-                <Zap className="mr-2 w-5 h-5" />
-                Acesso Rápido
-              </Button>
-            </Link>
+            {canAccessAdmin === true && (
+              <Link to="/admin">
+                <Button size="lg" className="h-14 px-8 text-lg bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 shadow-lg shadow-blue-500/30 group">
+                  Acessar Painel Admin
+                  <ArrowRight className="ml-2 w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                </Button>
+              </Link>
+            )}
+            {canAccessQuickAccess === true && (
+              <Link to="/quick-access">
+                <Button size="lg" variant="outline" className="h-14 px-8 text-lg border-2 border-slate-300 hover:border-blue-600 hover:text-blue-600">
+                  <Zap className="mr-2 w-5 h-5" />
+                  Acesso Rápido
+                </Button>
+              </Link>
+            )}
           </div>
         </div>
       </div>
