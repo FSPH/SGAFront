@@ -59,8 +59,9 @@ export function useWebSocket(onMessage?: (message: WebSocketMessage) => void) {
         }
       };
 
-      ws.onerror = (error) => {
-        console.error('❌ [WebSocket Error]:', error);
+      ws.onerror = () => {
+        // Erros de conexão (ex: ECONNABORTED) são tratados e reconectados silenciosamente
+        // pelo onclose abaixo. Removido o console.error para evitar spam na tela.
       };
 
       ws.onclose = (event) => {
