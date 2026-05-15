@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useAlert } from '@/hooks/useAlert';
+import { getUserId } from '@/utils/authHelpers';
 
 interface Unit {
   id: number;
@@ -67,6 +68,33 @@ interface CurrentTicket extends QueueTicket {
   paused_at: string | null;
 }
 
+function extractMessageUserId(source: any): string | null {
+  const candidates = [
+    source?.user_id,
+    source?.userId,
+    source?.operator_id,
+    source?.operatorId,
+    source?.user?.id,
+    source?.operator?.id,
+  ];
+
+  for (const candidate of candidates) {
+    if (candidate === null || candidate === undefined || candidate === '') continue;
+    if (typeof candidate === 'number' || typeof candidate === 'string') {
+      return String(candidate);
+    }
+  }
+
+  return null;
+}
+
+function belongsToCurrentOperator(source: any, currentUserId: string | null): boolean {
+  if (!currentUserId) return true;
+  const messageUserId = extractMessageUserId(source);
+  if (!messageUserId) return true;
+  return messageUserId === currentUserId;
+}
+
 export default function Operator() {
   const navigate = useNavigate();
   const [units, setUnits] = useState<Unit[]>([]);
@@ -86,6 +114,20 @@ export default function Operator() {
   const [showResumeDialog, setShowResumeDialog] = useState(false);
   const [resumeReason, setResumeReason] = useState('');
   const { showAlert, alertModal } = useAlert();
+  const operatorUserId = getUserId();
+  const operatorUserIdStr = operatorUserId !== null ? String(operatorUserId) : null;
+
+  const requireOperatorUserId = () => {
+    if (operatorUserId === null) {
+      showAlert({
+        title: 'Sessão inválida',
+        description: 'Não foi possível identificar o usuário logado.',
+        type: 'error',
+      });
+      return null;
+    }
+    return operatorUserId;
+  };
 
   const roomIdRef = useRef(selectedRoom);
 
@@ -94,14 +136,18 @@ export default function Operator() {
   }, [selectedRoom]);
 
   const { isConnected } = useWebSocket((message) => {
+    if (!belongsToCurrentOperator(message, operatorUserIdStr)) {
+      return;
+    }
+
     if (['ticket_created', 'ticket_called', 'ticket_finished', 'ticket_next_step', 'ticket_started'].includes(message.type)) {
       fetchState();
     }
-  });
+  }, { userId: operatorUserIdStr });
 
   // Timer for service time
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval: ReturnType<typeof setInterval>;
     const activeTicket = currentTickets.find(t => t.id === activeTicketId);
 
     if (activeTicket?.status === 'in_service' && activeTicket.started_at) {
@@ -189,20 +235,28 @@ export default function Operator() {
   const fetchState = async () => {
     if (!selectedRoom) return;
     try {
-      const data = await apiClient<any>(`/api/operator/state?room_id=${selectedRoom}`);
-      if (data.currentTickets && Array.isArray(data.currentTickets)) {
-        setCurrentTickets(data.currentTickets);
+      const params = new URLSearchParams({ room_id: String(selectedRoom) });
+      if (operatorUserIdStr) {
+        params.set('user_id', operatorUserIdStr);
+      }
+
+      const data = await apiClient<any>(`/api/operator/state?${params.toString()}`);
+      const currentTickets = Array.isArray(data.currentTickets)
+        ? data.currentTickets.filter((ticket: any) => belongsToCurrentOperator(ticket, operatorUserIdStr))
+        : [];
+
+      if (currentTickets.length > 0) {
+        setCurrentTickets(currentTickets);
         setActiveTicketId(prev => {
-          if (data.currentTickets.length === 0) return null;
-          const exists = data.currentTickets.find((t: any) => t.id === prev);
-          return exists ? prev : data.currentTickets[0].id;
+          const exists = currentTickets.find((ticket: any) => ticket.id === prev);
+          return exists ? prev : currentTickets[0].id;
         });
       } else {
         setCurrentTickets([]);
         setActiveTicketId(null);
       }
-      setQueue(Array.isArray(data.queue) ? data.queue : []);
-      setHistory(Array.isArray(data.history) ? data.history : []);
+      setQueue(Array.isArray(data.queue) ? data.queue.filter((ticket: any) => belongsToCurrentOperator(ticket, operatorUserIdStr)) : []);
+      setHistory(Array.isArray(data.history) ? data.history.filter((ticket: any) => belongsToCurrentOperator(ticket, operatorUserIdStr)) : []);
       
       // Update today stats from server
       if (data.stats) {
@@ -220,7 +274,13 @@ export default function Operator() {
     if (!activeTicketId) return;
     setLoading(true);
     try {
-      await apiClient(`/api/operator/tickets/${activeTicketId}/recall`, { method: 'POST' });
+      const userId = requireOperatorUserId();
+      if (userId === null) return;
+
+      await apiClient(`/api/operator/tickets/${activeTicketId}/recall`, {
+        method: 'POST',
+        body: JSON.stringify({ user_id: userId }),
+      });
     } catch (error) {
       console.error('Error recalling ticket:', error);
     } finally {
@@ -241,9 +301,12 @@ export default function Operator() {
     }
     setLoading(true);
     try {
+      const userId = requireOperatorUserId();
+      if (userId === null) return;
+
       const data = await apiClient<any>(`/api/operator/tickets/${ticketId}/call`, {
         method: 'POST',
-        body: JSON.stringify({ room_id: selectedRoom }),
+        body: JSON.stringify({ room_id: selectedRoom, user_id: userId }),
       });
       if (data.success) {
         fetchState();
@@ -265,9 +328,12 @@ export default function Operator() {
     if (!selectedRoom) return;
     setLoading(true);
     try {
+      const userId = requireOperatorUserId();
+      if (userId === null) return;
+
       const data = await apiClient<any>('/api/operator/call-next', {
         method: 'POST',
-        body: JSON.stringify({ room_id: selectedRoom }),
+        body: JSON.stringify({ room_id: selectedRoom, user_id: userId }),
       });
       if (data.error) {
         showAlert({
@@ -290,8 +356,12 @@ export default function Operator() {
     if (!activeTicketId) return;
     setLoading(true);
     try {
+      const userId = requireOperatorUserId();
+      if (userId === null) return;
+
       await apiClient(`/api/operator/tickets/${activeTicketId}/start`, {
         method: 'POST',
+        body: JSON.stringify({ user_id: userId }),
       });
       setCurrentTickets(prev => prev.map(t => t.id === activeTicketId ? { ...t, status: 'in_service', started_at: new Date().toISOString() } : t));
     } catch (error) {
@@ -306,8 +376,12 @@ export default function Operator() {
     setLoading(true);
     try {
       const now = new Date().toISOString();
+      const userId = requireOperatorUserId();
+      if (userId === null) return;
+
       await apiClient(`/api/operator/tickets/${activeTicketId}/pause`, {
         method: 'POST',
+        body: JSON.stringify({ user_id: userId }),
       });
       setCurrentTickets(prev => prev.map(t => t.id === activeTicketId ? { ...t, status: 'paused', paused_at: now } : t));
     } catch (error) {
@@ -321,9 +395,12 @@ export default function Operator() {
     if (!activeTicketId || !resumeReason.trim()) return;
     setLoading(true);
     try {
+      const userId = requireOperatorUserId();
+      if (userId === null) return;
+
       await apiClient(`/api/operator/tickets/${activeTicketId}/resume`, {
         method: 'POST',
-        body: JSON.stringify({ reason: resumeReason }),
+        body: JSON.stringify({ reason: resumeReason, user_id: userId }),
       });
       setShowResumeDialog(false);
       setResumeReason('');
@@ -339,8 +416,12 @@ export default function Operator() {
     if (!activeTicketId) return;
     setLoading(true);
     try {
+      const userId = requireOperatorUserId();
+      if (userId === null) return;
+
       await apiClient(`/api/operator/tickets/${activeTicketId}/absent`, {
         method: 'POST',
+        body: JSON.stringify({ user_id: userId }),
       });
       setNotes('');
       fetchState();
@@ -355,9 +436,12 @@ export default function Operator() {
     if (!activeTicketId) return;
     setLoading(true);
     try {
+      const userId = requireOperatorUserId();
+      if (userId === null) return;
+
       await apiClient(`/api/operator/tickets/${activeTicketId}/finish`, {
         method: 'POST',
-        body: JSON.stringify({ notes }),
+        body: JSON.stringify({ notes, user_id: userId }),
       });
       setNotes('');
       fetchState();
@@ -781,17 +865,32 @@ export default function Operator() {
                         <Activity className="w-12 h-12 mb-2 opacity-20" />
                         <p className="text-sm font-black uppercase tracking-widest">Sem registros</p>
                       </div>
-                    ) : history.map((h, i) => (
-                      <div key={i} className="flex items-center justify-between p-4 rounded-xl bg-slate-50/50 border border-slate-100 hover:bg-slate-50 transition-colors">
-                        <div className="min-w-0">
-                          <div className="font-black text-slate-700 text-lg tracking-tight mb-0.5">{h.ticket_number}</div>
-                          <div className="text-[10px] font-bold text-slate-400 uppercase truncate">{h.service_name}</div>
+                    ) : history.map((h, i) => {
+                      const historyStatus = String(h.history_status ?? h.status ?? '').toLowerCase();
+                      const isConcluded = historyStatus === 'finished' || historyStatus === 'finishing';
+                      const isAbsent = historyStatus === 'absent';
+
+                      return (
+                        <div key={i} className="flex items-center justify-between p-4 rounded-xl bg-slate-50/50 border border-slate-100 hover:bg-slate-50 transition-colors">
+                          <div className="min-w-0">
+                            <div className="font-black text-slate-700 text-lg tracking-tight mb-0.5">{h.ticket_number}</div>
+                            <div className="text-[10px] font-bold text-slate-400 uppercase truncate">{h.service_name}</div>
+                          </div>
+                          <Badge
+                            variant="secondary"
+                            className={`font-black text-[9px] uppercase px-2 py-1 rounded-md shrink-0 border-0 ${
+                              isConcluded
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : isAbsent
+                                  ? 'bg-rose-100 text-rose-700'
+                                  : 'bg-amber-100 text-amber-700'
+                            }`}
+                          >
+                            {isConcluded ? 'Concluído' : isAbsent ? 'Ausente' : 'Em andamento'}
+                          </Badge>
                         </div>
-                        <Badge variant="secondary" className={`font-black text-[9px] uppercase px-2 py-1 rounded-md shrink-0 border-0 ${h.status === 'finished' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
-                          {h.status === 'finished' ? 'Concluído' : 'Ausente'}
-                        </Badge>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </CardContent>
                   <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white to-transparent z-10 pointer-events-none" />
                 </div>

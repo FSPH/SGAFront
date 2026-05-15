@@ -75,4 +75,20 @@ export function logoutRedirect() {
   window.location.href = login as string;
 }
 
+export function getUserId(): number | null {
+  const userProfile = readKey('_upf') as any;
+  if (userProfile && userProfile.user && typeof userProfile.user.id === 'number') {
+    return userProfile.user.id;
+  }
+  return null;
+}
+
+export function getUserFullName(): string {
+  const userProfile = readKey('_upf') as any;
+  if (userProfile && userProfile.user && typeof userProfile.user.fullname === 'string') {
+    return userProfile.user.fullname;
+  }
+  return '';
+}
+
 export { parseJwtPayload, APP_ID };

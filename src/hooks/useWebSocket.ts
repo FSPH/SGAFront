@@ -5,7 +5,14 @@ interface WebSocketMessage {
   [key: string]: unknown;
 }
 
-export function useWebSocket(onMessage?: (message: WebSocketMessage) => void) {
+interface UseWebSocketOptions {
+  userId?: number | string | null;
+}
+
+export function useWebSocket(
+  onMessage?: (message: WebSocketMessage) => void,
+  options: UseWebSocketOptions = {}
+) {
   const [isConnected, setIsConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -40,8 +47,16 @@ export function useWebSocket(onMessage?: (message: WebSocketMessage) => void) {
     // redireciona a rota /ws para o backend na porta 3001.
     const wsUrl = `${protocol}//${window.location.host}/ws`;
 
+    const normalizedUserId =
+      options.userId === null || options.userId === undefined || options.userId === ''
+        ? null
+        : String(options.userId);
+    const urlWithParams = normalizedUserId
+      ? `${wsUrl}?user_id=${encodeURIComponent(normalizedUserId)}`
+      : wsUrl;
+
     try {
-      const ws = new WebSocket(wsUrl);
+      const ws = new WebSocket(urlWithParams);
 
       ws.onopen = () => {
         if (!isMountedRef.current) { ws.close(); return; }
