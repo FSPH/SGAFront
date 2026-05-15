@@ -31,7 +31,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useAlert } from '@/hooks/useAlert';
-import { getUserId } from '@/utils/authHelpers';
+import { getUserFullName, getUserId } from '@/utils/authHelpers';
 
 interface Unit {
   id: number;
@@ -95,6 +95,16 @@ function belongsToCurrentOperator(source: any, currentUserId: string | null): bo
   return messageUserId === currentUserId;
 }
 
+function toFirstTwoNames(value: string): string {
+  const parts = value
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  if (parts.length <= 2) return parts.join(' ');
+  return `${parts[0]} ${parts[1]}`;
+}
+
 export default function Operator() {
   const navigate = useNavigate();
   const [units, setUnits] = useState<Unit[]>([]);
@@ -116,6 +126,7 @@ export default function Operator() {
   const { showAlert, alertModal } = useAlert();
   const operatorUserId = getUserId();
   const operatorUserIdStr = operatorUserId !== null ? String(operatorUserId) : null;
+  const operatorName = toFirstTwoNames(getUserFullName() || 'Usuário');
 
   const requireOperatorUserId = () => {
     if (operatorUserId === null) {
@@ -484,6 +495,7 @@ export default function Operator() {
                 </div>
               </div>
               <CardTitle className="text-4xl font-black mb-3">Dashboard do Operador</CardTitle>
+              <p className="text-blue-100/90 text-sm font-semibold mb-2">Operador online: {operatorName}</p>
               <CardDescription className="text-blue-100 text-lg font-medium">Configure seu local de trabalho para iniciar</CardDescription>
             </CardHeader>
             <CardContent className="p-8 md:p-10">
@@ -609,6 +621,8 @@ export default function Operator() {
                   )}
                 </div>
                 <div className="text-blue-100 mt-0.5 text-xs md:text-sm flex flex-wrap justify-center md:justify-start items-center gap-x-2 font-medium opacity-90">
+                   <span className="font-semibold normal-case text-blue-100/90">{operatorName}</span>
+                   <span className="opacity-40">•</span>
                    <span className="font-black truncate max-w-[120px] uppercase">{selectedUnitData?.name}</span>
                    <span className="opacity-40">/</span>
                    <span className="font-black truncate max-w-[120px] uppercase">{selectedServiceData?.name}</span>

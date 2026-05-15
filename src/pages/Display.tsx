@@ -166,6 +166,10 @@ export default function Display() {
   const recent = data?.lastCalls || [];
   const next = data?.nextCalls || [];
   const media = data?.media;
+  const currentRoomLabel = current ? (current.room_name || `Guichê ${current.room_id}`) : '';
+  const currentRoomFontSize = currentRoomLabel.length > 24
+    ? 'clamp(1.4rem, 3.2vw, 3.2rem)'
+    : 'var(--room-font-size)';
 
   // Formatting helpers
   const formatTime = (iso?: string | null) => {
@@ -263,11 +267,11 @@ export default function Display() {
                         )}
                       </div>
                       <h3 className="text-slate-400 text-base md:text-2xl font-black mb-1 uppercase tracking-widest opacity-60">Dirija-se para:</h3>
-                      <div 
-                        className="font-black text-slate-900 leading-none tracking-tighter"
-                        style={{ fontSize: 'var(--room-font-size)' }}
+                      <div
+                        className="font-black text-slate-900 tracking-tighter leading-[0.9] max-w-full break-words whitespace-normal"
+                        style={{ fontSize: currentRoomFontSize }}
                       >
-                        {current.room_name || `Guichê ${current.room_id}`}
+                        {currentRoomLabel}
                       </div>
                     </div>
                   </div>
@@ -300,7 +304,7 @@ export default function Display() {
                       title="Media Player"
                       frameBorder="0"
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                      referrerPolicy="no-referrer"
+                      referrerPolicy="strict-origin-when-cross-origin"
                       sandbox="allow-forms allow-scripts allow-pointer-lock allow-same-origin allow-top-navigation allow-presentation"
                       loading="eager"
                     ></iframe>
@@ -408,7 +412,7 @@ export default function Display() {
         /* Tipografia Fluida e Responsividade Avançada */
         :root {
           --ticket-font-size: clamp(4rem, 15vw, 12rem);
-          --room-font-size: clamp(2rem, 6vw, 5rem);
+          --room-font-size: clamp(1.7rem, 4.6vw, 4.1rem);
           --header-height: clamp(60px, 10vh, 100px);
         }
 

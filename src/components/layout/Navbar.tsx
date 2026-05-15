@@ -14,6 +14,37 @@ type NavLinkItem = {
     icon: typeof Home
 }
 
+function toFirstTwoNames(value: string) {
+    const parts = value
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+
+    if (parts.length <= 2) return parts.join(' ')
+    return `${parts[0]} ${parts[1]}`
+}
+
+function resolveOnlineUserName() {
+    const profile = readKey<any>('_upf')
+    const fromProfile =
+        profile?.user?.fullname ||
+        profile?.user?.user ||
+        profile?.displayName ||
+        profile?.name ||
+        profile?.username
+
+    if (typeof fromProfile === 'string' && fromProfile.trim()) {
+        return toFirstTwoNames(fromProfile)
+    }
+
+    const fromLegacy = readKey<string>('_uln')
+    if (typeof fromLegacy === 'string' && fromLegacy.trim()) {
+        return toFirstTwoNames(fromLegacy)
+    }
+
+    return 'Usuário'
+}
+
 function normalizeRoute(route: string) {
     const normalized = route.trim().toLowerCase();
     if (!normalized || normalized === '/') return '/';
@@ -53,6 +84,7 @@ export function Navbar() {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
     const [permissions, setPermissions] = useState<string[]>(() => normalizePermissionList(readKey('_nav_m')))
     const [permissionsLoaded, setPermissionsLoaded] = useState(() => permissions.length > 0)
+    const [onlineUserName] = useState(() => resolveOnlineUserName())
 
     const navLinks: NavLinkItem[] = [
         { to: '/', label: 'Início', icon: Home },
@@ -154,6 +186,10 @@ export function Navbar() {
                     </div>
                 </div>
                 <div className="px-4 py-6 border-t">
+                    <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Online</p>
+                        <p className="truncate text-sm font-bold text-slate-800">{onlineUserName}</p>
+                    </div>
                     <Button variant="ghost" onClick={() => logoutRedirect()} className="w-full justify-start">
                         <LogOut className="h-4 w-4 mr-2" /> sair
                     </Button>
@@ -192,7 +228,10 @@ export function Navbar() {
                         onClick={e => e.stopPropagation()}
                     >
                         <div className="flex h-16 items-center px-6 border-b">
-                            <span className="text-lg font-bold text-slate-800">Menu</span>
+                            <div>
+                                <span className="text-lg font-bold text-slate-800">Menu</span>
+                                <p className="text-xs font-medium text-slate-500 truncate max-w-[220px]">{onlineUserName}</p>
+                            </div>
                         </div>
                         <div className="flex flex-col gap-2 p-4 flex-1">
                             {visibleNavLinks.map((link) => {

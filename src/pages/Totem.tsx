@@ -122,10 +122,10 @@ export default function Totem() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const totemId = searchParams.get('totemId');
-  const [unit, setUnit] = useState<Unit | null>(null);
+  const [unit] = useState<Unit | null>(null);
   const [totem, setTotem] = useState<Totem | null>(null);
   const [services, setServices] = useState<Service[]>([]);
-  const [priorityTypes, setPriorityTypes] = useState<PriorityType[]>([]);
+  const [priorityTypes] = useState<PriorityType[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
   const [selectedPriority, setSelectedPriority] = useState<string | null>(null);
@@ -211,14 +211,7 @@ export default function Totem() {
     return () => clearTimeout(timer);
   }, [outputMode, ticketNumber]);
 
-  const fetchUnit = async (id: number) => {
-    try {
-      // removed: fetch list of units is unnecessary for totem-only view
-      // keep unit state in case server provides unit info via totem endpoint
-    } catch (error) {
-      console.error('Error fetching unit:', error);
-    }
-  };
+  
 
   const fetchServices = async () => {
     try {
@@ -234,14 +227,7 @@ export default function Totem() {
     }
   };
 
-  const fetchPriorityTypes = async () => {
-    try {
-      // priority types removed from initial load to reduce requests
-      // we keep the state so the UI can operate with default 'normal' option
-    } catch (error) {
-      console.error('Error fetching priority types:', error);
-    }
-  };
+
 
   const handleGenerateTicket = async () => {
     if (!selectedService || selectedService.id === undefined || selectedPriority === null) return;
