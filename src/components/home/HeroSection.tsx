@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Sparkles, ArrowRight, Zap } from 'lucide-react';
+import { Sparkles, ArrowRight, Zap, MonitorSmartphone } from 'lucide-react';
 import { readKey } from '@/utils/storage';
 import { syncPermissions } from '@/utils/authPermissions';
 
@@ -21,9 +21,15 @@ function matchesQuickAccessRoute(permission: string) {
   return normalizedPermission === '/quick-access' || normalizedPermission.startsWith('/quick-access/');
 }
 
+function matchesTotemSelectionRoute(permission: string) {
+  const normalizedPermission = normalizeRoute(permission);
+  return normalizedPermission === '/totem-selection' || normalizedPermission.startsWith('/totem-selection/');
+}
+
 export function HeroSection() {
   const [canAccessAdmin, setCanAccessAdmin] = useState<boolean | null>(null);
   const [canAccessQuickAccess, setCanAccessQuickAccess] = useState<boolean | null>(null);
+  const [canAccessTotemSelection, setCanAccessTotemSelection] = useState<boolean | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -42,16 +48,24 @@ export function HeroSection() {
         }
       }
 
+      if (Array.isArray(cachedPermissions) && cachedPermissions.some((permission) => typeof permission === 'string' && matchesTotemSelectionRoute(permission))) {
+        if (!cancelled) {
+          setCanAccessTotemSelection(true);
+        }
+      }
+
       try {
         const permissions = await syncPermissions(false);
         if (!cancelled) {
           setCanAccessAdmin(Array.isArray(permissions) && permissions.some((permission) => matchesAdminRoute(permission)));
           setCanAccessQuickAccess(Array.isArray(permissions) && permissions.some((permission) => matchesQuickAccessRoute(permission)));
+          setCanAccessTotemSelection(Array.isArray(permissions) && permissions.some((permission) => matchesTotemSelectionRoute(permission)));
         }
       } catch {
         if (!cancelled) {
           setCanAccessAdmin(false);
           setCanAccessQuickAccess(false);
+          setCanAccessTotemSelection(false);
         }
       }
     }
@@ -94,7 +108,7 @@ export function HeroSection() {
           </p>
 
           {/* CTA Buttons */}
-          <div className="flex flex-col sm:flex-row gap-4 justify-center items-center mb-16">
+          <div className="flex flex-col sm:flex-row gap-4 justify-center items-center mb-16 flex-wrap">
             {canAccessAdmin === true && (
               <Link to="/admin">
                 <Button size="lg" className="h-14 px-8 text-lg bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 shadow-lg shadow-blue-500/30 group">
@@ -108,6 +122,14 @@ export function HeroSection() {
                 <Button size="lg" variant="outline" className="h-14 px-8 text-lg border-2 border-slate-300 hover:border-blue-600 hover:text-blue-600">
                   <Zap className="mr-2 w-5 h-5" />
                   Acesso Rápido
+                </Button>
+              </Link>
+            )}
+            {canAccessTotemSelection === true && (
+              <Link to="/totem-selection">
+                <Button size="lg" variant="outline" className="h-14 px-8 text-lg border-2 border-slate-300 hover:border-green-600 hover:text-green-600">
+                  <MonitorSmartphone className="mr-2 w-5 h-5" />
+                  Configurar Totem
                 </Button>
               </Link>
             )}

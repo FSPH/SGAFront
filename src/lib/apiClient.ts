@@ -5,13 +5,16 @@
  */
 
 interface FetchOptions extends RequestInit {
-  // Add custom options here if needed, like automatic authentication tokens
+  // When true, do not redirect to login on auth-related API responses.
+  skipAuthRedirect?: boolean;
 }
 
 export async function apiClient<T>(
   url: string,
   options: FetchOptions = {}
 ): Promise<T> {
+  const { skipAuthRedirect = false, ...requestOptions } = options;
+
   const defaultHeaders = {
     'Content-Type': 'application/json',
     Accept: 'application/json',
@@ -19,10 +22,10 @@ export async function apiClient<T>(
 
   const config: RequestInit = {
     credentials: 'include',
-    ...options,
+    ...requestOptions,
     headers: {
       ...defaultHeaders,
-      ...options.headers,
+      ...requestOptions.headers,
     },
   };
 
@@ -60,7 +63,7 @@ export async function apiClient<T>(
 
     if (!response.ok) {
       // handle auth-related codes
-      if (response.status === 401 || response.status === 503) {
+      if (!skipAuthRedirect && (response.status === 401 || response.status === 503)) {
         try {
           // clear session cache and redirect to login
           sessionStorage.removeItem('_upf');

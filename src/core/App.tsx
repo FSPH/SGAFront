@@ -68,7 +68,7 @@ export default function App() {
 
   useEffect(() => {
     (async () => {
-    const publicPrefixes = ['/display', '/totem', '/admin/totems'];
+    const publicPrefixes = ['/display', '/totem', '/admin/totems', '/totem-selection'];
       const path = window.location.pathname || '/';
       const isPublic = publicPrefixes.some(p => path === p || path.startsWith(p + '/'));
 
@@ -112,7 +112,7 @@ export default function App() {
           <Route path="/403" element={<ForbiddenPage />} />
           <Route path="/" element={<ProtectedRoute requiredPath="/"><HomePage /></ProtectedRoute>} />
           <Route path="/quick-access" element={<ProtectedRoute requiredPath="/quick-access"><QuickAccessPage /></ProtectedRoute>} />
-          <Route path="/totem-selection" element={<ProtectedRoute requiredPath="/totem-selection"><TotemSelectionPage /></ProtectedRoute>} />
+          <Route path="/totem-selection" element={<TotemSelectionPage />} />
           <Route path="/totem" element={<TotemPage />} />
           <Route path="/totem/:unitId" element={<TotemPage />} />
           <Route path="/display" element={<DisplayPanelsListPage />} />

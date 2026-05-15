@@ -154,7 +154,7 @@ export default function Totem() {
 
   const fetchTotem = async (id: number) => {
     try {
-      const data = await apiClient<Totem>(`/api/admin/totems/${id}`);
+      const data = await apiClient<Totem>(`/api/admin/totems/${id}`, { skipAuthRedirect: true });
       setTotem(data);
     } catch (error) {
       console.error('Error fetching totem:', error);
