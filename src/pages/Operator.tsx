@@ -50,6 +50,8 @@ interface Room {
   room_type: string;
   unit_id: number;
   max_capacity?: number;
+  is_occupied?: number;
+  operator_id?: number | null;
 }
 
 interface QueueTicket {
@@ -142,9 +144,31 @@ export default function Operator() {
 
   const roomIdRef = useRef(selectedRoom);
 
+  const releaseRoom = async (roomId: number) => {
+    const userId = getUserId();
+    if (!userId) return;
+    try {
+      await apiClient(`/api/operator/rooms/${roomId}/release`, {
+        method: 'POST',
+        body: JSON.stringify({ user_id: userId }),
+      });
+    } catch (e) {
+      console.error('Erro ao liberar sala:', e);
+    }
+  };
+
   useEffect(() => {
     roomIdRef.current = selectedRoom;
   }, [selectedRoom]);
+
+  // Release room on unmount
+  useEffect(() => {
+    return () => {
+      if (roomIdRef.current) {
+        releaseRoom(roomIdRef.current);
+      }
+    };
+  }, []);
 
   const { isConnected } = useWebSocket((message) => {
     if (!belongsToCurrentOperator(message, operatorUserIdStr)) {
@@ -204,6 +228,15 @@ export default function Operator() {
     fetchRooms();
   }, []);
 
+  // Polling para manter as salas atualizadas e sumirem em tempo real caso outro ocupe
+  useEffect(() => {
+    if (!selectedRoom) {
+      const interval = setInterval(() => {
+        fetchRooms();
+      }, 5000); // Atualiza a lista a cada 5 segundos
+      return () => clearInterval(interval);
+    }
+  }, [selectedRoom]);
 
   useEffect(() => {
     if (selectedRoom) {
@@ -471,9 +504,9 @@ export default function Operator() {
 
   if (!selectedRoom) {
     const filteredServices = selectedUnit ? services.filter(s => s.unit_id === selectedUnit) : [];
-    // Agora mostramos todas as salas da unidade, mesmo as não vinculadas ao serviço no Admin
+   
     const filteredRooms = selectedUnit 
-      ? rooms.filter(r => r.unit_id === selectedUnit).sort((a, b) => a.name.localeCompare(b.name))
+      ? rooms.filter(r => r.unit_id === selectedUnit && (r.is_occupied !== 1 || r.operator_id === operatorUserId)).sort((a, b) => a.name.localeCompare(b.name))
       : [];
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-900 to-slate-900 p-4 md:p-8 flex items-center justify-center relative">
@@ -510,6 +543,7 @@ export default function Operator() {
                   <Select
                     value={selectedUnit?.toString() || ''}
                     onValueChange={(value) => {
+                      if (selectedRoom) releaseRoom(selectedRoom);
                       setSelectedUnit(parseInt(value));
                       setSelectedService(null);
                       setSelectedRoom(null);
@@ -540,6 +574,7 @@ export default function Operator() {
                     <Select
                       value={selectedService?.toString() || ''}
                       onValueChange={(value) => {
+                        if (selectedRoom) releaseRoom(selectedRoom);
                         setSelectedService(parseInt(value));
                         setSelectedRoom(null);
                       }}
@@ -567,7 +602,31 @@ export default function Operator() {
                       </div>
                       <label className="text-lg font-bold text-gray-800 uppercase tracking-wide">Selecione a Sala/Guichê</label>
                     </div>
-                    <Select onValueChange={(value) => setSelectedRoom(parseInt(value))}>
+                    <Select 
+                      value={selectedRoom?.toString() || ''}
+                      onValueChange={async (value) => {
+                        const roomId = parseInt(value);
+                        const userId = requireOperatorUserId();
+                        if (userId === null) return;
+                        
+                        try {
+                          await apiClient(`/api/operator/rooms/${roomId}/claim`, {
+                            method: 'POST',
+                            body: JSON.stringify({ user_id: userId }),
+                          });
+                          setSelectedRoom(roomId);
+                        } catch (error: any) {
+                          showAlert({
+                            title: 'Sala Indisponível',
+                            description: error.message || 'Esta sala já está sendo utilizada por outro operador.',
+                            type: 'error'
+                          });
+                          setSelectedRoom(null);
+                          
+                          fetchRooms();
+                        }
+                      }}
+                    >
                       <SelectTrigger className="relative h-16 text-lg border-2 border-green-200 hover:border-green-400 focus:border-green-500 transition-all bg-gradient-to-r from-green-50 to-white shadow-md hover:shadow-lg pl-14">
                         <DoorOpen className="absolute left-4 w-6 h-6 text-green-500" />
                         <SelectValue placeholder="Escolha seu guichê/sala" />
@@ -586,6 +645,7 @@ export default function Operator() {
             </CardContent>
           </Card>
         </div>
+        {alertModal}
       </div>
     );
   }
@@ -636,6 +696,7 @@ export default function Operator() {
                 variant="outline"
                 size="sm"
                 onClick={() => {
+                  if (selectedRoom) releaseRoom(selectedRoom);
                   setSelectedRoom(null);
                   setSelectedService(null);
                   setSelectedUnit(null);
@@ -880,7 +941,7 @@ export default function Operator() {
                         <p className="text-sm font-black uppercase tracking-widest">Sem registros</p>
                       </div>
                     ) : history.map((h, i) => {
-                      const historyStatus = String(h.history_status ?? h.status ?? '').toLowerCase();
+                      const historyStatus = String(h.history_status || h.status || '').toLowerCase();
                       const isConcluded = historyStatus === 'finished' || historyStatus === 'finishing';
                       const isAbsent = historyStatus === 'absent';
 
