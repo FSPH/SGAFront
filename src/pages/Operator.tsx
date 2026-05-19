@@ -70,33 +70,6 @@ interface CurrentTicket extends QueueTicket {
   paused_at: string | null;
 }
 
-function extractMessageUserId(source: any): string | null {
-  const candidates = [
-    source?.user_id,
-    source?.userId,
-    source?.operator_id,
-    source?.operatorId,
-    source?.user?.id,
-    source?.operator?.id,
-  ];
-
-  for (const candidate of candidates) {
-    if (candidate === null || candidate === undefined || candidate === '') continue;
-    if (typeof candidate === 'number' || typeof candidate === 'string') {
-      return String(candidate);
-    }
-  }
-
-  return null;
-}
-
-function belongsToCurrentOperator(source: any, currentUserId: string | null): boolean {
-  if (!currentUserId) return true;
-  const messageUserId = extractMessageUserId(source);
-  if (!messageUserId) return true;
-  return messageUserId === currentUserId;
-}
-
 function toFirstTwoNames(value: string): string {
   const parts = value
     .trim()
@@ -171,10 +144,6 @@ export default function Operator() {
   }, []);
 
   const { isConnected } = useWebSocket((message) => {
-    if (!belongsToCurrentOperator(message, operatorUserIdStr)) {
-      return;
-    }
-
     if (['ticket_created', 'ticket_called', 'ticket_finished', 'ticket_next_step', 'ticket_started'].includes(message.type)) {
       fetchState();
     }
@@ -280,27 +249,22 @@ export default function Operator() {
     if (!selectedRoom) return;
     try {
       const params = new URLSearchParams({ room_id: String(selectedRoom) });
-      if (operatorUserIdStr) {
-        params.set('user_id', operatorUserIdStr);
-      }
 
       const data = await apiClient<any>(`/api/operator/state?${params.toString()}`);
-      const currentTickets = Array.isArray(data.currentTickets)
-        ? data.currentTickets.filter((ticket: any) => belongsToCurrentOperator(ticket, operatorUserIdStr))
-        : [];
+      const currentTicketsData = Array.isArray(data.currentTickets) ? data.currentTickets : [];
 
-      if (currentTickets.length > 0) {
-        setCurrentTickets(currentTickets);
+      if (currentTicketsData.length > 0) {
+        setCurrentTickets(currentTicketsData);
         setActiveTicketId(prev => {
-          const exists = currentTickets.find((ticket: any) => ticket.id === prev);
-          return exists ? prev : currentTickets[0].id;
+          const exists = currentTicketsData.find((ticket: any) => ticket.id === prev);
+          return exists ? prev : currentTicketsData[0].id;
         });
       } else {
         setCurrentTickets([]);
         setActiveTicketId(null);
       }
-      setQueue(Array.isArray(data.queue) ? data.queue.filter((ticket: any) => belongsToCurrentOperator(ticket, operatorUserIdStr)) : []);
-      setHistory(Array.isArray(data.history) ? data.history.filter((ticket: any) => belongsToCurrentOperator(ticket, operatorUserIdStr)) : []);
+      setQueue(Array.isArray(data.queue) ? data.queue : []);
+      setHistory(Array.isArray(data.history) ? data.history : []);
       
       // Update today stats from server
       if (data.stats) {
@@ -634,7 +598,7 @@ export default function Operator() {
                       <SelectContent>
                         {filteredRooms.map((room) => (
                           <SelectItem key={room.id} value={room.id.toString()} className="text-lg py-4 cursor-pointer">
-                            {room.name} ({room.room_type})
+                            {room.name} ({room.room_type}) {room.is_occupied === 1 && room.operator_id !== operatorUserId ? '— Ocupada (Visual)' : ''}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -889,7 +853,7 @@ export default function Operator() {
             </div>
 
             <div className="lg:col-span-1 flex flex-col gap-6">
-              <Card className="border-0 shadow-2xl bg-white/95 backdrop-blur overflow-hidden flex flex-col h-full">
+              <Card className="border-0 shadow-2xl bg-white/95 backdrop-blur overflow-hidden flex flex-col">
                 <CardHeader className="bg-gradient-to-r from-purple-600 to-pink-600 text-white py-4 md:py-5 px-4 md:px-6 shrink-0">
                   <CardTitle className="text-xl flex items-center justify-between">
                     <div className="flex items-center gap-3"><Users className="w-6 h-6" /> <span>Fila de Espera</span></div>
@@ -934,7 +898,7 @@ export default function Operator() {
                 </CardHeader>
                 <div className="relative flex-1 min-h-0">
                   <div className="absolute inset-x-0 top-0 h-4 bg-gradient-to-b from-white to-transparent z-10 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity" />
-                  <CardContent className="p-4 max-h-[480px] overflow-y-auto space-y-3 custom-scrollbar pb-12">
+                  <CardContent className="p-4 max-h-[480px] overflow-y-auto space-y-4 custom-scrollbar pb-10">
                     {history.length === 0 ? (
                       <div className="flex flex-col items-center justify-center py-16 text-gray-300">
                         <Activity className="w-12 h-12 mb-2 opacity-20" />
@@ -942,7 +906,6 @@ export default function Operator() {
                       </div>
                     ) : history.map((h, i) => {
                       const historyStatus = String(h.history_status || h.status || '').toLowerCase();
-                      const isConcluded = historyStatus === 'finished' || historyStatus === 'finishing';
                       const isAbsent = historyStatus === 'absent';
 
                       return (
@@ -954,14 +917,12 @@ export default function Operator() {
                           <Badge
                             variant="secondary"
                             className={`font-black text-[9px] uppercase px-2 py-1 rounded-md shrink-0 border-0 ${
-                              isConcluded
-                                ? 'bg-emerald-100 text-emerald-700'
-                                : isAbsent
+                              isAbsent
                                   ? 'bg-rose-100 text-rose-700'
-                                  : 'bg-amber-100 text-amber-700'
+                                  : 'bg-emerald-100 text-emerald-700'
                             }`}
                           >
-                            {isConcluded ? 'Concluído' : isAbsent ? 'Ausente' : 'Em andamento'}
+                            {isAbsent ? 'Ausente' : 'Finalizado'}
                           </Badge>
                         </div>
                       );

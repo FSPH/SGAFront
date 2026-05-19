@@ -125,7 +125,7 @@ export default function Totem() {
   const [unit] = useState<Unit | null>(null);
   const [totem, setTotem] = useState<Totem | null>(null);
   const [services, setServices] = useState<Service[]>([]);
-  const [priorityTypes] = useState<PriorityType[]>([]);
+  const [priorityTypes, setPriorityTypes] = useState<PriorityType[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
   const [selectedPriority, setSelectedPriority] = useState<string | null>(null);
@@ -150,6 +150,7 @@ export default function Totem() {
   useEffect(() => {
     if (totemId) fetchTotem(parseInt(totemId));
     fetchServices();
+    fetchPriorityTypes();
   }, [unitId, totemId]);
 
   const fetchTotem = async (id: number) => {
@@ -158,6 +159,15 @@ export default function Totem() {
       setTotem(data);
     } catch (error) {
       console.error('Error fetching totem:', error);
+    }
+  };
+
+  const fetchPriorityTypes = async () => {
+    try {
+      const data = await apiClient<PriorityType[]>('/api/admin/priority-types', { skipAuthRedirect: true });
+      setPriorityTypes(data);
+    } catch (error) {
+      console.error('Error fetching priority types:', error);
     }
   };
 
