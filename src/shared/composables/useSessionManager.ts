@@ -12,6 +12,13 @@ export function useSessionManager(opts: Options = {}) {
   const intervalRef = useRef<number | null>(null);
 
   useEffect(() => {
+    // Prevent validation and logout on pure public routes (display/totem)
+    const publicPrefixes = ['/display', '/totem', '/admin/totems'];
+    const path = window.location.pathname || '/';
+    const isPublic = publicPrefixes.some(p => path === p || path.startsWith(p + '/'));
+
+    if (isPublic) return; // Do not boot session manager for these routes
+
     // Periodic backend session validation only. Removed idle/inactivity logout.
     intervalRef.current = window.setInterval(async () => {
       try {

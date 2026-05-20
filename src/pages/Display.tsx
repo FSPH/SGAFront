@@ -104,6 +104,7 @@ export default function Display() {
   }, [data?.currentCall, audioEnabled]);
 
   const speak = (ticket: any) => {
+<<<<<<< HEAD
     // 1. Toca a campainha universal primeiro (HTML5 Audio clássico)
     // Esse formato é suportado por praticamente 100% das TVs
     try {
@@ -118,6 +119,16 @@ export default function Display() {
     if (!('speechSynthesis' in window)) {
       console.warn("Speech Synthesis não suportado neste navegador de TV.");
       return; // Se não suportar, a campainha já tocou, o que é suficiente para alertar.
+=======
+    // 1. Fallback: Tocar o som da campainha MP3
+    const chime = new Audio('/chamada.mp3');
+    chime.volume = 1.0;
+    chime.play().catch(e => console.warn("Erro ao tocar mp3 de campainha:", e));
+
+    if (!('speechSynthesis' in window)) {
+      console.warn("Speech Synthesis não suportado neste navegador. Apenas a campainha tocará.");
+      return;
+>>>>>>> fe133ba (Feat: add audio chime functionality and improve session management for public routes)
     }
 
     // Cancelar falas anteriores para não encavalar
@@ -126,7 +137,26 @@ export default function Display() {
     const text = `Senha ${ticket.ticket_number}. Dirija-se ${ticket.room_type === 'guiche' ? 'ao' : 'à'} ${ticket.room_name || 'recepção'}.`;
     console.log("📢 Chamando voz:", text);
 
+<<<<<<< HEAD
     // Disparar a voz com um pequeno delay para não atropelar a campainha
+=======
+    const utterance = new SpeechSynthesisUtterance(text);
+    
+    // Tentar encontrar uma voz pt-BR de qualidade se disponível
+    const voices = window.speechSynthesis.getVoices();
+    const brVoice = voices.find(v => v.lang.includes('pt-BR')) || voices.find(v => v.lang.includes('pt'));
+    
+    if (brVoice) {
+      utterance.voice = brVoice;
+    }
+    
+    utterance.lang = 'pt-BR';
+    utterance.rate = 0.85; // Levemente mais lento para clareza em ambientes amplos
+    utterance.pitch = 1.0;
+    utterance.volume = 1.0;
+
+    // 2. Disparar a voz do navegador (com pequeno delay para não atropelar a campainha mp3)
+>>>>>>> fe133ba (Feat: add audio chime functionality and improve session management for public routes)
     setTimeout(() => {
       const utterance = new SpeechSynthesisUtterance(text);
       
@@ -146,7 +176,11 @@ export default function Display() {
       utterance.volume = 1.0;
 
       window.speechSynthesis.speak(utterance);
+<<<<<<< HEAD
     }, 1500); // 1.5s de delay para o "ding-dong" tocar primeiro
+=======
+    }, 1500); 
+>>>>>>> fe133ba (Feat: add audio chime functionality and improve session management for public routes)
   };
 
   if (loading) {
@@ -393,10 +427,17 @@ export default function Display() {
           <button
             onClick={() => {
               setAudioEnabled(true);
-              // Test speech to "wake up" the engine
-              const utterance = new SpeechSynthesisUtterance("Sistema pronto");
-              utterance.volume = 0; // Silent test
-              window.speechSynthesis.speak(utterance);
+              // Test speech and mp3 to "wake up" the engine and test volume
+              const testChime = new Audio('/chamada.mp3');
+              testChime.play().catch(() => {});
+              
+              if ('speechSynthesis' in window) {
+                setTimeout(() => {
+                  const utterance = new SpeechSynthesisUtterance("Sistema pronto");
+                  utterance.volume = 0; // Silent test
+                  window.speechSynthesis.speak(utterance);
+                }, 1500);
+              }
             }}
             className="px-12 py-5 bg-gradient-to-r from-blue-600 to-blue-700 text-white text-2xl font-bold rounded-2xl shadow-2xl hover:scale-105 active:scale-95 transition-all"
           >

@@ -75,14 +75,6 @@ export default function App() {
       if (isPublic) {
         // allow rendering public routes immediately and try restoring session in background
         setReady(true);
-        try {
-          const ok = await restoreSession();
-          if (ok) {
-            try { await syncPermissions(false); } catch (e) { /* ignore */ }
-          }
-        } catch (e) {
-          // ignore
-        }
         return;
       }
 

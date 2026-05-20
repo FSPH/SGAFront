@@ -156,14 +156,20 @@ export default function Operator() {
 
     if (activeTicket?.status === 'in_service' && activeTicket.started_at) {
       interval = setInterval(() => {
-        const start = new Date(activeTicket.started_at!).getTime();
+        let startedAtStr = activeTicket.started_at!;
+        if (!startedAtStr.includes('T') && !startedAtStr.includes('Z')) startedAtStr = startedAtStr.replace(' ', 'T') + 'Z';
+        const start = new Date(startedAtStr).getTime();
         const now = new Date().getTime();
-        setServiceTime(Math.floor((now - start) / 1000));
+        setServiceTime(Math.max(0, Math.floor((now - start) / 1000)));
       }, 1000);
     } else if (activeTicket?.status === 'paused' && activeTicket.started_at && activeTicket.paused_at) {
-      const start = new Date(activeTicket.started_at).getTime();
-      const end = new Date(activeTicket.paused_at).getTime();
-      setServiceTime(Math.floor((end - start) / 1000));
+      let startedAtStr = activeTicket.started_at;
+      if (!startedAtStr.includes('T') && !startedAtStr.includes('Z')) startedAtStr = startedAtStr.replace(' ', 'T') + 'Z';
+      let pausedAtStr = activeTicket.paused_at;
+      if (!pausedAtStr.includes('T') && !pausedAtStr.includes('Z')) pausedAtStr = pausedAtStr.replace(' ', 'T') + 'Z';
+      const start = new Date(startedAtStr).getTime();
+      const end = new Date(pausedAtStr).getTime();
+      setServiceTime(Math.max(0, Math.floor((end - start) / 1000)));
     } else {
       setServiceTime(0);
     }
@@ -254,7 +260,20 @@ export default function Operator() {
       const currentTicketsData = Array.isArray(data.currentTickets) ? data.currentTickets : [];
 
       if (currentTicketsData.length > 0) {
-        setCurrentTickets(currentTicketsData);
+        setCurrentTickets(prev => {
+          return currentTicketsData.map((newT: any) => {
+            const oldT = prev.find(pt => pt.id === newT.id);
+            if (oldT && oldT.status === 'in_service' && newT.status === 'in_service' && !newT.started_at) {
+              return { ...newT, started_at: oldT.started_at };
+            }
+            if (oldT && oldT.status === 'paused' && newT.status === 'paused' && (!newT.paused_at || !newT.started_at)) {
+              return { ...newT, started_at: newT.started_at || oldT.started_at, paused_at: newT.paused_at || oldT.paused_at };
+            }
+            // Protect against timezones if the server sends a timezone-less string we might need to fix it?
+            // Actually, just returning what we have is better if server drops it.
+            return newT;
+          });
+        });
         setActiveTicketId(prev => {
           const exists = currentTicketsData.find((ticket: any) => ticket.id === prev);
           return exists ? prev : currentTicketsData[0].id;
