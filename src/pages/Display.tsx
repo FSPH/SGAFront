@@ -3,6 +3,7 @@ import { useParams } from 'react-router';
 import { Volume2, Wifi, Users, Clock } from 'lucide-react';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { DisplayState, TicketType } from '@/shared/types';
+import { apiClient } from '@/lib/apiClient';
 
 // Helper for TTS persistence
 const setSpokenId = (id: number) => localStorage.setItem('sga_last_spoken_id', id.toString());
@@ -59,10 +60,7 @@ export default function Display() {
     try {
       // Adicionamos um timestamp para evitar cache do navegador (Cache Busting)
       const url = panelId ? `/api/display/${panelId}?t=${Date.now()}` : `/api/display?t=${Date.now()}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('Falha ao buscar dados');
-      const json: DisplayState = await res.json();
-
+      const json = await apiClient<DisplayState>(url);
       setData(json);
       setLoading(false);
     } catch (err) {

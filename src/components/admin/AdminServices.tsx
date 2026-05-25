@@ -120,11 +120,7 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, o
   const handleSaveServiceRooms = async () => {
     if (!selectedService || selectedService.id === undefined) return;
     try {
-      await fetch(`/api/admin/services/${selectedService.id}/rooms`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ room_ids: serviceRoomIds }),
-      });
+      await adminService.saveServiceRooms(selectedService.id, serviceRoomIds);
       setOpenDialog(null);
       setSelectedService(null);
       setServiceRoomIds([]);

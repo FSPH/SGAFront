@@ -103,7 +103,7 @@ export default function AdminTotems() {
       'Tem certeza que deseja excluir este totem?',
       async () => {
         try {
-          await fetch(`/api/admin/totems/${id}`, { method: 'DELETE' });
+          await apiClient(`/api/admin/totems/${id}`, { method: 'DELETE' });
           fetchData();
         } catch (error) {
           console.error('Error deleting totem:', error);
