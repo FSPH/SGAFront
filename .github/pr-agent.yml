@@ -1,0 +1,11 @@
+pr_reviewer:
+  extra_instructions: >
+    Faça reviews em português.
+    Analise React, TypeScript,
+    arquitetura, segurança e performance.
+
+pr_description:
+  publish_description_as_comment: true
+
+pr_code_suggestions:
+  num_code_suggestions: 5
