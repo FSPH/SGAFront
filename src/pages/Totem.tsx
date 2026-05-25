@@ -41,6 +41,7 @@ interface Totem {
   id: number;
   name: string;
   unit_id: number;
+  services?: number[];
 }
 
 declare global {
@@ -131,6 +132,14 @@ export default function Totem() {
 
   const selectedService = services.find(s => s.id === selectedServiceId);
   const [showPriorityModal, setShowPriorityModal] = useState(false);
+
+  // Opção A: Se o totem tem serviços específicos vinculados, exibe só eles. Se não, exibe todos da unidade.
+  const displayServices = services.filter(service => {
+    if (totem?.services && totem.services.length > 0) {
+      return service.id !== undefined && totem.services.includes(service.id);
+    }
+    return true;
+  });
   const [ticketNumber, setTicketNumber] = useState('');
   const [ticketId, setTicketId] = useState<number | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -352,7 +361,7 @@ export default function Totem() {
                 Escolha o Serviço
               </h3>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                {services.map((service) => {
+                {displayServices.map((service) => {
                   const Icon = iconMap[service.name] || Headphones;
                   const isSelected = selectedService?.id === service.id;
                   return (

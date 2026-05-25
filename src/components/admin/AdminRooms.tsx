@@ -172,7 +172,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
               <Select value={formData.unit_id?.toString()} onValueChange={(v) => setFormData({ ...formData, unit_id: parseInt(v) })}>
                 <SelectTrigger><SelectValue placeholder="Selecione..." /></SelectTrigger>
                 <SelectContent>
-                  {units.map(u => <SelectItem key={u.id} value={u.id.toString()}>{u.name}</SelectItem>)}
+                  {units.map(u => <SelectItem key={u.id} value={u.id?.toString() || ''}>{u.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>

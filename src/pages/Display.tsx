@@ -3,6 +3,7 @@ import { useParams } from 'react-router';
 import { Volume2, Wifi, Users, Clock } from 'lucide-react';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { DisplayState, TicketType } from '@/shared/types';
+import { apiClient } from '@/lib/apiClient';
 
 // Helper for TTS persistence
 const setSpokenId = (id: number) => localStorage.setItem('sga_last_spoken_id', id.toString());
@@ -59,10 +60,7 @@ export default function Display() {
     try {
       // Adicionamos um timestamp para evitar cache do navegador (Cache Busting)
       const url = panelId ? `/api/display/${panelId}?t=${Date.now()}` : `/api/display?t=${Date.now()}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('Falha ao buscar dados');
-      const json: DisplayState = await res.json();
-
+      const json = await apiClient<DisplayState>(url);
       setData(json);
       setLoading(false);
     } catch (err) {
@@ -104,9 +102,20 @@ export default function Display() {
   }, [data?.currentCall, audioEnabled]);
 
   const speak = (ticket: any) => {
+    // 1. Toca a campainha universal primeiro (HTML5 Audio clássico)
+    // Esse formato é suportado por praticamente 100% das TVs
+    try {
+      const bell = new Audio('/ding.mp3');
+      bell.volume = 1.0;
+      bell.play().catch(e => console.warn("Auto-play da campainha bloqueado:", e));
+    } catch (err) {
+      console.error("Erro ao instanciar campainha:", err);
+    }
+
+    // 2. Tenta a voz (Texto para Fala) caso o navegador suporte
     if (!('speechSynthesis' in window)) {
-      console.warn("Speech Synthesis não suportado neste navegador.");
-      return;
+      console.warn("Speech Synthesis não suportado neste navegador de TV.");
+      return; // Se não suportar, a campainha já tocou, o que é suficiente para alertar.
     }
 
     // Cancelar falas anteriores para não encavalar
@@ -115,25 +124,27 @@ export default function Display() {
     const text = `Senha ${ticket.ticket_number}. Dirija-se ${ticket.room_type === 'guiche' ? 'ao' : 'à'} ${ticket.room_name || 'recepção'}.`;
     console.log("📢 Chamando voz:", text);
 
-    const utterance = new SpeechSynthesisUtterance(text);
-    
-    // Tentar encontrar uma voz pt-BR de qualidade se disponível
-    const voices = window.speechSynthesis.getVoices();
-    const brVoice = voices.find(v => v.lang.includes('pt-BR')) || voices.find(v => v.lang.includes('pt'));
-    
-    if (brVoice) {
-      utterance.voice = brVoice;
-    }
-    
-    utterance.lang = 'pt-BR';
-    utterance.rate = 0.85; // Levemente mais lento para clareza em ambientes amplos
-    utterance.pitch = 1.0;
-    utterance.volume = 1.0;
-
-    // Disparar
+    // Disparar a voz com um pequeno delay para não atropelar a campainha
     setTimeout(() => {
+      const utterance = new SpeechSynthesisUtterance(text);
+      
+      // Tenta buscar as vozes. Se estiver vazio, não definimos nenhuma e deixamos
+      // o Android usar a voz padrão do sistema dele.
+      const voices = window.speechSynthesis.getVoices();
+      if (voices.length > 0) {
+        const brVoice = voices.find(v => v.lang.includes('pt-BR')) || voices.find(v => v.lang.includes('pt'));
+        if (brVoice) {
+          utterance.voice = brVoice;
+        }
+      }
+      
+      utterance.lang = 'pt-BR';
+      utterance.rate = 0.85; // Levemente mais lento para clareza
+      utterance.pitch = 1.0;
+      utterance.volume = 1.0;
+
       window.speechSynthesis.speak(utterance);
-    }, 100); // Pequeno delay após o cancel() para estabilidade
+    }, 1500); // 1.5s de delay para o "ding-dong" tocar primeiro
   };
 
   if (loading) {
@@ -407,8 +418,8 @@ export default function Display() {
           :root { font-size: 32px; }
         }
 
-        @media (max-width: 1024px) {
-          .display-grid { grid-template-columns: 1fr; overflow-y: auto !important; }
+        @media (max-width: 1024px) and (orientation: portrait) {
+          .display-grid { grid-template-columns: 1fr !important; overflow-y: auto !important; }
           .left-panel { height: auto !important; min-height: 80vh; }
           .right-panel { height: auto !important; }
         }

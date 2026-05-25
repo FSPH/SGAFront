@@ -3,7 +3,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Copy, ExternalLink, MonitorSmartphone, Check, Plus, Trash2, Terminal } from 'lucide-react';
+import { Copy, ExternalLink, MonitorSmartphone, Check, Plus, Trash2, Terminal, Settings } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { apiClient } from '@/lib/apiClient';
 import { useAlert } from '@/hooks/useAlert';
 
@@ -28,6 +29,7 @@ interface Totem {
   id: number;
   name: string;
   unit_id: number;
+  services?: number[];
 }
 
 export default function AdminTotems() {
@@ -37,7 +39,9 @@ export default function AdminTotems() {
   const [newTotemNames, setNewTotemNames] = useState<Record<number, string>>({});
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
-  const { confirm, alertModal } = useAlert();
+  const [manageTotem, setManageTotem] = useState<Totem | null>(null);
+  const [selectedServices, setSelectedServices] = useState<number[]>([]);
+  const { confirm, alertModal, showAlert } = useAlert();
 
   useEffect(() => {
     fetchData();
@@ -66,9 +70,8 @@ export default function AdminTotems() {
     if (!name?.trim()) return;
 
     try {
-      await fetch('/api/admin/totems', {
+      await apiClient('/api/admin/totems', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ unit_id: unitId, name })
       });
       setNewTotemNames(prev => ({ ...prev, [unitId]: '' }));
@@ -78,13 +81,29 @@ export default function AdminTotems() {
     }
   };
 
+  const handleSaveTotemServices = async () => {
+    if (!manageTotem) return;
+    try {
+      await apiClient(`/api/admin/totems/${manageTotem.id}/services`, {
+        method: 'POST',
+        body: JSON.stringify({ service_ids: selectedServices })
+      });
+      setManageTotem(null);
+      fetchData();
+      showAlert({ title: 'Sucesso', description: 'Serviços vinculados com sucesso!', type: 'success' });
+    } catch (error) {
+      console.error(error);
+      showAlert({ title: 'Erro', description: 'Não foi possível salvar os serviços.', type: 'error' });
+    }
+  };
+
   const handleDeleteTotem = (id: number) => {
     confirm(
       'Confirmar Exclusão',
       'Tem certeza que deseja excluir este totem?',
       async () => {
         try {
-          await fetch(`/api/admin/totems/${id}`, { method: 'DELETE' });
+          await apiClient(`/api/admin/totems/${id}`, { method: 'DELETE' });
           fetchData();
         } catch (error) {
           console.error('Error deleting totem:', error);
@@ -162,40 +181,82 @@ export default function AdminTotems() {
 
                   <CardContent className="pt-6 flex-1 flex flex-col space-y-6">
                     {/* Totems Management */}
-                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
-                      <h4 className="text-sm font-bold text-slate-700 mb-4 flex items-center gap-2">
-                        <Terminal className="w-4 h-4" /> Terminais (Totems)
-                      </h4>
+                    <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200">
+                      <div className="flex flex-col gap-4 mb-6">
+                        <h4 className="text-base font-black text-slate-800 flex items-center gap-2 uppercase tracking-wide">
+                          <Terminal className="w-5 h-5 text-blue-600" /> Terminais (Totems)
+                        </h4>
+                        <div className="flex gap-2">
+                          <Input 
+                            placeholder="Nome do Novo Totem (Ex: Totem Principal)" 
+                            value={newTotemNames[unit.id] || ''}
+                            onChange={(e) => setNewTotemNames(prev => ({ ...prev, [unit.id]: e.target.value }))}
+                            className="h-11 text-base shadow-sm"
+                          />
+                          <Button onClick={() => handleAddTotem(unit.id)} className="bg-blue-600 hover:bg-blue-700 h-11 px-6 font-bold shadow-md shrink-0">
+                            <Plus className="w-5 h-5 md:mr-2" />
+                            <span className="hidden md:inline">Criar Totem</span>
+                          </Button>
+                        </div>
+                      </div>
                       
-                      <div className="space-y-2 mb-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {unitTotems.map(totem => (
-                          <div key={totem.id} className="flex items-center justify-between bg-white p-2 px-3 rounded-lg border shadow-sm group">
-                            <span className="text-sm font-medium text-slate-700">{totem.name}</span>
-                            <Button 
-                              variant="ghost" 
-                              size="sm" 
-                              onClick={() => handleDeleteTotem(totem.id)}
-                              className="h-8 w-8 p-0 text-slate-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
-                          </div>
+                          <Card key={totem.id} className="border-2 hover:border-blue-300 transition-all bg-white shadow-sm flex flex-col overflow-hidden rounded-xl">
+                            <CardContent className="p-4 flex flex-col flex-1">
+                              <div className="flex items-center justify-between mb-2">
+                                <h5 className="font-bold text-slate-800 text-lg truncate pr-2">{totem.name}</h5>
+                                <span className="bg-slate-100 text-slate-500 text-[10px] font-black tracking-widest px-2 py-1 rounded-md shrink-0">
+                                  ID: {totem.id}
+                                </span>
+                              </div>
+                              
+                              <p className="text-xs text-slate-500 mb-4 line-clamp-1">
+                                {totem.services?.length ? `${totem.services.length} serviços vinculados` : 'Todos os serviços da unidade'}
+                              </p>
+
+                              <div className="flex items-center gap-2 mt-auto pt-4 border-t border-slate-100">
+                                <Button 
+                                  variant="outline" 
+                                  size="sm"
+                                  className="flex-1 bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100 hover:text-blue-800 font-semibold"
+                                  onClick={() => window.open(`/totem/${unit.id}?totemId=${totem.id}`, '_blank')}
+                                >
+                                  <ExternalLink className="w-4 h-4 mr-2" /> Abrir Totem
+                                </Button>
+                                
+                                <Button 
+                                  variant="outline" 
+                                  size="sm" 
+                                  className="px-3 border-slate-200 text-slate-600 hover:bg-slate-100"
+                                  onClick={() => {
+                                    setManageTotem(totem);
+                                    setSelectedServices(totem.services || []);
+                                  }}
+                                  title="Gerenciar Serviços"
+                                >
+                                  <Settings className="w-4 h-4" />
+                                </Button>
+                                <Button 
+                                  variant="outline" 
+                                  size="sm" 
+                                  className="px-3 border-red-100 text-red-600 hover:bg-red-50 hover:border-red-200"
+                                  onClick={() => handleDeleteTotem(totem.id)}
+                                  title="Excluir Totem"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </Button>
+                              </div>
+                            </CardContent>
+                          </Card>
                         ))}
                         {unitTotems.length === 0 && (
-                          <p className="text-xs text-slate-400 italic text-center py-2">Nenhum totem identificado</p>
+                          <div className="col-span-full text-center py-8 border-2 border-dashed border-slate-200 rounded-xl bg-white/50">
+                            <MonitorSmartphone className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+                            <p className="text-sm text-slate-500 font-medium">Nenhum totem cadastrado nesta unidade.</p>
+                            <p className="text-xs text-slate-400 mt-1">Crie um acima para começar.</p>
+                          </div>
                         )}
-                      </div>
-
-                      <div className="flex gap-2">
-                        <Input 
-                          placeholder="Ex: Totem Entrada" 
-                          value={newTotemNames[unit.id] || ''}
-                          onChange={(e) => setNewTotemNames(prev => ({ ...prev, [unit.id]: e.target.value }))}
-                          className="h-9 text-sm"
-                        />
-                        <Button size="sm" onClick={() => handleAddTotem(unit.id)} className="shrink-0 bg-slate-800 hover:bg-slate-900">
-                          <Plus className="w-4 h-4" />
-                        </Button>
                       </div>
                     </div>
 
@@ -250,6 +311,48 @@ export default function AdminTotems() {
         )}
       </div>
       {alertModal}
+
+      {/* Modal de Gestão de Serviços */}
+      <Dialog open={!!manageTotem} onOpenChange={(open) => !open && setManageTotem(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Serviços do Totem</DialogTitle>
+            <DialogDescription>
+              Selecione os serviços que devem aparecer no totem <strong>{manageTotem?.name}</strong>. Se nenhum for selecionado, todos os serviços da unidade aparecerão por padrão.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto">
+            {manageTotem && getUnitServices(manageTotem.unit_id).map(service => (
+              <div key={service.id} className="flex items-center space-x-2 border p-3 rounded-lg hover:bg-slate-50 transition-colors">
+                <input
+                  type="checkbox"
+                  id={`srv-${service.id}`}
+                  checked={selectedServices.includes(service.id)}
+                  onChange={(e) => {
+                    if (e.target.checked) {
+                      setSelectedServices(prev => [...prev, service.id]);
+                    } else {
+                      setSelectedServices(prev => prev.filter(id => id !== service.id));
+                    }
+                  }}
+                  className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                />
+                <label htmlFor={`srv-${service.id}`} className="flex-1 text-sm font-medium cursor-pointer flex items-center gap-3">
+                  <div className="w-4 h-4 rounded-full" style={{ backgroundColor: service.color }}></div>
+                  {service.name}
+                </label>
+              </div>
+            ))}
+            {manageTotem && getUnitServices(manageTotem.unit_id).length === 0 && (
+              <p className="text-sm text-slate-500 italic text-center">Nenhum serviço cadastrado nesta unidade.</p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setManageTotem(null)}>Cancelar</Button>
+            <Button onClick={handleSaveTotemServices}>Salvar Configuração</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

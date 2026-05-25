@@ -18,6 +18,22 @@ export default defineConfig({
         target: 'http://127.0.0.1:3001',
         changeOrigin: true,
       },
+      '/ws': {
+        target: 'ws://127.0.0.1:3001',
+        ws: true,
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/ws/, '/ws'),
+        configure: (proxy, _options) => {
+          proxy.on('error', (err, _req, _res) => {
+            console.warn('⚠️ [Vite Proxy] Conexão WS caiu (Backend offline?).', err.message);
+          });
+          proxy.on('proxyReqWs', (proxyReq, req, socket, options, head) => {
+            socket.on('error', (error) => {
+              console.warn('⚠️ [Vite Socket] Erro no socket cliente:', error.message);
+            });
+          });
+        },
+      },
     },
   },
 });

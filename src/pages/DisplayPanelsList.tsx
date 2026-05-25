@@ -1,9 +1,9 @@
-import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Monitor, ExternalLink, ArrowLeft, Tv } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { useFetch } from '@/hooks/useFetch';
 
 interface DisplayPanel {
   id: number;
@@ -16,25 +16,10 @@ interface DisplayPanel {
 }
 
 export default function DisplayPanelsList() {
-  const [panels, setPanels] = useState<DisplayPanel[]>([]);
-  const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const { data, loading } = useFetch<DisplayPanel[]>('/api/admin/display-panels');
+  const panels = data || [];
 
-  useEffect(() => {
-    fetchPanels();
-  }, []);
-
-  const fetchPanels = async () => {
-    try {
-      const response = await fetch('/api/admin/display-panels');
-      const data = await response.json();
-      setPanels(data);
-    } catch (error) {
-      console.error('Error fetching panels:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const openPanel = (panelId: number) => {
     window.open(`/display/${panelId}`, '_blank');

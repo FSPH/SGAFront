@@ -1,6 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { useAlert } from '@/hooks/useAlert';
+import { useFetch } from '@/hooks/useFetch';
+import { apiClient } from '@/lib/apiClient';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -46,8 +48,12 @@ interface DisplayPanel {
 }
 
 export default function AdminDisplayPanels() {
-  const [panels, setPanels] = useState<DisplayPanel[]>([]);
-  const [services, setServices] = useState<Service[]>([]);
+  const { data: panelsData, refetch: refetchPanels } = useFetch<DisplayPanel[]>('/api/admin/display-panels');
+  const { data: servicesData } = useFetch<Service[]>('/api/admin/services');
+
+  const panels = panelsData || [];
+  const services = servicesData || [];
+
   const [openDialog, setOpenDialog] = useState(false);
   const [editingPanel, setEditingPanel] = useState<DisplayPanel | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
@@ -68,30 +74,11 @@ export default function AdminDisplayPanels() {
     priority_emoji_4: '👶',
   });
 
-
-
   useWebSocket((message) => {
     if (message.type === 'display_panels_updated') {
-      fetchData();
+      refetchPanels();
     }
   });
-
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
-    try {
-      const [panelsRes, servicesRes] = await Promise.all([
-        fetch('/api/admin/display-panels'),
-        fetch('/api/admin/services'),
-      ]);
-      setPanels(await panelsRes.json());
-      setServices(await servicesRes.json());
-    } catch (error) {
-      console.error('Error fetching data:', error);
-    }
-  };
 
   const handleOpenDialog = (panel?: DisplayPanel) => {
     if (panel) {
@@ -168,20 +155,18 @@ export default function AdminDisplayPanels() {
   const handleSave = async () => {
     try {
       if (editingPanel) {
-        await fetch(`/api/admin/display-panels/${editingPanel.id}`, {
+        await apiClient(`/api/admin/display-panels/${editingPanel.id}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(formData),
         });
       } else {
-        await fetch('/api/admin/display-panels', {
+        await apiClient('/api/admin/display-panels', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(formData),
         });
       }
       setOpenDialog(false);
-      fetchData();
+      refetchPanels();
     } catch (error) {
       console.error('Error saving panel:', error);
       showAlert({
@@ -198,8 +183,8 @@ export default function AdminDisplayPanels() {
       'Tem certeza que deseja excluir este painel de display? Esta ação não pode ser desfeita.',
       async () => {
         try {
-          await fetch(`/api/admin/display-panels/${id}`, { method: 'DELETE' });
-          fetchData();
+          await apiClient(`/api/admin/display-panels/${id}`, { method: 'DELETE' });
+          refetchPanels();
         } catch (error) {
           console.error('Error deleting panel:', error);
         }

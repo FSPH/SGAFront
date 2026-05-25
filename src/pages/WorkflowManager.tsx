@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,6 +10,8 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Plus, Trash2, MoveUp, MoveDown, GitBranch, MapPin } from 'lucide-react';
 import { useAlert } from '@/hooks/useAlert';
+import { useFetch } from '@/hooks/useFetch';
+import { apiClient } from '@/lib/apiClient';
 
 interface Service {
   id: number;
@@ -52,9 +54,14 @@ interface Workflow {
 }
 
 export default function WorkflowManager() {
-  const [workflows, setWorkflows] = useState<Workflow[]>([]);
-  const [services, setServices] = useState<Service[]>([]);
-  const [rooms, setRooms] = useState<Room[]>([]);
+  const { data: workflowsData, refetch: refetchWorkflows } = useFetch<Workflow[]>('/api/workflows');
+  const { data: servicesData } = useFetch<Service[]>('/api/services');
+  const { data: roomsData } = useFetch<Room[]>('/api/rooms');
+
+  const workflows = workflowsData || [];
+  const services = servicesData || [];
+  const rooms = roomsData || [];
+
   const [selectedWorkflow, setSelectedWorkflow] = useState<Workflow | null>(null);
   const [openDialog, setOpenDialog] = useState(false);
   const [editingWorkflow, setEditingWorkflow] = useState(false);
@@ -74,31 +81,10 @@ export default function WorkflowManager() {
     is_optional: false,
   });
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
-    try {
-      const [workflowsRes, servicesRes, roomsRes] = await Promise.all([
-        fetch('/api/workflows'),
-        fetch('/api/services'),
-        fetch('/api/rooms'),
-      ]);
-      const workflowsData = await workflowsRes.json();
-      setWorkflows(workflowsData);
-      setServices(await servicesRes.json());
-      setRooms(await roomsRes.json());
-    } catch (error) {
-      console.error('Error fetching data:', error);
-    }
-  };
-
   const handleCreateWorkflow = async () => {
     try {
-      const response = await fetch('/api/workflows', {
+      await apiClient('/api/workflows', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...formData,
           steps: workflowSteps.map((step, index) => ({
@@ -109,12 +95,9 @@ export default function WorkflowManager() {
           })),
         }),
       });
-
-      if (response.ok) {
-        resetForm();
-        setOpenDialog(false);
-        fetchData();
-      }
+      resetForm();
+      setOpenDialog(false);
+      refetchWorkflows();
     } catch (error) {
       console.error('Error creating workflow:', error);
     }
@@ -124,9 +107,8 @@ export default function WorkflowManager() {
     if (!selectedWorkflow) return;
 
     try {
-      const response = await fetch(`/api/workflows/${selectedWorkflow.id}`, {
+      await apiClient(`/api/workflows/${selectedWorkflow.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...formData,
           steps: workflowSteps.map((step, index) => ({
@@ -137,14 +119,11 @@ export default function WorkflowManager() {
           })),
         }),
       });
-
-      if (response.ok) {
-        resetForm();
-        setOpenDialog(false);
-        setEditingWorkflow(false);
-        setSelectedWorkflow(null);
-        fetchData();
-      }
+      resetForm();
+      setOpenDialog(false);
+      setEditingWorkflow(false);
+      setSelectedWorkflow(null);
+      refetchWorkflows();
     } catch (error) {
       console.error('Error updating workflow:', error);
     }
@@ -156,8 +135,8 @@ export default function WorkflowManager() {
       'Tem certeza que deseja excluir este fluxo de atendimento? Esta ação não pode ser desfeita.',
       async () => {
         try {
-          await fetch(`/api/workflows/${id}`, { method: 'DELETE' });
-          fetchData();
+          await apiClient(`/api/workflows/${id}`, { method: 'DELETE' });
+          refetchWorkflows();
         } catch (error) {
           console.error('Error deleting workflow:', error);
         }
@@ -167,10 +146,8 @@ export default function WorkflowManager() {
 
   const handleToggleActive = async (workflow: Workflow) => {
     try {
-      await fetch(`/api/workflows/${workflow.id}/toggle`, {
-        method: 'POST',
-      });
-      fetchData();
+      await apiClient(`/api/workflows/${workflow.id}/toggle`, { method: 'POST' });
+      refetchWorkflows();
     } catch (error) {
       console.error('Error toggling workflow:', error);
     }
