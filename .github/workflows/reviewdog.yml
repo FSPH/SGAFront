@@ -1,0 +1,43 @@
+name: Reviewdog
+
+on:
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  reviewdog:
+    name: ESLint Review
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Install Reviewdog
+        uses: reviewdog/action-setup@v1
+
+      - name: Run Reviewdog
+        run: |
+          npx eslint . \
+            --ext .ts,.tsx \
+            -f rdjson \
+            | reviewdog \
+                -f=rdjson \
+                -reporter=github-pr-review \
+                -level=warning
+        env:
+          REVIEWDOG_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
