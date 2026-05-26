@@ -83,6 +83,7 @@ export const TicketSchema = z.object({
   room_type: z.string().nullable().optional(),
   priority_criteria: z.string().nullable().optional(),
   unit_name: z.string().nullable().optional(),
+  customer_name: z.string().nullable().optional(),
 });
 
 export type Ticket = z.infer<typeof TicketSchema>;

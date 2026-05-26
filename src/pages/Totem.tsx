@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import type { Service, CreateTicketRequest } from '@/shared/types';
 import { apiClient } from '@/lib/apiClient';
 import { useAlert } from '@/hooks/useAlert';
+import { useWebSocket } from '@/hooks/useWebSocket';
 
 const iconMap: Record<string, React.ElementType> = {
   'Financeiro': DollarSign,
@@ -62,8 +63,9 @@ function buildThermalHTML(params: {
   priorityName?: string;
   ticketUrl: string;
   qrSvgHTML: string;
+  customerName?: string;
 }): string {
-  const { ticketNumber, serviceName, isPriority, priorityName, qrSvgHTML } = params;
+  const { ticketNumber, serviceName, isPriority, priorityName, qrSvgHTML, customerName } = params;
   const now = new Date();
   const date = now.toLocaleDateString('pt-BR');
   const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -91,6 +93,7 @@ function buildThermalHTML(params: {
       text-transform: uppercase; margin-bottom: 2mm;
     }
     .number { font-size: 42pt; font-weight: 900; line-height: 1; margin-bottom: 3mm; }
+    .customer-name { font-size: 11pt; font-weight: bold; text-transform: uppercase; margin-bottom: 3mm; word-break: break-word; max-width: 100%; }
     .qr-container { margin-bottom: 2mm; }
     .qr-container svg { width: 35mm !important; height: 35mm !important; }
     .track-text { font-size: 9pt; font-weight: 900; text-transform: uppercase; margin-bottom: 4mm; }
@@ -104,6 +107,7 @@ function buildThermalHTML(params: {
     <div class="service">${serviceName}</div>
     ${isPriority ? `<div class="priority-badge">${priorityName ?? 'Prioritário'}</div>` : ''}
     <div class="number">${ticketNumber}</div>
+    ${customerName ? `<div class="customer-name">${customerName}</div>` : ''}
     
     <div class="qr-container">${qrSvgHTML}</div>
     <div class="track-text">ACOMPANHE PELO CELULAR</div>
@@ -145,7 +149,26 @@ export default function Totem() {
   const [generating, setGenerating] = useState(false);
   const [outputMode, setOutputMode] = useState<OutputMode>(null);
   const [isPrinting, setIsPrinting] = useState(false);
+  const [customerName, setCustomerName] = useState('');
+  const [showNameModal, setShowNameModal] = useState(false);
   const { showAlert, alertModal } = useAlert();
+  const { isConnected: isWSConnected, send: sendWS } = useWebSocket();
+
+  useEffect(() => {
+    if (isWSConnected && totemId) {
+      const sendHeartbeat = () => {
+        sendWS({
+          type: 'totem_heartbeat',
+          totem_id: parseInt(totemId),
+          timestamp: Date.now()
+        });
+      };
+
+      sendHeartbeat();
+      const interval = setInterval(sendHeartbeat, 8000);
+      return () => clearInterval(interval);
+    }
+  }, [isWSConnected, totemId]);
 
   useEffect(() => {
     if (unitId) fetchUnit(parseInt(unitId));
@@ -189,6 +212,7 @@ export default function Totem() {
           priorityName,
           ticketUrl,
           qrSvgHTML,
+          customerName: customerName.trim() || undefined,
         });
 
         const result = await window.electronAPI.printTicket(html);
@@ -246,9 +270,10 @@ export default function Totem() {
     }
   };
 
-  const handleGenerateTicket = async () => {
+  const handleGenerateTicket = async (nameOverride?: string) => {
     if (!selectedService || selectedService.id === undefined || selectedPriority === null) return;
     setGenerating(true);
+    setShowNameModal(false);
     try {
       const isPriority = selectedPriority !== 'normal';
       const requestData: CreateTicketRequest = {
@@ -257,6 +282,7 @@ export default function Totem() {
         is_priority: isPriority,
         priority_type: isPriority ? selectedPriority : undefined,
         totem_id: totemId ? parseInt(totemId) : undefined,
+        customer_name: nameOverride?.trim() || undefined,
       };
 
       const data = await apiClient<{ ticket: { id: number; ticket_number: string } }>('/api/tickets', {
@@ -289,6 +315,7 @@ export default function Totem() {
     setTicketNumber('');
     setTicketId(null);
     setOutputMode(null);
+    setCustomerName('');
   };
 
   const handlePrioritySelect = (code: string) => {
@@ -342,7 +369,11 @@ export default function Totem() {
           <Button 
             variant="ghost" 
             size="sm" 
-            onClick={() => navigate('/totem-selection')} 
+            onClick={() => {
+              localStorage.removeItem('sga_totem_unit_id');
+              localStorage.removeItem('sga_totem_id');
+              navigate('/totem-selection');
+            }} 
             className="absolute top-2 right-2 text-white/20 hover:text-white/100 hover:bg-white/10 transition-all rounded-full p-2 h-auto"
             title="Voltar para Seleção"
           >
@@ -481,7 +512,10 @@ export default function Totem() {
         <CardFooter className="p-4 md:p-6 bg-slate-50 border-t shrink-0">
           <button
             type="button"
-            onClick={handleGenerateTicket}
+            onClick={() => {
+              setCustomerName('');
+              setShowNameModal(true);
+            }}
             disabled={generating || !selectedService || !selectedPriority}
             className={`w-full h-16 rounded-2xl text-xl font-black transition-all duration-300 flex items-center justify-center gap-3 shadow-xl ${
               !selectedService || !selectedPriority
@@ -628,6 +662,20 @@ export default function Totem() {
                 {ticketNumber}
               </div>
 
+              {/* Nome do cliente se houver */}
+              {customerName.trim() && (
+                <div style={{
+                  fontSize: '11pt',
+                  fontWeight: 'bold',
+                  textTransform: 'uppercase',
+                  marginBottom: '3mm',
+                  wordBreak: 'break-word',
+                  maxWidth: '100%'
+                }}>
+                 {customerName.trim()}
+                </div>
+              )}
+
               {/* QR Code */}
               <div style={{ marginBottom: '2mm' }}>
                 <QRCodeSVG value={ticketUrl} size={130} level="M" />
@@ -689,6 +737,137 @@ export default function Totem() {
       <div id="hidden-qr-print" style={{ display: 'none', position: 'absolute', left: '-9999px' }}>
         <QRCodeSVG value={ticketUrl} size={150} level="M" />
       </div>
+
+      {/* ── Modal: Identificação (Nome + Teclado Virtual) ─────────────────── */}
+      <Dialog open={showNameModal} onOpenChange={(open) => !open && setShowNameModal(false)}>
+        <DialogContent className="sm:max-w-2xl bg-white/95 backdrop-blur-md border border-slate-200 shadow-2xl p-6 rounded-3xl flex flex-col gap-6">
+          <DialogHeader className="space-y-2 text-center pb-2 border-b border-slate-100">
+            <DialogTitle className="text-3xl font-black bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
+              Como podemos te chamar?
+            </DialogTitle>
+            <DialogDescription className="text-sm font-medium text-slate-500">
+              Digite seu nome abaixo para ser anunciado no painel de chamada.
+            </DialogDescription>
+          </DialogHeader>
+
+          {/* Input Display Area */}
+          <div className="flex flex-col gap-2">
+            <div className="relative flex items-center justify-center">
+              <input
+                type="text"
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value.toUpperCase())}
+                placeholder="DIGITE SEU NOME (OPCIONAL)"
+                className="w-full h-16 px-6 text-2xl font-black text-center uppercase tracking-wide rounded-2xl border-2 border-slate-200 focus:border-indigo-600 focus:ring-4 focus:ring-indigo-100 transition-all outline-none bg-slate-50/50 shadow-inner placeholder:text-slate-300 text-slate-700"
+                readOnly
+              />
+              {customerName && (
+                <button
+                  onClick={() => setCustomerName('')}
+                  className="absolute right-4 p-2 bg-slate-250 hover:bg-slate-300 rounded-full transition-all text-slate-650 active:scale-95"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Virtual Keyboard Grid */}
+          <div className="flex flex-col gap-2 bg-slate-50 p-4 rounded-2xl border border-slate-100 select-none">
+            {/* Row 1 */}
+            <div className="flex justify-center gap-1.5">
+              {['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'].map((char) => (
+                <button
+                  key={char}
+                  type="button"
+                  onClick={() => setCustomerName(prev => (prev + char).slice(0, 30))}
+                  className="w-12 h-14 md:w-14 md:h-16 bg-white hover:bg-slate-100 border border-slate-200 active:bg-indigo-600 active:text-white rounded-xl text-lg font-black text-slate-750 transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer"
+                >
+                  {char}
+                </button>
+              ))}
+            </div>
+
+            {/* Row 2 */}
+            <div className="flex justify-center gap-1.5">
+              {['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 'Ç'].map((char) => (
+                <button
+                  key={char}
+                  type="button"
+                  onClick={() => setCustomerName(prev => (prev + char).slice(0, 30))}
+                  className="w-12 h-14 md:w-14 md:h-16 bg-white hover:bg-slate-100 border border-slate-200 active:bg-indigo-600 active:text-white rounded-xl text-lg font-black text-slate-750 transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer"
+                >
+                  {char}
+                </button>
+              ))}
+            </div>
+
+            {/* Row 3 */}
+            <div className="flex justify-center gap-1.5">
+              {['Z', 'X', 'C', 'V', 'B', 'N', 'M'].map((char) => (
+                <button
+                  key={char}
+                  type="button"
+                  onClick={() => setCustomerName(prev => (prev + char).slice(0, 30))}
+                  className="w-12 h-14 md:w-14 md:h-16 bg-white hover:bg-slate-100 border border-slate-200 active:bg-indigo-600 active:text-white rounded-xl text-lg font-black text-slate-750 transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer"
+                >
+                  {char}
+                </button>
+              ))}
+            </div>
+
+            {/* Row 4: Special Functions */}
+            <div className="flex justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCustomerName('')}
+                className="px-4 h-14 md:h-16 bg-red-50 hover:bg-red-100 border border-red-100 text-red-600 active:bg-red-600 active:text-white rounded-xl text-xs font-black uppercase transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer"
+              >
+                Limpar
+              </button>
+              <button
+                type="button"
+                onClick={() => setCustomerName(prev => (prev + ' ').slice(0, 30))}
+                className="flex-1 h-14 md:h-16 bg-white hover:bg-slate-100 border border-slate-200 active:bg-indigo-600 active:text-white rounded-xl text-sm font-black uppercase transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer"
+              >
+                Espaço
+              </button>
+              <button
+                type="button"
+                onClick={() => setCustomerName(prev => prev.slice(0, -1))}
+                className="px-4 h-14 md:h-16 bg-slate-100 hover:bg-slate-200 border border-slate-350 text-slate-600 active:bg-slate-600 active:text-white rounded-xl text-xs font-black uppercase transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer gap-1"
+              >
+                Apagar
+              </button>
+            </div>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="grid grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => handleGenerateTicket(undefined)}
+              className="h-14 rounded-2xl border-2 border-slate-200 text-slate-500 hover:bg-slate-50 active:scale-95 transition-all text-sm font-black uppercase tracking-wider flex items-center justify-center cursor-pointer"
+            >
+              Pular / Sem Nome
+            </button>
+            <button
+              type="button"
+              onClick={() => handleGenerateTicket(customerName)}
+              disabled={customerName.trim().length > 0 && customerName.trim().length < 3}
+              className={`h-14 rounded-2xl font-black text-sm uppercase tracking-wider transition-all duration-300 flex items-center justify-center shadow-lg cursor-pointer ${
+                customerName.trim().length > 0 && customerName.trim().length < 3
+                  ? 'bg-slate-100 border-2 border-slate-200 text-slate-300 cursor-not-allowed shadow-none'
+                  : customerName.trim().length === 0
+                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:scale-[1.02] active:scale-95 shadow-blue-100'
+                  : 'bg-gradient-to-r from-emerald-600 to-green-600 text-white hover:scale-[1.02] active:scale-95 shadow-emerald-100'
+              }`}
+            >
+              {customerName.trim().length > 0 ? 'Confirmar e Gerar' : 'Confirmar Sem Nome'}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
 
       {alertModal}
