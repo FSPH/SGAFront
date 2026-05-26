@@ -7,6 +7,7 @@ import { Copy, ExternalLink, MonitorSmartphone, Check, Plus, Trash2, Terminal, S
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { apiClient } from '@/lib/apiClient';
 import { useAlert } from '@/hooks/useAlert';
+import { useWebSocket } from '@/hooks/useWebSocket';
 
 interface Unit {
   id: number;
@@ -42,6 +43,34 @@ export default function AdminTotems() {
   const [manageTotem, setManageTotem] = useState<Totem | null>(null);
   const [selectedServices, setSelectedServices] = useState<number[]>([]);
   const { confirm, alertModal, showAlert } = useAlert();
+  const [onlineTotems, setOnlineTotems] = useState<Record<number, number>>({});
+
+  useWebSocket((message) => {
+    if (message.type === 'totem_heartbeat' && typeof message.totem_id === 'number') {
+      setOnlineTotems(prev => ({
+        ...prev,
+        [message.totem_id as number]: Date.now()
+      }));
+    }
+  });
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const now = Date.now();
+      setOnlineTotems(prev => {
+        const nextState = { ...prev };
+        let changed = false;
+        Object.entries(nextState).forEach(([idStr, timestamp]) => {
+          if (now - timestamp > 20000) {
+            delete nextState[parseInt(idStr)];
+            changed = true;
+          }
+        });
+        return changed ? nextState : prev;
+      });
+    }, 4000);
+    return () => clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     fetchData();
@@ -201,55 +230,69 @@ export default function AdminTotems() {
                       </div>
                       
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        {unitTotems.map(totem => (
-                          <Card key={totem.id} className="border-2 hover:border-blue-300 transition-all bg-white shadow-sm flex flex-col overflow-hidden rounded-xl">
-                            <CardContent className="p-4 flex flex-col flex-1">
-                              <div className="flex items-center justify-between mb-2">
-                                <h5 className="font-bold text-slate-800 text-lg truncate pr-2">{totem.name}</h5>
-                                <span className="bg-slate-100 text-slate-500 text-[10px] font-black tracking-widest px-2 py-1 rounded-md shrink-0">
-                                  ID: {totem.id}
-                                </span>
-                              </div>
-                              
-                              <p className="text-xs text-slate-500 mb-4 line-clamp-1">
-                                {totem.services?.length ? `${totem.services.length} serviços vinculados` : 'Todos os serviços da unidade'}
-                              </p>
-
-                              <div className="flex items-center gap-2 mt-auto pt-4 border-t border-slate-100">
-                                <Button 
-                                  variant="outline" 
-                                  size="sm"
-                                  className="flex-1 bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100 hover:text-blue-800 font-semibold"
-                                  onClick={() => window.open(`/totem/${unit.id}?totemId=${totem.id}`, '_blank')}
-                                >
-                                  <ExternalLink className="w-4 h-4 mr-2" /> Abrir Totem
-                                </Button>
+                        {unitTotems.map(totem => {
+                          const isOnline = !!onlineTotems[totem.id];
+                          return (
+                            <Card key={totem.id} className={`border-2 transition-all bg-white shadow-sm flex flex-col overflow-hidden rounded-xl ${isOnline ? 'border-emerald-300 shadow-emerald-100/40 shadow-lg' : 'hover:border-blue-300'}`}>
+                              <CardContent className="p-4 flex flex-col flex-1">
+                                <div className="flex items-center justify-between mb-2">
+                                  <div className="flex items-center gap-2 min-w-0 pr-2">
+                                    <span className="relative flex h-2.5 w-2.5 shrink-0">
+                                      {isOnline && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>}
+                                      <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${isOnline ? 'bg-emerald-500' : 'bg-slate-300'}`}></span>
+                                    </span>
+                                    <h5 className="font-bold text-slate-800 text-base truncate" title={totem.name}>{totem.name}</h5>
+                                  </div>
+                                  <span className="bg-slate-100 text-slate-500 text-[10px] font-black tracking-widest px-2 py-1 rounded-md shrink-0">
+                                    ID: {totem.id}
+                                  </span>
+                                </div>
                                 
-                                <Button 
-                                  variant="outline" 
-                                  size="sm" 
-                                  className="px-3 border-slate-200 text-slate-600 hover:bg-slate-100"
-                                  onClick={() => {
-                                    setManageTotem(totem);
-                                    setSelectedServices(totem.services || []);
-                                  }}
-                                  title="Gerenciar Serviços"
-                                >
-                                  <Settings className="w-4 h-4" />
-                                </Button>
-                                <Button 
-                                  variant="outline" 
-                                  size="sm" 
-                                  className="px-3 border-red-100 text-red-600 hover:bg-red-50 hover:border-red-200"
-                                  onClick={() => handleDeleteTotem(totem.id)}
-                                  title="Excluir Totem"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </Button>
-                              </div>
-                            </CardContent>
-                          </Card>
-                        ))}
+                                <div className="flex items-center gap-2 mb-4">
+                                  <p className="text-xs text-slate-500 line-clamp-1 flex-1">
+                                    {totem.services?.length ? `${totem.services.length} serviços` : 'Todos os serviços'}
+                                  </p>
+                                  <span className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded ${isOnline ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-400'}`}>
+                                    {isOnline ? 'Online' : 'Offline'}
+                                  </span>
+                                </div>
+
+                                <div className="flex items-center gap-2 mt-auto pt-4 border-t border-slate-100">
+                                  <Button 
+                                    variant="outline" 
+                                    size="sm"
+                                    className="flex-1 bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100 hover:text-blue-800 font-semibold"
+                                    onClick={() => window.open(`/totem/${unit.id}?totemId=${totem.id}`, '_blank')}
+                                  >
+                                    <ExternalLink className="w-4 h-4 mr-2" /> Abrir Totem
+                                  </Button>
+                                  
+                                  <Button 
+                                    variant="outline" 
+                                    size="sm" 
+                                    className="px-3 border-slate-200 text-slate-600 hover:bg-slate-100"
+                                    onClick={() => {
+                                      setManageTotem(totem);
+                                      setSelectedServices(totem.services || []);
+                                    }}
+                                    title="Gerenciar Serviços"
+                                  >
+                                    <Settings className="w-4 h-4" />
+                                  </Button>
+                                  <Button 
+                                    variant="outline" 
+                                    size="sm" 
+                                    className="px-3 border-red-100 text-red-600 hover:bg-red-50 hover:border-red-200"
+                                    onClick={() => handleDeleteTotem(totem.id)}
+                                    title="Excluir Totem"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </Button>
+                                </div>
+                              </CardContent>
+                            </Card>
+                          );
+                        })}
                         {unitTotems.length === 0 && (
                           <div className="col-span-full text-center py-8 border-2 border-dashed border-slate-200 rounded-xl bg-white/50">
                             <MonitorSmartphone className="w-10 h-10 text-slate-300 mx-auto mb-3" />

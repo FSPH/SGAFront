@@ -466,7 +466,7 @@ export default function AdminDisplayPanels() {
                     formData.media_type === 'youtube'
                       ? 'https://www.youtube.com/embed/VIDEO_ID?autoplay=1&mute=1&loop=1&playlist=VIDEO_ID'
                       : formData.media_type === 'video'
-                        ? 'https://exemplo.com/video.mp4'
+                        ? '/video-painel.mp4 (coloque o arquivo na pasta public)'
                         : 'https://exemplo.com/imagem.jpg'
                   }
                   rows={4}

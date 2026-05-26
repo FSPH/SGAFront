@@ -59,6 +59,7 @@ interface QueueTicket {
   waiting_time: string;
   color: string;
   createdAt: string;
+  customer_name?: string | null;
 }
 
 interface CurrentTicket extends QueueTicket {
@@ -654,6 +655,12 @@ export default function Operator() {
                                 )}
                               </div>
                               <div className="text-lg md:text-xl font-bold text-gray-700 mb-2 truncate">{currentTicket.service_name}</div>
+                              {currentTicket.customer_name && (
+                                <div className="text-xl font-black text-slate-855 uppercase tracking-tight mt-2 flex items-center gap-2 bg-slate-50 border p-2 rounded-xl">
+                                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest bg-white border px-2 py-1 rounded-md shrink-0 shadow-sm">Nome:</span>
+                                  <span className="truncate">{currentTicket.customer_name}</span>
+                                </div>
+                              )}
                             </div>
                             {currentTicket.is_priority === 1 && (
                               <Badge className="bg-gradient-to-r from-yellow-400 to-amber-500 text-black px-4 py-2 text-sm md:text-base font-black shadow-lg uppercase tracking-wider">
@@ -749,6 +756,11 @@ export default function Operator() {
                       <div key={ticket.id} className="p-4 md:p-5 rounded-2xl border border-slate-100 bg-white flex items-center justify-between shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 group" style={{ borderLeft: `6px solid ${ticket.color}` }}>
                         <div className="min-w-0">
                           <div className="text-xl md:text-2xl font-black tracking-tight leading-none mb-1" style={{ color: ticket.color }}>{ticket.ticket_number}</div>
+                          {ticket.customer_name && (
+                            <div className="text-xs font-extrabold text-slate-700 uppercase tracking-tight mb-1 truncate max-w-[150px]">
+                              {ticket.customer_name}
+                            </div>
+                          )}
                           <div className="text-[10px] md:text-[11px] font-black text-slate-400 uppercase tracking-wider truncate">{ticket.service_name}</div>
                         </div>
                         <Button 
