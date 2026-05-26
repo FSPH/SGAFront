@@ -27,7 +27,13 @@ export default function TotemSelection() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    fetchUnits();
+    const savedUnitId = localStorage.getItem('sga_totem_unit_id');
+    const savedTotemId = localStorage.getItem('sga_totem_id');
+    if (savedUnitId && savedTotemId) {
+      navigate(`/totem/${savedUnitId}?totemId=${savedTotemId}`);
+    } else {
+      fetchUnits();
+    }
   }, []);
 
   const fetchUnits = async () => {
@@ -59,6 +65,8 @@ export default function TotemSelection() {
   };
 
   const handleSelectTotem = (totem: Totem) => {
+    localStorage.setItem('sga_totem_unit_id', totem.unit_id.toString());
+    localStorage.setItem('sga_totem_id', totem.id.toString());
     navigate(`/totem/${totem.unit_id}?totemId=${totem.id}`);
   };
 

@@ -396,6 +396,9 @@ export default function Display() {
                     title={ticket.called_at ? `Chamada às ${formatTime(ticket.called_at)}` : undefined}
                   >
                     <span className="text-2xl md:text-3xl font-black tracking-tighter" style={{ color: ticket.color || '#2563eb' }}>{ticket.ticket_number}</span>
+                    {ticket.customer_name && (
+                      <span className="text-[10px] font-black text-slate-700 uppercase tracking-tight truncate max-w-full mt-0.5">{ticket.customer_name}</span>
+                    )}
                     <span className="text-xs font-bold text-slate-500 uppercase mt-1 truncate max-w-full">{ticket.room_name || `Guichê ${ticket.room_id}`}</span>
                   </div>
                 );
