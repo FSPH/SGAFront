@@ -32,8 +32,10 @@ const formatYoutubeUrl = (url: string) => {
   }
 
   if (!videoId) return url;
-  // Ultra‑simplified embed with autoplay, mute and minimal controls
-  return `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&controls=1&modestbranding=1&rel=0&widget_referrer=${encodeURIComponent(window.location.host)}`;
+
+  // CORREÇÃO: Adicionado origin e habilitado JS API
+  const origin = window.location.origin;
+  return `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&controls=1&modestbranding=1&rel=0&enablejsapi=1&origin=${origin}`;
 };
 
 export default function Display() {
@@ -248,26 +250,26 @@ export default function Display() {
                     src={formatYoutubeUrl(media.url)}
                     title="Media Player"
                     frameBorder="0"
+                    // CORREÇÃO: Removido sandbox restritivo e reforçado o allow
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                    referrerPolicy="no-referrer"
-                    sandbox="allow-forms allow-scripts allow-pointer-lock allow-same-origin allow-top-navigation allow-presentation"
-                    loading="eager"
-                  />
+                    allowFullScreen
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    loading="eager" />
                 ) : media.type === 'video' ? (
-                  <video 
+                  <video
                     key="local-video-player"
-                    src={media.url} 
-                    className="w-full h-full object-cover" 
-                    autoPlay 
-                    loop 
-                    muted 
+                    src={media.url}
+                    className="w-full h-full object-cover"
+                    autoPlay
+                    loop
+                    muted
                     playsInline
                   />
                 ) : media.type === 'image' ? (
-                  <div 
+                  <div
                     key="local-image-player"
-                    className="w-full h-full bg-cover bg-center" 
-                    style={{ backgroundImage: `url(${media.url})` }} 
+                    className="w-full h-full bg-cover bg-center"
+                    style={{ backgroundImage: `url(${media.url})` }}
                   />
                 ) : null}
               </div>
@@ -313,11 +315,10 @@ export default function Display() {
           {/* Current ticket column (row 2) */}
           <div className="col-span-1 h-full min-h-0">
             <div
-              className={`bg-white rounded-2xl overflow-hidden shadow-lg border border-slate-200/60 relative flex flex-col justify-center h-full min-h-0 ${
-                current && (currentTime.getTime() - new Date(current.called_at || new Date()).getTime()) / 1000 < 15
-                  ? 'animate-call'
-                  : ''
-              }`}
+              className={`bg-white rounded-2xl overflow-hidden shadow-lg border border-slate-200/60 relative flex flex-col justify-center h-full min-h-0 ${current && (currentTime.getTime() - new Date(current.called_at || new Date()).getTime()) / 1000 < 15
+                ? 'animate-call'
+                : ''
+                }`}
             >
               {current ? (
                 <div className="w-full h-full flex flex-col items-center justify-center p-4 md:p-6 text-center animate-in zoom-in-95 duration-500">
@@ -388,11 +389,10 @@ export default function Display() {
                 return (
                   <div
                     key={ticket.id}
-                    className={`rounded-xl p-3 flex flex-col justify-center items-center shadow-sm border transition-all duration-300 ${
-                      isNewest
-                        ? 'bg-gradient-to-br from-blue-50/60 to-indigo-50/40 border-blue-300 shadow-[0_4px_15px_rgba(59,130,246,0.06)] ring-1 ring-blue-300/20'
-                        : 'bg-white border-slate-200/60'
-                    }`}
+                    className={`rounded-xl p-3 flex flex-col justify-center items-center shadow-sm border transition-all duration-300 ${isNewest
+                      ? 'bg-gradient-to-br from-blue-50/60 to-indigo-50/40 border-blue-300 shadow-[0_4px_15px_rgba(59,130,246,0.06)] ring-1 ring-blue-300/20'
+                      : 'bg-white border-slate-200/60'
+                      }`}
                     title={ticket.called_at ? `Chamada às ${formatTime(ticket.called_at)}` : undefined}
                   >
                     <span className="text-2xl md:text-3xl font-black tracking-tighter" style={{ color: ticket.color || '#2563eb' }}>{ticket.ticket_number}</span>
@@ -412,9 +412,8 @@ export default function Display() {
           <div className="flex items-center gap-4">
             <span>SGA - Gestão de Atendimento</span>
             <div
-              className={`px-2 py-0.5 rounded border inline-flex items-center gap-1 font-bold text-[8px] ${
-                isConnected ? 'bg-emerald-500/10 text-emerald-600 border-emerald-200' : 'bg-red-500/10 text-red-600 border-red-200'
-              }`}
+              className={`px-2 py-0.5 rounded border inline-flex items-center gap-1 font-bold text-[8px] ${isConnected ? 'bg-emerald-500/10 text-emerald-600 border-emerald-200' : 'bg-red-500/10 text-red-600 border-red-200'
+                }`}
             >
               <div className={`w-1.5 h-1.5 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-red-500'} animate-pulse`} />
               {isConnected ? 'ONLINE' : 'OFFLINE'}
