@@ -279,13 +279,14 @@ export default function Display() {
           {/* Header column (row 1) */}
           <div className="col-span-1 h-full min-h-0">
             <div className="bg-white/70 backdrop-blur-md rounded-2xl p-2 px-4 border border-slate-200/50 shadow-sm flex items-center justify-between gap-4 h-full">
-              {/* Logo */}
-              <div className="flex items-center bg-blue-50/60 border border-blue-200/40 px-3 py-1.5 rounded-xl shadow-[0_2px_10px_rgba(59,130,246,0.03)]">
+
+              {/* 1. Logo - Agora usa flex-1 para expandir */}
+              <div className="flex-1 flex items-center justify-center bg-blue-50/60 border border-blue-200/40 px-4 py-2 rounded-xl shadow-[0_2px_10px_rgba(59,130,246,0.03)] h-full">
                 {data?.unitLogo ? (
-                  <img src={data.unitLogo} className="h-8 object-contain" alt="Logo" />
+                  <img src={data.unitLogo} className="h-10 object-contain" alt="Logo" />
                 ) : (
                   <div className="flex items-center gap-2">
-                    <div className="bg-blue-600 w-6 h-6 flex items-center justify-center rounded-lg shadow-sm">
+                    <div className="bg-blue-600 w-10 h-6 flex items-center justify-center rounded-lg shadow-sm">
                       <Users className="w-3.5 h-3.5 text-white" />
                     </div>
                     <span className="font-black text-xs text-blue-800 tracking-tight">SGA</span>
@@ -293,22 +294,27 @@ export default function Display() {
                 )}
               </div>
 
-              {/* Weather */}
-              <div className="flex items-center gap-2 bg-amber-50/60 border border-amber-200/40 px-3 py-1 rounded-xl shadow-[0_2px_10px_rgba(245,158,11,0.03)]">
-                <span className="text-lg">{weather ? weather.icon : '🌤️'}</span>
+              {/* 2. Weather - flex-1 e remoção de larguras fixas */}
+              <div className="flex-1 flex items-center justify-center gap-3 bg-amber-50/60 border border-amber-200/40 px-4 py-1 rounded-xl shadow-[0_2px_10px_rgba(245,158,11,0.03)] h-full">
+                <span className="text-2xl">{weather ? weather.icon : '🌤️'}</span>
                 <div className="flex flex-col text-left">
-                  <span className="text-sm font-extrabold leading-none text-amber-800">{weather ? `${weather.temp}°C` : '--°C'}</span>
-                  <span className="text-[9px] text-amber-600 font-bold mt-0.5 truncate max-w-[80px]">{weather ? weather.description : 'Carregando...'}</span>
+                  <span className="text-base font-extrabold leading-none text-amber-800">
+                    {weather ? `${weather.temp}°C` : '--°C'}
+                  </span>
+                  <span className="text-[10px] text-amber-600 font-bold mt-0.5 uppercase tracking-wider">
+                    {weather ? weather.description : 'Carregando...'}
+                  </span>
                 </div>
               </div>
 
-              {/* Clock */}
-              <div className="bg-indigo-50/60 border border-indigo-200/40 px-3 py-1 rounded-xl shadow-[0_2px_10px_rgba(99,102,241,0.03)] flex items-center gap-2">
-                <Clock className="w-3.5 h-3.5 text-indigo-500" />
-                <span className="text-base md:text-lg font-bold font-mono tracking-widest text-indigo-800 leading-none">
+              {/* 3. Clock - flex-1 e largura mono expandida */}
+              <div className="flex-1 flex items-center justify-center gap-3 bg-indigo-50/60 border border-indigo-200/40 px-4 py-1 rounded-xl shadow-[0_2px_10px_rgba(99,102,241,0.03)] h-full">
+                <Clock className="w-5 h-5 text-indigo-500" />
+                <span className="text-xl md:text-2xl font-bold font-mono tracking-[0.2em] text-indigo-800 leading-none">
                   {currentTime.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                 </span>
               </div>
+
             </div>
           </div>
 

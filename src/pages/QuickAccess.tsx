@@ -8,19 +8,19 @@ export default function QuickAccess() {
     const quickLinks = [
         {
             icon: MonitorSmartphone,
-            title: 'Gerenciar Totems',
+            title: 'Gerenciar Totens',
             description: 'Acesse os totems de cada unidade e copie seus links exclusivos',
             to: '/admin/totems',
-            gradient: 'from-green-600 to-blue-600',
-            iconBg: 'bg-green-500/10',
+            gradient: 'from-blue-600 to-indigo-600',
+            iconBg: 'bg-blue-100/10',
         },
         {
             icon: Monitor,
             title: 'Painel Digital',
             description: 'Exibição de chamadas em tempo real com mídia e entretenimento',
             to: '/display',
-            gradient: 'from-emerald-600 to-teal-500',
-            iconBg: 'bg-emerald-500/10',
+            gradient: 'from-blue-600 to-indigo-600',
+            iconBg: 'bg-blue-100/10',
         },
     ];
 

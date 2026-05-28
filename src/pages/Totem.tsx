@@ -388,14 +388,14 @@ export default function Totem() {
           <CardDescription className="text-slate-450 text-xs font-bold uppercase tracking-wider mt-1.5">
             Selecione o serviço abaixo para gerar sua senha
           </CardDescription>
-          <Button 
-            variant="ghost" 
-            size="sm" 
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => {
               localStorage.removeItem('sga_totem_unit_id');
               localStorage.removeItem('sga_totem_id');
               navigate('/totem-selection');
-            }} 
+            }}
             className="absolute top-4 right-4 text-slate-400 hover:text-blue-600 hover:bg-slate-100/50 transition-all rounded-full p-2 h-auto"
             title="Voltar para Seleção"
           >
@@ -427,16 +427,14 @@ export default function Totem() {
                           return service.id ?? null;
                         })
                       }
-                      className={`relative p-5 rounded-2xl border transition-all duration-300 transform active:scale-95 flex flex-col items-center group ${
-                        isSelected
-                          ? 'border-blue-500 bg-blue-50/40 shadow-md ring-1 ring-blue-500/20'
-                          : 'border-slate-200 bg-white/30 hover:bg-white/80 hover:border-blue-300 hover:shadow-sm'
-                      }`}
+                      className={`relative p-5 rounded-2xl border transition-all duration-300 transform active:scale-95 flex flex-col items-center group ${isSelected
+                        ? 'border-blue-500 bg-blue-50/40 shadow-md ring-1 ring-blue-500/20'
+                        : 'border-slate-200 bg-white/30 hover:bg-white/80 hover:border-blue-300 hover:shadow-sm'
+                        }`}
                     >
                       <div
-                        className={`w-16 h-16 rounded-xl flex items-center justify-center mb-4 transition-all duration-300 ${
-                          isSelected ? 'bg-blue-600 shadow-md shadow-blue-100' : 'bg-slate-100/80'
-                        }`}
+                        className={`w-16 h-16 rounded-xl flex items-center justify-center mb-4 transition-all duration-300 ${isSelected ? 'bg-blue-600 shadow-md shadow-blue-100' : 'bg-slate-100/80'
+                          }`}
                         style={{ backgroundColor: isSelected ? undefined : `${service.color}15` }}
                       >
                         <Icon
@@ -463,7 +461,7 @@ export default function Totem() {
             {/* STEP 2 – Tipo de atendimento */}
             <div className={!selectedServiceId ? 'opacity-30 grayscale pointer-events-none transition-all duration-500' : 'transition-all duration-500'}>
               <h3 className="text-xl font-black text-slate-800 mb-5 flex items-center gap-4">
-                <div className="w-10 h-10 rounded-2xl bg-indigo-650 text-white flex items-center justify-center shadow-md shadow-indigo-100">
+                <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-200">
                   <span className="text-lg font-black">2</span>
                 </div>
                 Tipo de Atendimento
@@ -473,11 +471,10 @@ export default function Totem() {
                   <button
                     onClick={() => setSelectedPriority(prev => (prev === 'normal' ? null : 'normal'))}
                     disabled={!selectedServiceId}
-                    className={`p-6 rounded-2xl border transition-all duration-300 transform active:scale-95 ${
-                      selectedPriority === 'normal'
-                        ? 'border-emerald-500 bg-emerald-50/40 shadow-md ring-1 ring-emerald-500/20'
-                        : 'border-slate-200 bg-white/30 hover:bg-white/80 hover:border-emerald-300 hover:shadow-sm'
-                    }`}
+                    className={`p-6 rounded-2xl border transition-all duration-300 transform active:scale-95 ${selectedPriority === 'normal'
+                      ? 'border-emerald-500 bg-emerald-50/40 shadow-md ring-1 ring-emerald-500/20'
+                      : 'border-slate-200 bg-white/30 hover:bg-white/80 hover:border-emerald-300 hover:shadow-sm'
+                      }`}
                   >
                     <div className="flex items-center gap-6">
                       <div className={`w-16 h-16 rounded-xl flex items-center justify-center shrink-0 transition-all ${selectedPriority === 'normal' ? 'bg-emerald-500 shadow-md shadow-emerald-100' : 'bg-slate-100/85'}`}>
@@ -499,11 +496,10 @@ export default function Totem() {
                 <button
                   onClick={() => setShowPriorityModal(true)}
                   disabled={!selectedService || getAvailablePriorities().length === 0}
-                  className={`p-6 rounded-2xl border transition-all duration-300 transform active:scale-95 ${
-                    selectedPriority && selectedPriority !== 'normal'
-                      ? 'border-amber-500 bg-amber-50/40 shadow-md ring-1 ring-amber-500/20'
-                      : 'border-slate-200 bg-white/30 hover:bg-white/80 hover:border-amber-300 hover:shadow-sm'
-                  }`}
+                  className={`p-6 rounded-2xl border transition-all duration-300 transform active:scale-95 ${selectedPriority && selectedPriority !== 'normal'
+                    ? 'border-amber-500 bg-amber-50/40 shadow-md ring-1 ring-amber-500/20'
+                    : 'border-slate-200 bg-white/30 hover:bg-white/80 hover:border-amber-300 hover:shadow-sm'
+                    }`}
                 >
                   <div className="flex items-center gap-6">
                     <div className={`w-16 h-16 rounded-xl flex items-center justify-center shrink-0 transition-all ${selectedPriority && selectedPriority !== 'normal' ? 'bg-amber-500 shadow-md shadow-amber-100' : 'bg-slate-100/85'}`}>
@@ -539,11 +535,10 @@ export default function Totem() {
               setShowNameModal(true);
             }}
             disabled={generating || !selectedService || !selectedPriority}
-            className={`w-full h-16 rounded-2xl text-xl font-black transition-all duration-300 flex items-center justify-center gap-3 shadow-xl ${
-              !selectedService || !selectedPriority
-                ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
-                : 'bg-gradient-to-r from-blue-600 to-green-600 text-white hover:scale-[1.02] active:scale-95 shadow-blue-200'
-            }`}
+            className={`w-full h-16 rounded-2xl text-xl font-black transition-all duration-300 flex items-center justify-center gap-3 shadow-xl ${!selectedService || !selectedPriority
+              ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+              : 'bg-gradient-to-r from-blue-600 to-green-600 text-white hover:scale-[1.02] active:scale-95 shadow-blue-200'
+              }`}
           >
             {generating ? (
               <><Loader2 className="w-6 h-6 animate-spin" /> PROCESSANDO...</>
@@ -616,7 +611,8 @@ export default function Totem() {
       {/* ── Portal de impressão (bobina térmica 70mm) ─────────────────── */}
       {outputMode === 'print' && createPortal(
         <>
-          <style dangerouslySetInnerHTML={{ __html: `
+          <style dangerouslySetInnerHTML={{
+            __html: `
             @page { size: 70mm auto; margin: 0; }
             @media print {
               html, body {
@@ -694,7 +690,7 @@ export default function Totem() {
                   wordBreak: 'break-word',
                   maxWidth: '100%'
                 }}>
-                 {customerName.trim()}
+                  {customerName.trim()}
                 </div>
               )}
 
@@ -877,13 +873,12 @@ export default function Totem() {
               type="button"
               onClick={() => handleGenerateTicket(customerName)}
               disabled={customerName.trim().length > 0 && customerName.trim().length < 3}
-              className={`h-14 rounded-2xl font-black text-sm uppercase tracking-wider transition-all duration-300 flex items-center justify-center shadow-lg cursor-pointer ${
-                customerName.trim().length > 0 && customerName.trim().length < 3
-                  ? 'bg-slate-100 border-2 border-slate-200 text-slate-300 cursor-not-allowed shadow-none'
-                  : customerName.trim().length === 0
+              className={`h-14 rounded-2xl font-black text-sm uppercase tracking-wider transition-all duration-300 flex items-center justify-center shadow-lg cursor-pointer ${customerName.trim().length > 0 && customerName.trim().length < 3
+                ? 'bg-slate-100 border-2 border-slate-200 text-slate-300 cursor-not-allowed shadow-none'
+                : customerName.trim().length === 0
                   ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:scale-[1.02] active:scale-95 shadow-blue-100'
                   : 'bg-gradient-to-r from-emerald-600 to-green-600 text-white hover:scale-[1.02] active:scale-95 shadow-emerald-100'
-              }`}
+                }`}
             >
               {customerName.trim().length > 0 ? 'Confirmar e Gerar' : 'Confirmar Sem Nome'}
             </button>
