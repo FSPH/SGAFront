@@ -39,7 +39,7 @@ export default function Admin() {
   }, []);
 
   // Fetch data that doesn't depend on filters (for structural data)
-  const fetchBaseData = async () => {
+  async function fetchBaseData() {
     try {
       const [unitsData, servicesData, roomsData, priorityData, workflowsData] = await Promise.all([
         adminService.getUnits(),
@@ -56,7 +56,7 @@ export default function Admin() {
     } catch (error) {
       console.error('Error fetching base data:', error);
     }
-  };
+  }
 
   // Fetch stats with current filter state
   useEffect(() => {
@@ -95,19 +95,26 @@ export default function Admin() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 md:pl-64 pt-16 md:pt-0">
+    <div className="min-h-screen bg-slate-50 md:pl-64 pt-16 md:pt-0 text-slate-800 font-sans relative overflow-hidden select-none">
+      {/* Background gradients */}
+      <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0 pointer-events-none">
+        <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-sky-100/40 rounded-full blur-[130px]" />
+        <div className="absolute top-[25%] right-[-10%] w-[45%] h-[45%] bg-teal-50/30 rounded-full blur-[120px]" />
+        <div className="absolute bottom-[-10%] left-[20%] w-[50%] h-[50%] bg-indigo-100/30 rounded-full blur-[140px]" />
+      </div>
+
       <Navbar />
-      <main className="max-w-7xl mx-auto px-4 py-8">
+      <main className="max-w-7xl mx-auto px-4 py-8 relative z-10">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
           <div>
-            <h2 className="text-3xl font-bold text-slate-800">Painel Administrativo</h2>
-            <p className="text-slate-600">Gestão e análise de fluxo</p>
+            <h2 className="text-3xl font-black text-slate-800 tracking-tight">Painel Administrativo</h2>
+            <p className="text-slate-500 text-sm font-bold uppercase tracking-wider mt-0.5">Gestão e análise de fluxo</p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 bg-white p-3 rounded-2xl shadow-sm border border-slate-200">
-            <div className="flex items-center gap-2">
-              <div className={`w-2.5 h-2.5 rounded-full ${isConnected ? 'bg-green-500' : 'bg-red-500'}`} />
-              <span className="text-sm font-medium text-slate-600">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 bg-white/70 backdrop-blur-md p-3 rounded-2xl border border-slate-200/50 shadow-sm">
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-blue-50/50 border border-blue-200/40 rounded-xl shadow-[0_2px_10px_rgba(59,130,246,0.03)]">
+              <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-red-500'} animate-pulse`} />
+              <span className="text-xs font-black text-slate-700 tracking-tight uppercase">
                 {isConnected ? 'Online' : 'Desconectado'}
               </span>
             </div>
@@ -116,7 +123,7 @@ export default function Admin() {
 
             <div className="flex flex-wrap items-center gap-2">
               <select
-                className="text-sm bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-3 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                className="text-xs font-black uppercase bg-slate-50/50 border border-slate-200/80 rounded-lg py-1.5 px-3 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 value={selectedUnit || ''}
                 onChange={(e) => setSelectedUnit(e.target.value ? Number(e.target.value) : undefined)}
               >
@@ -126,14 +133,14 @@ export default function Admin() {
 
               <input
                 type="date"
-                className="text-sm bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-3 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                className="text-xs font-black bg-slate-50/50 border border-slate-200/80 rounded-lg py-1.5 px-3 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 value={fromDate}
                 onChange={(e) => setFromDate(e.target.value)}
               />
-              <span className="text-slate-400 text-xs">até</span>
+              <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">até</span>
               <input
                 type="date"
-                className="text-sm bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-3 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                className="text-xs font-black bg-slate-50/50 border border-slate-200/80 rounded-lg py-1.5 px-3 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 value={toDate}
                 onChange={(e) => setToDate(e.target.value)}
               />
@@ -144,14 +151,14 @@ export default function Admin() {
         {/* Quick Filter Buttons — only shown on stats tab */}
         {activeTab === 'stats' && (
           <div className="flex gap-2 mb-4">
-            <button onClick={() => handleQuickFilter('today')} className="text-xs bg-white border border-slate-200 px-3 py-1.5 rounded-full hover:bg-orange-50 hover:border-orange-300 hover:text-orange-600 transition-all font-medium">Hoje</button>
-            <button onClick={() => handleQuickFilter('week')} className="text-xs bg-white border border-slate-200 px-3 py-1.5 rounded-full hover:bg-orange-50 hover:border-orange-300 hover:text-orange-600 transition-all font-medium">Semana</button>
-            <button onClick={() => handleQuickFilter('month')} className="text-xs bg-white border border-slate-200 px-3 py-1.5 rounded-full hover:bg-orange-50 hover:border-orange-300 hover:text-orange-600 transition-all font-medium">Mês</button>
-            <button onClick={() => handleQuickFilter('semester')} className="text-xs bg-white border border-slate-200 px-3 py-1.5 rounded-full hover:bg-orange-50 hover:border-orange-300 hover:text-orange-600 transition-all font-medium">Semestre</button>
+            <button onClick={() => handleQuickFilter('today')} className="text-[10px] font-black uppercase tracking-wider bg-white/75 border border-slate-250 px-4 py-2 rounded-xl hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-all shadow-sm">Hoje</button>
+            <button onClick={() => handleQuickFilter('week')} className="text-[10px] font-black uppercase tracking-wider bg-white/75 border border-slate-250 px-4 py-2 rounded-xl hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-all shadow-sm">Semana</button>
+            <button onClick={() => handleQuickFilter('month')} className="text-[10px] font-black uppercase tracking-wider bg-white/75 border border-slate-250 px-4 py-2 rounded-xl hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-all shadow-sm">Mês</button>
+            <button onClick={() => handleQuickFilter('semester')} className="text-[10px] font-black uppercase tracking-wider bg-white/75 border border-slate-250 px-4 py-2 rounded-xl hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-all shadow-sm">Semestre</button>
             {(fromDate || toDate) && (
               <button
                 onClick={() => { setFromDate(''); setToDate(''); setSelectedUnit(undefined); }}
-                className="text-xs bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-full hover:bg-red-50 hover:border-red-300 hover:text-red-600 transition-all font-medium"
+                className="text-[10px] font-black uppercase tracking-wider bg-red-50 border border-red-200 px-4 py-2 rounded-xl hover:bg-red-100 hover:text-red-700 transition-all shadow-sm"
               >
                 Limpar ×
               </button>
@@ -160,29 +167,29 @@ export default function Admin() {
         )}
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="w-full bg-white border rounded-xl p-1 h-auto min-h-[56px] flex flex-nowrap overflow-x-auto justify-between items-stretch gap-1 custom-scrollbar">
-            <TabsTrigger value="stats" className="flex-1 data-[state=active]:bg-orange-50 data-[state=active]:text-orange-600 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all">
+          <TabsList className="w-full bg-white/70 backdrop-blur-md border border-slate-200/50 rounded-xl p-1 h-auto min-h-[56px] flex flex-nowrap overflow-x-auto justify-between items-stretch gap-1 custom-scrollbar">
+            <TabsTrigger value="stats" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
               <BarChart3 className="w-4 h-4 mr-2" />Estatísticas
             </TabsTrigger>
-            <TabsTrigger value="history" className="flex-1 data-[state=active]:bg-orange-50 data-[state=active]:text-orange-600 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all">
+            <TabsTrigger value="history" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
               <Clock className="w-4 h-4 mr-2" />Histórico
             </TabsTrigger>
-            <TabsTrigger value="units" className="flex-1 data-[state=active]:bg-orange-50 data-[state=active]:text-orange-600 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all">
+            <TabsTrigger value="units" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
               <Building2 className="w-4 h-4 mr-2" />Unidades
             </TabsTrigger>
-            <TabsTrigger value="services" className="flex-1 data-[state=active]:bg-orange-50 data-[state=active]:text-orange-600 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all">
+            <TabsTrigger value="services" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
               <Package className="w-4 h-4 mr-2" />Serviços
             </TabsTrigger>
-            <TabsTrigger value="workflows" className="flex-1 data-[state=active]:bg-orange-50 data-[state=active]:text-orange-600 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all">
+            <TabsTrigger value="workflows" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
               <GitBranch className="w-4 h-4 mr-2" />Fluxos
             </TabsTrigger>
-            <TabsTrigger value="rooms" className="flex-1 data-[state=active]:bg-orange-50 data-[state=active]:text-orange-600 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all">
+            <TabsTrigger value="rooms" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
               <DoorOpen className="w-4 h-4 mr-2" />Salas
             </TabsTrigger>
-            <TabsTrigger value="priorities" className="flex-1 data-[state=active]:bg-orange-50 data-[state=active]:text-orange-600 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all">
+            <TabsTrigger value="priorities" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
               <Star className="w-4 h-4 mr-2" />Prioridades
             </TabsTrigger>
-            <TabsTrigger value="display" className="flex-1 data-[state=active]:bg-orange-50 data-[state=active]:text-orange-600 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all">
+            <TabsTrigger value="display" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
               <Monitor className="w-4 h-4 mr-2" />Painéis
             </TabsTrigger>
           </TabsList>

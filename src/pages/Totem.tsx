@@ -153,6 +153,7 @@ export default function Totem() {
   const [showNameModal, setShowNameModal] = useState(false);
   const { showAlert, alertModal } = useAlert();
   const { isConnected: isWSConnected, send: sendWS } = useWebSocket();
+  const ticketUrl = ticketId ? `${window.location.origin}/ticket/${ticketId}` : '';
 
   useEffect(() => {
     if (isWSConnected && totemId) {
@@ -177,14 +178,14 @@ export default function Totem() {
     fetchPriorityTypes();
   }, [unitId, totemId]);
 
-  const fetchTotem = async (id: number) => {
+  async function fetchTotem(id: number) {
     try {
       const data = await apiClient<Totem>(`/api/admin/totems/${id}`);
       setTotem(data);
     } catch (error) {
       console.error('Error fetching totem:', error);
     }
-  };
+  }
 
   // ── Dispara a impressão assim que o portal de impressão for montado ──
   useEffect(() => {
@@ -237,7 +238,7 @@ export default function Totem() {
     return () => clearTimeout(timer);
   }, [outputMode, ticketNumber]);
 
-  const fetchUnit = async (id: number) => {
+  async function fetchUnit(id: number) {
     try {
       const data = await apiClient<Unit[]>(`/api/admin/units`);
       const foundUnit = data.find((u: Unit) => u.id === id);
@@ -245,9 +246,9 @@ export default function Totem() {
     } catch (error) {
       console.error('Error fetching unit:', error);
     }
-  };
+  }
 
-  const fetchServices = async () => {
+  async function fetchServices() {
     try {
       const data = await apiClient<Service[]>('/api/services');
       const filteredServices = unitId
@@ -259,16 +260,16 @@ export default function Totem() {
     } finally {
       setLoading(false);
     }
-  };
+  }
 
-  const fetchPriorityTypes = async () => {
+  async function fetchPriorityTypes() {
     try {
       const data = await apiClient<PriorityType[]>('/api/admin/priority-types');
       setPriorityTypes(data);
     } catch (error) {
       console.error('Error fetching priority types:', error);
     }
-  };
+  }
 
   const handleGenerateTicket = async (nameOverride?: string) => {
     if (!selectedService || selectedService.id === undefined || selectedPriority === null) return;
@@ -308,7 +309,7 @@ export default function Totem() {
 
   const handleQRCode = () => setOutputMode('qrcode');
 
-  const resetTotem = () => {
+  function resetTotem() {
     setSelectedServiceId(null);
     setSelectedPriority(null);
     setShowPriorityModal(false);
@@ -316,7 +317,7 @@ export default function Totem() {
     setTicketId(null);
     setOutputMode(null);
     setCustomerName('');
-  };
+  }
 
   const handlePrioritySelect = (code: string) => {
     setSelectedPriority(prev => (prev === code ? null : code));
@@ -334,54 +335,75 @@ export default function Totem() {
     return priorityTypes.filter(p => criteriaArray.includes(p.code));
   };
 
-  const ticketUrl = ticketId ? `${window.location.origin}/ticket/${ticketId}` : '';
-
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-green-50 flex items-center justify-center">
-        <Loader2 className="w-12 h-12 animate-spin text-blue-600" />
+      <div className="fixed inset-0 bg-slate-50 flex items-center justify-center">
+        {/* Background gradients */}
+        <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0 pointer-events-none">
+          <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-sky-100/40 rounded-full blur-[130px]" />
+          <div className="absolute top-[25%] right-[-10%] w-[45%] h-[45%] bg-teal-50/30 rounded-full blur-[120px]" />
+          <div className="absolute bottom-[-10%] left-[20%] w-[50%] h-[50%] bg-indigo-100/30 rounded-full blur-[140px]" />
+        </div>
+        <div className="relative z-10 text-center animate-pulse">
+          <Loader2 className="w-12 h-12 text-blue-600 animate-spin mx-auto mb-4" />
+          <p className="text-slate-400 font-bold uppercase tracking-widest text-xs">Carregando Totem...</p>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="h-screen bg-gradient-to-br from-blue-50 via-white to-green-50 flex items-center justify-center p-4 md:p-6 overflow-hidden">
-      <Card className="w-full max-w-5xl h-full border-2 shadow-2xl flex flex-col overflow-hidden">
-        <CardHeader className="text-center bg-gradient-to-r from-blue-600 to-green-600 text-white rounded-t-xl pb-3 pt-4 shrink-0">
+    <div className="fixed inset-0 bg-slate-50 text-slate-800 font-sans overflow-hidden select-none flex items-center justify-center p-4 md:p-6">
+      {/* Background gradients */}
+      <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0 pointer-events-none">
+        <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-sky-100/40 rounded-full blur-[130px]" />
+        <div className="absolute top-[25%] right-[-10%] w-[45%] h-[45%] bg-teal-50/30 rounded-full blur-[120px]" />
+        <div className="absolute bottom-[-10%] left-[20%] w-[50%] h-[50%] bg-indigo-100/30 rounded-full blur-[140px]" />
+      </div>
+
+      <Card className="relative z-10 w-full max-w-5xl h-full border border-slate-200/50 shadow-2xl flex flex-col overflow-hidden bg-white/70 backdrop-blur-md rounded-2xl">
+        <CardHeader className="text-center bg-white/50 border-b border-slate-200/50 pb-4 pt-5 shrink-0 relative flex flex-col items-center">
           <div className="flex flex-col items-center">
-            {unit?.logo_url ? (
-              <img src={unit.logo_url} alt={unit.name} className="h-12 w-auto object-contain mb-1" />
-            ) : (
-              <Ticket className="w-10 h-10 mb-1" />
-            )}
-            <CardTitle className="text-xl md:text-2xl font-bold mb-1 break-words px-4">
+            <div className="flex items-center justify-center bg-blue-50/60 border border-blue-200/40 px-4 py-2 rounded-xl shadow-[0_2px_10px_rgba(59,130,246,0.03)] mb-2">
+              {unit?.logo_url ? (
+                <img src={unit.logo_url} alt={unit.name} className="h-10 w-auto object-contain" />
+              ) : (
+                <div className="flex items-center gap-2">
+                  <div className="bg-blue-600 w-6 h-6 flex items-center justify-center rounded-lg shadow-sm">
+                    <Users className="w-3.5 h-3.5 text-white" />
+                  </div>
+                  <span className="font-black text-xs text-blue-800 tracking-tight">SGA</span>
+                </div>
+              )}
+            </div>
+            <CardTitle className="text-2xl font-black tracking-tight text-slate-800 px-4">
               {unit ? unit.name : 'Bem-vindo!'}
             </CardTitle>
             {totem && (
-              <Badge variant="secondary" className="mt-2 bg-white/20 text-white border-none font-bold text-[10px] uppercase tracking-widest">
+              <Badge className="mt-2 bg-indigo-50 border border-indigo-200/40 text-indigo-700 font-bold text-[9px] uppercase tracking-widest px-2.5 py-0.5">
                 {totem.name}
               </Badge>
             )}
           </div>
-          <CardDescription className="text-blue-50 text-sm opacity-90">
+          <CardDescription className="text-slate-450 text-xs font-bold uppercase tracking-wider mt-1.5">
             Selecione o serviço abaixo para gerar sua senha
           </CardDescription>
-          <Button 
-            variant="ghost" 
-            size="sm" 
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => {
               localStorage.removeItem('sga_totem_unit_id');
               localStorage.removeItem('sga_totem_id');
               navigate('/totem-selection');
-            }} 
-            className="absolute top-2 right-2 text-white/20 hover:text-white/100 hover:bg-white/10 transition-all rounded-full p-2 h-auto"
+            }}
+            className="absolute top-4 right-4 text-slate-400 hover:text-blue-600 hover:bg-slate-100/50 transition-all rounded-full p-2 h-auto"
             title="Voltar para Seleção"
           >
             <Settings className="w-4 h-4" />
           </Button>
         </CardHeader>
 
-        <CardContent className="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar-thin">
+        <CardContent className="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
           <div className="space-y-8">
             {/* STEP 1 – Serviço */}
             <div>
@@ -405,30 +427,28 @@ export default function Totem() {
                           return service.id ?? null;
                         })
                       }
-                      className={`relative p-5 rounded-3xl border-2 transition-all duration-300 transform active:scale-95 flex flex-col items-center group ${
-                        isSelected
-                          ? 'border-indigo-600 bg-indigo-50/50 shadow-xl ring-4 ring-indigo-500/10'
-                          : 'border-slate-100 hover:border-indigo-200 bg-white hover:bg-slate-50'
-                      }`}
+                      className={`relative p-5 rounded-2xl border transition-all duration-300 transform active:scale-95 flex flex-col items-center group ${isSelected
+                        ? 'border-blue-500 bg-blue-50/40 shadow-md ring-1 ring-blue-500/20'
+                        : 'border-slate-200 bg-white/30 hover:bg-white/80 hover:border-blue-300 hover:shadow-sm'
+                        }`}
                     >
                       <div
-                        className={`w-16 h-16 rounded-2xl flex items-center justify-center mb-4 transition-all duration-300 ${
-                          isSelected ? 'bg-indigo-600 shadow-lg shadow-indigo-200' : 'bg-slate-50'
-                        }`}
+                        className={`w-16 h-16 rounded-xl flex items-center justify-center mb-4 transition-all duration-300 ${isSelected ? 'bg-blue-600 shadow-md shadow-blue-100' : 'bg-slate-100/80'
+                          }`}
                         style={{ backgroundColor: isSelected ? undefined : `${service.color}15` }}
                       >
                         <Icon
-                          className={`w-9 h-9 transition-colors ${isSelected ? 'text-white' : ''}`}
+                          className={`w-8 h-8 transition-colors ${isSelected ? 'text-white' : ''}`}
                           style={{ color: isSelected ? undefined : (service.color || '#666') }}
                         />
                       </div>
-                      <span className={`text-base md:text-lg font-black text-center leading-tight ${isSelected ? 'text-indigo-900' : 'text-slate-600'}`}>
+                      <span className={`text-sm md:text-base font-black text-center leading-tight ${isSelected ? 'text-blue-900' : 'text-slate-655'}`}>
                         {service.name}
                       </span>
                       {isSelected && (
                         <div className="absolute -top-2 -right-2">
-                          <div className="w-7 h-7 bg-indigo-600 rounded-full flex items-center justify-center shadow-lg animate-in zoom-in-50 duration-300 ring-4 ring-white">
-                            <Check className="w-4 h-4 text-white" />
+                          <div className="w-6 h-6 bg-blue-600 rounded-full flex items-center justify-center shadow-md animate-in zoom-in-50 duration-300 ring-2 ring-white">
+                            <Check className="w-3.5 h-3.5 text-white" />
                           </div>
                         </div>
                       )}
@@ -441,7 +461,7 @@ export default function Totem() {
             {/* STEP 2 – Tipo de atendimento */}
             <div className={!selectedServiceId ? 'opacity-30 grayscale pointer-events-none transition-all duration-500' : 'transition-all duration-500'}>
               <h3 className="text-xl font-black text-slate-800 mb-5 flex items-center gap-4">
-                <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-100">
+                <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-200">
                   <span className="text-lg font-black">2</span>
                 </div>
                 Tipo de Atendimento
@@ -451,23 +471,22 @@ export default function Totem() {
                   <button
                     onClick={() => setSelectedPriority(prev => (prev === 'normal' ? null : 'normal'))}
                     disabled={!selectedServiceId}
-                    className={`p-6 rounded-3xl border-2 transition-all duration-300 transform active:scale-95 ${
-                      selectedPriority === 'normal'
-                        ? 'border-emerald-500 bg-emerald-50/50 shadow-xl ring-4 ring-emerald-500/10'
-                        : 'border-slate-100 hover:border-emerald-200 bg-white hover:bg-slate-50'
-                    }`}
+                    className={`p-6 rounded-2xl border transition-all duration-300 transform active:scale-95 ${selectedPriority === 'normal'
+                      ? 'border-emerald-500 bg-emerald-50/40 shadow-md ring-1 ring-emerald-500/20'
+                      : 'border-slate-200 bg-white/30 hover:bg-white/80 hover:border-emerald-300 hover:shadow-sm'
+                      }`}
                   >
                     <div className="flex items-center gap-6">
-                      <div className={`w-16 h-16 rounded-2xl flex items-center justify-center shrink-0 transition-all ${selectedPriority === 'normal' ? 'bg-emerald-500 shadow-lg shadow-emerald-100' : 'bg-slate-50'}`}>
-                        <Users className={`w-10 h-10 ${selectedPriority === 'normal' ? 'text-white' : 'text-slate-400'}`} />
+                      <div className={`w-16 h-16 rounded-xl flex items-center justify-center shrink-0 transition-all ${selectedPriority === 'normal' ? 'bg-emerald-500 shadow-md shadow-emerald-100' : 'bg-slate-100/85'}`}>
+                        <Users className={`w-8 h-8 ${selectedPriority === 'normal' ? 'text-white' : 'text-slate-450'}`} />
                       </div>
                       <div className="text-left flex-1">
-                        <p className={`text-xl font-black leading-tight ${selectedPriority === 'normal' ? 'text-emerald-900' : 'text-slate-700'}`}>Atendimento Normal</p>
-                        <p className="text-sm text-slate-400 font-medium">Chamadas por ordem de chegada</p>
+                        <p className={`text-lg font-black leading-tight ${selectedPriority === 'normal' ? 'text-emerald-900' : 'text-slate-700'}`}>Atendimento Normal</p>
+                        <p className="text-xs text-slate-400 font-bold uppercase tracking-wider mt-0.5">Chamadas por ordem de chegada</p>
                       </div>
                       {selectedPriority === 'normal' && (
-                        <div className="w-8 h-8 rounded-full bg-emerald-500 flex items-center justify-center shadow-md animate-in slide-in-from-right-4 duration-300">
-                          <Check className="w-5 h-5 text-white" />
+                        <div className="w-6 h-6 rounded-full bg-emerald-500 flex items-center justify-center shadow-sm animate-in slide-in-from-right-4 duration-300">
+                          <Check className="w-4 h-4 text-white" />
                         </div>
                       )}
                     </div>
@@ -477,29 +496,28 @@ export default function Totem() {
                 <button
                   onClick={() => setShowPriorityModal(true)}
                   disabled={!selectedService || getAvailablePriorities().length === 0}
-                  className={`p-6 rounded-3xl border-2 transition-all duration-300 transform active:scale-95 ${
-                    selectedPriority && selectedPriority !== 'normal'
-                      ? 'border-amber-500 bg-amber-50/50 shadow-xl ring-4 ring-amber-500/10'
-                      : 'border-slate-100 hover:border-amber-200 bg-white hover:bg-slate-50'
-                  }`}
+                  className={`p-6 rounded-2xl border transition-all duration-300 transform active:scale-95 ${selectedPriority && selectedPriority !== 'normal'
+                    ? 'border-amber-500 bg-amber-50/40 shadow-md ring-1 ring-amber-500/20'
+                    : 'border-slate-200 bg-white/30 hover:bg-white/80 hover:border-amber-300 hover:shadow-sm'
+                    }`}
                 >
                   <div className="flex items-center gap-6">
-                    <div className={`w-16 h-16 rounded-2xl flex items-center justify-center shrink-0 transition-all ${selectedPriority && selectedPriority !== 'normal' ? 'bg-amber-500 shadow-lg shadow-amber-100' : 'bg-slate-50'}`}>
+                    <div className={`w-16 h-16 rounded-xl flex items-center justify-center shrink-0 transition-all ${selectedPriority && selectedPriority !== 'normal' ? 'bg-amber-500 shadow-md shadow-amber-100' : 'bg-slate-100/85'}`}>
                       {selectedPriority && selectedPriority !== 'normal' ? (
-                        <span className="text-4xl leading-none">{getSelectedPriorityType()?.emoji}</span>
+                        <span className="text-3xl leading-none">{getSelectedPriorityType()?.emoji}</span>
                       ) : (
-                        <Users className={`w-10 h-10 ${selectedPriority && selectedPriority !== 'normal' ? 'text-white' : 'text-amber-500'}`} />
+                        <Users className={`w-8 h-8 ${selectedPriority && selectedPriority !== 'normal' ? 'text-white' : 'text-amber-500'}`} />
                       )}
                     </div>
                     <div className="text-left flex-1 truncate">
-                      <p className={`text-xl font-black leading-tight ${selectedPriority && selectedPriority !== 'normal' ? 'text-amber-900' : 'text-slate-700'}`}>
+                      <p className={`text-lg font-black leading-tight ${selectedPriority && selectedPriority !== 'normal' ? 'text-amber-900' : 'text-slate-700'}`}>
                         {selectedPriority && selectedPriority !== 'normal' ? getSelectedPriorityType()?.name : 'Atendimento Prioritário'}
                       </p>
-                      <p className="text-sm text-slate-400 font-medium">Idosos, gestantes e especiais</p>
+                      <p className="text-xs text-slate-400 font-bold uppercase tracking-wider mt-0.5">Idosos, gestantes e especiais</p>
                     </div>
                     {selectedPriority && selectedPriority !== 'normal' && (
-                      <div className="w-8 h-8 rounded-full bg-amber-500 flex items-center justify-center shadow-md animate-in slide-in-from-right-4 duration-300">
-                        <Check className="w-5 h-5 text-white" />
+                      <div className="w-6 h-6 rounded-full bg-amber-500 flex items-center justify-center shadow-sm animate-in slide-in-from-right-4 duration-300">
+                        <Check className="w-4 h-4 text-white" />
                       </div>
                     )}
                   </div>
@@ -509,7 +527,7 @@ export default function Totem() {
           </div>
         </CardContent>
 
-        <CardFooter className="p-4 md:p-6 bg-slate-50 border-t shrink-0">
+        <CardFooter className="p-4 md:p-6 bg-white/50 border-t border-slate-200/50 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -517,11 +535,10 @@ export default function Totem() {
               setShowNameModal(true);
             }}
             disabled={generating || !selectedService || !selectedPriority}
-            className={`w-full h-16 rounded-2xl text-xl font-black transition-all duration-300 flex items-center justify-center gap-3 shadow-xl ${
-              !selectedService || !selectedPriority
-                ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
-                : 'bg-gradient-to-r from-blue-600 to-green-600 text-white hover:scale-[1.02] active:scale-95 shadow-blue-200'
-            }`}
+            className={`w-full h-16 rounded-2xl text-xl font-black transition-all duration-300 flex items-center justify-center gap-3 shadow-xl ${!selectedService || !selectedPriority
+              ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+              : 'bg-gradient-to-r from-blue-600 to-green-600 text-white hover:scale-[1.02] active:scale-95 shadow-blue-200'
+              }`}
           >
             {generating ? (
               <><Loader2 className="w-6 h-6 animate-spin" /> PROCESSANDO...</>
@@ -594,7 +611,8 @@ export default function Totem() {
       {/* ── Portal de impressão (bobina térmica 70mm) ─────────────────── */}
       {outputMode === 'print' && createPortal(
         <>
-          <style dangerouslySetInnerHTML={{ __html: `
+          <style dangerouslySetInnerHTML={{
+            __html: `
             @page { size: 70mm auto; margin: 0; }
             @media print {
               html, body {
@@ -672,7 +690,7 @@ export default function Totem() {
                   wordBreak: 'break-word',
                   maxWidth: '100%'
                 }}>
-                 {customerName.trim()}
+                  {customerName.trim()}
                 </div>
               )}
 
@@ -855,13 +873,12 @@ export default function Totem() {
               type="button"
               onClick={() => handleGenerateTicket(customerName)}
               disabled={customerName.trim().length > 0 && customerName.trim().length < 3}
-              className={`h-14 rounded-2xl font-black text-sm uppercase tracking-wider transition-all duration-300 flex items-center justify-center shadow-lg cursor-pointer ${
-                customerName.trim().length > 0 && customerName.trim().length < 3
-                  ? 'bg-slate-100 border-2 border-slate-200 text-slate-300 cursor-not-allowed shadow-none'
-                  : customerName.trim().length === 0
+              className={`h-14 rounded-2xl font-black text-sm uppercase tracking-wider transition-all duration-300 flex items-center justify-center shadow-lg cursor-pointer ${customerName.trim().length > 0 && customerName.trim().length < 3
+                ? 'bg-slate-100 border-2 border-slate-200 text-slate-300 cursor-not-allowed shadow-none'
+                : customerName.trim().length === 0
                   ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:scale-[1.02] active:scale-95 shadow-blue-100'
                   : 'bg-gradient-to-r from-emerald-600 to-green-600 text-white hover:scale-[1.02] active:scale-95 shadow-emerald-100'
-              }`}
+                }`}
             >
               {customerName.trim().length > 0 ? 'Confirmar e Gerar' : 'Confirmar Sem Nome'}
             </button>

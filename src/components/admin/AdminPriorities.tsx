@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, Pencil, CheckCircle, XCircle } from 'lucide-react';
 import { PriorityType, adminService } from '@/services/adminService';
 import { useAlert } from '@/hooks/useAlert';
 
@@ -19,7 +17,8 @@ export const AdminPriorities: React.FC<AdminPrioritiesProps> = ({ priorities, on
   const [editingPriority, setEditingPriority] = useState<PriorityType | null>(null);
   const [formData, setFormData] = useState<Partial<PriorityType>>({
     name: '', description: '', emoji: '', code: '', display_order: 0, priority_level: 1
-  });  const { confirm, alertModal } = useAlert();
+  });
+  const { confirm, alertModal } = useAlert();
 
   const handleOpenCreate = () => {
     setEditingPriority(null);
@@ -28,10 +27,7 @@ export const AdminPriorities: React.FC<AdminPrioritiesProps> = ({ priorities, on
   };
 
   const handleOpenEdit = (p: PriorityType) => {
-    if (editingPriority?.id === p.id) {
-      setOpenDialog(true);
-      return;
-    }
+    if (editingPriority?.id === p.id) { setOpenDialog(true); return; }
     setEditingPriority(p);
     setFormData(p);
     setOpenDialog(true);
@@ -52,137 +48,142 @@ export const AdminPriorities: React.FC<AdminPrioritiesProps> = ({ priorities, on
   };
 
   const handleDelete = (id: number) => {
-    confirm(
-      'Confirmar Exclusão',
-      'Tem certeza que deseja excluir esta prioridade? Isso pode afetar a triagem de novos pacientes.',
-      async () => {
-        try {
-          await adminService.deletePriorityType(id);
-          onRefresh();
-        } catch (error) {
-          console.error('Error deleting priority:', error);
-        }
-      }
-    );
+    confirm('Confirmar Exclusão', 'Tem certeza que deseja excluir esta prioridade? Isso pode afetar a triagem de novos pacientes.', async () => {
+      try { await adminService.deletePriorityType(id); onRefresh(); }
+      catch (error) { console.error('Error deleting priority:', error); }
+    });
   };
 
   const handleToggle = async (id: number) => {
-    try {
-      await adminService.togglePriorityType(id);
-      onRefresh();
-    } catch (error) {
-      console.error('Error toggling priority:', error);
-    }
+    try { await adminService.togglePriorityType(id); onRefresh(); }
+    catch (error) { console.error('Error toggling priority:', error); }
   };
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex justify-between items-center">
-        <h3 className="text-xl font-bold">Níveis de Prioridade</h3>
-        <Button onClick={handleOpenCreate} className="bg-orange-600 hover:bg-orange-700 text-white">
-          <Plus className="w-4 h-4 mr-2" />
+        <div>
+          <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight">Níveis de Prioridade</h3>
+          <p className="text-xs text-slate-400 font-medium mt-0.5">{priorities.length} prioridade{priorities.length !== 1 ? 's' : ''} configurada{priorities.length !== 1 ? 's' : ''}</p>
+        </div>
+        <button
+          onClick={handleOpenCreate}
+          className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-sm font-black rounded-xl shadow-sm hover:shadow-orange-200 hover:-translate-y-0.5 active:scale-95 transition-all"
+        >
+          <Plus className="w-4 h-4" />
           Nova Prioridade
-        </Button>
+        </button>
       </div>
 
       {priorities.length === 0 ? (
-        <Card className="border-2 border-dashed">
-          <CardContent className="pt-12 pb-12 text-center">
-            <div className="mb-6">
-              <div className="w-24 h-24 mx-auto rounded-full bg-orange-100 flex items-center justify-center mb-4">
-                <Plus className="w-12 h-12 text-orange-600" />
-              </div>
-              <h3 className="text-2xl font-bold mb-2">Nenhuma Prioridade Configurada</h3>
-              <p className="text-gray-600 mb-6">Configure os níveis de prioridade (ex: Idoso, Gestante, Normal) para triagem</p>
-              <Button onClick={handleOpenCreate} className="bg-orange-600 hover:bg-orange-700 text-white">
-                <Plus className="w-4 h-4 mr-2" />
-                Criar Primeira Prioridade
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+        <div className="bg-white/70 backdrop-blur-md rounded-2xl border-2 border-dashed border-amber-200/60 p-12 text-center">
+          <div className="w-20 h-20 mx-auto rounded-full bg-amber-100 flex items-center justify-center mb-4 text-4xl">
+            ⭐
+          </div>
+          <h3 className="text-xl font-black text-slate-800 mb-2">Nenhuma Prioridade Configurada</h3>
+          <p className="text-slate-400 text-sm font-medium mb-6">Configure os níveis de prioridade (ex: Idoso, Gestante, Normal) para triagem</p>
+          <button
+            onClick={handleOpenCreate}
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-sm font-black rounded-xl shadow-sm hover:-translate-y-0.5 transition-all"
+          >
+            <Plus className="w-4 h-4" /> Criar Primeira Prioridade
+          </button>
+        </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {priorities.map((p) => (
-            <Card key={p.id} className="border-2">
-              <CardContent className="pt-6">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-start gap-4">
-                    <div className="text-3xl bg-slate-100 w-12 h-12 flex items-center justify-center rounded-xl border border-slate-200">
-                      {p.emoji || '✨'}
-                    </div>
-                    <div>
-                      <h4 className="font-semibold text-lg flex items-center gap-2 mb-1">
-                        {p.name}
-                        <Badge variant="outline" className="text-xs">Código: {p.code}</Badge>
-                      </h4>
-                      <p className="text-sm text-gray-600 mb-2">{p.description}</p>
-                      <div className="flex gap-2">
-                        {p.is_active === 1 ? (
-                          <Badge className="bg-green-500 hover:bg-green-600 text-white border-0">Ativo</Badge>
-                        ) : (
-                          <Badge variant="outline">Inativo</Badge>
-                        )}
-                        <Badge variant="secondary">Nível: {p.priority_level}</Badge>
-                        <Badge variant="outline">Ordem: {p.display_order}</Badge>
-                      </div>
-                    </div>
+            <div key={p.id} className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-5 hover:shadow-md hover:-translate-y-0.5 transition-all">
+              <div className="flex items-start justify-between gap-3">
+                {/* Emoji + Info */}
+                <div className="flex items-start gap-3 flex-1 min-w-0">
+                  <div className="text-3xl bg-amber-50 border border-amber-200/60 w-12 h-12 flex items-center justify-center rounded-xl flex-shrink-0">
+                    {p.emoji || '✨'}
                   </div>
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => p.id && handleToggle(p.id)}>
-                      {p.is_active === 1 ? 'Desativar' : 'Ativar'}
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={() => handleOpenEdit(p)}>Editar</Button>
-                    <Button variant="outline" size="sm" onClick={() => p.id && handleDelete(p.id)} className="text-red-600">
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                      <h4 className="font-black text-slate-800 text-base leading-none">{p.name}</h4>
+                      <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-500 text-[10px] font-black uppercase tracking-wider border border-slate-200">
+                        Cód: {p.code}
+                      </span>
+                    </div>
+                    {p.description && <p className="text-xs text-slate-500 font-medium mb-2 leading-relaxed">{p.description}</p>}
+                    <div className="flex flex-wrap gap-1.5">
+                      {p.is_active === 1
+                        ? <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-[10px] font-black uppercase tracking-wider border border-emerald-200">
+                            <CheckCircle className="w-3 h-3" /> Ativo
+                          </span>
+                        : <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-400 text-[10px] font-black uppercase tracking-wider border border-slate-200">
+                            <XCircle className="w-3 h-3" /> Inativo
+                          </span>
+                      }
+                      <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 text-[10px] font-black border border-amber-200">
+                        Nível {p.priority_level}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-400 text-[10px] font-bold border border-slate-200">
+                        Ordem {p.display_order}
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </CardContent>
-            </Card>
+                {/* Actions */}
+                <div className="flex gap-1.5 flex-shrink-0">
+                  <button onClick={() => p.id && handleToggle(p.id)} className="px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wide rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all">
+                    {p.is_active === 1 ? 'Desativar' : 'Ativar'}
+                  </button>
+                  <button onClick={() => handleOpenEdit(p)} className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-sky-50 hover:border-sky-200 text-slate-500 hover:text-sky-600 transition-all">
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  <button onClick={() => p.id && handleDelete(p.id)} className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-400 hover:text-red-500 transition-all">
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
           ))}
         </div>
       )}
 
+      {/* Dialog */}
       <Dialog open={openDialog} onOpenChange={setOpenDialog}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{editingPriority ? 'Editar Prioridade' : 'Nova Prioridade'}</DialogTitle>
+            <DialogTitle className="font-black text-slate-800">{editingPriority ? 'Editar Prioridade' : 'Nova Prioridade'}</DialogTitle>
             <DialogDescription>Configure as regras de atendimento prioritário.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="grid grid-cols-4 gap-4">
               <div className="space-y-2 col-span-3">
-                <Label>Nome *</Label>
-                <Input value={formData.name || ''} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="Ex: Idoso" />
+                <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Nome *</Label>
+                <Input value={formData.name || ''} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="Ex: Idoso" className="h-11 rounded-xl border-slate-200 bg-slate-50" />
               </div>
-              <div className="space-y-2 col-span-1 text-center">
-                <Label>Emoji</Label>
-                <Input value={formData.emoji || ''} onChange={(e) => setFormData({ ...formData, emoji: e.target.value })} className="text-center text-xl" maxLength={2} />
+              <div className="space-y-2 col-span-1">
+                <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Emoji</Label>
+                <Input value={formData.emoji || ''} onChange={(e) => setFormData({ ...formData, emoji: e.target.value })} className="h-11 rounded-xl border-slate-200 bg-slate-50 text-center text-xl" maxLength={2} />
               </div>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Código Único (Cuidado!)</Label>
-                <Input value={formData.code || ''} onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })} placeholder="Ex: IDOSO" />
+                <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Código Único</Label>
+                <Input value={formData.code || ''} onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })} placeholder="Ex: IDOSO" className="h-11 rounded-xl border-slate-200 bg-slate-50 font-mono font-bold uppercase tracking-widest" />
               </div>
               <div className="space-y-2">
-                <Label>Nível de Prioridade</Label>
-                <Input type="number" value={formData.priority_level} onChange={(e) => setFormData({ ...formData, priority_level: parseInt(e.target.value) || 1 })} />
+                <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Nível de Prioridade</Label>
+                <Input type="number" value={formData.priority_level} onChange={(e) => setFormData({ ...formData, priority_level: parseInt(e.target.value) || 1 })} className="h-11 rounded-xl border-slate-200 bg-slate-50 font-bold" />
               </div>
             </div>
             <div className="space-y-2">
-              <Label>Descrição</Label>
-              <Input value={formData.description || ''} onChange={(e) => setFormData({ ...formData, description: e.target.value })} placeholder="Breve descrição legal" />
+              <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Descrição</Label>
+              <Input value={formData.description || ''} onChange={(e) => setFormData({ ...formData, description: e.target.value })} placeholder="Breve descrição legal" className="h-11 rounded-xl border-slate-200 bg-slate-50" />
             </div>
             <div className="space-y-2">
-              <Label>Ordem de Exibição</Label>
-              <Input type="number" value={formData.display_order} onChange={(e) => setFormData({ ...formData, display_order: parseInt(e.target.value) || 0 })} />
+              <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Ordem de Exibição</Label>
+              <Input type="number" value={formData.display_order} onChange={(e) => setFormData({ ...formData, display_order: parseInt(e.target.value) || 0 })} className="h-11 rounded-xl border-slate-200 bg-slate-50 font-bold" />
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpenDialog(false)}>Cancelar</Button>
-            <Button onClick={handleSubmit} disabled={!formData.name?.trim() || !formData.code?.trim()} className="bg-orange-600 text-white">
+            <Button onClick={handleSubmit} disabled={!formData.name?.trim() || !formData.code?.trim()} className="bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black">
               {editingPriority ? 'Atualizar' : 'Criar'}
             </Button>
           </DialogFooter>
