@@ -212,3 +212,18 @@
   animation: ring 2s ease infinite;
   transform-origin: 50% 0;
 }
+
+/* TV Focus feedback for SGA Totem */
+.focusable-totem {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.focusable-totem:focus {
+  outline: none !important;
+  border-color: #3b82f6 !important;
+  box-shadow: 0 0 0 5px rgba(59, 130, 246, 0.5), 0 10px 25px -5px rgba(59, 130, 246, 0.2) !important;
+  transform: scale(1.05) !important;
+  z-index: 50 !important;
+  background-color: rgba(255, 255, 255, 1) !important;
+}
+
