@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,6 +11,7 @@ import type { Service, CreateTicketRequest } from '@/shared/types';
 import { apiClient } from '@/lib/apiClient';
 import { useAlert } from '@/hooks/useAlert';
 import { useWebSocket } from '@/hooks/useWebSocket';
+import { useTVNavigation } from '@/hooks/useTVNavigation';
 
 const iconMap: Record<string, React.ElementType> = {
   'Financeiro': DollarSign,
@@ -133,6 +134,11 @@ export default function Totem() {
   const [loading, setLoading] = useState(true);
   const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
   const [selectedPriority, setSelectedPriority] = useState<string | null>(null);
+  const firstServiceRef = useRef<HTMLButtonElement>(null);
+  const generateBtnRef = useRef<HTMLButtonElement>(null);
+
+  // Habilita navegação por controle remoto (teclas de seta)
+  useTVNavigation();
 
   const selectedService = services.find(s => s.id === selectedServiceId);
   const [showPriorityModal, setShowPriorityModal] = useState(false);
@@ -335,6 +341,33 @@ export default function Totem() {
     return priorityTypes.filter(p => criteriaArray.includes(p.code));
   };
 
+  // Ao terminar o loading, foca no primeiro serviço disponível
+  useEffect(() => {
+    if (!loading && displayServices.length > 0) {
+      setTimeout(() => firstServiceRef.current?.focus(), 150);
+    }
+  }, [loading]);
+
+  // Ao abrir o modal de prioridades, foca no primeiro botão
+  useEffect(() => {
+    if (showPriorityModal) {
+      setTimeout(() => {
+        const first = document.querySelector<HTMLElement>('.focusable-priority');
+        first?.focus();
+      }, 150);
+    }
+  }, [showPriorityModal]);
+
+  // Ao abrir o modal de nome, foca no botão de pular (primeiro focável)
+  useEffect(() => {
+    if (showNameModal) {
+      setTimeout(() => {
+        const first = document.querySelector<HTMLElement>('.focusable-key');
+        first?.focus();
+      }, 200);
+    }
+  }, [showNameModal]);
+
   if (loading) {
     return (
       <div className="fixed inset-0 bg-slate-50 flex items-center justify-center">
@@ -391,12 +424,13 @@ export default function Totem() {
           <Button
             variant="ghost"
             size="sm"
+            tabIndex={0}
             onClick={() => {
               localStorage.removeItem('sga_totem_unit_id');
               localStorage.removeItem('sga_totem_id');
               navigate('/totem-selection');
             }}
-            className="absolute top-4 right-4 text-slate-400 hover:text-blue-600 hover:bg-slate-100/50 transition-all rounded-full p-2 h-auto"
+            className="focusable-totem absolute top-4 right-4 text-slate-400 hover:text-blue-600 hover:bg-slate-100/50 transition-all rounded-full p-2 h-auto"
             title="Voltar para Seleção"
           >
             <Settings className="w-4 h-4" />
@@ -414,20 +448,22 @@ export default function Totem() {
                 Escolha o Serviço
               </h3>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                {displayServices.map((service) => {
+                {displayServices.map((service, idx) => {
                   const Icon = iconMap[service.name] || Headphones;
                   const isSelected = selectedService?.id === service.id;
                   return (
                     <button
                       key={service.id}
+                      ref={idx === 0 ? firstServiceRef : undefined}
                       type="button"
+                      tabIndex={0}
                       onClick={() =>
                         setSelectedServiceId(prev => {
                           if (prev === service.id) { setSelectedPriority(null); return null; }
                           return service.id ?? null;
                         })
                       }
-                      className={`relative p-5 rounded-2xl border transition-all duration-300 transform active:scale-95 flex flex-col items-center group ${isSelected
+                      className={`focusable-totem relative p-5 rounded-2xl border transition-all duration-300 transform active:scale-95 flex flex-col items-center group ${isSelected
                         ? 'border-blue-500 bg-blue-50/40 shadow-md ring-1 ring-blue-500/20'
                         : 'border-slate-200 bg-white/30 hover:bg-white/80 hover:border-blue-300 hover:shadow-sm'
                         }`}
@@ -471,7 +507,8 @@ export default function Totem() {
                   <button
                     onClick={() => setSelectedPriority(prev => (prev === 'normal' ? null : 'normal'))}
                     disabled={!selectedServiceId}
-                    className={`p-6 rounded-2xl border transition-all duration-300 transform active:scale-95 ${selectedPriority === 'normal'
+                    tabIndex={0}
+                    className={`focusable-totem p-6 rounded-2xl border transition-all duration-300 transform active:scale-95 ${selectedPriority === 'normal'
                       ? 'border-emerald-500 bg-emerald-50/40 shadow-md ring-1 ring-emerald-500/20'
                       : 'border-slate-200 bg-white/30 hover:bg-white/80 hover:border-emerald-300 hover:shadow-sm'
                       }`}
@@ -496,7 +533,8 @@ export default function Totem() {
                 <button
                   onClick={() => setShowPriorityModal(true)}
                   disabled={!selectedService || getAvailablePriorities().length === 0}
-                  className={`p-6 rounded-2xl border transition-all duration-300 transform active:scale-95 ${selectedPriority && selectedPriority !== 'normal'
+                  tabIndex={0}
+                  className={`focusable-totem p-6 rounded-2xl border transition-all duration-300 transform active:scale-95 ${selectedPriority && selectedPriority !== 'normal'
                     ? 'border-amber-500 bg-amber-50/40 shadow-md ring-1 ring-amber-500/20'
                     : 'border-slate-200 bg-white/30 hover:bg-white/80 hover:border-amber-300 hover:shadow-sm'
                     }`}
@@ -529,13 +567,15 @@ export default function Totem() {
 
         <CardFooter className="p-4 md:p-6 bg-white/50 border-t border-slate-200/50 shrink-0">
           <button
+            ref={generateBtnRef}
             type="button"
+            tabIndex={0}
             onClick={() => {
               setCustomerName('');
               setShowNameModal(true);
             }}
             disabled={generating || !selectedService || !selectedPriority}
-            className={`w-full h-16 rounded-2xl text-xl font-black transition-all duration-300 flex items-center justify-center gap-3 shadow-xl ${!selectedService || !selectedPriority
+            className={`focusable-totem w-full h-16 rounded-2xl text-xl font-black transition-all duration-300 flex items-center justify-center gap-3 shadow-xl ${!selectedService || !selectedPriority
               ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
               : 'bg-gradient-to-r from-blue-600 to-green-600 text-white hover:scale-[1.02] active:scale-95 shadow-blue-200'
               }`}
@@ -735,8 +775,9 @@ export default function Totem() {
                 {getAvailablePriorities().map((priority) => (
                   <button
                     key={priority.id}
+                    tabIndex={0}
                     onClick={() => handlePrioritySelect(priority.code)}
-                    className="p-6 rounded-xl border-2 border-gray-200 hover:border-yellow-500 hover:bg-yellow-50 transition-all transform hover:scale-105 bg-white"
+                    className="focusable-totem focusable-priority p-6 rounded-xl border-2 border-gray-200 hover:border-yellow-500 hover:bg-yellow-50 transition-all transform hover:scale-105 bg-white"
                   >
                     <div className="flex flex-col items-center gap-3">
                       <div className="text-5xl">{priority.emoji}</div>
@@ -798,8 +839,9 @@ export default function Totem() {
                 <button
                   key={char}
                   type="button"
+                  tabIndex={0}
                   onClick={() => setCustomerName(prev => (prev + char).slice(0, 30))}
-                  className="w-12 h-14 md:w-14 md:h-16 bg-white hover:bg-slate-100 border border-slate-200 active:bg-indigo-600 active:text-white rounded-xl text-lg font-black text-slate-750 transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer"
+                  className="focusable-totem focusable-key w-12 h-14 md:w-14 md:h-16 bg-white hover:bg-slate-100 border border-slate-200 active:bg-indigo-600 active:text-white rounded-xl text-lg font-black text-slate-750 transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer"
                 >
                   {char}
                 </button>
@@ -812,8 +854,9 @@ export default function Totem() {
                 <button
                   key={char}
                   type="button"
+                  tabIndex={0}
                   onClick={() => setCustomerName(prev => (prev + char).slice(0, 30))}
-                  className="w-12 h-14 md:w-14 md:h-16 bg-white hover:bg-slate-100 border border-slate-200 active:bg-indigo-600 active:text-white rounded-xl text-lg font-black text-slate-750 transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer"
+                  className="focusable-totem focusable-key w-12 h-14 md:w-14 md:h-16 bg-white hover:bg-slate-100 border border-slate-200 active:bg-indigo-600 active:text-white rounded-xl text-lg font-black text-slate-750 transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer"
                 >
                   {char}
                 </button>
@@ -826,8 +869,9 @@ export default function Totem() {
                 <button
                   key={char}
                   type="button"
+                  tabIndex={0}
                   onClick={() => setCustomerName(prev => (prev + char).slice(0, 30))}
-                  className="w-12 h-14 md:w-14 md:h-16 bg-white hover:bg-slate-100 border border-slate-200 active:bg-indigo-600 active:text-white rounded-xl text-lg font-black text-slate-750 transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer"
+                  className="focusable-totem focusable-key w-12 h-14 md:w-14 md:h-16 bg-white hover:bg-slate-100 border border-slate-200 active:bg-indigo-600 active:text-white rounded-xl text-lg font-black text-slate-750 transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer"
                 >
                   {char}
                 </button>
@@ -838,22 +882,25 @@ export default function Totem() {
             <div className="flex justify-center gap-1.5">
               <button
                 type="button"
+                tabIndex={0}
                 onClick={() => setCustomerName('')}
-                className="px-4 h-14 md:h-16 bg-red-50 hover:bg-red-100 border border-red-100 text-red-600 active:bg-red-600 active:text-white rounded-xl text-xs font-black uppercase transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer"
+                className="focusable-totem focusable-key px-4 h-14 md:h-16 bg-red-50 hover:bg-red-100 border border-red-100 text-red-600 active:bg-red-600 active:text-white rounded-xl text-xs font-black uppercase transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer"
               >
                 Limpar
               </button>
               <button
                 type="button"
+                tabIndex={0}
                 onClick={() => setCustomerName(prev => (prev + ' ').slice(0, 30))}
-                className="flex-1 h-14 md:h-16 bg-white hover:bg-slate-100 border border-slate-200 active:bg-indigo-600 active:text-white rounded-xl text-sm font-black uppercase transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer"
+                className="focusable-totem focusable-key flex-1 h-14 md:h-16 bg-white hover:bg-slate-100 border border-slate-200 active:bg-indigo-600 active:text-white rounded-xl text-sm font-black uppercase transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer"
               >
                 Espaço
               </button>
               <button
                 type="button"
+                tabIndex={0}
                 onClick={() => setCustomerName(prev => prev.slice(0, -1))}
-                className="px-4 h-14 md:h-16 bg-slate-100 hover:bg-slate-200 border border-slate-350 text-slate-600 active:bg-slate-600 active:text-white rounded-xl text-xs font-black uppercase transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer gap-1"
+                className="focusable-totem focusable-key px-4 h-14 md:h-16 bg-slate-100 hover:bg-slate-200 border border-slate-350 text-slate-600 active:bg-slate-600 active:text-white rounded-xl text-xs font-black uppercase transition-all shadow-sm active:scale-90 flex items-center justify-center cursor-pointer gap-1"
               >
                 Apagar
               </button>
@@ -864,16 +911,18 @@ export default function Totem() {
           <div className="grid grid-cols-2 gap-4 pt-2 border-t border-slate-100">
             <button
               type="button"
+              tabIndex={0}
               onClick={() => handleGenerateTicket(undefined)}
-              className="h-14 rounded-2xl border-2 border-slate-200 text-slate-500 hover:bg-slate-50 active:scale-95 transition-all text-sm font-black uppercase tracking-wider flex items-center justify-center cursor-pointer"
+              className="focusable-totem h-14 rounded-2xl border-2 border-slate-200 text-slate-500 hover:bg-slate-50 active:scale-95 transition-all text-sm font-black uppercase tracking-wider flex items-center justify-center cursor-pointer"
             >
               Pular / Sem Nome
             </button>
             <button
               type="button"
+              tabIndex={0}
               onClick={() => handleGenerateTicket(customerName)}
               disabled={customerName.trim().length > 0 && customerName.trim().length < 3}
-              className={`h-14 rounded-2xl font-black text-sm uppercase tracking-wider transition-all duration-300 flex items-center justify-center shadow-lg cursor-pointer ${customerName.trim().length > 0 && customerName.trim().length < 3
+              className={`focusable-totem h-14 rounded-2xl font-black text-sm uppercase tracking-wider transition-all duration-300 flex items-center justify-center shadow-lg cursor-pointer ${customerName.trim().length > 0 && customerName.trim().length < 3
                 ? 'bg-slate-100 border-2 border-slate-200 text-slate-300 cursor-not-allowed shadow-none'
                 : customerName.trim().length === 0
                   ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:scale-[1.02] active:scale-95 shadow-blue-100'
