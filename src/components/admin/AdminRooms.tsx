@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { DoorOpen, Plus, Trash2, Pencil, CheckCircle, XCircle } from 'lucide-react';
-import { Room, Unit, adminService } from '@/services/adminService';
+import { DoorOpen, Plus, Trash2, Pencil, CheckCircle, XCircle, Check, Layers } from 'lucide-react';
+import { Room, Unit, Service, adminService } from '@/services/adminService';
 import { RoomSchema } from '@/shared/types';
 import { useAlert } from '@/hooks/useAlert';
 import { z } from 'zod';
@@ -27,41 +27,93 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
   const [formData, setFormData] = useState<Partial<Room>>({ name: '', room_type: 'guiche', max_capacity: 1, unit_id: 0, can_finalize: 0 });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+
+  // Serviços vinculados à sala
+  const [allServices, setAllServices] = useState<Service[]>([]);
+  const [selectedServiceIds, setSelectedServiceIds] = useState<number[]>([]);
+
   const { confirm, alertModal } = useAlert();
+
+  // Carrega todos os serviços uma única vez
+  useEffect(() => {
+    adminService.getServices()
+      .then(setAllServices)
+      .catch(err => console.error('Erro ao carregar serviços:', err));
+  }, []);
+
+  // Serviços filtrados pela unidade selecionada no formulário
+  const unitServices = allServices.filter(
+    s => s.is_active === 1 && (!formData.unit_id || s.unit_id === formData.unit_id)
+  );
 
   const handleOpenCreate = () => {
     setEditingRoom(null);
     setFormData({ name: '', room_type: 'guiche', max_capacity: 1, unit_id: units[0]?.id || 0, can_finalize: 0 });
+    setSelectedServiceIds([]);
     setErrors({});
     setOpenDialog(true);
   };
 
-  const handleOpenEdit = (room: Room) => {
+  const handleOpenEdit = async (room: Room) => {
     if (editingRoom?.id === room.id) { setOpenDialog(true); return; }
     setEditingRoom(room);
     setFormData(room);
+    setErrors({});
+    // Pré-carrega os serviços já vinculados à sala
+    if (room.id !== undefined) {
+      try {
+        const linked = await adminService.getRoomServices(room.id);
+        setSelectedServiceIds(linked.map((s: Service) => s.id).filter((id): id is number => id !== undefined));
+      } catch {
+        setSelectedServiceIds([]);
+      }
+    }
     setOpenDialog(true);
+  };
+
+  const handleUnitChange = (unitId: number) => {
+    // Ao trocar unidade, limpa os serviços selecionados (evita vínculos cruzados)
+    setFormData(prev => ({ ...prev, unit_id: unitId }));
+    setSelectedServiceIds([]);
+  };
+
+  const toggleService = (serviceId: number) => {
+    setSelectedServiceIds(prev =>
+      prev.includes(serviceId) ? prev.filter(id => id !== serviceId) : [...prev, serviceId]
+    );
   };
 
   const handleSubmit = async () => {
     try {
+      setSaving(true);
       setErrors({});
       RoomSchema.parse({ ...formData, id: editingRoom?.id || 0 });
+
+      let roomId: number;
       if (editingRoom && editingRoom.id !== undefined) {
         await adminService.updateRoom(editingRoom.id, formData);
+        roomId = editingRoom.id;
       } else {
-        await adminService.createRoom(formData);
+        const created: any = await adminService.createRoom(formData);
+        roomId = created.id;
       }
+
+      // Salva os vínculos com serviços
+      await adminService.saveRoomServices(roomId, selectedServiceIds);
+
       setOpenDialog(false);
       onRefresh();
     } catch (error) {
       if (error instanceof z.ZodError) {
         const newErrors: Record<string, string> = {};
-        error.errors.forEach((err) => { if (err.path[0]) newErrors[err.path[0].toString()] = err.message; });
+        error.errors.forEach(err => { if (err.path[0]) newErrors[err.path[0].toString()] = err.message; });
         setErrors(newErrors);
       } else {
-        console.error('Error saving room:', error);
+        console.error('Erro ao salvar sala:', error);
       }
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -137,7 +189,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
                       </span>
                       {room.can_finalize === 1 && (
                         <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 text-[10px] font-black uppercase tracking-wider border border-amber-200">
-                          Finaliza Geral (Inaptidão)
+                          Finaliza Geral
                         </span>
                       )}
                     </div>
@@ -164,26 +216,32 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
 
       {/* Dialog */}
       <Dialog open={openDialog} onOpenChange={setOpenDialog}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="font-black text-slate-800">{editingRoom ? 'Editar Sala' : 'Nova Sala'}</DialogTitle>
-            <DialogDescription>Configure o local de atendimento físico.</DialogDescription>
+            <DialogDescription>Configure o local de atendimento e os serviços que ele atende.</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4">
+
+          <div className="space-y-4 py-2 max-h-[70vh] overflow-y-auto pr-1">
+            {/* Unidade */}
             <div className="space-y-2">
               <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Unidade *</Label>
-              <Select value={formData.unit_id?.toString()} onValueChange={(v) => setFormData({ ...formData, unit_id: parseInt(v) })}>
+              <Select value={formData.unit_id?.toString()} onValueChange={(v) => handleUnitChange(parseInt(v))}>
                 <SelectTrigger className="h-11 rounded-xl border-slate-200 bg-slate-50"><SelectValue placeholder="Selecione..." /></SelectTrigger>
                 <SelectContent className="rounded-xl">
                   {units.map(u => <SelectItem key={u.id} value={u.id?.toString() || ''}>{u.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
+
+            {/* Nome */}
             <div className="space-y-2">
               <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Nome da Sala/Guichê *</Label>
               <Input value={formData.name || ''} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="Ex: Guichê 01, Triagem" className={`h-11 rounded-xl border-slate-200 bg-slate-50 ${errors.name ? 'border-red-400' : ''}`} />
               {errors.name && <p className="text-red-500 text-[10px] ml-1 font-bold uppercase">{errors.name}</p>}
             </div>
+
+            {/* Tipo + Capacidade */}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Tipo</Label>
@@ -202,7 +260,9 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
                 {errors.max_capacity && <p className="text-red-500 text-[10px] ml-1 font-bold uppercase">{errors.max_capacity}</p>}
               </div>
             </div>
-            <div className="flex items-center space-x-2 pt-2 ml-1">
+
+            {/* Can finalize */}
+            <div className="flex items-center space-x-2 pt-1 ml-1">
               <input
                 type="checkbox"
                 id="can_finalize"
@@ -214,11 +274,73 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
                 Permitir Finalizar Atendimento Geral (Paciente Inapto)
               </Label>
             </div>
+
+            {/* ── Serviços vinculados ── */}
+            <div className="border-t pt-4 space-y-2">
+              <div className="flex items-center gap-2 ml-1 mb-1">
+                <Layers className="w-3.5 h-3.5 text-indigo-500" />
+                <Label className="text-xs font-black text-slate-600 uppercase tracking-wider">Serviços Atendidos</Label>
+              </div>
+              <p className="text-[11px] text-slate-400 font-medium ml-1 mb-2">
+                Selecione quais serviços esta sala pode atender. Apenas serviços da unidade acima são exibidos.
+              </p>
+
+              {unitServices.length === 0 ? (
+                <div className="py-6 text-center rounded-xl border-2 border-dashed border-slate-200 bg-slate-50">
+                  <Layers className="w-8 h-8 text-slate-300 mx-auto mb-1.5" />
+                  <p className="text-slate-400 text-xs font-bold">
+                    {formData.unit_id ? 'Nenhum serviço ativo nesta unidade' : 'Selecione uma unidade acima'}
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-1.5 max-h-48 overflow-y-auto p-1">
+                  {unitServices.map(service => {
+                    const isSelected = service.id !== undefined && selectedServiceIds.includes(service.id);
+                    return (
+                      <div
+                        key={service.id}
+                        onClick={() => service.id !== undefined && toggleService(service.id)}
+                        className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                          isSelected
+                            ? 'bg-indigo-50 border-indigo-300 shadow-sm'
+                            : 'bg-white border-slate-100 hover:border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all ${
+                          isSelected ? 'bg-indigo-600 border-indigo-600' : 'bg-white border-slate-300'
+                        }`}>
+                          {isSelected && <Check className="w-3 h-3 text-white" />}
+                        </div>
+                        <div
+                          className="w-3 h-3 rounded-full flex-shrink-0"
+                          style={{ backgroundColor: service.color || '#6366f1' }}
+                        />
+                        <span className="font-bold text-slate-800 text-sm flex-1 truncate">{service.name}</span>
+                        <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider flex-shrink-0 bg-slate-100 px-1.5 py-0.5 rounded">
+                          {service.prefix}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {selectedServiceIds.length > 0 && (
+                <p className="text-[11px] text-indigo-600 font-black ml-1">
+                  ✓ {selectedServiceIds.length} serviço{selectedServiceIds.length !== 1 ? 's' : ''} selecionado{selectedServiceIds.length !== 1 ? 's' : ''}
+                </p>
+              )}
+            </div>
           </div>
+
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpenDialog(false)}>Cancelar</Button>
-            <Button onClick={handleSubmit} disabled={!formData.name?.trim()} className="bg-gradient-to-r from-violet-500 to-indigo-600 text-white font-black">
-              {editingRoom ? 'Atualizar' : 'Criar'}
+            <Button variant="outline" onClick={() => setOpenDialog(false)} disabled={saving}>Cancelar</Button>
+            <Button
+              onClick={handleSubmit}
+              disabled={!formData.name?.trim() || saving}
+              className="bg-gradient-to-r from-violet-500 to-indigo-600 text-white font-black"
+            >
+              {saving ? 'Salvando...' : editingRoom ? 'Atualizar' : 'Criar'}
             </Button>
           </DialogFooter>
         </DialogContent>
