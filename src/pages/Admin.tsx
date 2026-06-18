@@ -3,7 +3,7 @@ import { Navbar } from '@/components/layout/Navbar';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { adminService, Unit, Service, Room, Stats, PriorityType, Workflow } from '@/services/adminService';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Building2, Package, DoorOpen, BarChart3, Star, Monitor, GitBranch, Clock } from 'lucide-react';
+import { Building2, Package, DoorOpen, BarChart3, Star, Monitor, GitBranch, Clock, MonitorSmartphone } from 'lucide-react';
 
 import { AdminStats } from '@/components/admin/AdminStats';
 import { AdminUnits } from '@/components/admin/AdminUnits';
@@ -13,6 +13,7 @@ import { AdminPriorities } from '@/components/admin/AdminPriorities';
 import AdminDisplayPanels from '@/components/admin/AdminDisplayPanels';
 import AdminWorkflows from '@/components/admin/AdminWorkflows';
 import { AdminTickets } from '@/components/admin/AdminTickets';
+import AdminTotems from '@/pages/AdminTotems'
 
 export default function Admin() {
   const [units, setUnits] = useState<Unit[]>([]);
@@ -192,6 +193,9 @@ export default function Admin() {
             <TabsTrigger value="display" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
               <Monitor className="w-4 h-4 mr-2" />Painéis
             </TabsTrigger>
+            <TabsTrigger value="totem" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
+              <MonitorSmartphone className="w-4 h-4 " />Totens
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="stats">
@@ -224,6 +228,9 @@ export default function Admin() {
 
           <TabsContent value="display">
             <AdminDisplayPanels />
+          </TabsContent>
+          <TabsContent value="totem">
+            <AdminTotems />
           </TabsContent>
         </Tabs>
       </main>

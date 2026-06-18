@@ -41,6 +41,48 @@
       type="image/png"
     />
     <title>SGA - Sistema de Gestão de Atendimento</title>
+    <script>
+      window.addEventListener('error', function(e) {
+        var errorDiv = document.getElementById('sga-global-error') || document.createElement('div');
+        errorDiv.id = 'sga-global-error';
+        errorDiv.style.position = 'fixed';
+        errorDiv.style.top = '0';
+        errorDiv.style.left = '0';
+        errorDiv.style.width = '100%';
+        errorDiv.style.backgroundColor = '#ef4444';
+        errorDiv.style.color = '#ffffff';
+        errorDiv.style.padding = '24px';
+        errorDiv.style.zIndex = '999999';
+        errorDiv.style.fontFamily = 'monospace';
+        errorDiv.style.fontSize = '18px';
+        errorDiv.style.fontWeight = 'bold';
+        errorDiv.style.whiteSpace = 'pre-wrap';
+        errorDiv.innerText = '⚠️ JS ERROR:\n' + e.message + '\n\nSource: ' + e.filename + '\nLine: ' + e.lineno + ':' + e.colno;
+        if (!errorDiv.parentElement) {
+          document.body.appendChild(errorDiv);
+        }
+      });
+      window.addEventListener('unhandledrejection', function(e) {
+        var errorDiv = document.getElementById('sga-global-error') || document.createElement('div');
+        errorDiv.id = 'sga-global-error';
+        errorDiv.style.position = 'fixed';
+        errorDiv.style.top = '0';
+        errorDiv.style.left = '0';
+        errorDiv.style.width = '100%';
+        errorDiv.style.backgroundColor = '#f97316';
+        errorDiv.style.color = '#ffffff';
+        errorDiv.style.padding = '24px';
+        errorDiv.style.zIndex = '999999';
+        errorDiv.style.fontFamily = 'monospace';
+        errorDiv.style.fontSize = '18px';
+        errorDiv.style.fontWeight = 'bold';
+        errorDiv.style.whiteSpace = 'pre-wrap';
+        errorDiv.innerText = '⚠️ UNHANDLED REJECTION:\n' + (e.reason && (e.reason.message || e.reason));
+        if (!errorDiv.parentElement) {
+          document.body.appendChild(errorDiv);
+        }
+      });
+    </script>
   </head>
   <body>
     <div id="root"></div>
