@@ -37,6 +37,8 @@ export const adminService = {
   getPriorityTypes: () => apiClient<PriorityType[]>("/api/admin/priority-types"),
   getWorkflows: () => apiClient<Workflow[]>("/api/workflows"),
   getServiceRooms: (serviceId: number) => apiClient<Room[]>(`/api/admin/services/${serviceId}/rooms`),
+  saveServiceRooms: (serviceId: number, roomIds: number[]) =>
+    apiClient(`/api/admin/services/${serviceId}/rooms`, { method: 'POST', body: JSON.stringify({ room_ids: roomIds }) }),
   
   createUnit: (data: Partial<Unit>) => apiClient("/api/admin/units", { method: "POST", body: JSON.stringify(data) }),
   updateUnit: (id: number, data: Partial<Unit>) => apiClient(`/api/admin/units/${id}`, { method: "PUT", body: JSON.stringify(data) }),

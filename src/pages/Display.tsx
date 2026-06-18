@@ -1,456 +1,715 @@
-import { useState, useEffect } from 'react';
-import { useParams } from 'react-router';
-import { Volume2, Wifi, Users, Clock } from 'lucide-react';
-import { useWebSocket } from '@/hooks/useWebSocket';
-import { DisplayState, TicketType } from '@/shared/types';
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useParams } from "react-router";
+import { Volume2, Wifi, Users, Clock } from "lucide-react";
+import { useWebSocket } from "@/hooks/useWebSocket";
+import { DisplayState, TicketType } from "@/shared/types";
+import { apiClient } from "@/lib/apiClient";
 
-// Helper for TTS persistence
-const setSpokenId = (id: number) => localStorage.setItem('sga_last_spoken_id', id.toString());
+const setSpokenId = (id: number) =>
+  localStorage.setItem("sga_last_spoken_id", id.toString());
 
-// Helper to fix YouTube URLs for iframes and enable autoplay/mute
 const formatYoutubeUrl = (url: string) => {
-  if (!url) return '';
-  
-  let videoId = '';
+  if (!url) return "";
+  let videoId = "";
   try {
-    if (url.includes('shorts/')) {
-      videoId = url.split('shorts/')[1].split(/[?&]/)[0];
-    } else if (url.includes('watch?v=')) {
-      videoId = url.split('watch?v=')[1].split(/[?&]/)[0];
-    } else if (url.includes('youtu.be/')) {
-      videoId = url.split('youtu.be/')[1].split(/[?&]/)[0];
-    } else if (url.includes('embed/')) {
-      videoId = url.split('embed/')[1].split(/[?&]/)[0];
+    if (url.includes("shorts/")) {
+      videoId = url.split("shorts/")[1].split(/[?&]/)[0];
+    } else if (url.includes("watch?v=")) {
+      videoId = url.split("watch?v=")[1].split(/[?&]/)[0];
+    } else if (url.includes("youtu.be/")) {
+      videoId = url.split("youtu.be/")[1].split(/[?&]/)[0];
+    } else if (url.includes("embed/")) {
+      videoId = url.split("embed/")[1].split(/[?&]/)[0];
     } else {
-      const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
+      const regExp =
+        /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
       const match = url.match(regExp);
       if (match && match[2].length === 11) videoId = match[2];
     }
-  } catch (e) {
-    console.error("Erro ao formatar URL do YouTube:", e);
+  } catch (error) {
+    console.error("Erro ao formatar URL do YouTube:", error);
   }
 
   if (!videoId) return url;
 
-  // Versão ultra-simplificada para evitar bloqueios de rede local
-  // Parâmetros mínimos: autoplay, mute e modestbranding
-  return `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&controls=1&modestbranding=1&rel=0&widget_referrer=${encodeURIComponent(window.location.host)}`;
+  let origin = window.location.origin;
+  if (!origin || origin === "null" || origin.startsWith("file://")) {
+    origin = window.location.protocol + "//" + window.location.host;
+  }
+
+  let baseUrl = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&controls=0&modestbranding=1&rel=0&enablejsapi=1&fs=0&iv_load_policy=3&vq=hd720`;
+  if (origin && origin.startsWith("http")) {
+    baseUrl += `&origin=${encodeURIComponent(origin)}`;
+  }
+  return baseUrl;
 };
 
 export default function Display() {
   const { panelId } = useParams<{ panelId?: string }>();
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
-  // State
   const [data, setData] = useState<DisplayState | null>(null);
   const [loading, setLoading] = useState(true);
   const [currentTime, setCurrentTime] = useState(new Date());
-  const [audioEnabled, setAudioEnabled] = useState(false);
+  const [audioEnabled, setAudioEnabled] = useState(
+    window.location.search.includes("webview=true"),
+  );
+  const [weather, setWeather] = useState<{
+    temp: number;
+    description: string;
+    icon: string;
+  } | null>(null);
+  const [currentVideoIndex, setCurrentVideoIndex] = useState(0);
 
-  // WebSocket
+  const isWebView = window.location.search.includes("webview=true");
+
+  // ---------- Audio Ducking ----------
+  useEffect(() => {
+    function setPlayerVolume(volume: number) {
+      const video = document.querySelector("video") as HTMLVideoElement | null;
+      if (video) video.volume = volume;
+      if (iframeRef.current?.contentWindow) {
+        try {
+          iframeRef.current.contentWindow.postMessage(
+            JSON.stringify({ event: "command", func: "setVolume", args: [Math.round(volume * 100)] }),
+            "https://www.youtube.com",
+          );
+        } catch (err) {
+          console.warn("Iframe do YouTube indisponível para Ducking:", err);
+        }
+      }
+    }
+    const onDuckingStart = () => setPlayerVolume(0.05);
+    const onDuckingEnd = () => setPlayerVolume(1.0);
+    const onMessageReceived = (event: MessageEvent) => {
+      if (event.origin === "https://www.youtube.com") return;
+      try {
+        const payload = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+        if (payload?.type === "ducking_start") onDuckingStart();
+        if (payload?.type === "ducking_end") onDuckingEnd();
+      } catch { }
+    };
+    window.addEventListener("ducking_start", onDuckingStart);
+    window.addEventListener("ducking_end", onDuckingEnd);
+    window.addEventListener("message", onMessageReceived);
+    return () => {
+      window.removeEventListener("ducking_start", onDuckingStart);
+      window.removeEventListener("ducking_end", onDuckingEnd);
+      window.removeEventListener("message", onMessageReceived);
+    };
+  }, []);
+
+  // ---------- Clima ----------
+  useEffect(() => {
+    async function fetchWithTimeout(url: string, timeoutMs = 4000): Promise<Response> {
+      const controller = new AbortController();
+      const id = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetch(url, { signal: controller.signal });
+        clearTimeout(id);
+        return response;
+      } catch (err) {
+        clearTimeout(id);
+        throw err;
+      }
+    }
+
+    async function fetchWeatherData(latitude: number, longitude: number) {
+      const params = `latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code`;
+      let response;
+      try {
+        response = await fetchWithTimeout(`https://api.open-meteo.com/v1/forecast?${params}`, 4000);
+      } catch {
+        try {
+          response = await fetchWithTimeout(`http://api.open-meteo.com/v1/forecast?${params}`, 4000);
+        } catch (httpErr) {
+          console.error("Falha crítica na API de Clima:", httpErr);
+          return;
+        }
+      }
+      try {
+        const weatherJson = await response.json();
+        if (weatherJson?.current) {
+          const temp = Math.round(weatherJson.current.temperature_2m);
+          const code = weatherJson.current.weather_code;
+          let icon = "☀️", description = "Limpo";
+          if (code === 0) { icon = "☀️"; description = "Limpo"; }
+          else if (code >= 1 && code <= 3) { icon = "🌤️"; description = "Nublado"; }
+          else if (code === 45 || code === 48) { icon = "🌫️"; description = "Nevoeiro"; }
+          else if ((code >= 51 && code <= 55) || (code >= 61 && code <= 65) || (code >= 80 && code <= 82)) { icon = "🌧️"; description = "Chuva"; }
+          else if (code >= 71 && code <= 77) { icon = "🌨️"; description = "Neve"; }
+          else if (code >= 95) { icon = "⛈️"; description = "Tempestade"; }
+          setWeather({ temp, description, icon });
+        }
+      } catch (err) {
+        console.error("Falha de parse do JSON de clima:", err);
+      }
+    }
+
+    const fetchWeather = () => fetchWeatherData(-10.9472, -37.0731);
+    fetchWeather();
+    const interval = setInterval(fetchWeather, 900000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // ---------- Fetch State ----------
+  const fetchState = useCallback(async () => {
+    try {
+      const url = panelId ? `/api/display/${panelId}?t=${Date.now()}` : `/api/display?t=${Date.now()}`;
+      const json = await apiClient<DisplayState>(url);
+      setData(json);
+    } catch (err) {
+      console.error("Erro de requisição Http no painel:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [panelId]);
+
   const { isConnected } = useWebSocket((msg) => {
-    // When a relevant event comes, we re-fetch the full state to be sure
-    if (['ticket_called', 'display_update', 'ticket_started', 'ticket_finished', 'call:new', 'ticket_created', 'display_panels_updated'].includes(msg.type)) {
-      fetchState();
+    if (["ticket_called", "display_update", "ticket_started", "ticket_finished", "ticket_next_step", "ticket_updated", "call:new", "ticket_created", "display_panels_updated"].includes(msg.type)) {
+      void fetchState();
     }
   });
 
-  // Initial Fetch & Polling Fallback
-  const fetchState = async () => {
-    try {
-      // Adicionamos um timestamp para evitar cache do navegador (Cache Busting)
-      const url = panelId ? `/api/display/${panelId}?t=${Date.now()}` : `/api/display?t=${Date.now()}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('Falha ao buscar dados');
-      const json: DisplayState = await res.json();
-
-      setData(json);
-      setLoading(false);
-    } catch (err) {
-      console.error("Display fetch error:", err);
-      // Don't clear data on error, just log/show toast
-    }
-  };
-
   useEffect(() => {
-    fetchState();
-    // Clock tick
+    const bootstrap = window.setTimeout(() => { void fetchState(); }, 0);
     const clockInterval = setInterval(() => setCurrentTime(new Date()), 1000);
-    // Safety polling (every 10s) to reconcile state if WS misses something
-    const pollInterval = setInterval(fetchState, 10000);
-
+    const pollInterval = setInterval(() => { void fetchState(); }, isConnected ? 40000 : 12000);
     return () => {
+      window.clearTimeout(bootstrap);
       clearInterval(clockInterval);
       clearInterval(pollInterval);
     };
-  }, [panelId]);
+  }, [fetchState, isConnected]);
 
-  // TTS Logic - Updated to support re-calling the same ticket (Recall)
+  const recent = useMemo(() => data?.lastCalls || data?.recent || [], [data]);
+  const historyKey = `sga_display_history_${panelId || "default"}`;
+
+  const historyItems = useMemo(() => {
+    try {
+      const saved = localStorage.getItem(historyKey);
+      const persisted = saved ? (JSON.parse(saved) as TicketType[]) : [];
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      const onlyTodayPersisted = persisted.filter(ticket => {
+        if (!ticket.created_at) return false;
+        return new Date(ticket.created_at).getTime() >= startOfToday.getTime();
+      });
+      // IMPORTANTE: `recent` deve vir DEPOIS para vencer colisões no Map.
+      // No JavaScript, a última entrada para uma chave duplicada é a que fica.
+      // Colocar `recent` por último garante que o status fresco do backend
+      // sempre sobrescreve entradas stale do localStorage.
+      const merged = Array.from(
+        new Map([...(Array.isArray(onlyTodayPersisted) ? onlyTodayPersisted : []), ...recent].map(t => [t.id, t])).values()
+      );
+      // Após o merge, atualiza os status dos itens persistidos com os do recent
+      // para garantir que o status mais recente sempre prevalece.
+      const recentMap = new Map(recent.map(t => [t.id, t]));
+      const mergedWithFreshStatus = merged.map(t => {
+        const fresh = recentMap.get(t.id);
+        return fresh ? { ...t, status: fresh.status } : t;
+      });
+      mergedWithFreshStatus.sort((a, b) => {
+        const timeA = a.called_at ? new Date(a.called_at).getTime() : 0;
+        const timeB = b.called_at ? new Date(b.called_at).getTime() : 0;
+        return timeB - timeA;
+      });
+      const sliced = mergedWithFreshStatus.slice(0, 4);
+      if (sliced.length > 0) {
+        localStorage.setItem(historyKey, JSON.stringify(sliced));
+      } else {
+        localStorage.removeItem(historyKey);
+      }
+      return sliced;
+    } catch (error) {
+      console.warn("Erro ao processar histórico local:", error);
+      return recent.slice(0, 4);
+    }
+  }, [historyKey, recent]);
+
+  // ---------- Vozes TTS ----------
+  const cachedVoicesRef = useRef<SpeechSynthesisVoice[]>([]);
+  useEffect(() => {
+    function loadVoices() {
+      const voices = window.speechSynthesis?.getVoices() ?? [];
+      if (voices.length > 0) cachedVoicesRef.current = voices;
+    }
+    loadVoices();
+    window.speechSynthesis?.addEventListener("voiceschanged", loadVoices);
+    return () => window.speechSynthesis?.removeEventListener("voiceschanged", loadVoices);
+  }, []);
+
+  const speak = useCallback((ticket: TicketType | any) => {
+    let text = `Senha ${ticket.ticket_number}.`;
+    if (ticket.customer_name) text += ` ${ticket.customer_name}.`;
+    text += ` Dirija-se ${ticket.room_type === "guiche" ? "ao" : "à"} ${ticket.room_name || "recepção"}.`;
+
+    const nativeWebView = (window as Window & { ReactNativeWebView?: { postMessage: (message: string) => void } }).ReactNativeWebView;
+    if (nativeWebView) {
+      nativeWebView.postMessage(JSON.stringify({ type: "speak", text }));
+      return;
+    }
+    try {
+      const bell = new Audio("/ding.mp3");
+      bell.volume = 1.0;
+      bell.play().catch(error => console.warn("Bloqueio do navegador:", error));
+    } catch (error) {
+      console.error("Falha de áudio local:", error);
+    }
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    setTimeout(() => {
+      const utterance = new SpeechSynthesisUtterance(text);
+      const voices = cachedVoicesRef.current.length > 0 ? cachedVoicesRef.current : window.speechSynthesis.getVoices();
+      const brVoice = voices.find(v => v.lang.includes("pt-BR")) || voices.find(v => v.lang.includes("pt"));
+      if (brVoice) utterance.voice = brVoice;
+      utterance.lang = "pt-BR";
+      utterance.rate = 0.88;
+      window.speechSynthesis.speak(utterance);
+    }, 1400);
+  }, []);
+
   useEffect(() => {
     if (!data?.currentCall || !audioEnabled) return;
-
     const call = data.currentCall;
     const lastSpokenKey = `sga_last_spoken_${call.id}`;
     const lastSpokenTime = localStorage.getItem(lastSpokenKey);
-
-    // Check if this specific call instance (timestamp) was already spoken
-    // We use the timestamp from the server (called_at) to distinguish recalls
     if (call.called_at !== lastSpokenTime) {
       speak(call);
-      // Save the timestamp we just spoke for this ID
-      localStorage.setItem(lastSpokenKey, call.called_at || '');
-      // Also update the generic last spoken ID for other checks if needed
+      localStorage.setItem(lastSpokenKey, call.called_at || "");
       setSpokenId(call.id);
     }
-  }, [data?.currentCall, audioEnabled]);
+  }, [data?.currentCall, audioEnabled, speak]);
 
-  const speak = (ticket: any) => {
-<<<<<<< HEAD
-    // 1. Toca a campainha universal primeiro (HTML5 Audio clássico)
-    // Esse formato é suportado por praticamente 100% das TVs
-    try {
-      const bell = new Audio('/ding.mp3');
-      bell.volume = 1.0;
-      bell.play().catch(e => console.warn("Auto-play da campainha bloqueado:", e));
-    } catch (err) {
-      console.error("Erro ao instanciar campainha:", err);
-    }
-
-    // 2. Tenta a voz (Texto para Fala) caso o navegador suporte
-    if (!('speechSynthesis' in window)) {
-      console.warn("Speech Synthesis não suportado neste navegador de TV.");
-      return; // Se não suportar, a campainha já tocou, o que é suficiente para alertar.
-=======
-    // 1. Fallback: Tocar o som da campainha MP3
-    const chime = new Audio('/chamada.mp3');
-    chime.volume = 1.0;
-    chime.play().catch(e => console.warn("Erro ao tocar mp3 de campainha:", e));
-
-    if (!('speechSynthesis' in window)) {
-      console.warn("Speech Synthesis não suportado neste navegador. Apenas a campainha tocará.");
-      return;
->>>>>>> fe133ba (Feat: add audio chime functionality and improve session management for public routes)
-    }
-
-    // Cancelar falas anteriores para não encavalar
-    window.speechSynthesis.cancel();
-
-    const text = `Senha ${ticket.ticket_number}. Dirija-se ${ticket.room_type === 'guiche' ? 'ao' : 'à'} ${ticket.room_name || 'recepção'}.`;
-    console.log("📢 Chamando voz:", text);
-
-<<<<<<< HEAD
-    // Disparar a voz com um pequeno delay para não atropelar a campainha
-=======
-    const utterance = new SpeechSynthesisUtterance(text);
-    
-    // Tentar encontrar uma voz pt-BR de qualidade se disponível
-    const voices = window.speechSynthesis.getVoices();
-    const brVoice = voices.find(v => v.lang.includes('pt-BR')) || voices.find(v => v.lang.includes('pt'));
-    
-    if (brVoice) {
-      utterance.voice = brVoice;
-    }
-    
-    utterance.lang = 'pt-BR';
-    utterance.rate = 0.85; // Levemente mais lento para clareza em ambientes amplos
-    utterance.pitch = 1.0;
-    utterance.volume = 1.0;
-
-    // 2. Disparar a voz do navegador (com pequeno delay para não atropelar a campainha mp3)
->>>>>>> fe133ba (Feat: add audio chime functionality and improve session management for public routes)
-    setTimeout(() => {
-      const utterance = new SpeechSynthesisUtterance(text);
-      
-      // Tenta buscar as vozes. Se estiver vazio, não definimos nenhuma e deixamos
-      // o Android usar a voz padrão do sistema dele.
-      const voices = window.speechSynthesis.getVoices();
-      if (voices.length > 0) {
-        const brVoice = voices.find(v => v.lang.includes('pt-BR')) || voices.find(v => v.lang.includes('pt'));
-        if (brVoice) {
-          utterance.voice = brVoice;
-        }
-      }
-      
-      utterance.lang = 'pt-BR';
-      utterance.rate = 0.85; // Levemente mais lento para clareza
-      utterance.pitch = 1.0;
-      utterance.volume = 1.0;
-
-      window.speechSynthesis.speak(utterance);
-<<<<<<< HEAD
-    }, 1500); // 1.5s de delay para o "ding-dong" tocar primeiro
-=======
-    }, 1500); 
->>>>>>> fe133ba (Feat: add audio chime functionality and improve session management for public routes)
-  };
-
+  // ---------- Loading / Error ----------
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-900 flex items-center justify-center text-white">
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-slate-600">
         <div className="text-center animate-pulse">
-          <Wifi className="w-12 h-12 mx-auto mb-4 opacity-50" />
+          <Wifi className="w-12 h-12 mx-auto mb-4 opacity-40" />
           <p className="text-xl font-light">Conectando ao Display...</p>
         </div>
       </div>
     );
   }
 
-  // --- Layout Components ---
+  if (!data) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-slate-700 p-6">
+        <div className={`relative z-10 text-center p-8 rounded-xl border border-slate-200/60 max-w-md shadow-xl ${isWebView ? "bg-white" : "bg-white/70 backdrop-blur-md"}`}>
+          <Wifi className="w-12 h-12 mx-auto mb-4 text-red-500 animate-pulse" />
+          <h2 className="text-2xl font-black mb-2 text-slate-800 uppercase tracking-tight">Sem Conexão</h2>
+          <p className="text-slate-500 mb-6 text-sm">Não foi possível carregar os dados do painel {panelId ? `#${panelId}` : ""}.</p>
+          <button onClick={() => { setLoading(true); fetchState(); }} className="w-full py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold rounded-lg shadow-md">
+            Tentar Novamente
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const current = data?.currentCall;
-  const recent = data?.lastCalls || [];
   const next = data?.nextCalls || [];
   const media = data?.media;
-  const currentRoomLabel = current ? (current.room_name || `Guichê ${current.room_id}`) : '';
-  const currentRoomFontSize = currentRoomLabel.length > 24
-    ? 'clamp(1.4rem, 3.2vw, 3.2rem)'
-    : 'var(--room-font-size)';
 
-  // Formatting helpers
   const formatTime = (iso?: string | null) => {
-    if (!iso) return '--:--';
-    return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    if (!iso) return "--:--";
+    return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   };
 
+  const getCardStatus = (ticket: TicketType | any) => {
+    const s = ticket.status?.toLowerCase();
+    if (
+      s === "finished" ||
+      s === "finalizado" ||
+      s === "atendido" ||
+      s === "concluido" ||
+      s === "unfit" ||
+      ticket.atendido === true || ticket.is_finished === true || ticket.concluido === true
+    ) {
+      return { label: "ATENDIDO", tone: "bg-[#DCFCE7] text-[#15803D] border-[#15803D]/20" };
+    }
+    if (
+      s === "in_service" ||
+      s === "inservice" ||
+      s === "em_atendimento" ||
+      ticket.emAtendimento === true
+    ) {
+      return { label: "EM ATENDIMENTO", tone: "bg-[#DBEAFE] text-[#1D4ED8] border-[#1D4ED8]/20" };
+    }
+    if (s === "called" || s === "chamado") {
+      return { label: "CHAMADO", tone: "bg-[#FEF9C3] text-[#854D0E] border-[#854D0E]/20" };
+    }
+    if (s === "absent" || s === "ausente") {
+      return { label: "AUSENTE", tone: "bg-rose-100 text-rose-700 border-rose-200" };
+    }
+    if (s === "paused" || s === "pausado") {
+      return { label: "PAUSADO", tone: "bg-amber-100 text-amber-700 border-amber-200" };
+    }
+    return { label: "EM ESPERA", tone: "bg-slate-100 text-slate-700 border-slate-200" };
+  };
+
+  const displayHistory: (TicketType | null)[] = [...historyItems];
+  while (displayHistory.length < 4) displayHistory.push(null);
+
+  const isCalling = current
+    ? (currentTime.getTime() - new Date(current.called_at || new Date()).getTime()) / 1000 < 15
+    : false;
+
+  // ---------- Render ----------
   return (
-    <div className="fixed inset-0 bg-[#1a1b26] text-white font-sans overflow-hidden select-none">
+    <div className="fixed inset-0 bg-slate-50 text-slate-800 font-sans overflow-hidden select-none">
+      {!isWebView && (
+        <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
+          <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-sky-100/40 rounded-full blur-[130px]" />
+          <div className="absolute top-[25%] right-[-10%] w-[45%] h-[45%] bg-teal-50/30 rounded-full blur-[120px]" />
+          <div className="absolute bottom-[-10%] left-[20%] w-[50%] h-[50%] bg-indigo-100/30 rounded-full blur-[140px]" />
+        </div>
+      )}
 
-      {/* Background Gradients */}
-      <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0 pointer-events-none">
-        <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-blue-600/20 rounded-full blur-[120px]" />
-        <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-purple-600/20 rounded-full blur-[120px]" />
-      </div>
+      {/* Layout raiz: coluna com padding e gap uniformes */}
+      <div className="relative z-10 flex flex-col h-full p-3 gap-3">
 
-      <div className="relative z-10 flex flex-col h-full p-4 gap-4">
+        {/* ══════════════════════════════════════════════
+            CORPO PRINCIPAL — 2 colunas: vídeo | direita
+            vídeo: flex-[55] / direita: flex-[45]
+            ══════════════════════════════════════════════ */}
+        <div className="flex gap-3 flex-1 min-h-0 overflow-hidden">
 
-        {/* Header - Mais compacto */}
-        <header className="flex items-center justify-between bg-white/10 backdrop-blur-md rounded-2xl p-3 md:p-4 border border-white/10 shadow-xl shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 md:w-16 md:h-16 flex items-center justify-center overflow-hidden shrink-0">
-              {data?.unitLogo ? (
-                <img src={data.unitLogo} className="w-full h-full object-contain" alt="Logo" />
+          {/* ── Coluna Esquerda: Player de Mídia ── */}
+          <div className="flex-[55] min-w-0 rounded-2xl overflow-hidden border border-slate-200/60 shadow-lg bg-slate-100 relative">
+            {!media || !media.url ? (
+              <div className="absolute inset-0 flex items-center justify-center">
+                <img
+                  src={data?.unitLogo || "/placeholder-logo.png"}
+                  className="w-1/4 aspect-square opacity-20 grayscale object-contain animate-pulse"
+                  alt="Logo"
+                />
+              </div>
+            ) : (
+              <>
+                {typeof media.url === "string" && (media.url.includes("youtube.com") || media.url.includes("youtu.be")) ? (
+                  <iframe
+                    ref={iframeRef}
+                    key="youtube-player"
+                    className="absolute inset-0 border-0 bg-transparent"
+                    src={formatYoutubeUrl(media.url)}
+                    title="Media Player"
+                    allow="autoplay; encrypted-media"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    loading="eager"
+                    style={{ width: "100%", height: "100%", border: "none" }}
+                  />
+                ) : media.type === "video" ? (
+                  (() => {
+                    const videoList =
+                      typeof media.url === "string"
+                        ? media.url.split(/[\n,]/).map((u: string) => u.trim()).filter((u: string) => u.length > 0 && (u.startsWith("http") || u.startsWith("/")))
+                        : [];
+                    if (videoList.length === 0) {
+                      return <div className="absolute inset-0 flex items-center justify-center bg-slate-900 text-white text-xs">Nenhum vídeo válido</div>;
+                    }
+                    const activeSrc = videoList[currentVideoIndex % videoList.length];
+                    return (
+                      <video
+                        key={`local-video-${currentVideoIndex}`}
+                        src={activeSrc}
+                        className="absolute inset-0 object-cover bg-black"
+                        autoPlay muted playsInline controls={false} preload="auto"
+                        style={{ width: "100%", height: "100%" }}
+                        onEnded={(e) => {
+                          if (videoList.length > 1) {
+                            setCurrentVideoIndex(prev => (prev + 1) % videoList.length);
+                          } else {
+                            e.currentTarget.currentTime = 0;
+                            e.currentTarget.play().catch(err => console.warn("Erro ao reiniciar:", err));
+                          }
+                        }}
+                        onError={() => {
+                          if (videoList.length > 1) setTimeout(() => setCurrentVideoIndex(prev => (prev + 1) % videoList.length), 2000);
+                        }}
+                      />
+                    );
+                  })()
+                ) : media.type === "image" ? (
+                  <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${media.url})` }} />
+                ) : null}
+              </>
+            )}
+          </div>
+
+          {/* ── Coluna Direita: Card único com header + senha ── */}
+          {/* Um único card branco que contém widgets no topo e a senha abaixo */}
+          <div className={`flex-[45] min-w-0 flex flex-col overflow-hidden rounded-2xl border border-slate-200/60 shadow-lg ${isWebView ? "bg-white" : "bg-white/80 backdrop-blur-md"} ${isCalling ? "animate-call" : ""}`}>
+
+            {/* ── Widgets: Logo | Clima | Hora — borda inferior separa do conteúdo de senha ── */}
+            <div className="shrink-0 flex items-stretch gap-0 border-b border-slate-100">
+              {/* Logo */}
+              <div className="flex-1 flex items-center justify-center gap-2 bg-blue-50/60 px-3 py-3 min-w-0 border-r border-slate-100">
+                {data?.unitLogo ? (
+                  <img src={data.unitLogo} className="h-8 object-contain max-w-full" alt="Logo" />
+                ) : (
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="bg-blue-600 w-8 h-6 flex items-center justify-center rounded-lg shadow-sm shrink-0">
+                      <Users className="w-3 h-3 text-white" />
+                    </div>
+                    <span className="font-black text-xs text-blue-800 tracking-tight truncate">SGA</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Clima */}
+              <div className="flex-1 flex items-center justify-center gap-2 bg-amber-50/60 px-3 py-3 min-w-0 border-r border-slate-100">
+                <span className="text-xl leading-none shrink-0">{weather ? weather.icon : "🌤️"}</span>
+                <div className="flex flex-col text-left min-w-0">
+                  <span className="font-extrabold leading-none text-amber-800 truncate" style={{ fontSize: "clamp(0.75rem, 1.4vw, 1.1rem)" }}>
+                    {weather ? `${weather.temp}°C` : "--°C"}
+                  </span>
+                  <span className="text-amber-600 font-bold uppercase tracking-wider truncate" style={{ fontSize: "clamp(8px, 0.7vw, 10px)" }}>
+                    {weather ? weather.description : "Carregando..."}
+                  </span>
+                </div>
+              </div>
+
+              {/* Relógio */}
+              <div className="flex-1 flex items-center justify-center gap-1.5 bg-indigo-50/60 px-3 py-3 min-w-0">
+                <Clock className="w-6 h-6 text-indigo-500 shrink-0" />
+                <span className="font-bold font-mono text-indigo-800 leading-none tracking-tight" style={{ fontSize: "clamp(1.1rem, 1.6vw, 1.3rem)" }}>
+                  {currentTime.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                </span>
+              </div>
+            </div>
+
+            {/* ── Área da Senha Atual — ocupa todo o espaço restante ── */}
+            <div className="flex-1 min-h-0 flex flex-col items-center justify-center p-4 text-center">
+              {current ? (
+                <>
+                  {/* Label status */}
+                  <span className="font-black text-slate-400 uppercase tracking-[0.25em] mb-1 leading-none" style={{ fontSize: "clamp(8px, 0.8vw, 11px)" }}>
+                    {isCalling ? (
+                      <span className="text-blue-600 animate-pulse font-extrabold">Chamando Agora</span>
+                    ) : (
+                      "Senha Atual"
+                    )}
+                  </span>
+
+                  {/* Número da senha */}
+                  <span
+                    className="font-black leading-none tracking-tighter drop-shadow-sm"
+                    style={{ color: current.color || "#1e293b", fontSize: "var(--ticket-font-size)" }}
+                  >
+                    {current.ticket_number}
+                  </span>
+
+                  {/* Nome do cliente */}
+                  {current.customer_name && (
+                    <div className="font-black text-blue-700 tracking-tight my-2 uppercase truncate max-w-full px-2 leading-tight" style={{ fontSize: "clamp(1rem, 2vw, 1.75rem)" }}>
+                      {current.customer_name}
+                    </div>
+                  )}
+
+                  {/* Badges */}
+                  <div className="flex flex-wrap justify-center items-center gap-1.5 my-1">
+                    <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold border border-blue-100 uppercase tracking-tight" style={{ fontSize: "clamp(8px, 0.8vw, 12px)" }}>
+                      {current.service_name}
+                    </span>
+                    {current.is_priority === 1 && (
+                      <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 font-bold border border-amber-100 flex items-center gap-1 uppercase tracking-tight" style={{ fontSize: "clamp(8px, 0.8vw, 12px)" }}>
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping" /> Prioritário
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Local */}
+                  <div className="w-full flex flex-col items-center mt-2">
+                    <h3 className="font-black text-slate-400 uppercase tracking-widest mb-1" style={{ fontSize: "clamp(8px, 0.7vw, 11px)" }}>
+                      Dirija-se para:
+                    </h3>
+                    <div className="font-black text-slate-900 leading-tight tracking-tight px-2 w-full" style={{ fontSize: "var(--room-font-size)" }}>
+                      {current.room_name || `Guichê ${current.room_id}`}
+                    </div>
+                  </div>
+                </>
               ) : (
-                <div className="bg-blue-600 w-full h-full flex items-center justify-center rounded-xl">
-                  <Users className="w-6 h-6 md:w-8 md:h-8 text-white" />
+                <div className="text-center text-slate-200">
+                  <h2 className="text-2xl md:text-5xl font-black mb-3 uppercase tracking-tighter opacity-40">Aguarde sua vez</h2>
+                  <p className="text-sm md:text-lg font-black uppercase tracking-[0.3em] opacity-30">Sistema de Atendimento</p>
                 </div>
               )}
             </div>
-            <div>
-              <h1 className="text-xl md:text-2xl font-black tracking-tight text-white uppercase leading-none mb-1">Painel de Atendimento</h1>
-              <p className="text-blue-200 text-[10px] md:text-sm font-medium opacity-80 uppercase tracking-widest leading-none">Acompanhe as chamadas em tempo real</p>
-            </div>
-          </div>
 
-          <div className="flex items-center gap-4">
-            <div className="bg-black/20 px-3 py-1.5 md:px-4 md:py-2 rounded-xl border border-white/5 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-blue-400" />
-              <span className="text-xl md:text-2xl font-bold font-mono tracking-widest text-white">
-                {currentTime.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-              </span>
-            </div>
-            <div className={`px-3 py-1.5 md:px-4 md:py-2 rounded-xl border border-white/5 flex items-center gap-2 font-black text-[9px] md:text-xs ${isConnected ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
-              <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-400' : 'bg-red-400'} animate-pulse`} />
-              {isConnected ? 'ONLINE' : 'OFFLINE'}
-            </div>
-          </div>
-        </header>
-
-        {/* Main Content Grid - Reduzi gap p/ 3 */}
-        <div className="display-grid grid grid-cols-1 md:grid-cols-12 gap-3 flex-1 min-h-0 overflow-hidden">
-
-          {/* LEFT COLUMN: Current Call & Media */}
-          <div className="left-panel col-span-1 md:col-span-8 flex flex-col gap-3 h-full">
-
-            {/* 1. AGUARDANDO CHAMADA / CALLING (Top Section) */}
-            <div className={`flex-[0.48] bg-white rounded-2xl overflow-hidden shadow-2xl relative flex flex-col ${
-              current && (currentTime.getTime() - new Date(current.called_at || new Date()).getTime()) / 1000 < 15 ? 'animate-call' : ''
-            }`}>
-              <div className="bg-gradient-to-r from-slate-700 to-slate-800 p-2 px-4 flex items-center gap-2">
-                <Volume2 className="w-4 h-4 text-white/50" />
-                <h2 className="text-sm font-black text-white uppercase tracking-widest">Painel de Chamada</h2>
-              </div>
-
-              <div className="flex-1 flex items-center justify-center relative p-4 md:p-6 bg-white overflow-hidden">
-                {current ? (
-                  <div className="w-full h-full flex flex-col md:flex-row items-center justify-center gap-6 md:gap-10 animate-in zoom-in-95 duration-500">
-                    {/* Ticket Number */}
-                    <div className="flex flex-col items-center justify-center border-b-2 md:border-b-0 md:border-r-2 border-slate-100 pb-4 md:pb-0 md:pr-10 w-full md:w-auto">
-                      <span className="text-xs md:text-lg font-black text-slate-300 uppercase tracking-[0.3em] mb-2 text-center leading-none">
-                        {(currentTime.getTime() - new Date(current.called_at || new Date()).getTime()) / 1000 < 15
-                           ? <span className="text-blue-600 animate-pulse">Chamando Agora</span>
-                           : "Senha Atual"}
-                      </span>
-                      <span 
-                        className="font-black text-slate-800 leading-none tracking-tighter drop-shadow-sm" 
-                        style={{ color: current.color || '#1e293b', fontSize: 'var(--ticket-font-size)' }}
-                      >
-                        {current.ticket_number}
-                      </span>
-                    </div>
-
-                    {/* Location Info */}
-                    <div className="flex flex-col items-center md:items-start justify-center w-full md:w-auto text-center md:text-left">
-                      <div className="flex flex-wrap justify-center md:justify-start items-center gap-2 md:gap-3 mb-4">
-                        <span className="px-5 py-2 rounded-xl bg-blue-100 text-blue-700 font-black text-lg md:text-xl border-2 border-blue-200 uppercase tracking-tight">
-                          {current.service_name}
-                        </span>
-                        {current.is_priority === 1 && (
-                          <span className="px-5 py-2 rounded-xl bg-amber-100 text-amber-700 font-black text-lg md:text-xl border-2 border-amber-200 flex items-center gap-2 uppercase tracking-tight">
-                            <span className="w-3 h-3 rounded-full bg-amber-500 animate-ping" />
-                            Prioritário
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="text-slate-400 text-base md:text-2xl font-black mb-1 uppercase tracking-widest opacity-60">Dirija-se para:</h3>
-                      <div
-                        className="font-black text-slate-900 tracking-tighter leading-[0.9] max-w-full break-words whitespace-normal"
-                        style={{ fontSize: currentRoomFontSize }}
-                      >
-                        {currentRoomLabel}
-                      </div>
-                    </div>
+              {/* 2. MEDIA / ENTERTAINMENT (Bottom Section) */}
+              <div className="flex-[0.52] bg-black rounded-2xl overflow-hidden shadow-2xl relative border border-white/5">
+                {!media || !media.url ? (
+                  <div className="w-full h-full flex items-center justify-center bg-[#1a1b26]">
+                    <img
+                      src={data?.unitLogo || "/placeholder-logo.png"}
+                      className="w-1/4 aspect-square opacity-10 grayscale object-contain animate-pulse"
+                      alt="Logo"
+                    />
                   </div>
                 ) : (
-                  <div className="text-center text-slate-200">
-                    <h2 className="text-2xl md:text-5xl font-black mb-3 uppercase tracking-tighter opacity-40">Aguarde sua vez</h2>
-                    <p className="text-sm md:text-lg font-black uppercase tracking-[0.3em] opacity-30">Sistema de Atendimento</p>
+                  <div className="w-full h-full">
+                    {media.url.includes('youtube.com') || media.url.includes('youtu.be') ? (
+                      <iframe
+                        key={media.url}
+                        className="w-full h-full rounded-2xl shadow-inner bg-black"
+                        src={formatYoutubeUrl(media.url)}
+                        title="Media Player"
+                        frameBorder="0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        referrerPolicy="strict-origin-when-cross-origin"
+                        sandbox="allow-forms allow-scripts allow-pointer-lock allow-same-origin allow-top-navigation allow-presentation"
+                        loading="eager"
+                      ></iframe>
+                    ) : null}
+                    {/* ... other media types ... */}
+                    {media.type === 'video' && (
+                      <video src={media.url} className="w-full h-full object-cover" autoPlay loop muted />
+                    )}
+                    {media.type === 'image' && (
+                      <div className="w-full h-full bg-cover bg-center" style={{ backgroundImage: `url(${media.url})` }} />
+                    )}
                   </div>
                 )}
               </div>
             </div>
-
-            {/* 2. MEDIA / ENTERTAINMENT (Bottom Section) */}
-            <div className="flex-[0.52] bg-black rounded-2xl overflow-hidden shadow-2xl relative border border-white/5">
-              {!media || !media.url ? (
-                <div className="w-full h-full flex items-center justify-center bg-[#1a1b26]">
-                  <img 
-                    src={data?.unitLogo || "/placeholder-logo.png"} 
-                    className="w-1/4 aspect-square opacity-10 grayscale object-contain animate-pulse" 
-                    alt="Logo" 
-                  />
-                </div>
-              ) : (
-                <div className="w-full h-full">
-                  {media.url.includes('youtube.com') || media.url.includes('youtu.be') ? (
-                    <iframe
-                      key={media.url}
-                      className="w-full h-full rounded-2xl shadow-inner bg-black"
-                      src={formatYoutubeUrl(media.url)}
-                      title="Media Player"
-                      frameBorder="0"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                      referrerPolicy="strict-origin-when-cross-origin"
-                      sandbox="allow-forms allow-scripts allow-pointer-lock allow-same-origin allow-top-navigation allow-presentation"
-                      loading="eager"
-                    ></iframe>
-                  ) : null}
-                  {/* ... other media types ... */}
-                  {media.type === 'video' && (
-                    <video src={media.url} className="w-full h-full object-cover" autoPlay loop muted />
-                  )}
-                  {media.type === 'image' && (
-                    <div className="w-full h-full bg-cover bg-center" style={{ backgroundImage: `url(${media.url})` }} />
-                  )}
-                </div>
-              )}
-            </div>
-
           </div>
 
-          {/* RIGHT COLUMN: Lists & Priority Info */}
-          <div className="right-panel col-span-1 md:col-span-4 flex flex-col gap-3 h-full">
+          {/* ══════════════════════════════════════════════
+            HISTÓRICO  —  ocupa largura total abaixo
+            ══════════════════════════════════════════════ */}
+          <div className="shrink-0 flex flex-col gap-2">
+            {/* Barra divisória */}
+            <div className="bg-gradient-to-r from-sky-50 to-indigo-50 py-1 px-5 rounded-xl flex items-center justify-between border border-sky-100 shadow-sm">
+              <span className="text-xs font-extrabold uppercase tracking-[0.2em] text-sky-800">
+                Histórico do Painel
+              </span>
+              <span className="text-[9px] font-bold uppercase tracking-widest text-indigo-600">
+                Painel Histórico {next.length > 0 && `(Fila: ${next.length})`}
+              </span>
+            </div>
 
-            {/* 3. NEXT QUEUE */}
-            <div className="bg-[#0ea5e9] rounded-2xl overflow-hidden shadow-xl flex flex-col flex-[0.6] min-h-0">
-              <div className="p-3 md:p-4 bg-black/10 border-b border-white/10 uppercase">
-                <h3 className="text-base md:text-lg font-black text-white leading-none tracking-tight">Próximas Senhas</h3>
-              </div>
-              <div className="flex-1 bg-white/95 p-2 overflow-y-auto custom-scrollbar flex flex-col gap-2">
-                {next.slice(0, 6).map((ticket: TicketType, i: number) => (
-                  <div key={ticket.id} className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between shadow-sm">
-                    <div className="flex items-center gap-3">
-                      <span className="w-7 h-7 rounded-lg bg-blue-500 text-white font-black flex items-center justify-center text-sm shadow-sm">{i + 1}</span>
-                      <span className="text-xl md:text-2xl font-black text-slate-800 tracking-tighter">{ticket.ticket_number}</span>
+            {/* Grid 4 colunas */}
+            <div className="grid grid-cols-4 gap-2 md:gap-3" style={{ height: "clamp(90px, 14vh, 130px)" }}>
+              {displayHistory.map((ticket, index) => {
+                if (!ticket) {
+                  return (
+                    <div key={`empty-${index}`} className="bg-slate-100/50 rounded-xl flex flex-col justify-center items-center border border-slate-200/30 opacity-40">
+                      <span className="text-base font-bold text-slate-300 font-mono">----</span>
+                      <span className="text-[8px] font-bold text-slate-300 uppercase mt-0.5">Vazio</span>
                     </div>
-                    <div className="text-right">
-                      <span className="text-slate-400 text-[9px] font-black uppercase block truncate max-w-[80px]">{ticket.service_name}</span>
+                  );
+                }
+                const isNewest = index === 0;
+                const statusData = getCardStatus(ticket);
+                return (
+                  <div
+                    key={ticket.id}
+                    className={`rounded-xl p-1.5 flex flex-col justify-between shadow-sm border transition-all duration-300 min-w-0 overflow-hidden ${isNewest
+                      ? "bg-gradient-to-br from-blue-50/60 to-indigo-50/40 border-blue-300 ring-1 ring-blue-300/20"
+                      : "bg-white border-slate-200/60"
+                      }`}
+                    title={ticket.called_at ? `Chamada às ${formatTime(ticket.called_at)}` : undefined}
+                  >
+                    {/* Serviço + Status */}
+                    <div className="flex items-center justify-between gap-1 w-full mb-0.5">
+                      <span
+                        className="font-extrabold uppercase whitespace-nowrap overflow-hidden text-ellipsis text-slate-600"
+                        style={{ fontSize: "clamp(8px, 0.6vw, 11px)", letterSpacing: "-0.02em" }}
+                      >
+                        {ticket.service_name || "Serviço"}
+                      </span>
+                      <span
+                        className={`px-1 py-0.5 rounded font-black uppercase whitespace-nowrap border ${statusData.tone}`}
+                        style={{ fontSize: "clamp(7px, 0.5vw, 10px)", letterSpacing: "-0.02em" }}
+                      >
+                        {statusData.label}
+                      </span>
+                    </div>
+
+                    {/* Número + Nome */}
+                    <div className="flex flex-col items-center justify-center text-center my-auto">
+                      <span
+                        className="font-black tracking-tighter leading-none"
+                        style={{ color: ticket.color || "#2563eb", fontSize: "clamp(1.2rem, 2.2vw, 1.8rem)" }}
+                      >
+                        {ticket.ticket_number}
+                      </span>
+                      {ticket.customer_name && (
+                        <span
+                          className="font-black text-slate-700 uppercase tracking-tight truncate max-w-full mt-0.5 leading-tight"
+                          style={{ fontSize: "clamp(8px, 0.65vw, 11px)" }}
+                        >
+                          {ticket.customer_name}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Sala */}
+                    <div
+                      className="font-bold text-slate-400 uppercase tracking-tight text-center truncate max-w-full leading-none mt-0.5 opacity-80"
+                      style={{ fontSize: "clamp(7px, 0.55vw, 10px)" }}
+                    >
+                      {ticket.room_name || `Guichê ${ticket.room_id || "—"}`}
                     </div>
                   </div>
-                ))}
+                );
+              })}
+            </div>
+          </div>
+
+          {/* ── Rodapé ── */}
+          <div className="flex items-center justify-between text-[10px] text-slate-400 px-1 font-black uppercase tracking-widest shrink-0">
+            <div className="flex items-center gap-4">
+              <span>SGA - Gestão de Atendimento</span>
+              <div className={`px-2 py-0.5 rounded border inline-flex items-center gap-1 font-bold text-[8px] ${isConnected ? "bg-emerald-500/10 text-emerald-600 border-emerald-200" : "bg-red-500/10 text-red-600 border-red-200"}`}>
+                <div className={`w-1.5 h-1.5 rounded-full ${isConnected ? "bg-emerald-500" : "bg-red-500"} animate-pulse`} />
+                {isConnected ? "ONLINE" : "OFFLINE"}
               </div>
             </div>
-
-            {/* 4. HISTORY */}
-            <div className="bg-slate-800 rounded-2xl overflow-hidden shadow-xl flex flex-col flex-[0.4] min-h-0 border border-white/5">
-              <div className="p-3 md:p-4 border-b border-white/5 bg-black/20 uppercase">
-                <h3 className="text-base md:text-lg font-black text-white leading-none tracking-tight">Últimas Chamadas</h3>
-              </div>
-              <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
-                {recent.map((ticket: TicketType) => (
-                  <div key={ticket.id} className="flex items-center justify-between border-b border-white/5 pb-2 last:border-0 last:pb-0">
-                    <div>
-                      <div className="text-lg md:text-xl font-black text-white tracking-tighter leading-none mb-1">{ticket.ticket_number}</div>
-                      <div className="text-[9px] text-slate-500 font-black uppercase truncate max-w-[100px]">{ticket.service_name}</div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-blue-400 text-base md:text-lg font-black tracking-tight leading-none mb-0.5">{ticket.room_name}</div>
-                      <div className="text-[8px] text-slate-600 font-mono font-bold">{formatTime(ticket.called_at)}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+            <div className="flex gap-4">
+              <span>Desenvolvido pela Alltech Sistemas</span>
             </div>
-
           </div>
         </div>
 
-        {/* Footer info */}
-        <div className="flex items-center justify-between text-[10px] text-slate-500 px-2 opacity-50 font-black uppercase tracking-widest h-4 shrink-0">
-          <span>SGA - Gestão de Atendimento</span>
-          <div className="flex gap-4">
-             <span>v2.0 &bull; 2026</span>
-             <span>Exibição em Tempo Real</span>
-          </div>
-        </div>
+        {/* Modal de ativação de áudio */}
+        {!audioEnabled && (
+          <div className="fixed inset-0 bg-white/90 backdrop-blur-md z-[9999] flex flex-col items-center justify-center p-8 text-center">
+            <div className="w-20 h-20 bg-blue-600 rounded-full flex items-center justify-center mb-6 animate-bounce">
+              <Volume2 className="w-10 h-10 text-white" />
+            </div>
+            <h2 className="text-3xl font-black text-slate-800 mb-3">Áudio Desativado</h2>
+            <p className="text-slate-600 text-lg mb-8 max-w-md">
+              É necessária uma interação inicial para habilitar avisos sonoros de senhas.
+            </p>
+            <button
+              onClick={() => {
+                setAudioEnabled(true);
+                // Test speech and mp3 to "wake up" the engine and test volume
+                const testChime = new Audio('/chamada.mp3');
+                testChime.play().catch(() => { });
 
-      </div>
-
-      {/* Audio Activation Overlay */}
-      {!audioEnabled && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-[9999] flex flex-col items-center justify-center p-8 text-center animate-in fade-in duration-500">
-          <div className="w-24 h-24 bg-blue-600 rounded-full flex items-center justify-center mb-6 animate-bounce">
-            <Volume2 className="w-12 h-12 text-white" />
+                if ('speechSynthesis' in window) {
+                  setTimeout(() => {
+                    const utterance = new SpeechSynthesisUtterance("Sistema pronto");
+                    utterance.volume = 0; // Silent test
+                    window.speechSynthesis.speak(utterance);
+                  }, 1500);
+                }
+                const utterance = new SpeechSynthesisUtterance("");
+                window.speechSynthesis.speak(utterance);
+              }}
+              className="px-10 py-4 bg-gradient-to-r from-blue-600 to-blue-700 text-white text-xl font-bold rounded-xl shadow-xl hover:scale-105 active:scale-95 transition-all"
+            >
+              ATIVAR ÁUDIO DO SISTEMA
+            </button>
           </div>
-          <h2 className="text-4xl font-black text-white mb-4">Áudio Desativado</h2>
-          <p className="text-blue-100 text-xl mb-8 max-w-md">
-            Devido às restrições do navegador, é necessário uma interação para ativar os anúncios de voz e áudio do sistema.
-          </p>
-          <button
-            onClick={() => {
-              setAudioEnabled(true);
-              // Test speech and mp3 to "wake up" the engine and test volume
-              const testChime = new Audio('/chamada.mp3');
-              testChime.play().catch(() => {});
-              
-              if ('speechSynthesis' in window) {
-                setTimeout(() => {
-                  const utterance = new SpeechSynthesisUtterance("Sistema pronto");
-                  utterance.volume = 0; // Silent test
-                  window.speechSynthesis.speak(utterance);
-                }, 1500);
-              }
-            }}
-            className="px-12 py-5 bg-gradient-to-r from-blue-600 to-blue-700 text-white text-2xl font-bold rounded-2xl shadow-2xl hover:scale-105 active:scale-95 transition-all"
-          >
-            ATIVAR ÁUDIO DO SISTEMA
-          </button>
-        </div>
-      )}
-      <style dangerouslySetInnerHTML={{ __html: `
-        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
-        
-        /* Tipografia Fluida e Responsividade Avançada */
+        )}
+
+        <style dangerouslySetInnerHTML={{
+          __html: `
         :root {
           --ticket-font-size: clamp(4rem, 15vw, 12rem);
           --room-font-size: clamp(1.7rem, 4.6vw, 4.1rem);
@@ -478,15 +737,14 @@ export default function Display() {
         }
 
         .animate-call {
-          animation: call-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+          animation: call-ping 2s cubic-bezier(0,0,0.2,1) infinite;
         }
-
         @keyframes call-ping {
-          0% { background-color: rgba(59, 130, 246, 0); }
-          50% { background-color: rgba(59, 130, 246, 0.1); }
-          100% { background-color: rgba(59, 130, 246, 0); }
+          0%   { background-color: rgba(59,130,246,0);    }
+          50%  { background-color: rgba(59,130,246,0.08); }
+          100% { background-color: rgba(59,130,246,0);    }
         }
-      `}} />
-    </div>
-  );
+      ` }} />
+      </div>
+      );
 }

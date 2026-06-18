@@ -4,12 +4,14 @@ import { validateCNPJ, validatePhone } from "./validationUtils";
 export const UnitSchema = z.object({
   id: z.number().optional(),
   name: z.string().min(3, "O nome deve ter pelo menos 3 caracteres"),
-  cnpj: z.string()
+  cnpj: z
+    .string()
     .refine((v) => !v || validateCNPJ(v), "CNPJ inválido")
     .nullable()
     .optional(),
   address: z.string().min(5, "Endereço muito curto").nullable().optional(),
-  phone: z.string()
+  phone: z
+    .string()
     .refine((v) => !v || validatePhone(v), "Telefone inválido")
     .nullable()
     .optional(),
@@ -23,8 +25,13 @@ export type Unit = z.infer<typeof UnitSchema>;
 export const ServiceSchema = z.object({
   id: z.number().optional(),
   name: z.string().min(3, "Nome do serviço muito curto"),
-  prefix: z.string().min(1, "Prefixo obrigatório").max(3, "Prefixo muito longo (máx 3)"),
-  color: z.string().regex(/^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$/, "Cor hexadecimal inválida"),
+  prefix: z
+    .string()
+    .min(1, "Prefixo obrigatório")
+    .max(3, "Prefixo muito longo (máx 3)"),
+  color: z
+    .string()
+    .regex(/^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$/, "Cor hexadecimal inválida"),
   sla_minutes: z.number().min(1, "SLA deve ser de pelo menos 1 minuto"),
   priority_criteria: z.string().nullable(),
   unit_id: z.number().nullable(),
@@ -41,6 +48,7 @@ export const RoomSchema = z.object({
   room_type: z.string(),
   max_capacity: z.number().min(1, "Capacidade deve ser positiva"),
   is_active: z.number().optional(),
+  can_finalize: z.number().optional(),
 });
 
 export type Room = z.infer<typeof RoomSchema>;
@@ -83,6 +91,7 @@ export const TicketSchema = z.object({
   room_type: z.string().nullable().optional(),
   priority_criteria: z.string().nullable().optional(),
   unit_name: z.string().nullable().optional(),
+  customer_name: z.string().nullable().optional(),
 });
 
 export type Ticket = z.infer<typeof TicketSchema>;
@@ -148,9 +157,11 @@ export interface DisplayState {
   currentCall?: Ticket;
   lastCalls: Ticket[];
   nextCalls: Ticket[];
+  history?: Ticket[];
+  recent?: Ticket[];
   unitLogo?: string;
   media: {
-    type: 'youtube' | 'video' | 'image' | string;
+    type: "youtube" | "video" | "image" | string;
     url: string;
   };
 }

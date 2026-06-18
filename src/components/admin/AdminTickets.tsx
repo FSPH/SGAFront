@@ -59,8 +59,9 @@ export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, fromDate, to
       case 'in_service': return 'bg-green-100 text-green-700';
       case 'finished': return 'bg-emerald-100 text-emerald-700 border border-emerald-200';
       case 'absent': return 'bg-amber-100 text-amber-700 border border-amber-200';
+      case 'unfit': return 'bg-orange-100 text-orange-800 border border-orange-300';
       case 'perdido':
-      case 'perdida': return 'bg-red-600 text-white shadow-lg font-bold'; 
+      case 'perdida': return 'bg-red-600 text-white shadow-lg font-bold';
       default: return 'bg-gray-100 text-gray-700';
     }
   };
@@ -72,6 +73,7 @@ export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, fromDate, to
       case 'in_service': return 'Em Atendimento';
       case 'finished': return 'Finalizado';
       case 'absent': return 'Ausente';
+      case 'unfit': return 'Inapto';
       case 'paused': return 'Pausado';
       case 'perdido':
       case 'perdida': return 'Perdida';

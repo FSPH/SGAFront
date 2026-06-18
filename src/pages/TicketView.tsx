@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Loader2, Ticket, Bell, Users } from 'lucide-react';
 import { useWebSocket } from '@/hooks/useWebSocket';
+import { useFetch } from '@/hooks/useFetch';
 
 interface TicketData {
   id: number;
@@ -36,75 +37,54 @@ interface DisplayData {
 
 export default function TicketView() {
   const { ticketId } = useParams<{ ticketId: string }>();
-  const [ticket, setTicket] = useState<TicketData | null>(null);
-  const [loading, setLoading] = useState(true);
   const [displayData, setDisplayData] = useState<DisplayData>({ current: null, recent: [], next: [], waiting_count: 0 });
 
+  const { data: ticket, loading, refetch: refetchTicket } = useFetch<TicketData>(
+    ticketId ? `/api/tickets/${ticketId}` : ''
+  );
+
+  const { data: rawDisplayData, refetch: refetchDisplay } = useFetch<any>('/api/display');
+
+  // Efeito para vibrar o celular quando a senha for chamada
   useEffect(() => {
-    if (ticketId) {
-      fetchTicket();
-      fetchDisplayData(); // Busca inicial independente do ticket carregar
-    }
-  }, [ticketId]);
-
-  const fetchTicket = async () => {
-    try {
-      const response = await fetch(`/api/tickets/${ticketId}`);
-      if (!response.ok) return;
-      const data = await response.json();
-      setTicket(data);
-      
-      // Check if my ticket was just called to vibrate
-      if (['called', 'in_service'].includes(data.status)) {
-        if ('vibrate' in navigator && data.status === 'called') {
-          navigator.vibrate([200, 100, 200, 100, 500]);
-        }
+    if (ticket && ['called', 'in_service'].includes(ticket.status)) {
+      if ('vibrate' in navigator && ticket.status === 'called') {
+        navigator.vibrate([200, 100, 200, 100, 500]);
       }
-    } catch (error) {
-      console.error('Error fetching ticket:', error);
-    } finally {
-      setLoading(false);
     }
-  };
+  }, [ticket]);
 
-  const fetchDisplayData = async () => {
-    try {
-      const response = await fetch(`/api/display`);
-      if (!response.ok) return;
-      
-      const data = await response.json();
+  // Efeito para processar e mapear os dados da fila de exibição
+  useEffect(() => {
+    if (!rawDisplayData) return;
 
-      // Mapeamento seguro: A API local (Node) retorna 'currentCall', 'lastCalls' e 'nextCalls'.
-      const rawCurrent = data.currentCall || data.current;
-      const rawRecent = Array.isArray(data.lastCalls) ? data.lastCalls : (Array.isArray(data.recent) ? data.recent : []);
-      const rawNext = Array.isArray(data.nextCalls) ? data.nextCalls : [];
-      const countWaiting = Array.isArray(data.nextCalls) ? data.nextCalls.length : (typeof data.waiting_count === 'number' ? data.waiting_count : 0);
+    const rawCurrent = rawDisplayData.currentCall || rawDisplayData.current;
+    const rawRecent = Array.isArray(rawDisplayData.lastCalls) ? rawDisplayData.lastCalls : (Array.isArray(rawDisplayData.recent) ? rawDisplayData.recent : []);
+    const rawNext = Array.isArray(rawDisplayData.nextCalls) ? rawDisplayData.nextCalls : [];
+    const countWaiting = Array.isArray(rawDisplayData.nextCalls) ? rawDisplayData.nextCalls.length : (typeof rawDisplayData.waiting_count === 'number' ? rawDisplayData.waiting_count : 0);
 
-      const mapDisplayTicket = (t: any) => ({
-        ticket_number: t.ticketNumber || t.ticket_number,
-        room_name: t.room?.name || t.room_name || (t.roomId ? `Guichê ${t.roomId}` : '---'),
-        color: t.service?.color || t.color || '#6366f1',
-        prefix: t.service?.prefix || t.prefix || ' ',
-        called_at: t.calledAt || t.updatedAt || t.createdAt || t.called_at,
-        service_id: t.serviceId || t.service_id,
-        status: t.status
-      });
+    const mapDisplayTicket = (t: any) => ({
+      ticket_number: t.ticketNumber || t.ticket_number,
+      room_name: t.room?.name || t.room_name || (t.roomId ? `Guichê ${t.roomId}` : '---'),
+      color: t.service?.color || t.color || '#6366f1',
+      prefix: t.service?.prefix || t.prefix || ' ',
+      called_at: t.calledAt || t.updatedAt || t.createdAt || t.called_at,
+      service_id: t.serviceId || t.service_id,
+      status: t.status
+    });
 
-      setDisplayData({
-        current: rawCurrent ? mapDisplayTicket(rawCurrent) : null,
-        recent: rawRecent.map(mapDisplayTicket),
-        next: rawNext.map(mapDisplayTicket),
-        waiting_count: countWaiting
-      });
-    } catch (error) {
-      console.error('Error fetching display data:', error);
-    }
-  };
+    setDisplayData({
+      current: rawCurrent ? mapDisplayTicket(rawCurrent) : null,
+      recent: rawRecent.map(mapDisplayTicket),
+      next: rawNext.map(mapDisplayTicket),
+      waiting_count: countWaiting
+    });
+  }, [rawDisplayData]);
 
   useWebSocket((message) => {
     if (['ticket_created', 'ticket_called', 'ticket_started', 'ticket_finished'].includes(message.type)) {
-      fetchDisplayData();
-      fetchTicket();
+      refetchDisplay();
+      refetchTicket();
     }
   });
 

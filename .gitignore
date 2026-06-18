@@ -118,3 +118,14 @@ release/
 *.swp
 *.orig
 *~
+
+# ------------------------------------------
+# 7. Local Media (Videos publicos)
+# ------------------------------------------
+# Ignora arquivos de vídeo pesados adicionados localmente
+public/*.mp4
+public/*.webm
+public/*.mkv
+public/*.avi
+public/*.mov
+

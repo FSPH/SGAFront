@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { DoorOpen, Plus, Trash2 } from 'lucide-react';
+import { DoorOpen, Plus, Trash2, Pencil, CheckCircle, XCircle } from 'lucide-react';
 import { Room, Unit, adminService } from '@/services/adminService';
 import { RoomSchema } from '@/shared/types';
 import { useAlert } from '@/hooks/useAlert';
@@ -18,27 +16,28 @@ interface AdminRoomsProps {
   onRefresh: () => void;
 }
 
+const ROOM_TYPE_LABELS: Record<string, string> = {
+  guiche: 'Guichê',
+  sala: 'Sala',
+  consultorio: 'Consultório',
+};
+
 export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh }) => {
   const [openDialog, setOpenDialog] = useState(false);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
-  const [formData, setFormData] = useState<Partial<Room>>({
-    name: '', room_type: 'guiche', max_capacity: 1, unit_id: 0
-  });
+  const [formData, setFormData] = useState<Partial<Room>>({ name: '', room_type: 'guiche', max_capacity: 1, unit_id: 0, can_finalize: 0 });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { confirm, alertModal } = useAlert();
 
   const handleOpenCreate = () => {
     setEditingRoom(null);
-    setFormData({ name: '', room_type: 'guiche', max_capacity: 1, unit_id: units[0]?.id || 0 });
+    setFormData({ name: '', room_type: 'guiche', max_capacity: 1, unit_id: units[0]?.id || 0, can_finalize: 0 });
     setErrors({});
     setOpenDialog(true);
   };
 
   const handleOpenEdit = (room: Room) => {
-    if (editingRoom?.id === room.id) {
-      setOpenDialog(true);
-      return;
-    }
+    if (editingRoom?.id === room.id) { setOpenDialog(true); return; }
     setEditingRoom(room);
     setFormData(room);
     setOpenDialog(true);
@@ -47,9 +46,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
   const handleSubmit = async () => {
     try {
       setErrors({});
-      // Validate with Zod
       RoomSchema.parse({ ...formData, id: editingRoom?.id || 0 });
-
       if (editingRoom && editingRoom.id !== undefined) {
         await adminService.updateRoom(editingRoom.id, formData);
       } else {
@@ -60,9 +57,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
     } catch (error) {
       if (error instanceof z.ZodError) {
         const newErrors: Record<string, string> = {};
-        error.errors.forEach((err) => {
-          if (err.path[0]) newErrors[err.path[0].toString()] = err.message;
-        });
+        error.errors.forEach((err) => { if (err.path[0]) newErrors[err.path[0].toString()] = err.message; });
         setErrors(newErrors);
       } else {
         console.error('Error saving room:', error);
@@ -71,127 +66,130 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
   };
 
   const handleDelete = (id: number) => {
-    confirm(
-      'Confirmar Exclusão',
-      'Tem certeza que deseja excluir esta sala? Isso pode afetar atendimentos em andamento vinculados a ela.',
-      async () => {
-        try {
-          await adminService.deleteRoom(id);
-          onRefresh();
-        } catch (error) {
-          console.error('Error deleting room:', error);
-        }
-      }
-    );
+    confirm('Confirmar Exclusão', 'Tem certeza que deseja excluir esta sala? Isso pode afetar atendimentos em andamento vinculados a ela.', async () => {
+      try { await adminService.deleteRoom(id); onRefresh(); }
+      catch (error) { console.error('Error deleting room:', error); }
+    });
   };
 
   const handleToggle = async (id: number) => {
-    try {
-      await adminService.toggleRoom(id);
-      onRefresh();
-    } catch (error) {
-      console.error('Error toggling room:', error);
-    }
+    try { await adminService.toggleRoom(id); onRefresh(); }
+    catch (error) { console.error('Error toggling room:', error); }
   };
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex justify-between items-center">
-        <h3 className="text-xl font-bold">Salas e Guichês</h3>
-        <Button onClick={handleOpenCreate} className="bg-purple-600 hover:bg-purple-700">
-          <Plus className="w-4 h-4 mr-2" />
+        <div>
+          <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight">Salas e Guichês</h3>
+          <p className="text-xs text-slate-400 font-medium mt-0.5">{rooms.length} sala{rooms.length !== 1 ? 's' : ''} cadastrada{rooms.length !== 1 ? 's' : ''}</p>
+        </div>
+        <button
+          onClick={handleOpenCreate}
+          className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-violet-500 to-indigo-600 text-white text-sm font-black rounded-xl shadow-sm hover:shadow-indigo-200 hover:-translate-y-0.5 active:scale-95 transition-all"
+        >
+          <Plus className="w-4 h-4" />
           Nova Sala
-        </Button>
+        </button>
       </div>
 
       {rooms.length === 0 ? (
-        <Card className="border-2 border-dashed">
-          <CardContent className="pt-12 pb-12 text-center">
-            <div className="mb-6">
-              <div className="w-24 h-24 mx-auto rounded-full bg-purple-100 flex items-center justify-center mb-4">
-                <DoorOpen className="w-12 h-12 text-purple-600" />
-              </div>
-              <h3 className="text-2xl font-bold mb-2">Nenhuma Sala Configurada</h3>
-              <p className="text-gray-600 mb-6">Cadastre as salas, guichês ou mesas de atendimento da sua unidade</p>
-              <Button onClick={handleOpenCreate} className="bg-purple-600 hover:bg-purple-700">
-                <Plus className="w-4 h-4 mr-2" />
-                Criar Primeira Sala
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+        <div className="bg-white/70 backdrop-blur-md rounded-2xl border-2 border-dashed border-indigo-200/60 p-12 text-center">
+          <div className="w-20 h-20 mx-auto rounded-full bg-indigo-100 flex items-center justify-center mb-4">
+            <DoorOpen className="w-10 h-10 text-indigo-600" />
+          </div>
+          <h3 className="text-xl font-black text-slate-800 mb-2">Nenhuma Sala Configurada</h3>
+          <p className="text-slate-400 text-sm font-medium mb-6">Cadastre as salas, guichês ou mesas de atendimento da sua unidade</p>
+          <button
+            onClick={handleOpenCreate}
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-violet-500 to-indigo-600 text-white text-sm font-black rounded-xl shadow-sm hover:-translate-y-0.5 transition-all"
+          >
+            <Plus className="w-4 h-4" /> Criar Primeira Sala
+          </button>
+        </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {rooms.map((room) => (
-            <Card key={room.id} className="border-2">
-              <CardContent className="pt-6">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-start gap-3">
-                    <div className="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center">
-                      <DoorOpen className="w-6 h-6 text-purple-600" />
-                    </div>
-                    <div>
-                      <h4 className="font-semibold text-lg leading-none mb-2">{room.name}</h4>
-                      <div className="flex gap-2 mb-2">
-                        {room.is_active === 1 ? (
-                          <Badge className="bg-green-500 hover:bg-green-600 text-white border-0">Ativo</Badge>
-                        ) : (
-                          <Badge variant="outline">Inativo</Badge>
-                        )}
-                        <Badge variant="outline">{room.room_type}</Badge>
-                        <Badge variant="secondary">Capadidade: {room.max_capacity}</Badge>
-                      </div>
-                      <p className="text-xs text-gray-500">Unidade: {units.find(u => u.id === room.unit_id)?.name}</p>
-                    </div>
+            <div key={room.id} className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-5 hover:shadow-md hover:-translate-y-0.5 transition-all">
+              <div className="flex items-start justify-between gap-3">
+                {/* Icon + Info */}
+                <div className="flex items-start gap-3 flex-1 min-w-0">
+                  <div className="w-11 h-11 rounded-xl bg-indigo-100 border border-indigo-200/60 flex items-center justify-center flex-shrink-0">
+                    <DoorOpen className="w-5 h-5 text-indigo-600" />
                   </div>
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => room.id !== undefined && handleToggle(room.id)}>
-                      {room.is_active === 1 ? 'Desativar' : 'Ativar'}
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={() => handleOpenEdit(room)}>Editar</Button>
-                    <Button variant="outline" size="sm" onClick={() => room.id !== undefined && handleDelete(room.id)} className="text-red-600 hover:bg-red-50">
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
+                  <div className="flex-1 min-w-0">
+                    <h4 className="font-black text-slate-800 text-base leading-none mb-2 truncate">{room.name}</h4>
+                    <div className="flex flex-wrap gap-1.5 mb-1">
+                      {room.is_active === 1
+                        ? <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-[10px] font-black uppercase tracking-wider border border-emerald-200">
+                            <CheckCircle className="w-3 h-3" /> Ativo
+                          </span>
+                        : <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-400 text-[10px] font-black uppercase tracking-wider border border-slate-200">
+                            <XCircle className="w-3 h-3" /> Inativo
+                          </span>
+                      }
+                      <span className="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-600 text-[10px] font-black uppercase tracking-wider border border-indigo-100">
+                        {ROOM_TYPE_LABELS[room.room_type] || room.room_type}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-500 text-[10px] font-bold border border-slate-200">
+                        Cap. {room.max_capacity}
+                      </span>
+                      {room.can_finalize === 1 && (
+                        <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 text-[10px] font-black uppercase tracking-wider border border-amber-200">
+                          Finaliza Geral (Inaptidão)
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[10px] text-slate-400 font-medium">{units.find(u => u.id === room.unit_id)?.name}</p>
                   </div>
                 </div>
-              </CardContent>
-            </Card>
+                {/* Actions */}
+                <div className="flex gap-1.5 flex-shrink-0">
+                  <button onClick={() => room.id !== undefined && handleToggle(room.id)} className="px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wide rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all">
+                    {room.is_active === 1 ? 'Desativar' : 'Ativar'}
+                  </button>
+                  <button onClick={() => handleOpenEdit(room)} className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-sky-50 hover:border-sky-200 text-slate-500 hover:text-sky-600 transition-all">
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  <button onClick={() => room.id !== undefined && handleDelete(room.id)} className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-400 hover:text-red-500 transition-all">
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
           ))}
         </div>
       )}
 
+      {/* Dialog */}
       <Dialog open={openDialog} onOpenChange={setOpenDialog}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{editingRoom ? 'Editar Sala' : 'Nova Sala'}</DialogTitle>
+            <DialogTitle className="font-black text-slate-800">{editingRoom ? 'Editar Sala' : 'Nova Sala'}</DialogTitle>
             <DialogDescription>Configure o local de atendimento físico.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label>Unidade *</Label>
+              <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Unidade *</Label>
               <Select value={formData.unit_id?.toString()} onValueChange={(v) => setFormData({ ...formData, unit_id: parseInt(v) })}>
-                <SelectTrigger><SelectValue placeholder="Selecione..." /></SelectTrigger>
-                <SelectContent>
+                <SelectTrigger className="h-11 rounded-xl border-slate-200 bg-slate-50"><SelectValue placeholder="Selecione..." /></SelectTrigger>
+                <SelectContent className="rounded-xl">
                   {units.map(u => <SelectItem key={u.id} value={u.id?.toString() || ''}>{u.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Nome da Sala/Guichê *</Label>
-              <Input 
-                value={formData.name || ''} 
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })} 
-                placeholder="Ex: Guichê 01, Triagem" 
-                className={errors.name ? 'border-red-500' : ''}
-              />
-              {errors.name && <p className="text-red-500 text-xs">{errors.name}</p>}
+              <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Nome da Sala/Guichê *</Label>
+              <Input value={formData.name || ''} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="Ex: Guichê 01, Triagem" className={`h-11 rounded-xl border-slate-200 bg-slate-50 ${errors.name ? 'border-red-400' : ''}`} />
+              {errors.name && <p className="text-red-500 text-[10px] ml-1 font-bold uppercase">{errors.name}</p>}
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Tipo</Label>
+                <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Tipo</Label>
                 <Select value={formData.room_type} onValueChange={(v) => setFormData({ ...formData, room_type: v })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
+                  <SelectTrigger className="h-11 rounded-xl border-slate-200 bg-slate-50"><SelectValue /></SelectTrigger>
+                  <SelectContent className="rounded-xl">
                     <SelectItem value="guiche">Guichê</SelectItem>
                     <SelectItem value="sala">Sala</SelectItem>
                     <SelectItem value="consultorio">Consultório</SelectItem>
@@ -199,20 +197,27 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>Capacidade Máx.</Label>
-                <Input 
-                  type="number" 
-                  value={formData.max_capacity} 
-                  onChange={(e) => setFormData({ ...formData, max_capacity: parseInt(e.target.value) || 1 })} 
-                  className={errors.max_capacity ? 'border-red-500' : ''}
-                />
-                {errors.max_capacity && <p className="text-red-500 text-xs">{errors.max_capacity}</p>}
+                <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Capacidade Máx.</Label>
+                <Input type="number" value={formData.max_capacity} onChange={(e) => setFormData({ ...formData, max_capacity: parseInt(e.target.value) || 1 })} className={`h-11 rounded-xl border-slate-200 bg-slate-50 ${errors.max_capacity ? 'border-red-400' : ''}`} />
+                {errors.max_capacity && <p className="text-red-500 text-[10px] ml-1 font-bold uppercase">{errors.max_capacity}</p>}
               </div>
+            </div>
+            <div className="flex items-center space-x-2 pt-2 ml-1">
+              <input
+                type="checkbox"
+                id="can_finalize"
+                checked={formData.can_finalize === 1}
+                onChange={(e) => setFormData({ ...formData, can_finalize: e.target.checked ? 1 : 0 })}
+                className="w-4 h-4 text-indigo-600 border-slate-350 rounded focus:ring-indigo-500 cursor-pointer"
+              />
+              <Label htmlFor="can_finalize" className="text-xs font-black text-slate-700 uppercase tracking-wider cursor-pointer select-none">
+                Permitir Finalizar Atendimento Geral (Paciente Inapto)
+              </Label>
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpenDialog(false)}>Cancelar</Button>
-            <Button onClick={handleSubmit} disabled={!formData.name?.trim()} className="bg-purple-600">
+            <Button onClick={handleSubmit} disabled={!formData.name?.trim()} className="bg-gradient-to-r from-violet-500 to-indigo-600 text-white font-black">
               {editingRoom ? 'Atualizar' : 'Criar'}
             </Button>
           </DialogFooter>
