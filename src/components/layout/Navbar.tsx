@@ -3,6 +3,7 @@ import { Home, LayoutDashboard, UserCircle, Menu, X, Zap } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import sgaLogo from "@/asssets/logos/logo-sga.png";
 
 export function Navbar() {
   const location = useLocation();
@@ -26,8 +27,8 @@ export function Navbar() {
       <aside className="fixed left-0 top-0 z-50 hidden h-screen w-64 flex-col bg-white/70 backdrop-blur-md border-r border-slate-200/50 shadow-[4px_0_24px_rgba(0,0,0,0.02)] md:flex">
         <div className="flex h-24 items-center px-8 border-b border-slate-200/50 bg-gradient-to-b from-blue-50/50 to-transparent">
           <Link to="/" className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 shadow-md">
-              <span className="text-xl font-black text-white">S</span>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br  shadow-md">
+              <img src={sgaLogo} alt="SGA" />
             </div>
             <span className="text-2xl font-black bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
               SGA
@@ -65,7 +66,7 @@ export function Navbar() {
         </div>
 
         <div className="border-t border-slate-200/50 px-4 py-4 text-[10px] text-slate-400 font-bold uppercase tracking-widest text-center bg-slate-50/30">
-          v2.0 • 2026
+          Desenvolvido pela Alltech Sistemas
         </div>
       </aside>
 
@@ -73,7 +74,7 @@ export function Navbar() {
       <nav className="fixed top-0 z-50 flex w-full h-16 items-center justify-between bg-white/70 backdrop-blur-md border-b border-slate-200/50 px-4 sm:px-6 md:hidden shadow-sm">
         <Link to="/" className="flex items-center gap-3">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 shadow-md">
-            <span className="text-sm font-bold text-white">S</span>
+            <img src={sgaLogo} alt="SGA" />
           </div>
           <span className="text-lg font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
             SGA

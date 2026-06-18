@@ -610,35 +610,35 @@ export default function Operator() {
       </div>
 
       {/* Container principal — flex coluna, ocupa 100% da altura */}
-      <div className="relative z-10 flex flex-col h-full p-4 md:p-6 gap-4 overflow-hidden">
-        <div className="max-w-7xl w-full mx-auto flex flex-col gap-4 flex-1 min-h-0 overflow-hidden">
+      <div className="relative z-10 flex flex-col h-full p-3 gap-3 overflow-hidden">
+        <div className="max-w-7xl w-full mx-auto flex flex-col gap-3 flex-1 min-h-0 overflow-hidden">
 
           {/* ── Header ── */}
-          <div className="flex flex-col xl:flex-row items-center justify-between bg-white/70 backdrop-blur-md rounded-2xl p-3 md:p-4 border border-slate-200/50 shadow-sm gap-3 shrink-0">
-            <div className="flex flex-col md:flex-row items-center gap-4 text-center md:text-left">
-              <div className="w-10 h-10 rounded-xl bg-blue-50/60 border border-blue-200/40 flex items-center justify-center shrink-0">
-                <User className="w-5 h-5 text-blue-600" />
+          <div className="flex flex-col xl:flex-row items-center justify-between bg-white/70 backdrop-blur-md rounded-2xl p-3 border border-slate-200/50 shadow-sm gap-2 shrink-0">
+            <div className="flex flex-col md:flex-row items-center gap-3 text-center md:text-left">
+              <div className="w-8 h-8 rounded-lg bg-blue-50/60 border border-blue-200/40 flex items-center justify-center shrink-0">
+                <User className="w-4 h-4 text-blue-600" />
               </div>
               <div className="min-w-0">
-                <div className="flex flex-col md:flex-row items-center gap-1 md:gap-3">
-                  <h1 className="text-lg md:text-xl font-black text-slate-800 tracking-tight truncate">
+                <div className="flex flex-col md:flex-row items-center gap-1 md:gap-2">
+                  <h1 className="text-base md:text-lg font-black text-slate-800 tracking-tight truncate">
                     Painel Operador
                   </h1>
                   {isConnected ? (
-                    <div className="flex items-center gap-1.5 bg-emerald-500/10 text-emerald-600 px-3 py-0.5 rounded-full text-[9px] font-black border border-emerald-200 shadow-sm shrink-0 uppercase">
-                      <Wifi className="w-3 h-3" /> Conectado
+                    <div className="flex items-center gap-1 bg-emerald-500/10 text-emerald-600 px-2 py-0.5 rounded-full text-[8px] font-black border border-emerald-200 shadow-sm shrink-0 uppercase">
+                      <Wifi className="w-2.5 h-2.5" /> Conectado
                     </div>
                   ) : (
-                    <div className="flex items-center gap-1.5 bg-red-500/10 text-red-600 px-3 py-0.5 rounded-full text-[9px] font-black border border-red-200 animate-pulse shadow-sm shrink-0 uppercase">
-                      <WifiOff className="w-3 h-3" /> Offline
+                    <div className="flex items-center gap-1 bg-red-500/10 text-red-600 px-2 py-0.5 rounded-full text-[8px] font-black border border-red-200 animate-pulse shadow-sm shrink-0 uppercase">
+                      <WifiOff className="w-2.5 h-2.5" /> Offline
                     </div>
                   )}
                 </div>
-                <div className="text-slate-500 mt-0.5 text-xs md:text-sm flex flex-wrap justify-center md:justify-start items-center gap-x-2 font-bold opacity-90 uppercase">
+                <div className="text-slate-500 mt-0.5 text-[11px] md:text-xs flex flex-wrap justify-center md:justify-start items-center gap-x-1.5 font-bold opacity-90 uppercase">
                   <span className="text-blue-700">{selectedUnitData?.name}</span>
                   <span className="opacity-40">/</span>
                   <span className="text-indigo-700">{selectedServiceData?.name}</span>
-                  <Badge className="bg-indigo-50 border border-indigo-200/40 text-indigo-700 text-[9px] px-2 py-0.5 font-bold h-auto shrink-0 shadow-sm">
+                  <Badge className="bg-indigo-50 border border-indigo-200/40 text-indigo-700 text-[8px] px-1.5 py-0.5 font-bold h-auto shrink-0 shadow-sm">
                     {selectedRoomData?.name}
                   </Badge>
                 </div>
@@ -654,9 +654,9 @@ export default function Operator() {
                   setSelectedService(null);
                   setSelectedUnit(null);
                 }}
-                className="h-8 md:h-9 px-3 text-[10px] font-black border border-slate-200/50 bg-white/60 hover:bg-white text-slate-600 transition-all active:scale-95 uppercase tracking-wider shadow-sm rounded-xl"
+                className="h-7.5 px-2.5 text-[9px] font-black border border-slate-200/50 bg-white/60 hover:bg-white text-slate-600 transition-all active:scale-95 uppercase tracking-wider shadow-sm rounded-lg"
               >
-                <Activity className="w-3 h-3 mr-2" /> Trocar Local
+                <Activity className="w-3 h-3 mr-1.5" /> Trocar Local
               </Button>
 
               <Dialog>
@@ -664,9 +664,9 @@ export default function Operator() {
                   <Button
                     variant="outline"
                     size="icon"
-                    className="h-8 w-8 md:h-9 md:w-9 rounded-full border border-slate-200/50 bg-white/60 hover:bg-white text-slate-600"
+                    className="h-7.5 w-7.5 rounded-full border border-slate-200/50 bg-white/60 hover:bg-white text-slate-600"
                   >
-                    <span className="text-xs font-black">?</span>
+                    <span className="text-[10px] font-black">?</span>
                   </Button>
                 </DialogTrigger>
                 <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
@@ -702,23 +702,23 @@ export default function Operator() {
           </div>
 
           {/* ── Stats Cards ── */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 shrink-0">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 shrink-0">
             {[
               { label: "Em Espera", value: queue.length, icon: Users, bg: "bg-blue-100", text: "text-blue-600" },
               { label: "Prioritários", value: priorityCount, icon: Star, bg: "bg-amber-100", text: "text-amber-600" },
               { label: "Meus Atendimentos", value: sessionStats.total, icon: TrendingUp, bg: "bg-emerald-100", text: "text-emerald-600" },
               { label: "Tempo Médio", value: formatTime(sessionStats.avgTime), icon: Timer, bg: "bg-purple-100", text: "text-purple-600" },
             ].map((stat, idx) => (
-              <Card key={idx} className="border border-slate-200/50 shadow-sm bg-white/70 backdrop-blur-md rounded-2xl">
-                <CardContent className="p-3 flex items-center gap-3">
-                  <div className={`w-12 h-12 rounded-xl ${stat.bg} flex items-center justify-center shrink-0`}>
-                    <stat.icon className={`w-6 h-6 ${stat.text}`} />
+              <Card key={idx} className="border border-slate-200/50 shadow-sm bg-white/70 backdrop-blur-md rounded-xl">
+                <CardContent className="p-2.5 flex items-center gap-3">
+                  <div className={`w-10 h-10 rounded-xl ${stat.bg} flex items-center justify-center shrink-0`}>
+                    <stat.icon className={`w-5 h-5 ${stat.text}`} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest truncate leading-none mb-1.5">
+                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest truncate leading-none mb-1">
                       {stat.label}
                     </p>
-                    <p className={`text-lg md:text-xl font-black ${stat.text} leading-none tracking-tight`}>
+                    <p className={`text-base font-black ${stat.text} leading-none tracking-tight`}>
                       {stat.value}
                     </p>
                   </div>
@@ -729,38 +729,38 @@ export default function Operator() {
 
           {/* ── Corpo principal: atendimento + fila/histórico ── */}
           {/* min-h-0 + flex-1 fazem este bloco ocupar o espaço restante sem crescer além */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6 flex-1 min-h-0 overflow-hidden">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 flex-1 min-h-0 overflow-hidden">
 
             {/* Coluna esquerda — Atendimento */}
             <div className="lg:col-span-2 flex flex-col min-h-0 overflow-hidden">
               {currentTickets.length > 0 ? (
                 <Card className="border border-slate-200/60 shadow-md bg-white/70 backdrop-blur-md rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
-                  <CardHeader className="bg-white/50 border-b border-slate-200/50 py-3 md:py-4 px-3 md:px-4 shrink-0">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between mb-3 gap-2">
-                      <CardTitle className="text-lg md:text-xl flex items-center gap-3 text-slate-800 font-black">
-                        <div className="w-8 h-8 md:w-10 md:h-10 rounded-xl bg-blue-50/60 border border-blue-200/40 flex items-center justify-center shrink-0">
-                          <Phone className="w-4 h-4 md:w-5 md:h-5 text-blue-600" />
+                  <CardHeader className="bg-white/50 border-b border-slate-200/50 py-2 px-3 md:px-4 shrink-0">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between mb-1 gap-1.5">
+                      <CardTitle className="text-base flex items-center gap-2 text-slate-800 font-black">
+                        <div className="w-7 h-7 rounded-lg bg-blue-50/60 border border-blue-200/40 flex items-center justify-center shrink-0">
+                          <Phone className="w-4 h-4 text-blue-600" />
                         </div>
                         <span className="truncate">Atendimento em Andamento</span>
                       </CardTitle>
                       {activeTicketId &&
                         currentTickets.find((t) => t.id === activeTicketId)?.status === "in_service" && (
-                          <div className="flex items-center justify-center gap-1.5 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-full shrink-0">
-                            <Timer className="w-4 h-4 md:w-5 md:h-5 text-emerald-600 animate-pulse" />
-                            <span className="text-sm md:text-base font-bold text-emerald-700">
+                          <div className="flex items-center justify-center gap-1 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-full shrink-0">
+                            <Timer className="w-3.5 h-3.5 text-emerald-600 animate-pulse" />
+                            <span className="text-xs font-bold text-emerald-700">
                               {formatTime(serviceTime)}
                             </span>
                           </div>
                         )}
                     </div>
-                    <div className="flex gap-2 overflow-x-auto pb-1">
+                    <div className="flex gap-1.5 overflow-x-auto pb-1">
                       {currentTickets.map((ticket) => (
                         <button
                           key={ticket.id}
                           onClick={() => setActiveTicketId(ticket.id)}
-                          className={`px-3 md:px-4 py-2 rounded-t-lg font-black text-[11px] md:text-sm transition-colors flex items-center gap-2 whitespace-nowrap ${activeTicketId === ticket.id
-                              ? "bg-white text-emerald-700 border border-slate-200/50"
-                              : "bg-slate-100/50 text-slate-500 hover:bg-slate-100"
+                          className={`px-2.5 py-1.5 rounded-t-lg font-black text-[10px] md:text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap ${activeTicketId === ticket.id
+                            ? "bg-white text-emerald-700 border border-slate-200/50"
+                            : "bg-slate-100/50 text-slate-500 hover:bg-slate-100"
                             }`}
                         >
                           <span>{ticket.ticket_number}</span>
@@ -772,8 +772,8 @@ export default function Operator() {
                     </div>
                   </CardHeader>
 
-                  {/* Área de conteúdo do atendimento — sem scroll, conteúdo fixo */}
-                  <CardContent className="pt-3 md:pt-4 pb-3 px-3 md:px-4 bg-white/40 flex-1 min-h-0 overflow-hidden">
+                  {/* Área de conteúdo do atendimento — sem scroll, tudo comprimido */}
+                  <CardContent className="pt-2 pb-2 px-3 bg-white/40 flex-1 min-h-0 overflow-hidden">
                     {(() => {
                       const currentTicket = currentTickets.find((t) => t.id === activeTicketId);
                       if (!currentTicket)
@@ -783,78 +783,99 @@ export default function Operator() {
                           </div>
                         );
 
-                      // Ticket ausente aparece em currentTickets com status "absent"
                       const canRecallTicket = currentTicket.status === "absent";
 
                       return (
-                        <div className="h-full flex flex-col gap-3">
-                          {/* Cabeçalho do ticket */}
-                          <div className="flex flex-col md:flex-row items-center md:items-start justify-between pb-3 border-b border-slate-200/50 gap-3 shrink-0">
-                            <div className="text-center md:text-left">
-                              <div className="flex flex-col md:flex-row items-center gap-4 mb-2">
-                                <div
-                                  className="text-4xl md:text-5xl font-black tracking-tight"
-                                  style={{ color: currentTicket.color }}
-                                >
-                                  {currentTicket.ticket_number}
-                                </div>
-                                {currentTicket.status === "in_service" && (
-                                  <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-1 rounded-full text-xs md:text-sm font-black shadow-sm">
-                                    <PlayCircle className="w-4 h-4" /> Em atendimento
-                                  </div>
-                                )}
-                                {currentTicket.status === "absent" && (
-                                  <div className="flex items-center gap-2 bg-rose-50 border border-rose-200 text-rose-700 px-3 py-1 rounded-full text-xs md:text-sm font-black shadow-sm">
-                                    <UserX className="w-4 h-4" /> Ausente
-                                  </div>
-                                )}
-                                {currentTicket.status === "paused" && (
-                                  <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 text-amber-700 px-3 py-1 rounded-full text-xs md:text-sm font-black shadow-sm">
-                                    <Pause className="w-4 h-4" /> Pausado
-                                  </div>
-                                )}
+                        <div className="h-full flex flex-col gap-2">
+
+                          {/* ── Cabeçalho compacto do ticket ── */}
+                          <div className="flex items-center justify-between pb-2 border-b border-slate-200/50 shrink-0 gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              {/* Número + badge de status inline */}
+                              <div
+                                className="text-3xl md:text-4xl font-black tracking-tight shrink-0"
+                                style={{ color: currentTicket.color }}
+                              >
+                                {currentTicket.ticket_number}
                               </div>
-                              <div className="text-sm md:text-base font-black text-slate-700 mb-1 truncate">
-                                {currentTicket.service_name}
-                              </div>
-                              {currentTicket.customer_name && (
-                                <div className="text-sm font-black text-slate-800 uppercase tracking-tight mt-2 flex items-center gap-2 bg-slate-50 border border-slate-200/60 p-2 rounded-xl">
-                                  <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest bg-white border border-slate-200/50 px-2 py-1 rounded-md shrink-0 shadow-sm">
-                                    Nome:
-                                  </span>
-                                  <span className="truncate">{currentTicket.customer_name}</span>
+                              <div className="min-w-0">
+                                <div className="text-sm md:text-base font-black text-slate-700 truncate leading-tight">
+                                  {currentTicket.service_name}
                                 </div>
-                              )}
+                                {currentTicket.customer_name && (
+                                  <div className="text-[11px] font-bold text-slate-500 truncate mt-0.5">
+                                    {currentTicket.customer_name}
+                                  </div>
+                                )}
+                                {/* Status badge inline */}
+                                <div className="flex gap-1.5 mt-1 flex-wrap">
+                                  {currentTicket.status === "in_service" && (
+                                    <span className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 px-2.5 py-0.5 rounded-full text-[10px] font-black">
+                                      <PlayCircle className="w-3.5 h-3.5" /> Em atendimento
+                                    </span>
+                                  )}
+                                  {currentTicket.status === "absent" && (
+                                    <span className="inline-flex items-center gap-1.5 bg-rose-50 border border-rose-200 text-rose-700 px-2.5 py-0.5 rounded-full text-[10px] font-black">
+                                      <UserX className="w-3.5 h-3.5" /> Ausente
+                                    </span>
+                                  )}
+                                  {currentTicket.status === "paused" && (
+                                    <span className="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-200 text-amber-700 px-2.5 py-0.5 rounded-full text-[10px] font-black">
+                                      <Pause className="w-3.5 h-3.5" /> Pausado
+                                    </span>
+                                  )}
+                                  {currentTicket.status === "called" && (
+                                    <span className="inline-flex items-center gap-1.5 bg-blue-50 border border-blue-200 text-blue-700 px-2.5 py-0.5 rounded-full text-[10px] font-black">
+                                      <Phone className="w-3.5 h-3.5" /> Chamado
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
                             </div>
                             {currentTicket.is_priority === 1 && (
-                              <Badge className="bg-amber-50 border border-amber-200 text-amber-700 px-3 py-1.5 text-xs md:text-sm font-black shadow-sm uppercase tracking-wider shrink-0">
-                                <Star className="w-4 h-4 mr-2 text-amber-500" fill="currentColor" /> Prioritário
+                              <Badge className="bg-amber-50 border border-amber-200 text-amber-700 px-2 py-0.5 text-[10px] font-black shadow-sm uppercase tracking-wider shrink-0">
+                                <Star className="w-3.5 h-3.5 mr-1 text-amber-500" fill="currentColor" /> VIP
                               </Badge>
                             )}
                           </div>
 
-                          {/* Ações */}
-                          <div className="space-y-2 shrink-0">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {/* ── Botões de ação — grid 3 colunas, botões robustos ── */}
+                          <div className="shrink-0">
+                            <div className="grid grid-cols-3 gap-2">
                               {currentTicket.status === "called" && (
                                 <Button
                                   onClick={handleStartService}
                                   disabled={loading}
-                                  className="h-10 md:h-12 text-xs md:text-sm bg-emerald-600 hover:bg-emerald-700 text-white font-black shadow-md transition-all active:scale-95 rounded-xl"
+                                  className="h-14 text-xs md:text-sm bg-emerald-600 hover:bg-emerald-700 text-white font-black shadow-md transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
                                 >
-                                  <CheckCircle className="mr-3 w-5 h-5 md:w-6 md:h-6" /> Iniciar Atendimento
+                                  <CheckCircle className="w-5 h-5 shrink-0" />
+                                  <span className="truncate">Iniciar</span>
                                 </Button>
                               )}
 
-                              {/* Rechamar: ticket ausente ainda em currentTickets */}
+                              {/* Rechamar Novamente — quando já está chamado */}
+                              {currentTicket.status === "called" && (
+                                <Button
+                                  onClick={handleRecall}
+                                  disabled={loading}
+                                  variant="outline"
+                                  className="h-14 text-xs md:text-sm border border-blue-200 hover:border-blue-400 text-blue-700 font-black hover:bg-blue-50 bg-white/60 transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
+                                >
+                                  <Phone className="w-5 h-5 shrink-0" />
+                                  <span className="truncate">Rechamar</span>
+                                </Button>
+                              )}
+
+                              {/* Rechamar Ausente */}
                               {canRecallTicket && (
                                 <Button
                                   onClick={handleRecall}
                                   disabled={loading}
                                   variant="outline"
-                                  className="h-10 md:h-12 text-xs md:text-sm border border-blue-200 hover:border-blue-400 text-blue-700 font-black hover:bg-blue-50 bg-white/60 transition-all active:scale-95 rounded-xl"
+                                  className="h-14 text-xs md:text-sm border border-indigo-200 hover:border-indigo-400 text-indigo-700 font-black hover:bg-indigo-50 bg-white/60 transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
                                 >
-                                  <Phone className="mr-3 w-5 h-5 md:w-6 md:h-6" /> Rechamar
+                                  <Phone className="w-5 h-5 shrink-0" />
+                                  <span className="truncate">Rechamar</span>
                                 </Button>
                               )}
 
@@ -863,9 +884,10 @@ export default function Operator() {
                                   onClick={handlePause}
                                   disabled={loading}
                                   variant="outline"
-                                  className="h-10 md:h-12 text-xs md:text-sm border border-amber-200 hover:border-amber-400 text-amber-700 font-black hover:bg-amber-50 bg-white/60 transition-all active:scale-95 rounded-xl"
+                                  className="h-14 text-xs md:text-sm border border-amber-200 hover:border-amber-400 text-amber-700 font-black hover:bg-amber-50 bg-white/60 transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
                                 >
-                                  <Pause className="mr-3 w-5 h-5 md:w-6 md:h-6" /> Pausar Atendimento
+                                  <Pause className="w-5 h-5 shrink-0" />
+                                  <span className="truncate">Pausar</span>
                                 </Button>
                               )}
 
@@ -874,70 +896,72 @@ export default function Operator() {
                                   onClick={() => setShowResumeDialog(true)}
                                   disabled={loading}
                                   variant="outline"
-                                  className="h-10 md:h-12 text-xs md:text-sm border border-emerald-300 hover:border-emerald-500 text-emerald-700 font-black hover:bg-emerald-50 bg-white/60 transition-all active:scale-95 rounded-xl"
+                                  className="h-14 text-xs md:text-sm border border-emerald-300 hover:border-emerald-500 text-emerald-700 font-black hover:bg-emerald-50 bg-white/60 transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
                                 >
-                                  <PlayCircle className="mr-3 w-5 h-5 md:w-6 md:h-6" /> Retomar Atendimento
+                                  <PlayCircle className="w-5 h-5 shrink-0" />
+                                  <span className="truncate">Retomar</span>
                                 </Button>
                               )}
 
-                              {/* Marcar ausente só faz sentido se não está já ausente */}
                               {currentTicket.status !== "absent" && (
                                 <Button
                                   onClick={handleMarkAbsent}
                                   disabled={loading}
                                   variant="outline"
-                                  className="h-10 md:h-12 text-xs md:text-sm border border-red-200 hover:border-red-400 text-red-600 font-black hover:bg-red-50 bg-white/60 transition-all active:scale-95 rounded-xl"
+                                  className="h-14 text-xs md:text-sm border border-red-200 hover:border-red-400 text-red-600 font-black hover:bg-red-50 bg-white/60 transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
                                 >
-                                  <UserX className="mr-3 w-5 h-5 md:w-6 md:h-6" /> Cliente Ausente
+                                  <UserX className="w-5 h-5 shrink-0" />
+                                  <span className="truncate">Ausente</span>
                                 </Button>
                               )}
                             </div>
+                          </div>
 
-                            <div className="bg-white/60 rounded-xl p-3 border border-slate-200/50">
-                              <label className="block text-xs font-black text-slate-400 mb-2 uppercase tracking-widest">
-                                Observações do Atendimento
+                          {/* ── Observações compactas ── */}
+                          <div className="bg-white/60 rounded-xl p-2.5 border border-slate-200/50 flex flex-col h-[300px] shrink-0">
+                            <label className="block text-[10px] font-black text-slate-400 mb-1 uppercase tracking-widest shrink-0">
+                              Observações
+                            </label>
+                            <Textarea
+                              value={notes}
+                              onChange={(e) => setNotes(e.target.value)}
+                              placeholder="Detalhes do atendimento..."
+                              className="flex-1 resize-none border border-slate-200 focus:border-blue-400 bg-white/80 rounded-xl text-xs py-1 px-2.5 "
+                            />
+                          </div>
+
+                          {/* Espaçador flexível para empurrar o botão Finalizar para o rodapé */}
+                          <div className="flex-1 min-h-0" />
+
+                          {/* ── Inapto (condicional) ── */}
+                          {selectedRoomData?.can_finalize === 1 && (
+                            <div className="bg-amber-50/50 rounded-xl px-3 py-2 border border-amber-200/60 flex items-center justify-between shrink-0">
+                              <label htmlFor="unfit-patient" className="text-[11px] font-black text-amber-800 uppercase tracking-wider cursor-pointer">
+                                Paciente Inapto
                               </label>
-                              <Textarea
-                                value={notes}
-                                onChange={(e) => setNotes(e.target.value)}
-                                placeholder="Descreva os detalhes importantes aqui..."
-                                className="h-16 md:h-20 resize-none border border-slate-200 focus:border-blue-400 bg-white/80 rounded-xl"
+                              <input
+                                type="checkbox"
+                                id="unfit-patient"
+                                checked={isUnfit}
+                                onChange={(e) => setIsUnfit(e.target.checked)}
+                                className="w-4 h-4 text-amber-600 border-amber-300 rounded focus:ring-amber-500 cursor-pointer"
                               />
                             </div>
+                          )}
 
-                            {selectedRoomData?.can_finalize === 1 && (
-                              <div className="bg-amber-50/50 rounded-xl p-3 border border-amber-200/60 flex items-center justify-between shadow-sm">
-                                <div className="space-y-0.5">
-                                  <label htmlFor="unfit-patient" className="block text-xs font-black text-amber-800 uppercase tracking-wider cursor-pointer">
-                                    Paciente Inapto
-                                  </label>
-                                  <span className="text-[10px] text-amber-600 font-bold uppercase tracking-tight">
-                                    Finalizar atendimento GERAL e encerrar fluxo
-                                  </span>
-                                </div>
-                                <input
-                                  type="checkbox"
-                                  id="unfit-patient"
-                                  checked={isUnfit}
-                                  onChange={(e) => setIsUnfit(e.target.checked)}
-                                  className="w-5 h-5 text-amber-600 border-amber-300 rounded focus:ring-amber-500 cursor-pointer"
-                                />
-                              </div>
+                          {/* ── Finalizar — botão robusto ── */}
+                          <Button
+                            onClick={handleFinish}
+                            disabled={loading}
+                            className="w-full h-11 text-sm font-black bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg transition-all active:scale-95 rounded-xl shrink-0"
+                          >
+                            {loading ? (
+                              <Loader2 className="mr-2 w-5 h-5 animate-spin" />
+                            ) : (
+                              <Send className="mr-2 w-5 h-5" />
                             )}
-
-                            <Button
-                              onClick={handleFinish}
-                              disabled={loading}
-                              className="w-full h-11 md:h-12 text-sm md:text-base font-black bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg transition-all active:scale-95 rounded-xl"
-                            >
-                              {loading ? (
-                                <Loader2 className="mr-3 w-6 h-6 animate-spin" />
-                              ) : (
-                                <Send className="mr-3 w-6 h-6" />
-                              )}
-                              Finalizar Atendimento
-                            </Button>
-                          </div>
+                            Finalizar Atendimento
+                          </Button>
                         </div>
                       );
                     })()}
@@ -975,23 +999,23 @@ export default function Operator() {
             </div>
 
             {/* Coluna direita — Fila + Histórico */}
-            <div className="lg:col-span-1 flex flex-col gap-4 md:gap-6 min-h-0 overflow-hidden">
+            <div className="lg:col-span-1 flex flex-col gap-3 min-h-0 overflow-hidden">
 
               {/* Fila de Espera — flex-1, scroll interno */}
               <Card className="border border-slate-200/50 shadow-md bg-white/70 backdrop-blur-md rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
-                <CardHeader className="bg-white/50 border-b border-slate-200/50 py-4 px-6 shrink-0">
-                  <CardTitle className="text-lg flex items-center justify-between text-slate-800 font-black uppercase tracking-wider">
-                    <div className="flex items-center gap-3">
-                      <Users className="w-5 h-5 text-indigo-500" />
+                <CardHeader className="bg-white/50 border-b border-slate-200/50 py-2.5 px-4 shrink-0">
+                  <CardTitle className="text-sm font-black flex items-center justify-between text-slate-800 uppercase tracking-wider">
+                    <div className="flex items-center gap-2">
+                      <Users className="w-4 h-4 text-indigo-500" />
                       <span>Fila de Espera</span>
                     </div>
-                    <Badge className="bg-indigo-50 border border-indigo-200 text-indigo-700 text-sm font-bold shadow-sm px-2.5 py-0.5">
+                    <Badge className="bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold shadow-sm px-2 py-0.5">
                       {queue.length}
                     </Badge>
                   </CardTitle>
                 </CardHeader>
                 {/* overflow-y-auto aqui — apenas esta área rola */}
-                <CardContent className="p-4 overflow-y-auto space-y-3 flex-1 min-h-0">
+                <CardContent className="p-2.5 overflow-y-auto space-y-2 flex-1 min-h-0">
                   {queue.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-full py-8 text-slate-300">
                       <Users className="w-12 h-12 mb-2 opacity-20" />
@@ -1001,15 +1025,15 @@ export default function Operator() {
                     queue.map((ticket) => (
                       <div
                         key={ticket.id}
-                        className="p-4 rounded-xl border border-slate-200/60 bg-white/50 hover:bg-white flex items-center justify-between shadow-sm hover:shadow-md transition-all"
+                        className="p-3 rounded-xl border border-slate-200/60 bg-white/50 hover:bg-white flex items-center justify-between shadow-sm hover:shadow-md transition-all"
                         style={{ borderLeft: `4px solid ${ticket.color}` }}
                       >
                         <div className="min-w-0">
-                          <div className="text-xl font-black tracking-tight leading-none mb-1.5" style={{ color: ticket.color }}>
+                          <div className="text-lg font-black tracking-tight leading-none mb-1" style={{ color: ticket.color }}>
                             {ticket.ticket_number}
                           </div>
                           {ticket.customer_name && (
-                            <div className="text-xs font-black text-slate-700 uppercase tracking-tight mb-1 truncate max-w-[150px]">
+                            <div className="text-[11px] font-black text-slate-700 uppercase tracking-tight truncate max-w-[130px] mb-0.5">
                               {ticket.customer_name}
                             </div>
                           )}
@@ -1017,27 +1041,25 @@ export default function Operator() {
                             {ticket.service_name}
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {/* Chamar diretamente da fila */}
+                        <div className="flex items-center gap-1.5 shrink-0">
                           {ticket.status !== "absent" && (
                             <Button
                               size="icon"
                               variant="ghost"
                               onClick={() => handleCallSpecific(ticket.id)}
                               disabled={loading}
-                              className="h-10 w-10 rounded-full text-blue-500 hover:bg-blue-50 hover:text-blue-600 border border-slate-200/50"
+                              className="h-9 w-9 rounded-full text-blue-500 hover:bg-blue-50 hover:text-blue-600 border border-slate-200/50"
                             >
                               <Phone className="w-4 h-4" />
                             </Button>
                           )}
-                          {/* Rechamar ticket ausente que ainda aparece na fila */}
                           {ticket.status === "absent" && (
                             <Button
                               size="sm"
                               variant="outline"
                               onClick={() => handleRecallTicket(ticket.id)}
                               disabled={loading}
-                              className="h-10 px-3 text-[11px] font-black text-blue-700 border-blue-200 hover:bg-blue-50 rounded-xl"
+                              className="h-8 px-2.5 text-[10px] font-black text-blue-700 border-blue-200 hover:bg-blue-50 rounded-lg"
                             >
                               Rechamar
                             </Button>
@@ -1051,14 +1073,14 @@ export default function Operator() {
 
               {/* Histórico Recente — flex-1, scroll interno */}
               <Card className="border border-slate-200/50 shadow-md bg-white/70 backdrop-blur-md rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
-                <CardHeader className="bg-white/50 border-b border-slate-200/50 py-4 px-6 shrink-0">
-                  <CardTitle className="text-lg flex items-center gap-3 text-slate-800 font-black uppercase tracking-wider">
-                    <Activity className="w-5 h-5 text-slate-400" />
+                <CardHeader className="bg-white/50 border-b border-slate-200/50 py-2.5 px-4 shrink-0">
+                  <CardTitle className="text-sm font-black flex items-center gap-2 text-slate-800 uppercase tracking-wider">
+                    <Activity className="w-4 h-4 text-slate-400" />
                     <span>Histórico Recente</span>
                   </CardTitle>
                 </CardHeader>
                 {/* overflow-y-auto aqui — apenas esta área rola */}
-                <CardContent className="p-4 overflow-y-auto space-y-3 flex-1 min-h-0">
+                <CardContent className="p-2.5 overflow-y-auto space-y-2 flex-1 min-h-0">
                   {history.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-full py-8 text-slate-300">
                       <Activity className="w-12 h-12 mb-2 opacity-20" />
@@ -1068,10 +1090,10 @@ export default function Operator() {
                     history.map((h, i) => (
                       <div
                         key={i}
-                        className="flex items-center justify-between p-4 rounded-xl bg-white/50 border border-slate-200/50 hover:bg-white transition-colors shadow-sm"
+                        className="flex items-center justify-between p-3 rounded-xl bg-white/50 border border-slate-200/50 hover:bg-white transition-colors shadow-sm"
                       >
                         <div className="min-w-0">
-                          <div className="font-black text-slate-700 text-lg tracking-tight mb-0.5">
+                          <div className="font-black text-slate-700 text-base tracking-tight leading-none mb-0.5">
                             {h.ticket_number}
                           </div>
                           <div className="text-[10px] font-bold text-slate-400 uppercase truncate">
@@ -1079,25 +1101,24 @@ export default function Operator() {
                           </div>
                         </div>
                         <div className="text-right shrink-0 flex flex-col items-end gap-1">
-                          {/* Rechamar ausente direto do histórico */}
                           {h.status === "absent" && (
                             <Button
                               size="sm"
                               variant="outline"
                               onClick={() => handleRecallTicket(h.id)}
                               disabled={loading}
-                              className="h-8 px-2 text-[10px] font-black text-blue-700 border-blue-200 hover:bg-blue-50 rounded-lg"
+                              className="h-7 px-2 text-[10px] font-black text-blue-700 border-blue-200 hover:bg-blue-50 rounded-md"
                             >
                               Rechamar
                             </Button>
                           )}
                           <Badge
                             variant="secondary"
-                            className={`font-black text-[9px] uppercase px-2 py-1 rounded-md border-0 ${h.status === "finished"
-                                ? "bg-emerald-50 text-emerald-700"
-                                : h.status === "unfit"
-                                  ? "bg-amber-50 text-amber-700"
-                                  : "bg-rose-50 text-rose-700"
+                            className={`font-black text-[9px] uppercase px-2 py-0.5 rounded-md border-0 ${h.status === "finished"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : h.status === "unfit"
+                                ? "bg-amber-50 text-amber-700"
+                                : "bg-rose-50 text-rose-700"
                               }`}
                           >
                             {h.status === "finished" ? "Concluído" : h.status === "unfit" ? "Inapto" : "Ausente"}
@@ -1109,6 +1130,9 @@ export default function Operator() {
                 </CardContent>
               </Card>
             </div>
+          </div>
+          <div className="text-[9px] text-slate-400 font-bold uppercase tracking-widest text-center shrink-0 leading-none">
+            Desenvolvido pela Alltech Sistemas
           </div>
         </div>
       </div>
