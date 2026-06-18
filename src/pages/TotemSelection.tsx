@@ -1,9 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
-import { Card, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import { MonitorSmartphone, Building2, ChevronRight, Loader2, ArrowLeft, Terminal } from 'lucide-react';
 import { apiClient } from '@/lib/apiClient';
+import { useTVNavigation } from '@/hooks/useTVNavigation';
 
 interface Unit {
   id: number;
@@ -25,6 +24,10 @@ export default function TotemSelection() {
   const [loading, setLoading] = useState(true);
   const [loadingTotems, setLoadingTotems] = useState(false);
   const navigate = useNavigate();
+  const firstCardRef = useRef<HTMLButtonElement>(null);
+
+  // Habilita navegação espacial por controle remoto (teclas de seta)
+  useTVNavigation();
 
   async function fetchUnits() {
     try {
@@ -47,6 +50,23 @@ export default function TotemSelection() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Foca no primeiro card assim que a lista carrega
+  useEffect(() => {
+    if (!loading && units.length > 0) {
+      setTimeout(() => firstCardRef.current?.focus(), 100);
+    }
+  }, [loading, units]);
+
+  // Foca no primeiro totem assim que a lista de totens carrega
+  useEffect(() => {
+    if (!loadingTotems && totems.length > 0) {
+      setTimeout(() => {
+        const first = document.querySelector<HTMLElement>('.focusable-totem');
+        first?.focus();
+      }, 100);
+    }
+  }, [loadingTotems, totems]);
 
   const fetchTotems = async (unitId: number) => {
     setLoadingTotems(true);
@@ -74,6 +94,7 @@ export default function TotemSelection() {
   const handleBack = () => {
     setSelectedUnit(null);
     setTotems([]);
+    setTimeout(() => firstCardRef.current?.focus(), 100);
   };
 
   if (loading) {
@@ -128,46 +149,50 @@ export default function TotemSelection() {
                     <p className="text-slate-400 text-lg font-bold">Nenhuma unidade disponível</p>
                   </div>
                 ) : (
-                  units.map((unit) => (
-                    <Card 
-                      key={unit.id} 
-                      className="bg-white/70 backdrop-blur-md border border-slate-200/65 hover:border-blue-500/70 hover:bg-white transition-all cursor-pointer group shadow-sm hover:shadow-lg rounded-2xl overflow-hidden"
+                  units.map((unit, idx) => (
+                    <button
+                      key={unit.id}
+                      ref={idx === 0 ? firstCardRef : undefined}
+                      tabIndex={0}
+                      className="focusable-totem text-left bg-white/70 backdrop-blur-md border border-slate-200/65 hover:border-blue-500/70 hover:bg-white transition-all cursor-pointer group shadow-sm hover:shadow-lg rounded-2xl overflow-hidden w-full"
                       onClick={() => handleSelectUnit(unit)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleSelectUnit(unit); } }}
                     >
-                      <CardContent className="p-6 flex items-center gap-6">
-                        <div className="w-16 h-16 rounded-xl bg-slate-100/80 flex items-center justify-center shrink-0 group-hover:bg-blue-600 transition-all duration-300 group-hover:scale-105 shadow-inner">
+                      <div className="p-6 flex items-center gap-6">
+                        <div className="w-16 h-16 rounded-xl bg-slate-100/80 flex items-center justify-center shrink-0 group-hover:bg-blue-600 group-focus:bg-blue-600 transition-all duration-300 group-hover:scale-105 shadow-inner">
                           {unit.logo_url ? (
                             <img src={unit.logo_url} alt={unit.name} className="w-10 h-10 object-contain" />
                           ) : (
-                            <Building2 className="w-8 h-8 text-slate-400 group-hover:text-white" />
+                            <Building2 className="w-8 h-8 text-slate-400 group-hover:text-white group-focus:text-white" />
                           )}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <h3 className="text-xl font-black text-slate-900 truncate uppercase tracking-tight group-hover:text-blue-600 transition-colors">
+                          <h3 className="text-xl font-black text-slate-900 truncate uppercase tracking-tight group-hover:text-blue-600 group-focus:text-blue-600 transition-colors">
                             {unit.name}
                           </h3>
                           <p className="text-slate-400 text-xs font-bold uppercase tracking-widest mt-1">
                             Selecionar Unidade
                           </p>
                         </div>
-                        <div className="w-10 h-10 rounded-full bg-slate-100/50 flex items-center justify-center group-hover:bg-blue-50 transition-colors">
-                          <ChevronRight className="w-6 h-6 text-slate-450 group-hover:text-blue-600" />
+                        <div className="w-10 h-10 rounded-full bg-slate-100/50 flex items-center justify-center group-hover:bg-blue-50 group-focus:bg-blue-50 transition-colors">
+                          <ChevronRight className="w-6 h-6 text-slate-450 group-hover:text-blue-600 group-focus:text-blue-600" />
                         </div>
-                      </CardContent>
-                    </Card>
+                      </div>
+                    </button>
                   ))
                 )}
               </div>
             ) : (
               /* Stage 2: Totems */
               <div className="space-y-6 animate-in fade-in slide-in-from-right-12 duration-500">
-                <Button 
-                  variant="ghost" 
-                  className="text-slate-500 hover:text-blue-600 mb-2 gap-2 font-black uppercase tracking-widest text-[10px] px-3 py-2 bg-white/60 hover:bg-white border border-slate-200/50 rounded-xl backdrop-blur-sm shadow-sm transition-all inline-flex items-center h-auto"
+                <button
+                  tabIndex={0}
+                  className="focusable-totem inline-flex items-center gap-2 text-slate-500 hover:text-blue-600 mb-2 font-black uppercase tracking-widest text-[10px] px-3 py-2 bg-white/60 hover:bg-white border border-slate-200/50 rounded-xl backdrop-blur-sm shadow-sm transition-all h-auto"
                   onClick={handleBack}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleBack(); } }}
                 >
                   <ArrowLeft className="w-3.5 h-3.5" /> Voltar para Unidades
-                </Button>
+                </button>
 
                 {loadingTotems ? (
                   <div className="flex flex-col items-center justify-center py-16 bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/60 shadow-sm">
@@ -183,31 +208,34 @@ export default function TotemSelection() {
                         <p className="text-slate-400 text-sm mb-6 max-w-md mx-auto font-medium">
                           Identifique esta máquina no painel administrativo para uma gestão completa.
                         </p>
-                        
-                        <Button 
-                          className="bg-slate-950 hover:bg-blue-600 text-white rounded-xl px-8 py-5 h-auto text-sm font-black transition-all shadow-md hover:shadow-blue-500/10"
+                        <button
+                          tabIndex={0}
+                          className="focusable-totem bg-slate-950 hover:bg-blue-600 text-white rounded-xl px-8 py-5 text-sm font-black transition-all shadow-md hover:shadow-blue-500/10"
                           onClick={() => navigate(`/totem/${selectedUnit.id}`)}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/totem/${selectedUnit.id}`); } }}
                         >
                           Continuar sem Terminal
-                        </Button>
+                        </button>
                       </div>
                     ) : (
                       totems.map((totem) => (
-                        <Card 
-                          key={totem.id} 
-                          className="bg-white/70 backdrop-blur-md border border-slate-200/60 hover:border-blue-600 hover:bg-white transition-all cursor-pointer group shadow-sm hover:shadow-lg rounded-2xl overflow-hidden"
+                        <button
+                          key={totem.id}
+                          tabIndex={0}
+                          className="focusable-totem text-center bg-white/70 backdrop-blur-md border border-slate-200/60 hover:border-blue-600 hover:bg-white transition-all cursor-pointer group shadow-sm hover:shadow-lg rounded-2xl overflow-hidden w-full"
                           onClick={() => handleSelectTotem(totem)}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleSelectTotem(totem); } }}
                         >
-                          <CardContent className="p-8 text-center flex flex-col items-center">
-                            <div className="w-16 h-16 rounded-xl bg-slate-100/80 flex items-center justify-center mb-4 group-hover:bg-blue-600 transition-all duration-300 group-hover:rotate-3 shadow-inner">
-                              <Terminal className="w-8 h-8 text-blue-600 group-hover:text-white" />
+                          <div className="p-8 text-center flex flex-col items-center">
+                            <div className="w-16 h-16 rounded-xl bg-slate-100/80 flex items-center justify-center mb-4 group-hover:bg-blue-600 group-focus:bg-blue-600 transition-all duration-300 group-hover:rotate-3 shadow-inner">
+                              <Terminal className="w-8 h-8 text-blue-600 group-hover:text-white group-focus:text-white" />
                             </div>
                             <h3 className="text-lg font-black text-slate-900 mb-1 uppercase tracking-tight truncate max-w-full">{totem.name}</h3>
-                            <div className="bg-slate-150/80 text-slate-500 text-[9px] font-black tracking-widest px-2.5 py-1 rounded-lg group-hover:bg-blue-50 group-hover:text-blue-600 transition-colors">
+                            <div className="bg-slate-150/80 text-slate-500 text-[9px] font-black tracking-widest px-2.5 py-1 rounded-lg group-hover:bg-blue-50 group-focus:bg-blue-50 group-hover:text-blue-600 group-focus:text-blue-600 transition-colors">
                               ID: {totem.id.toString().padStart(3, '0')}
                             </div>
-                          </CardContent>
-                        </Card>
+                          </div>
+                        </button>
                       ))
                     )}
                   </div>

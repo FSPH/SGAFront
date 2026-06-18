@@ -27,6 +27,14 @@ interface InheritedPriority {
   emoji: string;
 }
 
+interface Room {
+  id: number;
+  name: string;
+  room_type: string;
+  max_capacity?: number;
+  unit_id: number;
+}
+
 interface DisplayPanel {
   id: number;
   name: string;
@@ -44,6 +52,10 @@ interface DisplayPanel {
   priority_emoji_2: string;
   priority_emoji_3: string;
   priority_emoji_4: string;
+  service_ids?: number[];
+  room_ids?: number[];
+  services?: { id: number; name: string }[];
+  rooms?: { id: number; name: string }[];
 }
 
 const DEFAULT_FORM = {
@@ -59,6 +71,8 @@ const DEFAULT_FORM = {
   priority_emoji_2: '🤰',
   priority_emoji_3: '♿',
   priority_emoji_4: '👶',
+  service_ids: [] as number[],
+  room_ids: [] as number[],
 };
 
 const MEDIA_TYPE_ICONS: Record<string, React.ReactNode> = {
@@ -70,9 +84,11 @@ const MEDIA_TYPE_ICONS: Record<string, React.ReactNode> = {
 export default function AdminDisplayPanels() {
   const { data: panelsData, refetch: refetchPanels } = useFetch<DisplayPanel[]>('/api/admin/display-panels');
   const { data: servicesData } = useFetch<Service[]>('/api/admin/services');
+  const { data: roomsData } = useFetch<Room[]>('/api/admin/rooms');
 
   const panels = panelsData || [];
   const services = servicesData || [];
+  const rooms = roomsData || [];
 
   const [openDialog, setOpenDialog] = useState(false);
   const [editingPanel, setEditingPanel] = useState<DisplayPanel | null>(null);
@@ -96,14 +112,31 @@ export default function AdminDisplayPanels() {
             (formDefaults as any)[`priority_emoji_${index + 1}`] = priority.emoji;
           }
         });
-        setFormData({ ...formDefaults, name: panel.name, service_id: panel.service_id, media_type: panel.media_type, media_url: panel.media_url });
+        setFormData({
+          ...formDefaults,
+          name: panel.name,
+          service_id: panel.service_id,
+          media_type: panel.media_type,
+          media_url: panel.media_url,
+          service_ids: panel.service_ids || [],
+          room_ids: panel.room_ids || [],
+        });
       } else {
         setFormData({
-          name: panel.name, service_id: panel.service_id, media_type: panel.media_type, media_url: panel.media_url,
-          priority_text_1: panel.priority_text_1, priority_text_2: panel.priority_text_2,
-          priority_text_3: panel.priority_text_3, priority_text_4: panel.priority_text_4,
-          priority_emoji_1: panel.priority_emoji_1, priority_emoji_2: panel.priority_emoji_2,
-          priority_emoji_3: panel.priority_emoji_3, priority_emoji_4: panel.priority_emoji_4,
+          name: panel.name,
+          service_id: panel.service_id,
+          media_type: panel.media_type,
+          media_url: panel.media_url,
+          priority_text_1: panel.priority_text_1,
+          priority_text_2: panel.priority_text_2,
+          priority_text_3: panel.priority_text_3,
+          priority_text_4: panel.priority_text_4,
+          priority_emoji_1: panel.priority_emoji_1,
+          priority_emoji_2: panel.priority_emoji_2,
+          priority_emoji_3: panel.priority_emoji_3,
+          priority_emoji_4: panel.priority_emoji_4,
+          service_ids: panel.service_ids || [],
+          room_ids: panel.room_ids || [],
         });
       }
     } else {
@@ -189,9 +222,18 @@ export default function AdminDisplayPanels() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <h4 className="font-black text-white text-base leading-none truncate">{panel.name}</h4>
-                      {panel.service_name && (
-                        <p className="text-sky-100 text-xs font-medium mt-0.5 truncate">🎫 {panel.service_name}</p>
-                      )}
+                      <div className="flex flex-col gap-1 mt-1.5 text-sky-100 text-[10px] font-bold uppercase tracking-wider">
+                        {panel.services && panel.services.length > 0 ? (
+                          <div className="truncate">🎫 {panel.services.map((s: any) => s.name).join(', ')}</div>
+                        ) : panel.service_name ? (
+                          <div className="truncate">🎫 {panel.service_name}</div>
+                        ) : (
+                          <div>🎫 Todos os Serviços</div>
+                        )}
+                        {panel.rooms && panel.rooms.length > 0 && (
+                          <div className="truncate">🚪 {panel.rooms.map((r: any) => r.name).join(', ')}</div>
+                        )}
+                      </div>
                     </div>
                   </div>
                   <div className="flex gap-1 flex-shrink-0">
@@ -300,6 +342,69 @@ export default function AdminDisplayPanels() {
                     ))}
                   </SelectContent>
                 </Select>
+                <p className="text-xs text-slate-400 ml-1">Serviço principal para herança de critérios de prioridade</p>
+              </div>
+
+              {/* Vínculo de Múltiplos Serviços */}
+              <div className="space-y-2 border-t pt-4">
+                <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Exibir Senhas destes Serviços</Label>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2 bg-slate-50 p-4 rounded-xl border border-slate-200/50">
+                  {services.map((service) => {
+                    const isChecked = formData.service_ids.includes(service.id);
+                    return (
+                      <label key={service.id} className="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-100 hover:bg-slate-50 cursor-pointer select-none transition-colors">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => {
+                            const newIds = isChecked
+                              ? formData.service_ids.filter(id => id !== service.id)
+                              : [...formData.service_ids, service.id];
+                            setFormData({ ...formData, service_ids: newIds });
+                          }}
+                          className="rounded text-sky-600 focus:ring-sky-500 w-4 h-4 border-slate-300"
+                        />
+                        <span className="text-xs font-bold text-slate-700 truncate" title={service.name}>
+                          {service.name}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-slate-400 ml-1">Se nenhum serviço for marcado, o painel exibirá senhas de todos os serviços por padrão.</p>
+              </div>
+
+              {/* Vínculo de Múltiplas Salas */}
+              <div className="space-y-2 border-t pt-4">
+                <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Vincular a Salas / Guichês Específicos</Label>
+                {rooms.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic ml-1">Nenhuma sala física disponível.</p>
+                ) : (
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-2 bg-slate-50 p-4 rounded-xl border border-slate-200/50">
+                    {rooms.map((room) => {
+                      const isChecked = formData.room_ids.includes(room.id);
+                      return (
+                        <label key={room.id} className="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-100 hover:bg-slate-50 cursor-pointer select-none transition-colors">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => {
+                              const newIds = isChecked
+                                ? formData.room_ids.filter(id => id !== room.id)
+                                : [...formData.room_ids, room.id];
+                              setFormData({ ...formData, room_ids: newIds });
+                            }}
+                            className="rounded text-sky-600 focus:ring-sky-500 w-4 h-4 border-slate-300"
+                          />
+                          <span className="text-xs font-bold text-slate-700 truncate" title={room.name}>
+                            🚪 {room.name}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+                <p className="text-xs text-slate-400 ml-1">O painel exibirá apenas chamadas direcionadas para os guichês/salas marcadas. Deixe tudo desmarcado para mostrar todas.</p>
               </div>
             </TabsContent>
 
@@ -318,7 +423,19 @@ export default function AdminDisplayPanels() {
               </div>
               <div className="space-y-2">
                 <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">URL da Mídia</Label>
-                <Textarea value={formData.media_url || ''} onChange={(e) => setFormData({ ...formData, media_url: e.target.value })} placeholder={formData.media_type === 'youtube' ? 'https://www.youtube.com/embed/VIDEO_ID?autoplay=1&mute=1' : formData.media_type === 'video' ? '/video-painel.mp4' : 'https://exemplo.com/imagem.jpg'} rows={4} className="font-mono text-sm rounded-xl border-slate-200 bg-slate-50" />
+                <Textarea 
+                  value={formData.media_url || ''} 
+                  onChange={(e) => setFormData({ ...formData, media_url: e.target.value })} 
+                  placeholder={
+                    formData.media_type === 'youtube' 
+                      ? 'https://www.youtube.com/embed/VIDEO_ID?autoplay=1&mute=1' 
+                      : formData.media_type === 'video' 
+                      ? '/video1.mp4\n/video2.mp4' 
+                      : 'https://exemplo.com/imagem.jpg'
+                  } 
+                  rows={4} 
+                  className="font-mono text-sm rounded-xl border-slate-200 bg-slate-50" 
+                />
                 {formData.media_type === 'youtube' && (
                   <div className="bg-sky-50 border border-sky-200 rounded-xl p-4 space-y-1.5">
                     <p className="text-xs font-black text-sky-800 uppercase tracking-wide">💡 Dica YouTube</p>
@@ -326,6 +443,15 @@ export default function AdminDisplayPanels() {
                       <li>Use o formato embed: /embed/VIDEO_ID</li>
                       <li>Adicione ?autoplay=1&mute=1 para reprodução automática</li>
                       <li>Use &loop=1&playlist=VIDEO_ID para repetir</li>
+                    </ul>
+                  </div>
+                )}
+                {formData.media_type === 'video' && (
+                  <div className="bg-sky-50 border border-sky-200 rounded-xl p-4 space-y-1.5">
+                    <p className="text-xs font-black text-sky-800 uppercase tracking-wide">🎬 Playlist de Vídeos</p>
+                    <ul className="text-xs text-sky-700 space-y-0.5 list-disc list-inside font-medium">
+                      <li>Adicione um caminho de vídeo por linha ou separado por vírgulas.</li>
+                      <li>O painel reproduzirá um vídeo atrás do outro sequencialmente e em loop infinito.</li>
                     </ul>
                   </div>
                 )}

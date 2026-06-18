@@ -25,13 +25,13 @@ const ROOM_TYPE_LABELS: Record<string, string> = {
 export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh }) => {
   const [openDialog, setOpenDialog] = useState(false);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
-  const [formData, setFormData] = useState<Partial<Room>>({ name: '', room_type: 'guiche', max_capacity: 1, unit_id: 0 });
+  const [formData, setFormData] = useState<Partial<Room>>({ name: '', room_type: 'guiche', max_capacity: 1, unit_id: 0, can_finalize: 0 });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { confirm, alertModal } = useAlert();
 
   const handleOpenCreate = () => {
     setEditingRoom(null);
-    setFormData({ name: '', room_type: 'guiche', max_capacity: 1, unit_id: units[0]?.id || 0 });
+    setFormData({ name: '', room_type: 'guiche', max_capacity: 1, unit_id: units[0]?.id || 0, can_finalize: 0 });
     setErrors({});
     setOpenDialog(true);
   };
@@ -135,6 +135,11 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
                       <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-500 text-[10px] font-bold border border-slate-200">
                         Cap. {room.max_capacity}
                       </span>
+                      {room.can_finalize === 1 && (
+                        <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 text-[10px] font-black uppercase tracking-wider border border-amber-200">
+                          Finaliza Geral (Inaptidão)
+                        </span>
+                      )}
                     </div>
                     <p className="text-[10px] text-slate-400 font-medium">{units.find(u => u.id === room.unit_id)?.name}</p>
                   </div>
@@ -196,6 +201,18 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
                 <Input type="number" value={formData.max_capacity} onChange={(e) => setFormData({ ...formData, max_capacity: parseInt(e.target.value) || 1 })} className={`h-11 rounded-xl border-slate-200 bg-slate-50 ${errors.max_capacity ? 'border-red-400' : ''}`} />
                 {errors.max_capacity && <p className="text-red-500 text-[10px] ml-1 font-bold uppercase">{errors.max_capacity}</p>}
               </div>
+            </div>
+            <div className="flex items-center space-x-2 pt-2 ml-1">
+              <input
+                type="checkbox"
+                id="can_finalize"
+                checked={formData.can_finalize === 1}
+                onChange={(e) => setFormData({ ...formData, can_finalize: e.target.checked ? 1 : 0 })}
+                className="w-4 h-4 text-indigo-600 border-slate-350 rounded focus:ring-indigo-500 cursor-pointer"
+              />
+              <Label htmlFor="can_finalize" className="text-xs font-black text-slate-700 uppercase tracking-wider cursor-pointer select-none">
+                Permitir Finalizar Atendimento Geral (Paciente Inapto)
+              </Label>
             </div>
           </div>
           <DialogFooter>

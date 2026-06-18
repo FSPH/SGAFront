@@ -46,8 +46,13 @@ export const TicketDetailsModal: React.FC<TicketDetailsModalProps> = ({ ticket, 
             </div>
             <div>
               <DialogTitle className="text-2xl font-black text-slate-800">Detalhes do Atendimento</DialogTitle>
-              <DialogDescription className="text-slate-500 text-base font-semibold mt-1">
+              <DialogDescription className="text-slate-500 text-base font-semibold mt-1 flex items-center gap-2 flex-wrap">
                 Senha: <span className="text-orange-600 font-extrabold text-lg">{ticket.ticket_number}</span>
+                {ticket.status === 'unfit' && (
+                  <span className="px-2 py-0.5 rounded-lg bg-orange-100 text-orange-800 text-[10px] font-black uppercase tracking-wider border border-orange-300">
+                    ⚠ Paciente Inapto
+                  </span>
+                )}
               </DialogDescription>
             </div>
           </div>
