@@ -111,12 +111,14 @@ export async function syncPermissions(force = false) {
       const url = `${base.replace(/\/$/, '')}/permissionsLinksGroups/byGroup/${gid}`;
       
       const response = await apiClient<any>(url, { method: 'GET' });
-      
       const items = Array.isArray(response) ? response : response?.data || [];
+      console.log(`[PERMISSIONS DEBUG] Fetched ${items.length} items for group ${gid} from ${url}`);
       
       for (const item of items) {
         const applicationId = extractApplicationId(item);
         const route = normalizeRouteValue(item);
+        
+        console.log(`[PERMISSIONS DEBUG] Item route: "${route}", Item APP_ID: ${applicationId}, Expected APP_ID: ${APP_ID}`);
 
         if (applicationId === APP_ID && route) {
           results.push(route);
@@ -128,6 +130,7 @@ export async function syncPermissions(force = false) {
   }
 
   const unique = Array.from(new Set(results));
+  console.log('[PERMISSIONS DEBUG] Final allowed routes:', unique);
   storeKey('_nav_m', unique);
   
   return unique;

@@ -538,178 +538,144 @@ export default function Display() {
               )}
             </div>
 
-              {/* 2. MEDIA / ENTERTAINMENT (Bottom Section) */}
-              <div className="flex-[0.52] bg-black rounded-2xl overflow-hidden shadow-2xl relative border border-white/5">
-                {!media || !media.url ? (
-                  <div className="w-full h-full flex items-center justify-center bg-[#1a1b26]">
-                    <img
-                      src={data?.unitLogo || "/placeholder-logo.png"}
-                      className="w-1/4 aspect-square opacity-10 grayscale object-contain animate-pulse"
-                      alt="Logo"
-                    />
-                  </div>
-                ) : (
-                  <div className="w-full h-full">
-                    {media.url.includes('youtube.com') || media.url.includes('youtu.be') ? (
-                      <iframe
-                        key={media.url}
-                        className="w-full h-full rounded-2xl shadow-inner bg-black"
-                        src={formatYoutubeUrl(media.url)}
-                        title="Media Player"
-                        frameBorder="0"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                        referrerPolicy="strict-origin-when-cross-origin"
-                        sandbox="allow-forms allow-scripts allow-pointer-lock allow-same-origin allow-top-navigation allow-presentation"
-                        loading="eager"
-                      ></iframe>
-                    ) : null}
-                    {/* ... other media types ... */}
-                    {media.type === 'video' && (
-                      <video src={media.url} className="w-full h-full object-cover" autoPlay loop muted />
-                    )}
-                    {media.type === 'image' && (
-                      <div className="w-full h-full bg-cover bg-center" style={{ backgroundImage: `url(${media.url})` }} />
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
 
-          {/* ══════════════════════════════════════════════
-            HISTÓRICO  —  ocupa largura total abaixo
-            ══════════════════════════════════════════════ */}
-          <div className="shrink-0 flex flex-col gap-2">
-            {/* Barra divisória */}
-            <div className="bg-gradient-to-r from-sky-50 to-indigo-50 py-1 px-5 rounded-xl flex items-center justify-between border border-sky-100 shadow-sm">
-              <span className="text-xs font-extrabold uppercase tracking-[0.2em] text-sky-800">
-                Histórico do Painel
-              </span>
-              <span className="text-[9px] font-bold uppercase tracking-widest text-indigo-600">
-                Painel Histórico {next.length > 0 && `(Fila: ${next.length})`}
-              </span>
-            </div>
-
-            {/* Grid 4 colunas */}
-            <div className="grid grid-cols-4 gap-2 md:gap-3" style={{ height: "clamp(90px, 14vh, 130px)" }}>
-              {displayHistory.map((ticket, index) => {
-                if (!ticket) {
-                  return (
-                    <div key={`empty-${index}`} className="bg-slate-100/50 rounded-xl flex flex-col justify-center items-center border border-slate-200/30 opacity-40">
-                      <span className="text-base font-bold text-slate-300 font-mono">----</span>
-                      <span className="text-[8px] font-bold text-slate-300 uppercase mt-0.5">Vazio</span>
-                    </div>
-                  );
-                }
-                const isNewest = index === 0;
-                const statusData = getCardStatus(ticket);
-                return (
-                  <div
-                    key={ticket.id}
-                    className={`rounded-xl p-1.5 flex flex-col justify-between shadow-sm border transition-all duration-300 min-w-0 overflow-hidden ${isNewest
-                      ? "bg-gradient-to-br from-blue-50/60 to-indigo-50/40 border-blue-300 ring-1 ring-blue-300/20"
-                      : "bg-white border-slate-200/60"
-                      }`}
-                    title={ticket.called_at ? `Chamada às ${formatTime(ticket.called_at)}` : undefined}
-                  >
-                    {/* Serviço + Status */}
-                    <div className="flex items-center justify-between gap-1 w-full mb-0.5">
-                      <span
-                        className="font-extrabold uppercase whitespace-nowrap overflow-hidden text-ellipsis text-slate-600"
-                        style={{ fontSize: "clamp(8px, 0.6vw, 11px)", letterSpacing: "-0.02em" }}
-                      >
-                        {ticket.service_name || "Serviço"}
-                      </span>
-                      <span
-                        className={`px-1 py-0.5 rounded font-black uppercase whitespace-nowrap border ${statusData.tone}`}
-                        style={{ fontSize: "clamp(7px, 0.5vw, 10px)", letterSpacing: "-0.02em" }}
-                      >
-                        {statusData.label}
-                      </span>
-                    </div>
-
-                    {/* Número + Nome */}
-                    <div className="flex flex-col items-center justify-center text-center my-auto">
-                      <span
-                        className="font-black tracking-tighter leading-none"
-                        style={{ color: ticket.color || "#2563eb", fontSize: "clamp(1.2rem, 2.2vw, 1.8rem)" }}
-                      >
-                        {ticket.ticket_number}
-                      </span>
-                      {ticket.customer_name && (
-                        <span
-                          className="font-black text-slate-700 uppercase tracking-tight truncate max-w-full mt-0.5 leading-tight"
-                          style={{ fontSize: "clamp(8px, 0.65vw, 11px)" }}
-                        >
-                          {ticket.customer_name}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Sala */}
-                    <div
-                      className="font-bold text-slate-400 uppercase tracking-tight text-center truncate max-w-full leading-none mt-0.5 opacity-80"
-                      style={{ fontSize: "clamp(7px, 0.55vw, 10px)" }}
-                    >
-                      {ticket.room_name || `Guichê ${ticket.room_id || "—"}`}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* ── Rodapé ── */}
-          <div className="flex items-center justify-between text-[10px] text-slate-400 px-1 font-black uppercase tracking-widest shrink-0">
-            <div className="flex items-center gap-4">
-              <span>SGA - Gestão de Atendimento</span>
-              <div className={`px-2 py-0.5 rounded border inline-flex items-center gap-1 font-bold text-[8px] ${isConnected ? "bg-emerald-500/10 text-emerald-600 border-emerald-200" : "bg-red-500/10 text-red-600 border-red-200"}`}>
-                <div className={`w-1.5 h-1.5 rounded-full ${isConnected ? "bg-emerald-500" : "bg-red-500"} animate-pulse`} />
-                {isConnected ? "ONLINE" : "OFFLINE"}
-              </div>
-            </div>
-            <div className="flex gap-4">
-              <span>Desenvolvido pela Alltech Sistemas</span>
-            </div>
           </div>
         </div>
 
-        {/* Modal de ativação de áudio */}
-        {!audioEnabled && (
-          <div className="fixed inset-0 bg-white/90 backdrop-blur-md z-[9999] flex flex-col items-center justify-center p-8 text-center">
-            <div className="w-20 h-20 bg-blue-600 rounded-full flex items-center justify-center mb-6 animate-bounce">
-              <Volume2 className="w-10 h-10 text-white" />
-            </div>
-            <h2 className="text-3xl font-black text-slate-800 mb-3">Áudio Desativado</h2>
-            <p className="text-slate-600 text-lg mb-8 max-w-md">
-              É necessária uma interação inicial para habilitar avisos sonoros de senhas.
-            </p>
-            <button
-              onClick={() => {
-                setAudioEnabled(true);
-                // Test speech and mp3 to "wake up" the engine and test volume
-                const testChime = new Audio('/chamada.mp3');
-                testChime.play().catch(() => { });
-
-                if ('speechSynthesis' in window) {
-                  setTimeout(() => {
-                    const utterance = new SpeechSynthesisUtterance("Sistema pronto");
-                    utterance.volume = 0; // Silent test
-                    window.speechSynthesis.speak(utterance);
-                  }, 1500);
-                }
-                const utterance = new SpeechSynthesisUtterance("");
-                window.speechSynthesis.speak(utterance);
-              }}
-              className="px-10 py-4 bg-gradient-to-r from-blue-600 to-blue-700 text-white text-xl font-bold rounded-xl shadow-xl hover:scale-105 active:scale-95 transition-all"
-            >
-              ATIVAR ÁUDIO DO SISTEMA
-            </button>
+        {/* ══════════════════════════════════════════════
+            HISTÓRICO  —  ocupa largura total abaixo
+            ══════════════════════════════════════════════ */}
+        <div className="shrink-0 flex flex-col gap-2">
+          {/* Barra divisória */}
+          <div className="bg-gradient-to-r from-sky-50 to-indigo-50 py-1 px-5 rounded-xl flex items-center justify-between border border-sky-100 shadow-sm">
+            <span className="text-xs font-extrabold uppercase tracking-[0.2em] text-sky-800">
+              Histórico do Painel
+            </span>
+            <span className="text-[9px] font-bold uppercase tracking-widest text-indigo-600">
+              Painel Histórico {next.length > 0 && `(Fila: ${next.length})`}
+            </span>
           </div>
-        )}
 
-        <style dangerouslySetInnerHTML={{
-          __html: `
+          {/* Grid 4 colunas */}
+          <div className="grid grid-cols-4 gap-2 md:gap-3" style={{ height: "clamp(90px, 14vh, 130px)" }}>
+            {displayHistory.map((ticket, index) => {
+              if (!ticket) {
+                return (
+                  <div key={`empty-${index}`} className="bg-slate-100/50 rounded-xl flex flex-col justify-center items-center border border-slate-200/30 opacity-40">
+                    <span className="text-base font-bold text-slate-300 font-mono">----</span>
+                    <span className="text-[8px] font-bold text-slate-300 uppercase mt-0.5">Vazio</span>
+                  </div>
+                );
+              }
+              const isNewest = index === 0;
+              const statusData = getCardStatus(ticket);
+              return (
+                <div
+                  key={ticket.id}
+                  className={`rounded-xl p-1.5 flex flex-col justify-between shadow-sm border transition-all duration-300 min-w-0 overflow-hidden ${isNewest
+                    ? "bg-gradient-to-br from-blue-50/60 to-indigo-50/40 border-blue-300 ring-1 ring-blue-300/20"
+                    : "bg-white border-slate-200/60"
+                    }`}
+                  title={ticket.called_at ? `Chamada às ${formatTime(ticket.called_at)}` : undefined}
+                >
+                  {/* Serviço + Status */}
+                  <div className="flex items-center justify-between gap-1 w-full mb-0.5">
+                    <span
+                      className="font-extrabold uppercase whitespace-nowrap overflow-hidden text-ellipsis text-slate-600"
+                      style={{ fontSize: "clamp(8px, 0.6vw, 11px)", letterSpacing: "-0.02em" }}
+                    >
+                      {ticket.service_name || "Serviço"}
+                    </span>
+                    <span
+                      className={`px-1 py-0.5 rounded font-black uppercase whitespace-nowrap border ${statusData.tone}`}
+                      style={{ fontSize: "clamp(7px, 0.5vw, 10px)", letterSpacing: "-0.02em" }}
+                    >
+                      {statusData.label}
+                    </span>
+                  </div>
+
+                  {/* Número + Nome */}
+                  <div className="flex flex-col items-center justify-center text-center my-auto">
+                    <span
+                      className="font-black tracking-tighter leading-none"
+                      style={{ color: ticket.color || "#2563eb", fontSize: "clamp(1.2rem, 2.2vw, 1.8rem)" }}
+                    >
+                      {ticket.ticket_number}
+                    </span>
+                    {ticket.customer_name && (
+                      <span
+                        className="font-black text-slate-700 uppercase tracking-tight truncate max-w-full mt-0.5 leading-tight"
+                        style={{ fontSize: "clamp(8px, 0.65vw, 11px)" }}
+                      >
+                        {ticket.customer_name}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Sala */}
+                  <div
+                    className="font-bold text-slate-400 uppercase tracking-tight text-center truncate max-w-full leading-none mt-0.5 opacity-80"
+                    style={{ fontSize: "clamp(7px, 0.55vw, 10px)" }}
+                  >
+                    {ticket.room_name || `Guichê ${ticket.room_id || "—"}`}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* ── Rodapé ── */}
+        <div className="flex items-center justify-between text-[10px] text-slate-400 px-1 font-black uppercase tracking-widest shrink-0">
+          <div className="flex items-center gap-4">
+            <span>SGA - Gestão de Atendimento</span>
+            <div className={`px-2 py-0.5 rounded border inline-flex items-center gap-1 font-bold text-[8px] ${isConnected ? "bg-emerald-500/10 text-emerald-600 border-emerald-200" : "bg-red-500/10 text-red-600 border-red-200"}`}>
+              <div className={`w-1.5 h-1.5 rounded-full ${isConnected ? "bg-emerald-500" : "bg-red-500"} animate-pulse`} />
+              {isConnected ? "ONLINE" : "OFFLINE"}
+            </div>
+          </div>
+          <div className="flex gap-4">
+            <span>Desenvolvido pela Alltech Sistemas</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Modal de ativação de áudio */}
+      {!audioEnabled && (
+        <div className="fixed inset-0 bg-white/90 backdrop-blur-md z-[9999] flex flex-col items-center justify-center p-8 text-center">
+          <div className="w-20 h-20 bg-blue-600 rounded-full flex items-center justify-center mb-6 animate-bounce">
+            <Volume2 className="w-10 h-10 text-white" />
+          </div>
+          <h2 className="text-3xl font-black text-slate-800 mb-3">Áudio Desativado</h2>
+          <p className="text-slate-600 text-lg mb-8 max-w-md">
+            É necessária uma interação inicial para habilitar avisos sonoros de senhas.
+          </p>
+          <button
+            onClick={() => {
+              setAudioEnabled(true);
+              // Test speech and mp3 to "wake up" the engine and test volume
+              const testChime = new Audio('/chamada.mp3');
+              testChime.play().catch(() => { });
+
+              if ('speechSynthesis' in window) {
+                setTimeout(() => {
+                  const utterance = new SpeechSynthesisUtterance("Sistema pronto");
+                  utterance.volume = 0; // Silent test
+                  window.speechSynthesis.speak(utterance);
+                }, 1500);
+              }
+              const utterance = new SpeechSynthesisUtterance("");
+              window.speechSynthesis.speak(utterance);
+            }}
+            className="px-10 py-4 bg-gradient-to-r from-blue-600 to-blue-700 text-white text-xl font-bold rounded-xl shadow-xl hover:scale-105 active:scale-95 transition-all"
+          >
+            ATIVAR ÁUDIO DO SISTEMA
+          </button>
+        </div>
+      )}
+
+      <style dangerouslySetInnerHTML={{
+        __html: `
         :root {
           --ticket-font-size: clamp(4rem, 15vw, 12rem);
           --room-font-size: clamp(1.7rem, 4.6vw, 4.1rem);
@@ -745,6 +711,6 @@ export default function Display() {
           100% { background-color: rgba(59,130,246,0);    }
         }
       ` }} />
-      </div>
-      );
+    </div>
+  );
 }

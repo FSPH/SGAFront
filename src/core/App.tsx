@@ -41,7 +41,16 @@ function hasRoutePermission(pathname: string) {
     return false;
   }
 
-  return permissions.some((permission) => typeof permission === 'string' && routeMatchesPermission(pathname, permission));
+  const pathnamesToCheck = [pathname];
+  if (pathname === '/operator') pathnamesToCheck.push('/operador');
+  if (pathname === '/admin') pathnamesToCheck.push('/administrador');
+  if (pathname === '/workflows') pathnamesToCheck.push('/fluxos');
+  if (pathname === '/quick-access') pathnamesToCheck.push('/acesso-rapido');
+
+  return permissions.some((permission) => 
+    typeof permission === 'string' && 
+    pathnamesToCheck.some(p => routeMatchesPermission(p, permission))
+  );
 }
 
 function ProtectedRoute({ children, requiredPath }: { children: ReactNode; requiredPath: string }) {
@@ -80,7 +89,7 @@ export default function App() {
 
       const ok = await restoreSession();
       if (ok) {
-        try { await syncPermissions(false); } catch (e) { /* ignore */ }
+        try { await syncPermissions(true); } catch (e) { /* ignore */ }
       } else {
         const login = import.meta.env.VITE_API_SA || '/';
         window.location.href = login as string;

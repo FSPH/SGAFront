@@ -140,6 +140,49 @@ export default function Operator() {
     }
   };
 
+  const handleSelectRoom = async (roomId: number) => {
+    const userId = getUserId();
+    if (!userId) {
+      showAlert({
+        title: "Sessão inválida",
+        description: "Não foi possível identificar o usuário logado.",
+        type: "error",
+      });
+      return;
+    }
+
+    try {
+      const data = await apiClient<{ success: boolean; error?: string }>(
+        `/api/operator/rooms/${roomId}/claim`,
+        {
+          method: "POST",
+          body: JSON.stringify({ user_id: userId }),
+        }
+      );
+
+      if (data && data.success) {
+        setSelectedRoom(roomId);
+      } else {
+        const errorMsg = data?.error || "Essa sala já está em uso por outro operador";
+        showAlert({
+          title: "Erro ao selecionar sala",
+          description: errorMsg,
+          type: "error",
+        });
+        setSelectedRoom(null);
+      }
+    } catch (error: any) {
+      console.error("Erro ao reivindicar sala:", error);
+      const description = error instanceof Error ? error.message : "Erro ao reivindicar sala.";
+      showAlert({
+        title: "Sala Ocupada",
+        description: description,
+        type: "error",
+      });
+      setSelectedRoom(null);
+    }
+  };
+
   useEffect(() => {
     roomIdRef.current = selectedRoom;
   }, [selectedRoom]);
@@ -288,6 +331,7 @@ export default function Operator() {
       console.error("Error fetching operator state:", error);
     }
   }
+
 
   // Rechamar o ticket ativo (status === "absent" no currentTickets)
   async function handleRecall() {
@@ -625,7 +669,10 @@ export default function Operator() {
                       Selecione a Sala/Guichê
                     </label>
                   </div>
-                  <Select onValueChange={(value) => setSelectedRoom(parseInt(value))}>
+                  <Select
+                    value={selectedRoom?.toString() || ""}
+                    onValueChange={(value) => handleSelectRoom(parseInt(value))}
+                  >
                     <SelectTrigger className="relative h-12 text-sm border border-emerald-200/80 hover:border-emerald-400 focus:border-emerald-500 transition-all bg-white/60 pl-12 rounded-xl">
                       <DoorOpen className="absolute left-4 w-5 h-5 text-emerald-500" />
                       <SelectValue placeholder="Escolha seu guichê/sala" />
