@@ -33,6 +33,7 @@ interface Room {
   room_type: string;
   max_capacity?: number;
   unit_id: number;
+  services?: { id: number; name: string }[];
 }
 
 interface DisplayPanel {
@@ -381,27 +382,32 @@ export default function AdminDisplayPanels() {
                   <p className="text-xs text-slate-400 italic ml-1">Nenhuma sala física disponível.</p>
                 ) : (
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-2 bg-slate-50 p-4 rounded-xl border border-slate-200/50">
-                    {rooms.map((room) => {
-                      const isChecked = formData.room_ids.includes(room.id);
-                      return (
-                        <label key={room.id} className="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-100 hover:bg-slate-50 cursor-pointer select-none transition-colors">
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => {
-                              const newIds = isChecked
-                                ? formData.room_ids.filter(id => id !== room.id)
-                                : [...formData.room_ids, room.id];
-                              setFormData({ ...formData, room_ids: newIds });
-                            }}
-                            className="rounded text-sky-600 focus:ring-sky-500 w-4 h-4 border-slate-300"
-                          />
-                          <span className="text-xs font-bold text-slate-700 truncate" title={room.name}>
-                            🚪 {room.name}
-                          </span>
-                        </label>
-                      );
-                    })}
+                    {rooms
+                      .filter((room) => {
+                        if (!formData.service_ids || formData.service_ids.length === 0) return true;
+                        return room.services?.some((s: any) => formData.service_ids.includes(s.id));
+                      })
+                      .map((room) => {
+                        const isChecked = formData.room_ids.includes(room.id);
+                        return (
+                          <label key={room.id} className="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-100 hover:bg-slate-50 cursor-pointer select-none transition-colors">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => {
+                                const newIds = isChecked
+                                  ? formData.room_ids.filter(id => id !== room.id)
+                                  : [...formData.room_ids, room.id];
+                                setFormData({ ...formData, room_ids: newIds });
+                              }}
+                              className="rounded text-sky-600 focus:ring-sky-500 w-4 h-4 border-slate-300"
+                            />
+                            <span className="text-xs font-bold text-slate-700 truncate" title={room.name}>
+                              🚪 {room.name}
+                            </span>
+                          </label>
+                        );
+                      })}
                   </div>
                 )}
                 <p className="text-xs text-slate-400 ml-1">O painel exibirá apenas chamadas direcionadas para os guichês/salas marcadas. Deixe tudo desmarcado para mostrar todas.</p>

@@ -32,6 +32,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
   // Serviços vinculados à sala
   const [allServices, setAllServices] = useState<Service[]>([]);
   const [selectedServiceIds, setSelectedServiceIds] = useState<number[]>([]);
+  const [filterServiceId, setFilterServiceId] = useState<number | null>(null);
 
   const { confirm, alertModal } = useAlert();
 
@@ -129,40 +130,66 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
     catch (error) { console.error('Error toggling room:', error); }
   };
 
+  const filteredRooms = rooms.filter(room => {
+    if (!filterServiceId) return true;
+    return room.services?.some((s: any) => s.id === filterServiceId);
+  });
+
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight">Salas e Guichês</h3>
           <p className="text-xs text-slate-400 font-medium mt-0.5">{rooms.length} sala{rooms.length !== 1 ? 's' : ''} cadastrada{rooms.length !== 1 ? 's' : ''}</p>
         </div>
-        <button
-          onClick={handleOpenCreate}
-          className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-violet-500 to-indigo-600 text-white text-sm font-black rounded-xl shadow-sm hover:shadow-indigo-200 hover:-translate-y-0.5 active:scale-95 transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          Nova Sala
-        </button>
+        
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Filtro por serviço */}
+          <Select 
+            value={filterServiceId?.toString() || "all"} 
+            onValueChange={(v) => setFilterServiceId(v === "all" ? null : parseInt(v))}
+          >
+            <SelectTrigger className="w-[200px] h-10 rounded-xl border-slate-200 bg-white shadow-sm font-semibold text-xs text-slate-700">
+              <SelectValue placeholder="Filtrar por serviço" />
+            </SelectTrigger>
+            <SelectContent className="rounded-xl">
+              <SelectItem value="all" className="font-semibold text-xs">Todos os Serviços</SelectItem>
+              {allServices.map(s => (
+                <SelectItem key={s.id} value={s.id?.toString() || ""} className="font-medium text-xs">
+                  {s.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <button
+            onClick={handleOpenCreate}
+            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-violet-500 to-indigo-600 text-white text-sm font-black rounded-xl shadow-sm hover:shadow-indigo-200 hover:-translate-y-0.5 active:scale-95 transition-all"
+          >
+            <Plus className="w-4 h-4" />
+            Nova Sala
+          </button>
+        </div>
       </div>
 
-      {rooms.length === 0 ? (
+      {filteredRooms.length === 0 ? (
         <div className="bg-white/70 backdrop-blur-md rounded-2xl border-2 border-dashed border-indigo-200/60 p-12 text-center">
           <div className="w-20 h-20 mx-auto rounded-full bg-indigo-100 flex items-center justify-center mb-4">
             <DoorOpen className="w-10 h-10 text-indigo-600" />
           </div>
-          <h3 className="text-xl font-black text-slate-800 mb-2">Nenhuma Sala Configurada</h3>
-          <p className="text-slate-400 text-sm font-medium mb-6">Cadastre as salas, guichês ou mesas de atendimento da sua unidade</p>
+          <h3 className="text-xl font-black text-slate-800 mb-2">Nenhuma Sala Encontrada</h3>
+          <p className="text-slate-400 text-sm font-medium mb-6">Não existem salas cadastradas que correspondem ao filtro selecionado.</p>
           <button
             onClick={handleOpenCreate}
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-violet-500 to-indigo-600 text-white text-sm font-black rounded-xl shadow-sm hover:-translate-y-0.5 transition-all"
           >
-            <Plus className="w-4 h-4" /> Criar Primeira Sala
+            <Plus className="w-4 h-4" /> Criar Sala
           </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {rooms.map((room) => (
+          {filteredRooms.map((room) => (
             <div key={room.id} className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-5 hover:shadow-md hover:-translate-y-0.5 transition-all">
               <div className="flex items-start justify-between gap-3">
                 {/* Icon + Info */}
@@ -193,7 +220,29 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
                         </span>
                       )}
                     </div>
-                    <p className="text-[10px] text-slate-400 font-medium">{units.find(u => u.id === room.unit_id)?.name}</p>
+                    
+                    {/* Serviços vinculados */}
+                    <div className="mt-2.5 flex flex-wrap gap-1">
+                      {room.services && room.services.length > 0 ? (
+                        room.services.map((s: any) => (
+                          <span
+                            key={s.id}
+                            style={{ backgroundColor: s.color + '15', color: s.color, borderColor: s.color + '30' }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9px] font-black border uppercase tracking-wider"
+                          >
+                            {s.name}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 text-rose-600 text-[9px] font-bold border border-rose-100 uppercase tracking-wider">
+                          ⚠️ Sem Serviço
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-[10px] text-slate-450 font-semibold uppercase tracking-wider mt-2">
+                      📍 {units.find(u => u.id === room.unit_id)?.name || 'Unidade não encontrada'}
+                    </p>
                   </div>
                 </div>
                 {/* Actions */}

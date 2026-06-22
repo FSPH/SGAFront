@@ -57,7 +57,7 @@ export default function AdminWorkflows({ workflows, onRefresh }: AdminWorkflowsP
     const service = services.find(s => s.id === serviceId);
     setWorkflowFormData(prev => ({ ...prev, service_id: serviceId }));
     if (service) {
-      setWorkflowServiceRooms(allRooms.filter(room => !service.unit_id || room.unit_id === service.unit_id));
+      setWorkflowServiceRooms(allRooms.filter(room => room.services?.some((s: any) => s.id === serviceId)));
     } else {
       setWorkflowServiceRooms([]);
     }
@@ -141,7 +141,7 @@ export default function AdminWorkflows({ workflows, onRefresh }: AdminWorkflowsP
     if (workflow.service_id) {
       const service = services.find(s => s.id === workflow.service_id);
       if (service) {
-        setWorkflowServiceRooms(allRooms.filter(room => !service.unit_id || room.unit_id === service.unit_id));
+        setWorkflowServiceRooms(allRooms.filter(room => room.services?.some((s: any) => s.id === workflow.service_id)));
       }
     }
     setOpenDialog('workflow');
