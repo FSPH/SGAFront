@@ -49,6 +49,7 @@ export const RoomSchema = z.object({
   max_capacity: z.number().min(1, "Capacidade deve ser positiva"),
   is_active: z.number().optional(),
   can_finalize: z.number().optional(),
+  services: z.array(z.any()).optional(),
 });
 
 export type Room = z.infer<typeof RoomSchema>;

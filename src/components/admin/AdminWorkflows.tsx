@@ -57,7 +57,7 @@ export default function AdminWorkflows({ workflows, onRefresh }: AdminWorkflowsP
     const service = services.find(s => s.id === serviceId);
     setWorkflowFormData(prev => ({ ...prev, service_id: serviceId }));
     if (service) {
-      setWorkflowServiceRooms(allRooms.filter(room => !service.unit_id || room.unit_id === service.unit_id));
+      setWorkflowServiceRooms(allRooms.filter(room => room.services?.some((s: any) => s.id === serviceId)));
     } else {
       setWorkflowServiceRooms([]);
     }
@@ -141,7 +141,7 @@ export default function AdminWorkflows({ workflows, onRefresh }: AdminWorkflowsP
     if (workflow.service_id) {
       const service = services.find(s => s.id === workflow.service_id);
       if (service) {
-        setWorkflowServiceRooms(allRooms.filter(room => !service.unit_id || room.unit_id === service.unit_id));
+        setWorkflowServiceRooms(allRooms.filter(room => room.services?.some((s: any) => s.id === workflow.service_id)));
       }
     }
     setOpenDialog('workflow');
@@ -363,7 +363,9 @@ export default function AdminWorkflows({ workflows, onRefresh }: AdminWorkflowsP
                       {workflowServiceRooms.length === 0 && (
                         <div className="py-10 text-center flex flex-col items-center gap-2">
                           <MapPin className="w-10 h-10 text-slate-200" />
-                          <p className="text-slate-400 font-bold text-xs max-w-[180px] text-center">Escolha um serviço acima para listar as salas disponíveis</p>
+                          <p className="text-slate-400 font-bold text-xs max-w-[180px] text-center">
+                            Selecione um serviço acima — apenas as salas da mesma unidade serão listadas
+                          </p>
                         </div>
                       )}
                     </div>

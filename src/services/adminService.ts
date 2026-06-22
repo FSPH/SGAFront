@@ -39,6 +39,9 @@ export const adminService = {
   getServiceRooms: (serviceId: number) => apiClient<Room[]>(`/api/admin/services/${serviceId}/rooms`),
   saveServiceRooms: (serviceId: number, roomIds: number[]) =>
     apiClient(`/api/admin/services/${serviceId}/rooms`, { method: 'POST', body: JSON.stringify({ room_ids: roomIds }) }),
+  getRoomServices: (roomId: number) => apiClient<Service[]>(`/api/admin/rooms/${roomId}/services`),
+  saveRoomServices: (roomId: number, serviceIds: number[]) =>
+    apiClient(`/api/admin/rooms/${roomId}/services`, { method: 'POST', body: JSON.stringify({ service_ids: serviceIds }) }),
   
   createUnit: (data: Partial<Unit>) => apiClient("/api/admin/units", { method: "POST", body: JSON.stringify(data) }),
   updateUnit: (id: number, data: Partial<Unit>) => apiClient(`/api/admin/units/${id}`, { method: "PUT", body: JSON.stringify(data) }),
