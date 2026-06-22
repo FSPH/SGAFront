@@ -677,8 +677,8 @@ export default function Display() {
       <style dangerouslySetInnerHTML={{
         __html: `
         :root {
-          --ticket-font-size: clamp(4rem, 15vw, 12rem);
-          --room-font-size: clamp(1.7rem, 4.6vw, 4.1rem);
+          --ticket-font-size: clamp(3rem, 10vw, 8rem);
+          --room-font-size: clamp(1.5rem, 4vw, 3.5rem);
           --header-height: clamp(60px, 10vh, 100px);
         }
 
