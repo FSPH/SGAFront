@@ -77,7 +77,7 @@ export default function App() {
 
   useEffect(() => {
     (async () => {
-    const publicPrefixes = ['/display', '/totem', '/admin/totems'];
+    const publicPrefixes = ['/display', '/totem', '/admin/totems', '/ticket'];
       const path = window.location.pathname || '/';
       const isPublic = publicPrefixes.some(p => path === p || path.startsWith(p + '/'));
 
@@ -122,7 +122,7 @@ export default function App() {
           <Route path="/admin" element={<ProtectedRoute requiredPath="/admin"><AdminPage /></ProtectedRoute>} />
           <Route path="/admin/totems" element={<AdminTotemsPage />} />
           <Route path="/workflows" element={<ProtectedRoute requiredPath="/workflows"><WorkflowManagerPage /></ProtectedRoute>} />
-          <Route path="/ticket/:ticketId" element={<ProtectedRoute requiredPath="/ticket"><TicketViewPage /></ProtectedRoute>} />
+          <Route path="/ticket/:ticketId" element={<TicketViewPage />} />
         </Routes>
       </Router>
     </ErrorBoundary>

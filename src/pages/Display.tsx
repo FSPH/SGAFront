@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useParams } from "react-router";
-import { Volume2, Wifi, Users, Clock } from "lucide-react";
+import { Volume2, Wifi, Users, Clock, MonitorPlay } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { DisplayState, TicketType } from "@/shared/types";
 import { apiClient } from "@/lib/apiClient";
@@ -60,6 +60,12 @@ export default function Display() {
     icon: string;
   } | null>(null);
   const [currentVideoIndex, setCurrentVideoIndex] = useState(0);
+
+  // ---------- Queue Logic ----------
+  const [callQueue, setCallQueue] = useState<TicketType[]>([]);
+  const [activeCall, setActiveCall] = useState<TicketType | null>(null);
+  const [activeCallTimestamp, setActiveCallTimestamp] = useState<number | null>(null);
+  const seenCallsRef = useRef<Set<string>>(new Set());
 
   const isWebView = window.location.search.includes("webview=true");
 
@@ -182,6 +188,72 @@ export default function Display() {
     };
   }, [fetchState, isConnected]);
 
+  // ---------- Queue Processing ----------
+  const queueTimeoutRef = useRef<number | null>(null);
+
+  const isInitialLoadRef = useRef(true);
+
+  useEffect(() => {
+    if (!data) return;
+
+    const allRecentCalls = [];
+    if (data.currentCall) allRecentCalls.push(data.currentCall);
+    if (data.lastCalls && data.lastCalls.length > 0) {
+      allRecentCalls.push(...data.lastCalls);
+    }
+
+    if (isInitialLoadRef.current) {
+      isInitialLoadRef.current = false;
+      // Na carga inicial, marca todas as senhas que já vieram como "vistas" para não enfileirar velhas
+      allRecentCalls.forEach(call => {
+        const callId = `${call.id}_${call.called_at}`;
+        seenCallsRef.current.add(callId);
+      });
+      // Exibe a chamada mais recente na tela se existir
+      if (data.currentCall) {
+        setActiveCall(data.currentCall);
+      }
+      return;
+    }
+
+    // Não é carga inicial. Senhas novas devem ir para a fila!
+    const sortedCalls = allRecentCalls.sort((a, b) => {
+      const timeA = a.called_at ? new Date(a.called_at).getTime() : 0;
+      const timeB = b.called_at ? new Date(b.called_at).getTime() : 0;
+      return timeA - timeB; // Mais antigas primeiro
+    });
+
+    const newQueueItems: TicketType[] = [];
+    for (const call of sortedCalls) {
+      const callId = `${call.id}_${call.called_at}`;
+      if (!seenCallsRef.current.has(callId)) {
+        seenCallsRef.current.add(callId);
+        newQueueItems.push(call);
+      }
+    }
+
+    if (newQueueItems.length > 0) {
+      setCallQueue(prev => [...prev, ...newQueueItems]);
+    }
+  }, [data]);
+
+  // Processador da fila que não depende de `currentTime`
+  useEffect(() => {
+    if (callQueue.length > 0 && activeCallTimestamp === null) {
+      const nextCall = callQueue[0];
+
+      setActiveCall(nextCall);
+      setActiveCallTimestamp(Date.now());
+      setCallQueue(prev => prev.slice(1));
+
+      // Limpa a chamada ativa após 15 segundos para liberar a próxima
+      if (queueTimeoutRef.current) window.clearTimeout(queueTimeoutRef.current);
+      queueTimeoutRef.current = window.setTimeout(() => {
+        setActiveCallTimestamp(null);
+      }, 15000);
+    }
+  }, [callQueue, activeCallTimestamp]);
+
   const recent = useMemo(() => data?.lastCalls || data?.recent || [], [data]);
   const historyKey = `sga_display_history_${panelId || "default"}`;
 
@@ -270,8 +342,8 @@ export default function Display() {
   }, []);
 
   useEffect(() => {
-    if (!data?.currentCall || !audioEnabled) return;
-    const call = data.currentCall;
+    if (!activeCall || !audioEnabled) return;
+    const call = activeCall;
     const lastSpokenKey = `sga_last_spoken_${call.id}`;
     const lastSpokenTime = localStorage.getItem(lastSpokenKey);
     if (call.called_at !== lastSpokenTime) {
@@ -279,7 +351,7 @@ export default function Display() {
       localStorage.setItem(lastSpokenKey, call.called_at || "");
       setSpokenId(call.id);
     }
-  }, [data?.currentCall, audioEnabled, speak]);
+  }, [activeCall, audioEnabled, speak]);
 
   // ---------- Loading / Error ----------
   if (loading) {
@@ -308,7 +380,22 @@ export default function Display() {
     );
   }
 
-  const current = data?.currentCall;
+  let activeCallFresh = activeCall;
+  if (activeCall) {
+    const fresh = data?.lastCalls?.find(t => t.id === activeCall.id) || (data?.currentCall?.id === activeCall.id ? data?.currentCall : null);
+    if (fresh) {
+      activeCallFresh = { ...activeCall, ...fresh };
+    }
+  }
+
+  const isFinished = activeCallFresh 
+    ? ["finished", "finalizado", "atendido", "absent", "ausente", "concluido", "unfit"].includes(activeCallFresh.status?.toLowerCase() || "")
+    || (activeCallFresh as any).is_finished
+    || (activeCallFresh as any).concluido
+    || (activeCallFresh as any).atendido
+    : false;
+
+  const current = (activeCallFresh && !isFinished) ? activeCallFresh : data?.currentCall;
   const next = data?.nextCalls || [];
   const media = data?.media;
 
@@ -352,9 +439,11 @@ export default function Display() {
   const displayHistory: (TicketType | null)[] = [...historyItems];
   while (displayHistory.length < 4) displayHistory.push(null);
 
-  const isCalling = current
-    ? (currentTime.getTime() - new Date(current.called_at || new Date()).getTime()) / 1000 < 15
-    : false;
+  const isCalling = activeCallTimestamp !== null
+    ? true
+    : current
+      ? (currentTime.getTime() - new Date(current.called_at || new Date()).getTime()) / 1000 < 15
+      : false;
 
   // ---------- Render ----------
   return (

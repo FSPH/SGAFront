@@ -91,6 +91,7 @@ interface CurrentTicket extends QueueTicket {
   status: string;
   started_at: string | null;
   paused_at: string | null;
+  called_at?: string | null;
 }
 
 export default function Operator() {
@@ -891,6 +892,15 @@ export default function Operator() {
                         );
 
                       const canRecallTicket = currentTicket.status === "absent";
+                      let timeUntilRecall = 0;
+                      if (currentTicket.called_at) {
+                        const lastCalled = new Date(currentTicket.called_at).getTime();
+                        const diff = Date.now() - lastCalled;
+                        if (diff >= 0 && diff < 15000) {
+                          timeUntilRecall = Math.ceil((15000 - diff) / 1000);
+                        }
+                      }
+                      const isRecallDisabled = loading || timeUntilRecall > 0;
 
                       return (
                         <div className="h-full flex flex-col gap-2">
@@ -964,12 +974,14 @@ export default function Operator() {
                               {currentTicket.status === "called" && (
                                 <Button
                                   onClick={handleRecall}
-                                  disabled={loading}
+                                  disabled={isRecallDisabled}
                                   variant="outline"
                                   className="h-14 text-xs md:text-sm border border-blue-200 hover:border-blue-400 text-blue-700 font-black hover:bg-blue-50 bg-white/60 transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
                                 >
                                   <Phone className="w-5 h-5 shrink-0" />
-                                  <span className="truncate">Rechamar</span>
+                                  <span className="truncate">
+                                    {timeUntilRecall > 0 ? `Aguarde ${timeUntilRecall}s` : "Rechamar"}
+                                  </span>
                                 </Button>
                               )}
 
@@ -977,12 +989,14 @@ export default function Operator() {
                               {canRecallTicket && (
                                 <Button
                                   onClick={handleRecall}
-                                  disabled={loading}
+                                  disabled={isRecallDisabled}
                                   variant="outline"
                                   className="h-14 text-xs md:text-sm border border-indigo-200 hover:border-indigo-400 text-indigo-700 font-black hover:bg-indigo-50 bg-white/60 transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
                                 >
                                   <Phone className="w-5 h-5 shrink-0" />
-                                  <span className="truncate">Rechamar</span>
+                                  <span className="truncate">
+                                    {timeUntilRecall > 0 ? `Aguarde ${timeUntilRecall}s` : "Rechamar"}
+                                  </span>
                                 </Button>
                               )}
 
