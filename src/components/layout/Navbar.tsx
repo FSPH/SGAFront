@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router'
-import { Home, LayoutDashboard, UserCircle, Menu, X, Zap } from 'lucide-react'
+import { Home, LayoutDashboard, UserCircle, Menu, X, Zap, LogOut } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -114,6 +114,25 @@ export function Navbar() {
     return location.pathname.startsWith(path)
   }
 
+  const handleLogout = async () => {
+    try {
+      // Chama a API de logout
+      await fetch("http://172.23.84.87:3008/apiauth/logout", {
+        method: "GET",
+        mode: "no-cors"
+      });
+    } catch (e) {
+      console.warn("Falha ao chamar API de logout", e);
+    }
+    
+    // Limpa o session storage
+    sessionStorage.clear();
+    
+    // Redireciona para o login
+    const loginUrl = import.meta.env.VITE_API_SA || '/';
+    window.location.href = loginUrl as string;
+  }
+
   return (
     <>
       {/* Desktop Sidebar */}
@@ -158,8 +177,17 @@ export function Navbar() {
           </div>
         </div>
 
-        <div className="border-t border-slate-200/50 px-4 py-4 text-[10px] text-slate-400 font-bold uppercase tracking-widest text-center bg-slate-50/30">
-          Desenvolvido pela Alltech Sistemas
+        <div className="border-t border-slate-200/50 p-4 bg-slate-50/30">
+          <button
+            onClick={handleLogout}
+            className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-100 hover:text-red-700"
+          >
+            <LogOut className="h-4 w-4" />
+            Sair do Sistema
+          </button>
+          <div className="text-[10px] text-slate-400 font-bold uppercase tracking-widest text-center">
+            Desenvolvido pela Alltech Sistemas
+          </div>
         </div>
       </aside>
 
@@ -221,6 +249,16 @@ export function Navbar() {
                   </Link>
                 );
               })}
+            </div>
+            
+            <div className="border-t border-slate-200/50 p-4 bg-slate-50/30">
+              <button
+                onClick={handleLogout}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-600 transition-colors hover:bg-red-100 hover:text-red-700"
+              >
+                <LogOut className="h-5 w-5" />
+                Sair do Sistema
+              </button>
             </div>
           </div>
         </div>
