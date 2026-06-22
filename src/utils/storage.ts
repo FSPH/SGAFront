@@ -12,9 +12,8 @@ function getSalt() {
 export function storeKey(key: string, value: unknown) {
   try {
     const raw = JSON.stringify(value);
-    // REMOVED ENCRYPTION FOR DEBUGGING
-    // const salted = `${getSalt()}|${raw}`;
-    // const encoded = btoa(unescape(encodeURIComponent(salted)));
+    const salted = `${getSalt()}|${raw}`;
+    const encoded = btoa(unescape(encodeURIComponent(salted)));
     sessionStorage.setItem(key, raw);
   } catch (e) {
     console.error('storage: failed to store', key, e);
