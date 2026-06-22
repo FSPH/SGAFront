@@ -137,14 +137,21 @@ export function Navbar() {
     <>
       {/* Desktop Sidebar */}
       <aside className="fixed left-0 top-0 z-50 hidden h-screen w-64 flex-col bg-white/70 backdrop-blur-md border-r border-slate-200/50 shadow-[4px_0_24px_rgba(0,0,0,0.02)] md:flex">
-        <div className="flex h-24 items-center px-8 border-b border-slate-200/50 bg-gradient-to-b from-blue-50/50 to-transparent">
-          <Link to="/" className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br  shadow-md">
-              <img src={sgaLogo} alt="SGA" />
+        <div className="flex h-24 items-center px-4 border-b border-slate-200/50 bg-gradient-to-b from-blue-50/50 to-transparent">
+          <Link to="/" className="flex items-center gap-2 w-full">
+            <div className="flex h-20 w-20 shrink-0 items-center justify-center">
+              <img src={sgaLogo} alt="SGA" className="h-full w-full object-contain" />
             </div>
-            <span className="text-2xl font-black bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-              SGA
-            </span>
+
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <span className="text-[26px] font-black tracking-tighter bg-gradient-to-r from-blue-500 to-indigo-600 bg-clip-text text-transparent leading-none">
+                SGA
+              </span>
+
+              <span className="text-[9px] font-bold uppercase tracking-[0.06em] text-[#5b5b5b] leading-[1.2]">
+                Sistema de Gestão de Atendimento
+              </span>
+            </div>
           </Link>
         </div>
 

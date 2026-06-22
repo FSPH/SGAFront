@@ -126,9 +126,22 @@ export default function Totem() {
   const { unitId } = useParams<{ unitId?: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const totemId = searchParams.get('totemId');
+  
+  const urlTotemId = searchParams.get('totemId');
+  const totemId = urlTotemId || localStorage.getItem('sga_totem_id');
+
   const [unit, setUnit] = useState<Unit | null>(null);
   const [totem, setTotem] = useState<Totem | null>(null);
+
+  // Persistir unitId e totemId no localStorage se disponíveis na URL
+  useEffect(() => {
+    if (urlTotemId) {
+      localStorage.setItem('sga_totem_id', urlTotemId);
+    }
+    if (unitId) {
+      localStorage.setItem('sga_totem_unit_id', unitId);
+    }
+  }, [unitId, urlTotemId]);
   const [services, setServices] = useState<Service[]>([]);
   const [priorityTypes, setPriorityTypes] = useState<PriorityType[]>([]);
   const [loading, setLoading] = useState(true);

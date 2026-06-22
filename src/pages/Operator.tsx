@@ -72,6 +72,7 @@ interface Room {
   can_finalize?: number;
   is_occupied?: number;
   operator_id?: number | null;
+  services?: { id: number; name: string }[];
 }
 
 interface QueueTicket {
@@ -557,6 +558,7 @@ export default function Operator() {
     const filteredRooms = selectedUnit
       ? rooms
         .filter((r) => r.unit_id === selectedUnit && (!r.is_occupied || r.operator_id === operatorUserId))
+        .filter((r) => r.unit_id === selectedUnit && (!selectedService || !r.services || r.services.length === 0 || r.services.some((s) => s.id === selectedService)))
         .sort((a, b) => a.name.localeCompare(b.name))
       : [];
 

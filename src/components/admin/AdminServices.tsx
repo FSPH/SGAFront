@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Plus, Trash2, DoorOpen, Pencil, CheckCircle, XCircle } from 'lucide-react';
-import { Service, Unit, Room, adminService } from '@/services/adminService';
+import { Service, Unit, Room, PriorityType, adminService } from '@/services/adminService';
 import { ServiceSchema } from '@/shared/types';
 import { ServiceRoomsDialog } from './ServiceRoomsDialog';
 import { Switch } from '@/components/ui/switch';
@@ -26,13 +26,28 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, o
   });
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [serviceRoomIds, setServiceRoomIds] = useState<number[]>([]);
+  const [priorityTypes, setPriorityTypes] = useState<PriorityType[]>([]);
+  const [selectedPriorities, setSelectedPriorities] = useState<string[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { confirm, alertModal } = useAlert();
 
+  useEffect(() => {
+    const loadPriorities = async () => {
+      try {
+        const data = await adminService.getPriorityTypes();
+        setPriorityTypes(data.filter(p => p.is_active === 1));
+      } catch (err) {
+        console.error('Error fetching priority types:', err);
+      }
+    };
+    loadPriorities();
+  }, []);
+
   const handleOpenCreate = () => {
     setEditingService(null);
     setFormData({ name: '', prefix: '', color: '#3b82f6', sla_minutes: 30, priority_criteria: '', unit_id: units[0]?.id || 0, allow_normal: true });
+    setSelectedPriorities([]);
     setErrors({});
     setOpenDialog('service');
   };
@@ -41,17 +56,33 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, o
     if (editingService?.id === service.id) { setOpenDialog('service'); return; }
     setEditingService(service);
     setFormData(service);
+    if (service.priority_criteria) {
+      setSelectedPriorities(service.priority_criteria.split(',').map(c => c.trim()));
+    } else {
+      setSelectedPriorities([]);
+    }
     setOpenDialog('service');
+  };
+
+  const handleTogglePriority = (code: string) => {
+    setSelectedPriorities(prev =>
+      prev.includes(code) ? prev.filter(c => c !== code) : [...prev, code]
+    );
   };
 
   const handleSubmit = async () => {
     try {
       setErrors({});
-      ServiceSchema.parse({ ...formData, id: editingService?.id || 0 });
+      const payload = {
+        ...formData,
+        priority_criteria: selectedPriorities.length > 0 ? selectedPriorities.join(',') : null,
+        id: editingService?.id || 0
+      };
+      ServiceSchema.parse(payload);
       if (editingService && editingService.id !== undefined) {
-        await adminService.updateService(editingService.id, formData);
+        await adminService.updateService(editingService.id, payload);
       } else {
-        await adminService.createService(formData);
+        await adminService.createService(payload);
       }
       setOpenDialog(null);
       onRefresh();
@@ -85,7 +116,9 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, o
         adminService.getRooms(),
         adminService.getServiceRooms(service.id as number)
       ]);
-      setRooms(allRooms);
+      // Exibir apenas salas da mesma unidade do serviço — previne vínculo entre unidades
+      const unitRooms = allRooms.filter(r => !service.unit_id || r.unit_id === service.unit_id);
+      setRooms(unitRooms);
       setServiceRoomIds(assignedRooms.map((r: Room) => r.id).filter((id): id is number => id !== undefined));
     } catch (error) {
       console.error('Error fetching service rooms:', error);
@@ -170,6 +203,31 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, o
                         {units.find(u => u.id === service.unit_id)?.name || 'Unidade não encontrada'}
                       </span>
                     </div>
+
+                    {/* Prioridades vinculadas ao serviço */}
+                    <div className="mt-2">
+                      {service.priority_criteria ? (
+                        <div className="flex flex-wrap gap-1">
+                          {service.priority_criteria.split(',').map(code => {
+                            const p = priorityTypes.find(pt => pt.code === code.trim());
+                            return p ? (
+                              <span
+                                key={code}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-50 text-sky-700 text-[10px] font-black border border-sky-100"
+                                title={`Prioridade: ${p.name}`}
+                              >
+                                <span>{p.emoji}</span>
+                                <span className="truncate max-w-[80px]">{p.name}</span>
+                              </span>
+                            ) : null;
+                          })}
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 text-slate-400 text-[10px] font-medium border border-slate-100">
+                          ✅ Todas as prioridades habilitadas
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
                 {/* Actions */}
@@ -245,6 +303,37 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, o
                 <p className="text-xs text-slate-400 font-medium max-w-[180px]">Permitir geração de senhas comuns no Totem.</p>
               </div>
               <Switch checked={formData.allow_normal !== false} onCheckedChange={(v) => setFormData({ ...formData, allow_normal: v })} className="data-[state=checked]:bg-sky-500 scale-110" />
+            </div>
+
+            {/* Tipos de Prioridade Aceitos */}
+            <div className="col-span-1 md:col-span-2 space-y-2 border-t pt-4">
+              <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Tipos de Prioridade Aceitos</Label>
+              <p className="text-[11px] text-slate-400 font-medium ml-1 mb-2">Marque quais prioridades são atendidas por este serviço no Totem.</p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {priorityTypes.map(p => {
+                  const isChecked = selectedPriorities.includes(p.code);
+                  return (
+                    <div
+                      key={p.id}
+                      onClick={() => handleTogglePriority(p.code)}
+                      className={`flex items-center gap-2 p-3 rounded-xl border cursor-pointer transition-all ${
+                        isChecked 
+                          ? 'bg-sky-50/50 border-sky-300 text-sky-900 font-bold' 
+                          : 'bg-slate-50 border-slate-200 hover:border-sky-100 text-slate-600'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => {}} // Lógica controlada no clique da div
+                        className="w-4 h-4 text-sky-600 border-slate-350 rounded focus:ring-sky-500 cursor-pointer"
+                      />
+                      <span className="text-base">{p.emoji}</span>
+                      <span className="text-xs truncate">{p.name}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
           <DialogFooter>
