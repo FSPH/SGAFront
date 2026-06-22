@@ -50,7 +50,7 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useAlert } from "@/hooks/useAlert";
-import { getUserId } from "@/utils/authHelpers";
+import { getUserId, getUserFullName } from "@/utils/authHelpers";
 
 interface Unit {
   id: number;
@@ -70,6 +70,8 @@ interface Room {
   unit_id: number;
   max_capacity?: number;
   can_finalize?: number;
+  is_occupied?: number;
+  operator_id?: number | null;
 }
 
 interface QueueTicket {
@@ -554,7 +556,7 @@ export default function Operator() {
 
     const filteredRooms = selectedUnit
       ? rooms
-        .filter((r) => r.unit_id === selectedUnit)
+        .filter((r) => r.unit_id === selectedUnit && (!r.is_occupied || r.operator_id === operatorUserId))
         .sort((a, b) => a.name.localeCompare(b.name))
       : [];
 
@@ -724,7 +726,7 @@ export default function Operator() {
               <div className="min-w-0">
                 <div className="flex flex-col md:flex-row items-center gap-1 md:gap-2">
                   <h1 className="text-base md:text-lg font-black text-slate-800 tracking-tight truncate">
-                    Painel Operador
+                    Painel Operador {getUserFullName() ? `- ${getUserFullName()}` : ''}
                   </h1>
                   {isConnected ? (
                     <div className="flex items-center gap-1 bg-emerald-500/10 text-emerald-600 px-2 py-0.5 rounded-full text-[8px] font-black border border-emerald-200 shadow-sm shrink-0 uppercase">

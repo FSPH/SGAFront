@@ -14,7 +14,7 @@ export function storeKey(key: string, value: unknown) {
     const raw = JSON.stringify(value);
     const salted = `${getSalt()}|${raw}`;
     const encoded = btoa(unescape(encodeURIComponent(salted)));
-    sessionStorage.setItem(key, raw);
+    sessionStorage.setItem(key, encoded);
   } catch (e) {
     console.error('storage: failed to store', key, e);
   }
