@@ -388,7 +388,7 @@ export default function Display() {
     }
   }
 
-  const isFinished = activeCallFresh 
+  const isFinished = activeCallFresh
     ? ["finished", "finalizado", "atendido", "absent", "ausente", "concluido", "unfit"].includes(activeCallFresh.status?.toLowerCase() || "")
     || (activeCallFresh as any).is_finished
     || (activeCallFresh as any).concluido
