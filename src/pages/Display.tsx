@@ -37,7 +37,7 @@ const formatYoutubeUrl = (url: string) => {
     origin = window.location.protocol + "//" + window.location.host;
   }
 
-  let baseUrl = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&controls=0&modestbranding=1&rel=0&enablejsapi=1&fs=0&iv_load_policy=3&vq=hd720`;
+  let baseUrl = `https://www.youtube.com/embed/${videoId}?autoplay=1&controls=0&modestbranding=1&rel=0&enablejsapi=1&fs=0&iv_load_policy=3&vq=hd720`;
   if (origin && origin.startsWith("http")) {
     baseUrl += `&origin=${encodeURIComponent(origin)}`;
   }
@@ -482,7 +482,7 @@ export default function Display() {
                     ref={iframeRef}
                     key="youtube-player"
                     className="absolute inset-0 border-0 bg-transparent"
-                    src={formatYoutubeUrl(media.url)}
+                    src={`${formatYoutubeUrl(media.url)}&mute=${(!audioEnabled || !media.playMediaAudio) ? 1 : 0}`}
                     title="Media Player"
                     allow="autoplay; encrypted-media"
                     referrerPolicy="strict-origin-when-cross-origin"
@@ -504,7 +504,7 @@ export default function Display() {
                         key={`local-video-${currentVideoIndex}`}
                         src={activeSrc}
                         className="absolute inset-0 object-cover bg-black"
-                        autoPlay muted playsInline controls={false} preload="auto"
+                        autoPlay muted={!audioEnabled || !media.playMediaAudio} playsInline controls={false} preload="auto"
                         style={{ width: "100%", height: "100%" }}
                         onEnded={(e) => {
                           if (videoList.length > 1) {

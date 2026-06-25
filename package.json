@@ -5,13 +5,13 @@
   "description": "Sistema de Gestão de Atendimento - Frontend & Totem",
   "main": "electron/main.cjs",
   "type": "module",
- "scripts": {
-  "dev": "vite --host", 
-  "build": "tsc && vite build",
-  "preview": "vite preview",
-  "totem": "electron electron/main.cjs",
-  "build:totem": "cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder"
-},
+  "scripts": {
+    "dev": "cross-env NODE_OPTIONS=--max-http-header-size=8000000 vite --host", 
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "totem": "electron electron/main.cjs",
+    "build:totem": "cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder"
+  },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
