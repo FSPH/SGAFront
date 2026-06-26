@@ -1,4 +1,4 @@
-import { readKey, storeKey, clearSessionCache } from './storage';
+import { readKey, storeKey, removeKey, clearSessionCache } from './storage';
 
 const APP_ID = 9;
 
@@ -23,6 +23,19 @@ export async function restoreSession(): Promise<boolean> {
     try {
       const payload = parseJwtPayload(token);
       if (payload) {
+        const currentUpf = readKey('_upf') as any;
+        const currentId = currentUpf?.user?.id ?? currentUpf?.id;
+        const newId = payload?.user?.id ?? payload?.id;
+
+        if (currentUpf && currentId !== newId) {
+          removeKey('_nav_m');
+          removeKey('_u_apps');
+        } else if (!currentUpf) {
+          // Se não havia sessão anterior, garanta que o cache esteja limpo
+          removeKey('_nav_m');
+          removeKey('_u_apps');
+        }
+
         storeKey('_upf', payload);
         storeKey('_uln', payload.displayName || payload.name || payload.username || '');
         // remove token from URL
@@ -50,6 +63,16 @@ export async function restoreSession(): Promise<boolean> {
     });
     if (res.ok) {
       const data = await res.json();
+
+      const currentUpf = readKey('_upf') as any;
+      const currentId = currentUpf?.user?.id ?? currentUpf?.id;
+      const newId = data?.user?.id ?? data?.id;
+
+      if (currentUpf && currentId !== newId) {
+        removeKey('_nav_m');
+        removeKey('_u_apps');
+      }
+
       storeKey('_upf', data);
       storeKey('_uln', data.displayName || data.name || data.username || '');
       return true;
@@ -67,7 +90,7 @@ export function logoutRedirect() {
   try {
     const base = import.meta.env.VITE_API_AUTH || import.meta.env.VITE_API_BASE || '';
     fetch(`${base.replace(/\/$/, '')}/apiauth/logout`, { method: 'POST', credentials: 'include' })
-      .catch(() => {});
+      .catch(() => { });
   } catch (e) {
     // ignore
   }

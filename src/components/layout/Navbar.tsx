@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { syncPermissions } from '@/utils/authPermissions'
-import { readKey } from '@/utils/storage'
+import { readKey, clearSessionCache } from '@/utils/storage'
+import { logoutRedirect } from '@/utils/authHelpers'
 import sgaLogo from '@/asssets/logos/logo-sga.png'
 
 type NavLinkItem = {
@@ -114,23 +115,8 @@ export function Navbar() {
     return location.pathname.startsWith(path)
   }
 
-  const handleLogout = async () => {
-    try {
-      // Chama a API de logout
-      await fetch("http://172.23.84.87:3008/apiauth/logout", {
-        method: "GET",
-        mode: "no-cors"
-      });
-    } catch (e) {
-      console.warn("Falha ao chamar API de logout", e);
-    }
-    
-    // Limpa o session storage
-    sessionStorage.clear();
-    
-    // Redireciona para o login
-    const loginUrl = import.meta.env.VITE_API_SA || '/';
-    window.location.href = loginUrl as string;
+  const handleLogout = () => {
+    logoutRedirect();
   }
 
   return (
