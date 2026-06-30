@@ -23,7 +23,15 @@ export function useSessionManager(opts: Options = {}) {
     intervalRef.current = window.setInterval(async () => {
       try {
         const base = import.meta.env.VITE_API_AUTH || import.meta.env.VITE_API_BASE || '';
-        const res = await apiClient<any>(`${base.replace(/\/$/, '')}/auth/validar`, { method: 'GET' });
+        const res = await apiClient<any>(`${base.replace(/\/$/, '')}/auth/validar`, { 
+          method: 'GET',
+          headers: {
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            Pragma: 'no-cache',
+            Expires: '0'
+          },
+          cache: 'no-store'
+        });
         if (!res) {
           logoutRedirect();
         }
