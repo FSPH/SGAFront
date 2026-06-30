@@ -164,6 +164,7 @@ export interface DisplayState {
   media: {
     type: "youtube" | "video" | "image" | string;
     url: string;
+    playMediaAudio?: boolean;
   };
 }
 

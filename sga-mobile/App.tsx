@@ -14,7 +14,7 @@ import {
 import { WebView, WebViewMessageEvent } from "react-native-webview";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useKeepAwake } from "expo-keep-awake";
-import MediaManager, { MediaManagerRef } from "./MediaManager";
+import MediaManager, { MediaManagerRef } from "./MediaManager"
 
 const IS_TV = Platform.isTV;
 

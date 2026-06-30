@@ -50,6 +50,7 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useAlert } from "@/hooks/useAlert";
+import { getUserId, getUserFullName } from "@/utils/authHelpers";
 
 interface Unit {
   id: number;
@@ -69,6 +70,8 @@ interface Room {
   unit_id: number;
   max_capacity?: number;
   can_finalize?: number;
+  is_occupied?: number;
+  operator_id?: number | null;
   services?: { id: number; name: string }[];
 }
 
@@ -88,6 +91,7 @@ interface CurrentTicket extends QueueTicket {
   status: string;
   started_at: string | null;
   paused_at: string | null;
+  called_at?: string | null;
 }
 
 export default function Operator() {
@@ -110,12 +114,91 @@ export default function Operator() {
   const [showResumeDialog, setShowResumeDialog] = useState(false);
   const [resumeReason, setResumeReason] = useState("");
   const { showAlert, alertModal } = useAlert();
+  const operatorUserId = getUserId();
+  const operatorUserIdStr = operatorUserId !== null ? String(operatorUserId) : null;
+
+  const requireOperatorUserId = () => {
+    if (operatorUserId === null) {
+      showAlert({
+        title: 'Sessão inválida',
+        description: 'Não foi possível identificar o usuário logado.',
+        type: 'error',
+      });
+      return null;
+    }
+    return operatorUserId;
+  };
 
   const roomIdRef = useRef(selectedRoom);
+
+  const releaseRoom = async (roomId: number) => {
+    const userId = getUserId();
+    if (!userId) return;
+    try {
+      await apiClient(`/api/operator/rooms/${roomId}/release`, {
+        method: 'POST',
+        body: JSON.stringify({ user_id: userId }),
+      });
+    } catch (e) {
+      console.error('Erro ao liberar sala:', e);
+    }
+  };
+
+  const handleSelectRoom = async (roomId: number) => {
+    const userId = getUserId();
+    if (!userId) {
+      showAlert({
+        title: "Sessão inválida",
+        description: "Não foi possível identificar o usuário logado.",
+        type: "error",
+      });
+      return;
+    }
+
+    try {
+      const data = await apiClient<{ success: boolean; error?: string }>(
+        `/api/operator/rooms/${roomId}/claim`,
+        {
+          method: "POST",
+          body: JSON.stringify({ user_id: userId }),
+        }
+      );
+
+      if (data && data.success) {
+        setSelectedRoom(roomId);
+      } else {
+        const errorMsg = data?.error || "Essa sala já está em uso por outro operador";
+        showAlert({
+          title: "Erro ao selecionar sala",
+          description: errorMsg,
+          type: "error",
+        });
+        setSelectedRoom(null);
+      }
+    } catch (error: any) {
+      console.error("Erro ao reivindicar sala:", error);
+      const description = error instanceof Error ? error.message : "Erro ao reivindicar sala.";
+      showAlert({
+        title: "Sala Ocupada",
+        description: description,
+        type: "error",
+      });
+      setSelectedRoom(null);
+    }
+  };
 
   useEffect(() => {
     roomIdRef.current = selectedRoom;
   }, [selectedRoom]);
+
+  // Release room on unmount
+  useEffect(() => {
+    return () => {
+      if (roomIdRef.current) {
+        releaseRoom(roomIdRef.current);
+      }
+    };
+  }, []);
 
   const { isConnected } = useWebSocket((message) => {
     if (
@@ -129,7 +212,7 @@ export default function Operator() {
     ) {
       fetchState();
     }
-  });
+  }, { userId: operatorUserIdStr });
 
   // Timer for service time
   useEffect(() => {
@@ -138,9 +221,11 @@ export default function Operator() {
 
     if (activeTicket?.status === "in_service" && activeTicket.started_at) {
       interval = setInterval(() => {
-        const start = new Date(activeTicket.started_at!).getTime();
+        let startedAtStr = activeTicket.started_at!;
+        if (!startedAtStr.includes('T') && !startedAtStr.includes('Z')) startedAtStr = startedAtStr.replace(' ', 'T') + 'Z';
+        const start = new Date(startedAtStr).getTime();
         const now = new Date().getTime();
-        setServiceTime(Math.floor((now - start) / 1000));
+        setServiceTime(Math.max(0, Math.floor((now - start) / 1000)));
       }, 1000);
     } else if (
       activeTicket?.status === "paused" &&
@@ -251,6 +336,7 @@ export default function Operator() {
     }
   }
 
+
   // Rechamar o ticket ativo (status === "absent" no currentTickets)
   async function handleRecall() {
     if (!activeTicketId) return;
@@ -348,6 +434,9 @@ export default function Operator() {
     if (!activeTicketId) return;
     setLoading(true);
     try {
+      const userId = requireOperatorUserId();
+      if (userId === null) return;
+
       await apiClient(`/api/operator/tickets/${activeTicketId}/start`, {
         method: "POST",
       });
@@ -374,6 +463,9 @@ export default function Operator() {
     setLoading(true);
     try {
       const now = new Date().toISOString();
+      const userId = requireOperatorUserId();
+      if (userId === null) return;
+
       await apiClient(`/api/operator/tickets/${activeTicketId}/pause`, {
         method: "POST",
       });
@@ -395,6 +487,9 @@ export default function Operator() {
     if (!activeTicketId || !resumeReason.trim()) return;
     setLoading(true);
     try {
+      const userId = requireOperatorUserId();
+      if (userId === null) return;
+
       await apiClient(`/api/operator/tickets/${activeTicketId}/resume`, {
         method: "POST",
         body: JSON.stringify({ reason: resumeReason }),
@@ -413,6 +508,9 @@ export default function Operator() {
     if (!activeTicketId) return;
     setLoading(true);
     try {
+      const userId = requireOperatorUserId();
+      if (userId === null) return;
+
       await apiClient(`/api/operator/tickets/${activeTicketId}/absent`, {
         method: "POST",
       });
@@ -429,6 +527,9 @@ export default function Operator() {
     if (!activeTicketId) return;
     setLoading(true);
     try {
+      const userId = requireOperatorUserId();
+      if (userId === null) return;
+
       await apiClient(`/api/operator/tickets/${activeTicketId}/finish`, {
         method: "POST",
         body: JSON.stringify({ notes, unfit: isUnfit }),
@@ -457,7 +558,8 @@ export default function Operator() {
 
     const filteredRooms = selectedUnit
       ? rooms
-        .filter((r) => r.unit_id === selectedUnit && (!selectedService || r.services?.some((s) => s.id === selectedService)))
+        .filter((r) => r.unit_id === selectedUnit && (!r.is_occupied || r.operator_id === operatorUserId))
+        .filter((r) => r.unit_id === selectedUnit && (!selectedService || !r.services || r.services.length === 0 || r.services.some((s) => s.id === selectedService)))
         .sort((a, b) => a.name.localeCompare(b.name))
       : [];
 
@@ -572,7 +674,10 @@ export default function Operator() {
                       Selecione a Sala/Guichê
                     </label>
                   </div>
-                  <Select onValueChange={(value) => setSelectedRoom(parseInt(value))}>
+                  <Select
+                    value={selectedRoom?.toString() || ""}
+                    onValueChange={(value) => handleSelectRoom(parseInt(value))}
+                  >
                     <SelectTrigger className="relative h-12 text-sm border border-emerald-200/80 hover:border-emerald-400 focus:border-emerald-500 transition-all bg-white/60 pl-12 rounded-xl">
                       <DoorOpen className="absolute left-4 w-5 h-5 text-emerald-500" />
                       <SelectValue placeholder="Escolha seu guichê/sala" />
@@ -590,6 +695,7 @@ export default function Operator() {
             </CardContent>
           </Card>
         </div>
+        {alertModal}
       </div>
     );
   }
@@ -623,7 +729,7 @@ export default function Operator() {
               <div className="min-w-0">
                 <div className="flex flex-col md:flex-row items-center gap-1 md:gap-2">
                   <h1 className="text-base md:text-lg font-black text-slate-800 tracking-tight truncate">
-                    Painel Operador
+                    Painel Operador {getUserFullName() ? `- ${getUserFullName()}` : ''}
                   </h1>
                   {isConnected ? (
                     <div className="flex items-center gap-1 bg-emerald-500/10 text-emerald-600 px-2 py-0.5 rounded-full text-[8px] font-black border border-emerald-200 shadow-sm shrink-0 uppercase">
@@ -651,6 +757,7 @@ export default function Operator() {
                 variant="outline"
                 size="sm"
                 onClick={() => {
+                  if (selectedRoom) releaseRoom(selectedRoom);
                   setSelectedRoom(null);
                   setSelectedService(null);
                   setSelectedUnit(null);
@@ -785,6 +892,15 @@ export default function Operator() {
                         );
 
                       const canRecallTicket = currentTicket.status === "absent";
+                      let timeUntilRecall = 0;
+                      if (currentTicket.called_at) {
+                        const lastCalled = new Date(currentTicket.called_at).getTime();
+                        const diff = Date.now() - lastCalled;
+                        if (diff >= 0 && diff < 15000) {
+                          timeUntilRecall = Math.ceil((15000 - diff) / 1000);
+                        }
+                      }
+                      const isRecallDisabled = loading || timeUntilRecall > 0;
 
                       return (
                         <div className="h-full flex flex-col gap-2">
@@ -858,12 +974,14 @@ export default function Operator() {
                               {currentTicket.status === "called" && (
                                 <Button
                                   onClick={handleRecall}
-                                  disabled={loading}
+                                  disabled={isRecallDisabled}
                                   variant="outline"
                                   className="h-14 text-xs md:text-sm border border-blue-200 hover:border-blue-400 text-blue-700 font-black hover:bg-blue-50 bg-white/60 transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
                                 >
                                   <Phone className="w-5 h-5 shrink-0" />
-                                  <span className="truncate">Rechamar</span>
+                                  <span className="truncate">
+                                    {timeUntilRecall > 0 ? `Aguarde ${timeUntilRecall}s` : "Rechamar"}
+                                  </span>
                                 </Button>
                               )}
 
@@ -871,12 +989,14 @@ export default function Operator() {
                               {canRecallTicket && (
                                 <Button
                                   onClick={handleRecall}
-                                  disabled={loading}
+                                  disabled={isRecallDisabled}
                                   variant="outline"
                                   className="h-14 text-xs md:text-sm border border-indigo-200 hover:border-indigo-400 text-indigo-700 font-black hover:bg-indigo-50 bg-white/60 transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
                                 >
                                   <Phone className="w-5 h-5 shrink-0" />
-                                  <span className="truncate">Rechamar</span>
+                                  <span className="truncate">
+                                    {timeUntilRecall > 0 ? `Aguarde ${timeUntilRecall}s` : "Rechamar"}
+                                  </span>
                                 </Button>
                               )}
 

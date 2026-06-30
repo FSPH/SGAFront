@@ -31,10 +31,11 @@ export default function TotemSelection() {
 
   async function fetchUnits() {
     try {
-      const data = await apiClient<Unit[]>('/api/admin/units');
+      const data = await apiClient<Unit[]>('/api/admin/units', { skipAuthRedirect: true });
       setUnits(data);
     } catch (error) {
       console.error('Error fetching units:', error);
+      setUnits([]);
     } finally {
       setLoading(false);
     }
@@ -71,10 +72,11 @@ export default function TotemSelection() {
   const fetchTotems = async (unitId: number) => {
     setLoadingTotems(true);
     try {
-      const data = await apiClient<Totem[]>(`/api/admin/totems?unitId=${unitId}`);
+      const data = await apiClient<Totem[]>(`/api/admin/totems?unitId=${unitId}`, { skipAuthRedirect: true });
       setTotems(data);
     } catch (error) {
       console.error('Error fetching totems:', error);
+      setTotems([]);
     } finally {
       setLoadingTotems(false);
     }

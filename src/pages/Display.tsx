@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useParams } from "react-router";
-import { Volume2, Wifi, Users, Clock } from "lucide-react";
+import { Volume2, Wifi, Users, Clock, MonitorPlay } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { DisplayState, TicketType } from "@/shared/types";
 import { apiClient } from "@/lib/apiClient";
@@ -37,7 +37,7 @@ const formatYoutubeUrl = (url: string) => {
     origin = window.location.protocol + "//" + window.location.host;
   }
 
-  let baseUrl = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&controls=0&modestbranding=1&rel=0&enablejsapi=1&fs=0&iv_load_policy=3&vq=hd720`;
+  let baseUrl = `https://www.youtube.com/embed/${videoId}?autoplay=1&controls=0&modestbranding=1&rel=0&enablejsapi=1&fs=0&iv_load_policy=3&vq=hd720`;
   if (origin && origin.startsWith("http")) {
     baseUrl += `&origin=${encodeURIComponent(origin)}`;
   }
@@ -60,6 +60,12 @@ export default function Display() {
     icon: string;
   } | null>(null);
   const [currentVideoIndex, setCurrentVideoIndex] = useState(0);
+
+  // ---------- Queue Logic ----------
+  const [callQueue, setCallQueue] = useState<TicketType[]>([]);
+  const [activeCall, setActiveCall] = useState<TicketType | null>(null);
+  const [activeCallTimestamp, setActiveCallTimestamp] = useState<number | null>(null);
+  const seenCallsRef = useRef<Set<string>>(new Set());
 
   const isWebView = window.location.search.includes("webview=true");
 
@@ -182,6 +188,72 @@ export default function Display() {
     };
   }, [fetchState, isConnected]);
 
+  // ---------- Queue Processing ----------
+  const queueTimeoutRef = useRef<number | null>(null);
+
+  const isInitialLoadRef = useRef(true);
+
+  useEffect(() => {
+    if (!data) return;
+
+    const allRecentCalls = [];
+    if (data.currentCall) allRecentCalls.push(data.currentCall);
+    if (data.lastCalls && data.lastCalls.length > 0) {
+      allRecentCalls.push(...data.lastCalls);
+    }
+
+    if (isInitialLoadRef.current) {
+      isInitialLoadRef.current = false;
+      // Na carga inicial, marca todas as senhas que já vieram como "vistas" para não enfileirar velhas
+      allRecentCalls.forEach(call => {
+        const callId = `${call.id}_${call.called_at}`;
+        seenCallsRef.current.add(callId);
+      });
+      // Exibe a chamada mais recente na tela se existir
+      if (data.currentCall) {
+        setActiveCall(data.currentCall);
+      }
+      return;
+    }
+
+    // Não é carga inicial. Senhas novas devem ir para a fila!
+    const sortedCalls = allRecentCalls.sort((a, b) => {
+      const timeA = a.called_at ? new Date(a.called_at).getTime() : 0;
+      const timeB = b.called_at ? new Date(b.called_at).getTime() : 0;
+      return timeA - timeB; // Mais antigas primeiro
+    });
+
+    const newQueueItems: TicketType[] = [];
+    for (const call of sortedCalls) {
+      const callId = `${call.id}_${call.called_at}`;
+      if (!seenCallsRef.current.has(callId)) {
+        seenCallsRef.current.add(callId);
+        newQueueItems.push(call);
+      }
+    }
+
+    if (newQueueItems.length > 0) {
+      setCallQueue(prev => [...prev, ...newQueueItems]);
+    }
+  }, [data]);
+
+  // Processador da fila que não depende de `currentTime`
+  useEffect(() => {
+    if (callQueue.length > 0 && activeCallTimestamp === null) {
+      const nextCall = callQueue[0];
+
+      setActiveCall(nextCall);
+      setActiveCallTimestamp(Date.now());
+      setCallQueue(prev => prev.slice(1));
+
+      // Limpa a chamada ativa após 15 segundos para liberar a próxima
+      if (queueTimeoutRef.current) window.clearTimeout(queueTimeoutRef.current);
+      queueTimeoutRef.current = window.setTimeout(() => {
+        setActiveCallTimestamp(null);
+      }, 15000);
+    }
+  }, [callQueue, activeCallTimestamp]);
+
   const recent = useMemo(() => data?.lastCalls || data?.recent || [], [data]);
   const historyKey = `sga_display_history_${panelId || "default"}`;
 
@@ -239,7 +311,7 @@ export default function Display() {
     return () => window.speechSynthesis?.removeEventListener("voiceschanged", loadVoices);
   }, []);
 
-  function speak(ticket: TicketType) {
+  const speak = useCallback((ticket: TicketType | any) => {
     let text = `Senha ${ticket.ticket_number}.`;
     if (ticket.customer_name) text += ` ${ticket.customer_name}.`;
     text += ` Dirija-se ${ticket.room_type === "guiche" ? "ao" : "à"} ${ticket.room_name || "recepção"}.`;
@@ -267,11 +339,11 @@ export default function Display() {
       utterance.rate = 0.88;
       window.speechSynthesis.speak(utterance);
     }, 1400);
-  }
+  }, []);
 
   useEffect(() => {
-    if (!data?.currentCall || !audioEnabled) return;
-    const call = data.currentCall;
+    if (!activeCall || !audioEnabled) return;
+    const call = activeCall;
     const lastSpokenKey = `sga_last_spoken_${call.id}`;
     const lastSpokenTime = localStorage.getItem(lastSpokenKey);
     if (call.called_at !== lastSpokenTime) {
@@ -279,7 +351,7 @@ export default function Display() {
       localStorage.setItem(lastSpokenKey, call.called_at || "");
       setSpokenId(call.id);
     }
-  }, [data?.currentCall, audioEnabled]);
+  }, [activeCall, audioEnabled, speak]);
 
   // ---------- Loading / Error ----------
   if (loading) {
@@ -308,7 +380,22 @@ export default function Display() {
     );
   }
 
-  const current = data?.currentCall;
+  let activeCallFresh = activeCall;
+  if (activeCall) {
+    const fresh = data?.lastCalls?.find(t => t.id === activeCall.id) || (data?.currentCall?.id === activeCall.id ? data?.currentCall : null);
+    if (fresh) {
+      activeCallFresh = { ...activeCall, ...fresh };
+    }
+  }
+
+  const isFinished = activeCallFresh
+    ? ["finished", "finalizado", "atendido", "absent", "ausente", "concluido", "unfit"].includes(activeCallFresh.status?.toLowerCase() || "")
+    || (activeCallFresh as any).is_finished
+    || (activeCallFresh as any).concluido
+    || (activeCallFresh as any).atendido
+    : false;
+
+  const current = (activeCallFresh && !isFinished) ? activeCallFresh : data?.currentCall;
   const next = data?.nextCalls || [];
   const media = data?.media;
 
@@ -352,9 +439,11 @@ export default function Display() {
   const displayHistory: (TicketType | null)[] = [...historyItems];
   while (displayHistory.length < 4) displayHistory.push(null);
 
-  const isCalling = current
-    ? (currentTime.getTime() - new Date(current.called_at || new Date()).getTime()) / 1000 < 15
-    : false;
+  const isCalling = activeCallTimestamp !== null
+    ? true
+    : current
+      ? (currentTime.getTime() - new Date(current.called_at || new Date()).getTime()) / 1000 < 15
+      : false;
 
   // ---------- Render ----------
   return (
@@ -393,7 +482,7 @@ export default function Display() {
                     ref={iframeRef}
                     key="youtube-player"
                     className="absolute inset-0 border-0 bg-transparent"
-                    src={formatYoutubeUrl(media.url)}
+                    src={`${formatYoutubeUrl(media.url)}&mute=${(!audioEnabled || !media.playMediaAudio) ? 1 : 0}`}
                     title="Media Player"
                     allow="autoplay; encrypted-media"
                     referrerPolicy="strict-origin-when-cross-origin"
@@ -415,7 +504,7 @@ export default function Display() {
                         key={`local-video-${currentVideoIndex}`}
                         src={activeSrc}
                         className="absolute inset-0 object-cover bg-black"
-                        autoPlay muted playsInline controls={false} preload="auto"
+                        autoPlay muted={!audioEnabled || !media.playMediaAudio} playsInline controls={false} preload="auto"
                         style={{ width: "100%", height: "100%" }}
                         onEnded={(e) => {
                           if (videoList.length > 1) {
@@ -531,17 +620,14 @@ export default function Display() {
                   </div>
                 </>
               ) : (
-                <div className="text-center text-slate-400 flex flex-col items-center justify-center h-full p-6">
-                  <Users className="w-12 h-12 text-slate-300 mb-3 opacity-60 animate-pulse" />
-                  <h2 className="font-black mb-1 uppercase tracking-tighter opacity-60 text-slate-400" style={{ fontSize: "clamp(1rem, 2vw, 1.5rem)" }}>
-                    Aguarde sua vez
-                  </h2>
-                  <p className="font-black uppercase tracking-[0.2em] opacity-40 text-slate-400" style={{ fontSize: "clamp(8px, 0.7vw, 10px)" }}>
-                    Sistema de Atendimento
-                  </p>
+                <div className="text-center text-slate-200">
+                  <h2 className="text-2xl md:text-5xl font-black mb-3 uppercase tracking-tighter opacity-40">Aguarde sua vez</h2>
+                  <p className="text-sm md:text-lg font-black uppercase tracking-[0.3em] opacity-30">Sistema de Atendimento</p>
                 </div>
               )}
             </div>
+
+
           </div>
         </div>
 
@@ -656,6 +742,17 @@ export default function Display() {
           <button
             onClick={() => {
               setAudioEnabled(true);
+              // Test speech and mp3 to "wake up" the engine and test volume
+              const testChime = new Audio('/chamada.mp3');
+              testChime.play().catch(() => { });
+
+              if ('speechSynthesis' in window) {
+                setTimeout(() => {
+                  const utterance = new SpeechSynthesisUtterance("Sistema pronto");
+                  utterance.volume = 0; // Silent test
+                  window.speechSynthesis.speak(utterance);
+                }, 1500);
+              }
               const utterance = new SpeechSynthesisUtterance("");
               window.speechSynthesis.speak(utterance);
             }}
@@ -669,9 +766,31 @@ export default function Display() {
       <style dangerouslySetInnerHTML={{
         __html: `
         :root {
-          --ticket-font-size: ${isWebView ? "clamp(2.5rem, 6vw, 5rem)" : "clamp(2.4rem, 6vw, 4.8rem)"};
-          --room-font-size:   ${isWebView ? "clamp(1.1rem, 2.5vw, 2rem)" : "clamp(1rem, 2.2vw, 1.8rem)"};
+          --ticket-font-size: clamp(3rem, 10vw, 8rem);
+          --room-font-size: clamp(1.5rem, 4vw, 3.5rem);
+          --header-height: clamp(60px, 10vh, 100px);
         }
+
+        @media (min-width: 1921px) {
+          :root { font-size: 22px; }
+        }
+        
+        @media (min-width: 3841px) {
+          :root { font-size: 32px; }
+        }
+
+        @media (max-width: 1024px) and (orientation: portrait) {
+          .display-grid { grid-template-columns: 1fr !important; overflow-y: auto !important; }
+          .left-panel { height: auto !important; min-height: 80vh; }
+          .right-panel { height: auto !important; }
+        }
+
+        @media (max-width: 640px) {
+          :root { font-size: 14px; }
+          .p-4 { padding: 0.75rem; }
+          .gap-4 { gap: 0.75rem; }
+        }
+
         .animate-call {
           animation: call-ping 2s cubic-bezier(0,0,0.2,1) infinite;
         }

@@ -1,25 +1,123 @@
-import { Link, useLocation } from "react-router";
-import { Home, LayoutDashboard, UserCircle, Menu, X, Zap } from "lucide-react";
-import { useState } from "react";
-import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
-import sgaLogo from "@/asssets/logos/logo-sga.png";
+import { Link, useLocation } from 'react-router'
+import { Home, LayoutDashboard, UserCircle, Menu, X, Zap, LogOut } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { syncPermissions } from '@/utils/authPermissions'
+import { readKey, clearSessionCache } from '@/utils/storage'
+import { logoutRedirect } from '@/utils/authHelpers'
+import sgaLogo from '@/asssets/logos/logo-sga.png'
+
+type NavLinkItem = {
+  to: string
+  label: string
+  icon: typeof Home
+}
+
+function normalizeRoute(route: string) {
+  const normalized = route.trim().toLowerCase();
+  if (!normalized || normalized === '/') return '/';
+  return normalized.replace(/\/+$/, '');
+}
+
+function routeMatchesPermission(route: string, permission: string) {
+  const normalizedRoute = normalizeRoute(route);
+  const normalizedPermission = normalizeRoute(permission);
+
+  if (normalizedRoute === '/') return true;
+  return normalizedPermission === normalizedRoute || normalizedPermission.startsWith(`${normalizedRoute}/`);
+}
+
+function normalizePermissionList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+
+  return value
+    .map((item) => {
+      if (typeof item === 'string') return item;
+
+      if (item && typeof item === 'object') {
+        const candidate = (item as { path?: unknown; link?: unknown }).path ?? (item as { link?: unknown }).link;
+        if (typeof candidate === 'string') {
+          return candidate;
+        }
+      }
+
+      return null;
+    })
+    .filter((item): item is string => Boolean(item))
+    .map(normalizeRoute);
+}
 
 export function Navbar() {
-  const location = useLocation();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const location = useLocation()
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [permissions, setPermissions] = useState<string[]>(() => normalizePermissionList(readKey('_nav_m')))
+  const [permissionsLoaded, setPermissionsLoaded] = useState(() => permissions.length > 0)
 
-  const navLinks = [
-    { to: "/", label: "Início", icon: Home },
-    { to: "/quick-access", label: "Acesso Rápido", icon: Zap },
-    { to: "/admin", label: "Administração", icon: LayoutDashboard },
-    { to: "/operator", label: "Operador", icon: UserCircle },
-  ];
+  const navLinks: NavLinkItem[] = [
+    { to: '/', label: 'Início', icon: Home },
+    { to: '/quick-access', label: 'Acesso Rápido', icon: Zap },
+    { to: '/admin', label: 'Administração', icon: LayoutDashboard },
+    { to: '/operator', label: 'Operador', icon: UserCircle },
+  ]
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadPermissions() {
+      if (permissions.length === 0) {
+        const cachedPermissions = normalizePermissionList(readKey('_nav_m'))
+        if (cachedPermissions.length > 0) {
+          if (!cancelled) {
+            setPermissions(cachedPermissions)
+            setPermissionsLoaded(true)
+          }
+          return
+        }
+
+        try {
+          const syncedPermissions = await syncPermissions(false)
+          if (!cancelled) {
+            setPermissions(normalizePermissionList(syncedPermissions))
+          }
+        } catch (error) {
+          console.warn('Navbar: failed to load permissions', error)
+        }
+      }
+
+      if (!cancelled) {
+        setPermissionsLoaded(true)
+      }
+    }
+
+    void loadPermissions()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const visibleNavLinks = useMemo(() => {
+    if (!permissionsLoaded) {
+      return navLinks.filter((link) => normalizeRoute(link.to) === '/')
+    }
+
+    return navLinks.filter((link) => {
+      const route = normalizeRoute(link.to)
+      if (route === '/') return true
+
+      return permissions.some((permission) => routeMatchesPermission(route, permission))
+    })
+  }, [permissions, permissionsLoaded])
 
   const isActive = (path: string) => {
-    if (path === "/") return location.pathname === "/";
-    return location.pathname.startsWith(path);
-  };
+    if (path === '/') return location.pathname === '/'
+    return location.pathname.startsWith(path)
+  }
+
+  const handleLogout = () => {
+    logoutRedirect();
+  }
 
   return (
     <>
@@ -45,7 +143,7 @@ export function Navbar() {
 
         <div className="flex-1 overflow-y-auto px-4 py-8 custom-scrollbar">
           <div className="space-y-2">
-            {navLinks.map((link) => {
+            {visibleNavLinks.map((link) => {
               const Icon = link.icon;
               const active = isActive(link.to);
               return (
@@ -72,8 +170,17 @@ export function Navbar() {
           </div>
         </div>
 
-        <div className="border-t border-slate-200/50 px-4 py-4 text-[10px] text-slate-400 font-bold uppercase tracking-widest text-center bg-slate-50/30">
-          Desenvolvido pela Alltech Sistemas
+        <div className="border-t border-slate-200/50 p-4 bg-slate-50/30">
+          <button
+            onClick={handleLogout}
+            className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-100 hover:text-red-700"
+          >
+            <LogOut className="h-4 w-4" />
+            Sair do Sistema
+          </button>
+          <div className="text-[10px] text-slate-400 font-bold uppercase tracking-widest text-center">
+            Desenvolvido pela Alltech Sistemas
+          </div>
         </div>
       </aside>
 
@@ -115,7 +222,7 @@ export function Navbar() {
               <span className="text-lg font-bold text-slate-800">Menu</span>
             </div>
             <div className="flex flex-col gap-2 p-4 flex-1">
-              {navLinks.map((link) => {
+              {visibleNavLinks.map((link) => {
                 const Icon = link.icon;
                 const active = isActive(link.to);
                 return (
@@ -135,6 +242,16 @@ export function Navbar() {
                   </Link>
                 );
               })}
+            </div>
+            
+            <div className="border-t border-slate-200/50 p-4 bg-slate-50/30">
+              <button
+                onClick={handleLogout}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-600 transition-colors hover:bg-red-100 hover:text-red-700"
+              >
+                <LogOut className="h-5 w-5" />
+                Sair do Sistema
+              </button>
             </div>
           </div>
         </div>

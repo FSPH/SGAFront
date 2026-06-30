@@ -10,25 +10,118 @@ import TicketViewPage from "@/pages/TicketView";
 import AdminTotemsPage from "@/pages/AdminTotems";
 import QuickAccessPage from "@/pages/QuickAccess";
 import TotemSelectionPage from "@/pages/TotemSelection";
+import ForbiddenPage from "@/pages/Forbidden";
 
 import { ErrorBoundary } from "@/core/ErrorBoundary";
+import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { restoreSession } from '@/utils/authHelpers';
+import { syncPermissions } from '@/utils/authPermissions';
+import { useSessionManager } from '@/shared/composables/useSessionManager';
+import { readKey } from '@/utils/storage';
+import { Navigate, useLocation } from 'react-router';
+
+function normalizeRoute(route: string) {
+  const normalized = route.trim().toLowerCase();
+  if (!normalized || normalized === '/') return '/';
+  return normalized.replace(/\/+$/, '');
+}
+
+function routeMatchesPermission(route: string, permission: string) {
+  const normalizedRoute = normalizeRoute(route);
+  const normalizedPermission = normalizeRoute(permission);
+
+  if (normalizedRoute === '/') return true;
+  return normalizedPermission === normalizedRoute || normalizedPermission.startsWith(`${normalizedRoute}/`);
+}
+
+function hasRoutePermission(pathname: string) {
+  const permissions = readKey('_nav_m');
+  if (!Array.isArray(permissions) || permissions.length === 0) {
+    return false;
+  }
+
+  const pathnamesToCheck = [pathname];
+  if (pathname === '/operator') pathnamesToCheck.push('/operador');
+  if (pathname === '/admin') pathnamesToCheck.push('/administrador');
+  if (pathname === '/workflows') pathnamesToCheck.push('/fluxos');
+  if (pathname === '/quick-access') pathnamesToCheck.push('/acesso-rapido');
+
+  return permissions.some((permission) => 
+    typeof permission === 'string' && 
+    pathnamesToCheck.some(p => routeMatchesPermission(p, permission))
+  );
+}
+
+function ProtectedRoute({ children, requiredPath }: { children: ReactNode; requiredPath: string }) {
+  const location = useLocation();
+  const upf = readKey('_upf');
+
+  if (!upf) {
+    const login = import.meta.env.VITE_API_SA || '/';
+    window.location.href = login as string;
+    return null;
+  }
+
+  if (!hasRoutePermission(requiredPath)) {
+    return <Navigate to="/403" replace state={{ from: location.pathname }} />;
+  }
+
+  return <>{children}</>;
+}
 
 export default function App() {
+  const [ready, setReady] = useState(false);
+
+  useSessionManager();
+
+  useEffect(() => {
+    (async () => {
+    const publicPrefixes = ['/display', '/totem', '/admin/totems', '/ticket'];
+      const path = window.location.pathname || '/';
+      const isPublic = publicPrefixes.some(p => path === p || path.startsWith(p + '/'));
+
+      if (isPublic) {
+        // allow rendering public routes immediately and try restoring session in background
+        setReady(true);
+        return;
+      }
+
+      const ok = await restoreSession();
+      if (ok) {
+        try { await syncPermissions(true); } catch (e) { /* ignore */ }
+      } else {
+        const login = import.meta.env.VITE_API_SA || '/';
+        window.location.href = login as string;
+        return;
+      }
+
+      setReady(true);
+    })();
+  }, []);
+
+  if (!ready) {
+    return (
+      <div className="w-screen h-screen flex items-center justify-center">Carregando...</div>
+    );
+  }
+
   return (
     <ErrorBoundary>
       <Router>
         <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/quick-access" element={<QuickAccessPage />} />
-          <Route path="/totem-selection" element={<TotemSelectionPage />} />
+          <Route path="/403" element={<ForbiddenPage />} />
+          <Route path="/" element={<ProtectedRoute requiredPath="/"><HomePage /></ProtectedRoute>} />
+          <Route path="/quick-access" element={<ProtectedRoute requiredPath="/quick-access"><QuickAccessPage /></ProtectedRoute>} />
+          <Route path="/totem-selection" element={<ProtectedRoute requiredPath="/totem-selection"><TotemSelectionPage /></ProtectedRoute>} />
           <Route path="/totem" element={<TotemPage />} />
           <Route path="/totem/:unitId" element={<TotemPage />} />
           <Route path="/display" element={<DisplayPanelsListPage />} />
           <Route path="/display/:panelId" element={<DisplayPage />} />
-          <Route path="/operator" element={<OperatorPage />} />
-          <Route path="/admin" element={<AdminPage />} />
+          <Route path="/operator" element={<ProtectedRoute requiredPath="/operator"><OperatorPage /></ProtectedRoute>} />
+          <Route path="/admin" element={<ProtectedRoute requiredPath="/admin"><AdminPage /></ProtectedRoute>} />
           <Route path="/admin/totems" element={<AdminTotemsPage />} />
-          <Route path="/workflows" element={<WorkflowManagerPage />} />
+          <Route path="/workflows" element={<ProtectedRoute requiredPath="/workflows"><WorkflowManagerPage /></ProtectedRoute>} />
           <Route path="/ticket/:ticketId" element={<TicketViewPage />} />
         </Routes>
       </Router>

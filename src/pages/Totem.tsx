@@ -199,12 +199,21 @@ export default function Totem() {
 
   async function fetchTotem(id: number) {
     try {
-      const data = await apiClient<Totem>(`/api/admin/totems/${id}`);
+      const data = await apiClient<Totem>(`/api/admin/totems/${id}`, { skipAuthRedirect: true });
       setTotem(data);
     } catch (error) {
       console.error('Error fetching totem:', error);
     }
   }
+
+  const fetchPriorityTypes = async () => {
+    try {
+      const data = await apiClient<PriorityType[]>('/api/admin/priority-types', { skipAuthRedirect: true });
+      setPriorityTypes(data);
+    } catch (error) {
+      console.error('Error fetching priority types:', error);
+    }
+  };
 
   // ── Dispara a impressão assim que o portal de impressão for montado ──
   useEffect(() => {
@@ -281,14 +290,6 @@ export default function Totem() {
     }
   }
 
-  async function fetchPriorityTypes() {
-    try {
-      const data = await apiClient<PriorityType[]>('/api/admin/priority-types');
-      setPriorityTypes(data);
-    } catch (error) {
-      console.error('Error fetching priority types:', error);
-    }
-  }
 
   const handleGenerateTicket = async (nameOverride?: string) => {
     if (!selectedService || selectedService.id === undefined || selectedPriority === null) return;

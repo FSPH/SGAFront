@@ -64,6 +64,7 @@ const DEFAULT_FORM = {
   service_id: null as number | null,
   media_type: 'youtube',
   media_url: 'https://www.youtube.com/embed/jfKfPfyJRdk?autoplay=1&mute=1&loop=1&playlist=jfKfPfyJRdk&controls=0&modestbranding=1',
+  play_media_audio: false,
   priority_text_1: 'Pessoas idosas (60 anos ou mais)',
   priority_text_2: 'Gestantes e lactantes',
   priority_text_3: 'Pessoas com deficiência',
@@ -86,19 +87,25 @@ export default function AdminDisplayPanels() {
   const { data: panelsData, refetch: refetchPanels } = useFetch<DisplayPanel[]>('/api/admin/display-panels');
   const { data: servicesData } = useFetch<Service[]>('/api/admin/services');
   const { data: roomsData } = useFetch<Room[]>('/api/admin/rooms');
+  const { data: videosData, refetch: refetchVideos } = useFetch<{url: string, name: string}[]>('/api/admin/display-panels/videos/list');
 
   const panels = panelsData || [];
   const services = servicesData || [];
   const rooms = roomsData || [];
 
   const [openDialog, setOpenDialog] = useState(false);
+  const [openGallery, setOpenGallery] = useState(false);
   const [editingPanel, setEditingPanel] = useState<DisplayPanel | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const { confirm, showAlert, alertModal } = useAlert();
   const [formData, setFormData] = useState({ ...DEFAULT_FORM });
+  const [videoFile, setVideoFile] = useState<File | null>(null);
 
   useWebSocket((message) => {
-    if (message.type === 'display_panels_updated') refetchPanels();
+    if (message.type === 'display_panels_updated') {
+      refetchPanels();
+      refetchVideos();
+    }
   });
 
   const handleOpenDialog = (panel?: DisplayPanel) => {
@@ -119,6 +126,7 @@ export default function AdminDisplayPanels() {
           service_id: panel.service_id,
           media_type: panel.media_type,
           media_url: panel.media_url,
+          play_media_audio: (panel as any).play_media_audio || false,
           service_ids: panel.service_ids || [],
           room_ids: panel.room_ids || [],
         });
@@ -128,6 +136,7 @@ export default function AdminDisplayPanels() {
           service_id: panel.service_id,
           media_type: panel.media_type,
           media_url: panel.media_url,
+          play_media_audio: (panel as any).play_media_audio || false,
           priority_text_1: panel.priority_text_1,
           priority_text_2: panel.priority_text_2,
           priority_text_3: panel.priority_text_3,
@@ -144,16 +153,34 @@ export default function AdminDisplayPanels() {
       setEditingPanel(null);
       setFormData({ ...DEFAULT_FORM });
     }
+    setVideoFile(null);
     setOpenDialog(true);
   };
 
   const handleSave = async () => {
     try {
+      let panelId = editingPanel?.id;
+
       if (editingPanel) {
         await apiClient(`/api/admin/display-panels/${editingPanel.id}`, { method: 'PUT', body: JSON.stringify(formData) });
       } else {
-        await apiClient('/api/admin/display-panels', { method: 'POST', body: JSON.stringify(formData) });
+        const response = await apiClient('/api/admin/display-panels', { method: 'POST', body: JSON.stringify(formData) }) as any;
+        panelId = response.id;
       }
+
+      if (videoFile && panelId && formData.media_type === 'video') {
+        const uploadFormData = new FormData();
+        uploadFormData.append('video', videoFile);
+        
+        await fetch(`/api/admin/display-panels/${panelId}/upload-video`, {
+          method: 'POST',
+          body: uploadFormData,
+          headers: {
+            'Authorization': `Bearer ${localStorage.getItem('token')}`
+          }
+        });
+      }
+
       setOpenDialog(false);
       refetchPanels();
     } catch (error) {
@@ -428,20 +455,60 @@ export default function AdminDisplayPanels() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">URL da Mídia</Label>
-                <Textarea 
-                  value={formData.media_url || ''} 
-                  onChange={(e) => setFormData({ ...formData, media_url: e.target.value })} 
-                  placeholder={
-                    formData.media_type === 'youtube' 
-                      ? 'https://www.youtube.com/embed/VIDEO_ID?autoplay=1&mute=1' 
-                      : formData.media_type === 'video' 
-                      ? '/video1.mp4\n/video2.mp4' 
-                      : 'https://exemplo.com/imagem.jpg'
-                  } 
-                  rows={4} 
-                  className="font-mono text-sm rounded-xl border-slate-200 bg-slate-50" 
-                />
+                <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Mídia do Painel</Label>
+                {formData.media_type === 'video' ? (
+                  <div className="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <div>
+                      <Label className="text-xs font-bold text-slate-500 mb-1 block">Fazer Upload de Vídeo</Label>
+                      <Input 
+                        type="file" 
+                        accept="video/*" 
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) setVideoFile(file);
+                        }}
+                        className="bg-white"
+                      />
+                      {videoFile && <p className="text-[10px] text-emerald-600 font-bold mt-1">✓ {videoFile.name} selecionado para upload.</p>}
+                    </div>
+                    {videosData && videosData.length > 0 && (
+                      <div>
+                        <Label className="text-xs font-bold text-slate-500 mb-1 block">Galeria de Vídeos</Label>
+                        <button 
+                          type="button"
+                          onClick={() => setOpenGallery(true)}
+                          className="w-full h-10 rounded-xl bg-sky-50 border border-sky-200 text-sky-700 text-xs font-bold flex items-center justify-center gap-2 hover:bg-sky-100 transition-colors"
+                        >
+                          <Video className="w-4 h-4" />
+                          Abrir Galeria para Selecionar Vídeo e Pré-visualizar
+                        </button>
+                      </div>
+                    )}
+                    <div>
+                      <Label className="text-xs font-bold text-slate-500 mb-1 block">URLs configuradas (uma por linha)</Label>
+                      <Textarea 
+                        value={formData.media_url || ''} 
+                        onChange={(e) => setFormData({ ...formData, media_url: e.target.value })} 
+                        placeholder="/video1.mp4\n/video2.mp4"
+                        rows={2} 
+                        className="font-mono text-xs rounded-xl bg-white" 
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <Textarea 
+                    value={formData.media_url || ''} 
+                    onChange={(e) => setFormData({ ...formData, media_url: e.target.value })} 
+                    placeholder={
+                      formData.media_type === 'youtube' 
+                        ? 'https://www.youtube.com/embed/VIDEO_ID?autoplay=1&mute=1' 
+                        : 'https://exemplo.com/imagem.jpg'
+                    } 
+                    rows={4} 
+                    className="font-mono text-sm rounded-xl border-slate-200 bg-slate-50" 
+                  />
+                )}
+                
                 {formData.media_type === 'youtube' && (
                   <div className="bg-sky-50 border border-sky-200 rounded-xl p-4 space-y-1.5">
                     <p className="text-xs font-black text-sky-800 uppercase tracking-wide">💡 Dica YouTube</p>
@@ -461,6 +528,20 @@ export default function AdminDisplayPanels() {
                     </ul>
                   </div>
                 )}
+              </div>
+              <div className="space-y-2 border-t pt-4">
+                <label className="flex items-center gap-2 p-3 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 cursor-pointer select-none transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={formData.play_media_audio}
+                    onChange={(e) => setFormData({ ...formData, play_media_audio: e.target.checked })}
+                    className="rounded text-sky-600 focus:ring-sky-500 w-5 h-5 border-slate-300"
+                  />
+                  <div>
+                    <div className="text-sm font-bold text-slate-700">Ativar Áudio da Mídia</div>
+                    <div className="text-xs font-medium text-slate-500">Permitir que o vídeo reproduza som por padrão</div>
+                  </div>
+                </label>
               </div>
             </TabsContent>
 
@@ -508,6 +589,43 @@ export default function AdminDisplayPanels() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Dialog open={openGallery} onOpenChange={setOpenGallery}>
+        <DialogContent className="max-w-4xl bg-slate-50 border-slate-200">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-black text-slate-800">Galeria de Vídeos</DialogTitle>
+            <DialogDescription className="text-sm text-slate-500 font-medium">Selecione um vídeo para adicionar à lista de reprodução deste painel.</DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-4 max-h-[60vh] overflow-y-auto p-2">
+            {videosData?.map((v, idx) => (
+              <div key={idx} className="bg-black rounded-xl overflow-hidden shadow-sm hover:shadow-lg transition-all group relative flex flex-col h-48 ring-1 ring-slate-200 hover:ring-sky-400">
+                <video src={v.url} controls preload="metadata" className="w-full h-full object-cover opacity-75 group-hover:opacity-100 transition-opacity" />
+                <div className="absolute top-0 left-0 w-full p-3 bg-gradient-to-b from-black/80 to-transparent pointer-events-none">
+                  <p className="text-xs font-bold text-white truncate drop-shadow-md" title={v.name}>{v.name}</p>
+                </div>
+                <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                   <Button size="sm" className="bg-sky-500 hover:bg-sky-600 text-white font-bold shadow-xl pointer-events-auto scale-90 group-hover:scale-100 transition-transform" onClick={() => {
+                      const currentUrls = formData.media_url ? formData.media_url.split('\n').filter(Boolean) : [];
+                      if (!currentUrls.includes(v.url)) {
+                        setFormData({ ...formData, media_url: currentUrls.length > 0 ? `${formData.media_url}\n${v.url}` : v.url });
+                        setOpenGallery(false);
+                      }
+                   }}>
+                     <Check className="w-4 h-4 mr-2" /> Selecionar Vídeo
+                   </Button>
+                </div>
+              </div>
+            ))}
+            {(!videosData || videosData.length === 0) && (
+              <div className="col-span-full py-16 text-center text-slate-400 font-medium text-sm flex flex-col items-center gap-3">
+                 <Video className="w-12 h-12 text-slate-300" />
+                 Nenhum vídeo encontrado na galeria.<br/>Faça o upload do seu primeiro vídeo na tela anterior.
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {alertModal}
     </div>
   );

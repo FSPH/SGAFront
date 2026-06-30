@@ -1,0 +1,156 @@
+import { readKey, storeKey, removeKey, clearSessionCache } from './storage';
+
+const APP_ID = 9;
+
+function parseJwtPayload(token: string) {
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) return null;
+    const payload = parts[1];
+    const json = JSON.parse(decodeURIComponent(escape(atob(payload))));
+    return json;
+  } catch (e) {
+    console.error('parseJwtPayload failed', e);
+    return null;
+  }
+}
+
+function mergeGroupsIfSameUser(currentUpf: any, newData: any) {
+  if (!currentUpf || !newData) return newData;
+  const currentId = currentUpf?.user?.id ?? currentUpf?.id;
+  const newId = newData?.user?.id ?? newData?.id;
+
+  if (currentId !== newId) return newData;
+
+  const finalData = { ...newData };
+
+  const preserveKeys = (source: any, target: any, keys: string[]) => {
+    if (!source || !target) return;
+    for (const key of keys) {
+      if (source[key] !== undefined && (target[key] === undefined || (Array.isArray(target[key]) && target[key].length === 0))) {
+        target[key] = source[key];
+      }
+    }
+  };
+
+  const groupKeys = [
+    'groups', 'groups_ids', 'groupsIds', 'group_ids', 'groupIds', 
+    'id_group', 'group_id', 'idGroup', 'id_grupo', 'grupo_id'
+  ];
+
+  preserveKeys(currentUpf, finalData, groupKeys);
+
+  if (currentUpf.user) {
+    if (!finalData.user) {
+      finalData.user = {};
+    } else {
+      finalData.user = { ...finalData.user };
+    }
+    preserveKeys(currentUpf.user, finalData.user, groupKeys);
+  }
+
+  return finalData;
+}
+
+export async function restoreSession(): Promise<boolean> {
+  // 1) token from URL
+  const params = new URLSearchParams(window.location.search);
+  const token = params.get('token');
+  if (token) {
+    try {
+      const payload = parseJwtPayload(token);
+      if (payload) {
+        const currentUpf = readKey('_upf') as any;
+        const currentId = currentUpf?.user?.id ?? currentUpf?.id;
+        const newId = payload?.user?.id ?? payload?.id;
+
+        if (currentUpf && currentId !== newId) {
+          removeKey('_nav_m');
+          removeKey('_u_apps');
+        } else if (!currentUpf) {
+          // Se não havia sessão anterior, garanta que o cache esteja limpo
+          removeKey('_nav_m');
+          removeKey('_u_apps');
+        }
+
+        const mergedPayload = mergeGroupsIfSameUser(currentUpf, payload);
+        storeKey('_upf', mergedPayload);
+        storeKey('_uln', mergedPayload.displayName || mergedPayload.name || mergedPayload.username || '');
+        // remove token from URL
+        params.delete('token');
+        const newUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
+        window.history.replaceState({}, '', newUrl);
+        return true;
+      }
+    } catch (e) {
+      console.error('restoreSession token flow failed', e);
+    }
+  }
+
+  // 2) cached session
+  const cached = readKey('_upf');
+  if (cached) return true;
+
+  // 3) validate with backend (/auth/validar)
+  try {
+    const base = import.meta.env.VITE_API_AUTH || import.meta.env.VITE_API_BASE || '';
+    const res = await fetch(`${base.replace(/\/$/, '')}/auth/validar`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    });
+    if (res.ok) {
+      const data = await res.json();
+
+      const currentUpf = readKey('_upf') as any;
+      const currentId = currentUpf?.user?.id ?? currentUpf?.id;
+      const newId = data?.user?.id ?? data?.id;
+
+      if (currentUpf && currentId !== newId) {
+        removeKey('_nav_m');
+        removeKey('_u_apps');
+      }
+
+      const mergedData = mergeGroupsIfSameUser(currentUpf, data);
+      storeKey('_upf', mergedData);
+      storeKey('_uln', mergedData.displayName || mergedData.name || mergedData.username || '');
+      return true;
+    }
+    return false;
+  } catch (e) {
+    console.error('restoreSession validate failed', e);
+    return false;
+  }
+}
+
+export function logoutRedirect() {
+  clearSessionCache();
+  // attempt server logout
+  try {
+    const base = import.meta.env.VITE_API_AUTH || import.meta.env.VITE_API_BASE || '';
+    fetch(`${base.replace(/\/$/, '')}/apiauth/logout`, { method: 'POST', credentials: 'include' })
+      .catch(() => { });
+  } catch (e) {
+    // ignore
+  }
+  const login = import.meta.env.VITE_API_SA || '/';
+  window.location.href = login as string;
+}
+
+export function getUserId(): number | null {
+  const userProfile = readKey('_upf') as any;
+  if (userProfile && userProfile.user && typeof userProfile.user.id === 'number') {
+    return userProfile.user.id;
+  }
+  return null;
+}
+
+export function getUserFullName(): string {
+  const userProfile = readKey('_upf') as any;
+  if (userProfile && userProfile.user && typeof userProfile.user.fullname === 'string') {
+    return userProfile.user.fullname;
+  }
+  return '';
+}
+
+export { parseJwtPayload, APP_ID };

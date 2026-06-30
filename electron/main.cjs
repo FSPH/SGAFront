@@ -19,7 +19,7 @@ function createWindow() {
 
   // URL Padrão: A porta 5173 é o ambiente de dev do Vite local.
   // Em produção, você pode alterar para o IP da sua rede (ex: http://192.168.0.100/totem)
-  const url = process.env.TOTEM_URL || 'http://172.23.84.109:5173/totem-selection';
+  const url = process.env.TOTEM_URL || 'http://172.23.84.87:5173/totem-selection';
   
   mainWindow.loadURL(url);
 
