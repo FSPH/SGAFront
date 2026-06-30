@@ -15,6 +15,43 @@ function parseJwtPayload(token: string) {
   }
 }
 
+function mergeGroupsIfSameUser(currentUpf: any, newData: any) {
+  if (!currentUpf || !newData) return newData;
+  const currentId = currentUpf?.user?.id ?? currentUpf?.id;
+  const newId = newData?.user?.id ?? newData?.id;
+
+  if (currentId !== newId) return newData;
+
+  const finalData = { ...newData };
+
+  const preserveKeys = (source: any, target: any, keys: string[]) => {
+    if (!source || !target) return;
+    for (const key of keys) {
+      if (source[key] !== undefined && (target[key] === undefined || (Array.isArray(target[key]) && target[key].length === 0))) {
+        target[key] = source[key];
+      }
+    }
+  };
+
+  const groupKeys = [
+    'groups', 'groups_ids', 'groupsIds', 'group_ids', 'groupIds', 
+    'id_group', 'group_id', 'idGroup', 'id_grupo', 'grupo_id'
+  ];
+
+  preserveKeys(currentUpf, finalData, groupKeys);
+
+  if (currentUpf.user) {
+    if (!finalData.user) {
+      finalData.user = {};
+    } else {
+      finalData.user = { ...finalData.user };
+    }
+    preserveKeys(currentUpf.user, finalData.user, groupKeys);
+  }
+
+  return finalData;
+}
+
 export async function restoreSession(): Promise<boolean> {
   // 1) token from URL
   const params = new URLSearchParams(window.location.search);
@@ -36,8 +73,9 @@ export async function restoreSession(): Promise<boolean> {
           removeKey('_u_apps');
         }
 
-        storeKey('_upf', payload);
-        storeKey('_uln', payload.displayName || payload.name || payload.username || '');
+        const mergedPayload = mergeGroupsIfSameUser(currentUpf, payload);
+        storeKey('_upf', mergedPayload);
+        storeKey('_uln', mergedPayload.displayName || mergedPayload.name || mergedPayload.username || '');
         // remove token from URL
         params.delete('token');
         const newUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
@@ -73,8 +111,9 @@ export async function restoreSession(): Promise<boolean> {
         removeKey('_u_apps');
       }
 
-      storeKey('_upf', data);
-      storeKey('_uln', data.displayName || data.name || data.username || '');
+      const mergedData = mergeGroupsIfSameUser(currentUpf, data);
+      storeKey('_upf', mergedData);
+      storeKey('_uln', mergedData.displayName || mergedData.name || mergedData.username || '');
       return true;
     }
     return false;
