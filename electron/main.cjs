@@ -19,8 +19,8 @@ function createWindow() {
 
   // URL Padrão: A porta 5173 é o ambiente de dev do Vite local.
   // Em produção, você pode alterar para o IP da sua rede (ex: http://192.168.0.100/totem)
-  const url = process.env.TOTEM_URL || 'http://172.23.84.109:5173/totem-selection';
-  
+  const url = process.env.TOTEM_URL || 'http://172.23.84.87:5173/totem-selection';
+
   mainWindow.loadURL(url);
 
   // Sistema de resiliência: se o Node/Vite cair, ele tenta reconectar até voltar a funcionar
@@ -49,10 +49,10 @@ const fs = require('fs');
 
 ipcMain.handle('print-ticket', async (event, html) => {
   console.log('[Print V6] Recebido comando de impressão...');
-  
+
   const workerWindow = new BrowserWindow({
     show: false,
-    width: 250, 
+    width: 250,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true
@@ -66,18 +66,18 @@ ipcMain.handle('print-ticket', async (event, html) => {
   return new Promise((resolve) => {
     workerWindow.webContents.on('did-finish-load', () => {
       console.log('[Print V6] Conteúdo carregado em Base64...');
-      
+
       setTimeout(() => {
         console.log('[Print V6] Disparando comando silent print (margin: none)...');
-        
+
         workerWindow.webContents.print({
           silent: true,
           printBackground: true,
-          margins: { marginType: 'none' } 
+          margins: { marginType: 'none' }
         });
-        
+
         console.log('[Print V6] Comando enviado para o Spooler.');
-        
+
         // Timeout crucial: aguarda o spooler do Windows ingerir o job antes de destruir o webContents
         setTimeout(() => {
           if (!workerWindow.isDestroyed()) {

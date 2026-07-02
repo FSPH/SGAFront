@@ -9,7 +9,7 @@ export const adminService = {
     if (params?.from) query.append("from", params.from);
     if (params?.to) query.append("to", params.to);
     if (params?.unitId) query.append("unitId", params.unitId.toString());
-    return apiClient<Stats>(`/api/admin/stats?${query.toString()}`);
+    return apiClient<Stats>(`/api/dashboard/summary?${query.toString()}`);
   },
 
   getTickets: (params?: { page?: number; limit?: number; search?: string; unitId?: number; from?: string; to?: string }) => {
@@ -28,7 +28,7 @@ export const adminService = {
     if (params?.from) query.append("from", params.from);
     if (params?.to) query.append("to", params.to);
     if (params?.unitId) query.append("unitId", params.unitId.toString());
-    return apiClient<PerformanceData[]>(`/api/admin/stats/performance?${query.toString()}`);
+    return apiClient<PerformanceData[]>(`/api/dashboard/performance?${query.toString()}`);
   },
 
   getUnits: () => apiClient<Unit[]>("/api/admin/units"),
