@@ -61,14 +61,11 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
     setEditingRoom(room);
     setFormData(room);
     setErrors({});
-    // Pré-carrega os serviços já vinculados à sala
-    if (room.id !== undefined) {
-      try {
-        const linked = await adminService.getRoomServices(room.id);
-        setSelectedServiceIds(linked.map((s: Service) => s.id).filter((id): id is number => id !== undefined));
-      } catch {
-        setSelectedServiceIds([]);
-      }
+    // Pré-carrega os serviços já vinculados à sala usando os dados que já vieram na listagem
+    if (room.services && Array.isArray(room.services)) {
+      setSelectedServiceIds(room.services.map((s: any) => s.id));
+    } else {
+      setSelectedServiceIds([]);
     }
     setOpenDialog(true);
   };

@@ -15,15 +15,15 @@ export default defineConfig({
     host: true, // Permite acesso pela rede (importante para o Totem Electron)
     proxy: {
       '/api': {
-        target: 'http://172.23.84.87:3001',
+        target: 'http://172.23.84.109:3001',
         changeOrigin: true,
       },
       '/videos': {
-        target: 'http://172.23.84.87:3001',
+        target: 'http://172.23.84.109:3001',
         changeOrigin: true,
       },
       '/ws': {
-        target: 'ws://172.23.84.87:3001',
+        target: 'ws://172.23.84.109:3001',
         ws: true,
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/ws/, '/ws'),
