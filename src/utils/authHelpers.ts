@@ -97,7 +97,13 @@ export async function restoreSession(): Promise<boolean> {
     const res = await fetch(`${base.replace(/\/$/, '')}/auth/validar`, {
       method: 'GET',
       credentials: 'include',
-      headers: { Accept: 'application/json' },
+      headers: { 
+        Accept: 'application/json',
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        Pragma: 'no-cache',
+        Expires: '0'
+      },
+      cache: 'no-store'
     });
     if (res.ok) {
       const data = await res.json();
