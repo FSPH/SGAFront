@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useParams } from "react-router";
-import { Volume2, Wifi, Users, Clock, MonitorPlay } from "lucide-react";
+import { Volume2, Wifi, Users, Clock } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { DisplayState, TicketType } from "@/shared/types";
 import { apiClient } from "@/lib/apiClient";
@@ -724,8 +724,9 @@ export default function Display() {
             </div>
           </div>
           <div className="flex gap-4">
-            <span>Desenvolvido pela Alltech Sistemas</span>
+            <span>&copy; 2026 Alltech Sistemas. Todos os direitos reservados.</span>
           </div>
+
         </div>
       </div>
 

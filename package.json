@@ -55,14 +55,23 @@
       "output": "dist-electron"
     },
     "files": [
-      "dist/**/*",
+      "dist/renderer/**/*",
       "electron/**/*",
       "package.json"
     ],
     "win": {
-      "target": "portable",
+      "target": [{"target": "nsis", "arch": ["x64"]}],
       "icon": "public/favicon.ico",
       "forceCodeSigning": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": true,
+      "allowElevation": true,
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "SGA Totem"
     }
   }
 }

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { syncPermissions } from '@/utils/authPermissions'
-import { readKey, clearSessionCache } from '@/utils/storage'
+import { readKey } from '@/utils/storage'
 import { logoutRedirect } from '@/utils/authHelpers'
 import sgaLogo from '@/asssets/logos/logo-sga.png'
 
@@ -55,9 +55,9 @@ export function Navbar() {
   const [permissionsLoaded, setPermissionsLoaded] = useState(() => permissions.length > 0)
 
   const navLinks: NavLinkItem[] = [
-    { to: '/', label: 'Início', icon: Home },
-    { to: '/quick-access', label: 'Acesso Rápido', icon: Zap },
+    // { to: '/', label: 'Início', icon: Home },
     { to: '/admin', label: 'Administração', icon: LayoutDashboard },
+    { to: '/quick-access', label: 'Acesso Rápido', icon: Zap },
     { to: '/operator', label: 'Operador', icon: UserCircle },
   ]
 
@@ -179,8 +179,9 @@ export function Navbar() {
             Sair do Sistema
           </button>
           <div className="text-[10px] text-slate-400 font-bold uppercase tracking-widest text-center">
-            Desenvolvido pela Alltech Sistemas
+            &copy; 2026 Alltech Sistemas. Todos os direitos reservados.
           </div>
+
         </div>
       </aside>
 

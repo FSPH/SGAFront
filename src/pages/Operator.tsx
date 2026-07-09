@@ -1252,9 +1252,10 @@ export default function Operator() {
               </Card>
             </div>
           </div>
-          <div className="text-[9px] text-slate-400 font-bold uppercase tracking-widest text-center shrink-0 leading-none">
-            Desenvolvido pela Alltech Sistemas
+          <div className="text-[9px] text-slate-400 font-bold uppercase tracking-widest text-center shrink-0 leading-none pb-2">
+            &copy; 2026 Alltech Sistemas. Todos os direitos reservados.
           </div>
+
         </div>
       </div>
 

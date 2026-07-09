@@ -579,7 +579,7 @@ export default function Totem() {
           </div>
         </CardContent>
 
-        <CardFooter className="p-4 md:p-6 bg-white/50 border-t border-slate-200/50 shrink-0">
+        <CardFooter className="flex flex-col p-4 md:p-6 bg-white/50 border-t border-slate-200/50 shrink-0">
           <button
             ref={generateBtnRef}
             type="button"
@@ -604,6 +604,9 @@ export default function Totem() {
               <><Ticket className="w-6 h-6" /> GERAR MINHA SENHA</>
             )}
           </button>
+          <div className="w-full mt-4 text-[10px] text-slate-400 font-bold uppercase tracking-widest text-center">
+            &copy; 2026 Alltech Sistemas. Todos os direitos reservados.
+          </div>
         </CardFooter>
       </Card>
 

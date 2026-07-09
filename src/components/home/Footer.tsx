@@ -11,12 +11,7 @@ export function Footer() {
           </div>
           
           <div className="text-center">
-            <p className="text-slate-400">
-              © 2026 SGA - Todos os direitos reservados.
-            </p>
-            <p className="text-slate-500 mt-2 text-sm">
-              Desenvolvido por <strong className="text-white hover:text-blue-400 transition-colors cursor-pointer">Alltech Sistemas</strong>
-            </p>
+            {/* Global copyright agora lida com o texto */}
           </div>
 
           <div className="flex gap-6">
