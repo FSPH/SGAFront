@@ -5,6 +5,10 @@ import path from 'path';
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react()],
+  build: {
+    outDir: 'dist/renderer',
+    emptyOutDir: true,
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -15,11 +19,15 @@ export default defineConfig({
     host: true, // Permite acesso pela rede (importante para o Totem Electron)
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:3001',
+        target: 'http://172.23.84.109:3001',
+        changeOrigin: true,
+      },
+      '/videos': {
+        target: 'http://172.23.84.109:3001',
         changeOrigin: true,
       },
       '/ws': {
-        target: 'ws://127.0.0.1:3001',
+        target: 'ws://172.23.84.109:3001',
         ws: true,
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/ws/, '/ws'),

@@ -3,7 +3,7 @@ import { adminService, Ticket } from '@/services/adminService';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { TicketDetailsModal } from '@/components/TicketDetailsModal';
-import { 
+import {
   Search, ChevronLeft, ChevronRight, Clock, ClipboardList
 } from 'lucide-react';
 
@@ -171,7 +171,7 @@ export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, fromDate, to
                         </span>
                       </td>
                       <td className="py-5 px-4 text-center">
-                        <button 
+                        <button
                           onClick={() => handleShowDetails(ticket)}
                           className="px-4 py-2 bg-white hover:bg-orange-600 text-orange-600 hover:text-white rounded-xl text-xs font-black transition-all border border-orange-200 hover:border-orange-600 shadow-sm hover:shadow-orange-200 active:scale-95"
                         >
@@ -212,7 +212,7 @@ export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, fromDate, to
         </CardContent>
       </Card>
 
-      <TicketDetailsModal 
+      <TicketDetailsModal
         ticket={selectedTicket}
         isOpen={isDetailsOpen}
         onClose={() => setIsDetailsOpen(false)}

@@ -199,12 +199,21 @@ export default function Totem() {
 
   async function fetchTotem(id: number) {
     try {
-      const data = await apiClient<Totem>(`/api/admin/totems/${id}`);
+      const data = await apiClient<Totem>(`/api/admin/totems/${id}`, { skipAuthRedirect: true });
       setTotem(data);
     } catch (error) {
       console.error('Error fetching totem:', error);
     }
   }
+
+  const fetchPriorityTypes = async () => {
+    try {
+      const data = await apiClient<PriorityType[]>('/api/admin/priority-types', { skipAuthRedirect: true });
+      setPriorityTypes(data);
+    } catch (error) {
+      console.error('Error fetching priority types:', error);
+    }
+  };
 
   // ── Dispara a impressão assim que o portal de impressão for montado ──
   useEffect(() => {
@@ -281,14 +290,6 @@ export default function Totem() {
     }
   }
 
-  async function fetchPriorityTypes() {
-    try {
-      const data = await apiClient<PriorityType[]>('/api/admin/priority-types');
-      setPriorityTypes(data);
-    } catch (error) {
-      console.error('Error fetching priority types:', error);
-    }
-  }
 
   const handleGenerateTicket = async (nameOverride?: string) => {
     if (!selectedService || selectedService.id === undefined || selectedPriority === null) return;
@@ -578,7 +579,7 @@ export default function Totem() {
           </div>
         </CardContent>
 
-        <CardFooter className="p-4 md:p-6 bg-white/50 border-t border-slate-200/50 shrink-0">
+        <CardFooter className="flex flex-col p-4 md:p-6 bg-white/50 border-t border-slate-200/50 shrink-0">
           <button
             ref={generateBtnRef}
             type="button"
@@ -603,6 +604,9 @@ export default function Totem() {
               <><Ticket className="w-6 h-6" /> GERAR MINHA SENHA</>
             )}
           </button>
+          <div className="w-full mt-4 text-[10px] text-slate-400 font-bold uppercase tracking-widest text-center">
+            &copy; 2026 Alltech Sistemas. Todos os direitos reservados.
+          </div>
         </CardFooter>
       </Card>
 

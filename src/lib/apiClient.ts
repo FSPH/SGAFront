@@ -5,29 +5,44 @@
  */
 
 interface FetchOptions extends RequestInit {
-  // Add custom options here if needed, like automatic authentication tokens
+  // When true, do not redirect to login on auth-related API responses.
+  skipAuthRedirect?: boolean;
 }
 
 export async function apiClient<T>(
   url: string,
   options: FetchOptions = {}
 ): Promise<T> {
+  const { skipAuthRedirect = false, ...requestOptions } = options;
+
   const defaultHeaders = {
     'Content-Type': 'application/json',
     Accept: 'application/json',
   };
 
   const config: RequestInit = {
-    ...options,
+    credentials: 'include',
+    ...requestOptions,
     headers: {
       ...defaultHeaders,
-      ...options.headers,
+      ...requestOptions.headers,
     },
   };
 
   try {
     const response = await fetch(url, config);
     const contentType = response.headers.get('content-type');
+
+    // If backend sent a rotated token for front usage, expose it in-memory
+    const newToken = response.headers.get('x-new-token');
+    if (newToken) {
+      // store in-memory on window as lightweight holder (not persisted)
+      try {
+        (window as any).__auth_token = newToken;
+      } catch (e) {
+        // ignore
+      }
+    }
 
     let data;
     if (contentType && contentType.includes('application/json')) {
@@ -47,6 +62,18 @@ export async function apiClient<T>(
     }
 
     if (!response.ok) {
+      // handle auth-related codes
+      if (!skipAuthRedirect && (response.status === 401 || response.status === 503)) {
+        try {
+          // clear session cache and redirect to login
+          sessionStorage.removeItem('_upf');
+          sessionStorage.removeItem('_nav_m');
+        } finally {
+          const login = import.meta.env.VITE_API_SA || '/';
+          window.location.href = login as string;
+        }
+      }
+
       const errorMessage = data?.error || `Erro de API ${response.status}: ${response.statusText}`;
       throw new Error(errorMessage);
     }

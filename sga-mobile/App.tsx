@@ -3,13 +3,13 @@ import {
   StyleSheet,
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   StatusBar,
   ActivityIndicator,
   Platform,
   Animated,
   BackHandler,
+  ScrollView,
 } from "react-native";
 import { WebView, WebViewMessageEvent } from "react-native-webview";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -18,33 +18,33 @@ import MediaManager, { MediaManagerRef } from "./MediaManager";
 
 const IS_TV = Platform.isTV;
 
+// Variáveis de ambiente fixas configuradas no arquivo .env
+const APP_URL = process.env.EXPO_PUBLIC_APP_URL || "http://172.23.84.109:5173";
+const API_URL = process.env.EXPO_PUBLIC_API_URL || "http://172.23.84.109:3001";
+
 type AppMode = "totem-selection" | "display";
 
-type ErrorScreenProps = {
-  url: string;
-  onRetry: () => void;
-  onReconfigure: () => void;
-};
+interface DisplayPanel {
+  id: number;
+  name: string;
+  media_type: string;
+}
 
 // ─── Componente de Erro ───────────────────────────────────────────────────
-function ErrorScreen({ url, onRetry, onReconfigure }: ErrorScreenProps) {
+function ErrorScreen({ url, onRetry, onReconfigure }: { url: string; onRetry: () => void; onReconfigure: () => void }) {
   return (
     <View style={styles.errorContainer}>
       <Text style={styles.errorIcon}>⚠️</Text>
       <Text style={styles.errorTitle}>Não foi possível conectar</Text>
       <Text style={styles.errorSubtitle}>
-        Verifique se o servidor está rodando na rede local ou se há acesso à
-        internet.
+        Verifique se o servidor está rodando na rede local ou se há acesso à internet.
       </Text>
       <Text style={styles.errorUrl}>{url}</Text>
       <TouchableOpacity style={styles.retryButton} onPress={onRetry}>
         <Text style={styles.retryButtonText}>↺ Tentar Novamente</Text>
       </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.reconfigureButton}
-        onPress={onReconfigure}
-      >
-        <Text style={styles.reconfigureButtonText}>⚙ Reconfigurar IP</Text>
+      <TouchableOpacity style={styles.reconfigureButton} onPress={onReconfigure}>
+        <Text style={styles.reconfigureButtonText}>⚙ Reconfigurar</Text>
       </TouchableOpacity>
     </View>
   );
@@ -85,12 +85,7 @@ function LongPressExit({ onExit }: { onExit: () => void }) {
         <Animated.View
           style={[
             styles.longPressBar,
-            {
-              width: progress.interpolate({
-                inputRange: [0, 1],
-                outputRange: ["0%", "100%"],
-              }),
-            },
+            { width: progress.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }) },
           ]}
         />
       </TouchableOpacity>
@@ -106,15 +101,17 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [webviewKey, setWebviewKey] = useState(0);
-  const [serverIp, setServerIp] = useState("");
-  const [mode, setMode] = useState<AppMode>("totem-selection");
+  
+  const [mode, setMode] = useState<AppMode | null>(null);
   const [panelId, setPanelId] = useState("");
+  
+  const [panels, setPanels] = useState<DisplayPanel[]>([]);
+  const [loadingPanels, setLoadingPanels] = useState(false);
   const [focusedElement, setFocusedElement] = useState<string | null>(null);
 
   const mediaManagerRef = useRef<MediaManagerRef>(null);
   const webviewRef = useRef<WebView>(null);
 
-  // ── Helper: Injeta evento corrigido na janela da Webview usando postMessage padrão do navegador ──
   const injectDuckingEvent = (eventName: "ducking_start" | "ducking_end") => {
     const jsCode = `
       (function() {
@@ -139,10 +136,10 @@ export default function App() {
   };
 
   const resetSettings = useCallback(async () => {
-    await AsyncStorage.removeItem("@server_ip");
     await AsyncStorage.removeItem("@app_mode");
     await AsyncStorage.removeItem("@display_panel_id");
     setPanelId("");
+    setMode(null);
     setHasError(false);
     setIsConfigured(false);
   }, []);
@@ -155,22 +152,17 @@ export default function App() {
       }
       return false;
     };
-
-    const backHandler = BackHandler.addEventListener(
-      "hardwareBackPress",
-      backAction,
-    );
+    const backHandler = BackHandler.addEventListener("hardwareBackPress", backAction);
     return () => backHandler.remove();
   }, [isConfigured, resetSettings]);
 
   const loadSettings = useCallback(async () => {
     try {
-      const savedIp = await AsyncStorage.getItem("@server_ip");
       const savedMode = await AsyncStorage.getItem("@app_mode");
       const savedPanelId = await AsyncStorage.getItem("@display_panel_id");
-      if (savedIp && savedMode) {
-        setServerIp(savedIp);
-        setMode(savedMode === "display" ? "display" : "totem-selection");
+      
+      if (savedMode) {
+        setMode(savedMode as AppMode);
         if (savedPanelId) setPanelId(savedPanelId);
         setIsConfigured(true);
       }
@@ -182,23 +174,42 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void loadSettings();
-    }, 0);
-
-    return () => clearTimeout(timer);
+    loadSettings();
   }, [loadSettings]);
 
-  const saveSettings = async () => {
-    if (!serverIp) return;
-    await AsyncStorage.setItem("@server_ip", serverIp);
-    await AsyncStorage.setItem("@app_mode", mode);
-    if (mode === "display" && panelId) {
-      await AsyncStorage.setItem("@display_panel_id", panelId);
-    } else {
-      await AsyncStorage.removeItem("@display_panel_id");
+  const fetchPanels = async () => {
+    setLoadingPanels(true);
+    try {
+      // Rota pública — não exige autenticação JWT
+      const response = await fetch(`${API_URL}/api/display/panels`);
+      if (response.ok) {
+        const data = await response.json();
+        setPanels(data);
+      } else {
+        console.warn("Falha ao buscar painéis. Status:", response.status);
+      }
+    } catch (err) {
+      console.error("Erro na requisição de painéis:", err);
+    } finally {
+      setLoadingPanels(false);
     }
-    setHasError(false);
+  };
+
+  const selectTotemMode = async () => {
+    await AsyncStorage.setItem("@app_mode", "totem-selection");
+    setMode("totem-selection");
+    setIsConfigured(true);
+  };
+
+  const selectDisplayMode = () => {
+    setMode("display");
+    fetchPanels();
+  };
+
+  const choosePanel = async (id: number) => {
+    await AsyncStorage.setItem("@app_mode", "display");
+    await AsyncStorage.setItem("@display_panel_id", id.toString());
+    setPanelId(id.toString());
     setIsConfigured(true);
   };
 
@@ -214,102 +225,95 @@ export default function App() {
       <View style={styles.configContainer}>
         <StatusBar backgroundColor="#F8FAFC" barStyle="dark-content" />
         <View style={[styles.card, IS_TV && styles.cardTV]}>
+          
           <Text style={[styles.title, IS_TV && styles.titleTV]}>
-            Configuração SGA
+            {mode === "display" ? "Selecione o Painel" : "Selecione o Modo"}
           </Text>
-          <Text style={[styles.label, IS_TV && styles.labelTV]}>
-            IP do Servidor:
-          </Text>
-          <TextInput
-            style={[
-              styles.input,
-              IS_TV && styles.inputTV,
-              focusedElement === "ip-input" && styles.focusedBorder,
-            ]}
-            value={serverIp}
-            onChangeText={setServerIp}
-            placeholder="Ex: 192.168.1.100:5173"
-            keyboardType="default"
-            onFocus={() => setFocusedElement("ip-input")}
-            onBlur={() => setFocusedElement(null)}
-          />
-          <View style={styles.row}>
-            <TouchableOpacity
-              style={[
-                styles.modeButton,
-                mode === "totem-selection" && styles.modeButtonActive,
-                focusedElement === "btn-totem" && styles.focusedBorder,
-              ]}
-              onPress={() => setMode("totem-selection")}
-              onFocus={() => setFocusedElement("btn-totem")}
-            >
-              <Text
-                style={[
-                  styles.modeText,
-                  mode === "totem-selection" && styles.modeTextActive,
-                ]}
-              >
-                🖥 Totem
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.modeButton,
-                mode === "display" && styles.modeButtonActive,
-                focusedElement === "btn-display" && styles.focusedBorder,
-              ]}
-              onPress={() => setMode("display")}
-              onFocus={() => setFocusedElement("btn-display")}
-            >
-              <Text
-                style={[
-                  styles.modeText,
-                  mode === "display" && styles.modeTextActive,
-                ]}
-              >
-                📺 Display
-              </Text>
-            </TouchableOpacity>
-          </View>
 
-          {mode === "display" && (
-            <View style={{ marginBottom: 24 }}>
-              <Text style={[styles.label, IS_TV && styles.labelTV]}>
-                ID do Painel (Opcional):
-              </Text>
-              <TextInput
+          {mode !== "display" ? (
+            <View style={styles.modeSelectionRow}>
+              <TouchableOpacity
                 style={[
-                  styles.input,
-                  IS_TV && styles.inputTV,
-                  focusedElement === "panel-input" && styles.focusedBorder,
+                  styles.bigModeCard,
+                  focusedElement === "btn-totem" && styles.focusedBorder,
                 ]}
-                value={panelId}
-                onChangeText={setPanelId}
-                placeholder="Ex: 1 (Vazio para ver a lista)"
-                keyboardType="numeric"
-                onFocus={() => setFocusedElement("panel-input")}
-                onBlur={() => setFocusedElement(null)}
-              />
+                onPress={selectTotemMode}
+                onFocus={() => setFocusedElement("btn-totem")}
+              >
+                <Text style={styles.bigModeIcon}>🖥</Text>
+                <Text style={styles.bigModeText}>Totem</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.bigModeCard,
+                  focusedElement === "btn-display" && styles.focusedBorder,
+                ]}
+                onPress={selectDisplayMode}
+                onFocus={() => setFocusedElement("btn-display")}
+              >
+                <Text style={styles.bigModeIcon}>📺</Text>
+                <Text style={styles.bigModeText}>Display</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.panelsContainer}>
+              {loadingPanels ? (
+                <ActivityIndicator size="large" color="#10B981" />
+              ) : panels.length > 0 ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+                  {panels.map((panel) => (
+                    <TouchableOpacity
+                      key={panel.id}
+                      style={[
+                        styles.panelCard,
+                        focusedElement === `panel-${panel.id}` && styles.focusedPanelCard,
+                      ]}
+                      onPress={() => choosePanel(panel.id)}
+                      onFocus={() => setFocusedElement(`panel-${panel.id}`)}
+                    >
+                      <View style={styles.panelIconWrapper}>
+                        <Text style={styles.panelIcon}>📺</Text>
+                      </View>
+                      <Text style={styles.panelName} numberOfLines={2}>{panel.name}</Text>
+                      <View style={styles.panelBadge}>
+                        <Text style={styles.panelBadgeText}>ID: {panel.id}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              ) : (
+                <View style={styles.emptyContainer}>
+                  <Text style={styles.emptyText}>Nenhum painel encontrado no servidor.</Text>
+                  <TouchableOpacity 
+                    style={[styles.retryButton, { marginTop: 20 }]} 
+                    onPress={fetchPanels}
+                  >
+                    <Text style={styles.retryButtonText}>Tentar Novamente</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+              
+              <TouchableOpacity
+                style={[
+                  styles.backButton,
+                  focusedElement === "btn-back" && styles.focusedBorder,
+                ]}
+                onPress={() => setMode(null)}
+                onFocus={() => setFocusedElement("btn-back")}
+              >
+                <Text style={styles.backButtonText}>⬅ Voltar</Text>
+              </TouchableOpacity>
             </View>
           )}
-
-          <TouchableOpacity
-            style={[
-              styles.saveButton,
-              focusedElement === "btn-save" && styles.focusedSaveButton,
-            ]}
-            onPress={saveSettings}
-            onFocus={() => setFocusedElement("btn-save")}
-          >
-            <Text style={styles.saveButtonText}>INICIAR SISTEMA</Text>
-          </TouchableOpacity>
         </View>
       </View>
     );
   }
 
-  const urlPath = mode === "display" && panelId ? `display/${panelId}` : mode;
-  const url = `${serverIp.startsWith("http") ? serverIp : `http://${serverIp}`}/${urlPath}?webview=true`;
+  // Define a URL final a ser carregada no WebView
+  const urlPath = mode === "display" && panelId ? `display/${panelId}` : 'totem';
+  const url = `${APP_URL}/${urlPath}?webview=true`;
 
   return (
     <View style={styles.container}>
@@ -329,15 +333,10 @@ export default function App() {
         javaScriptEnabled={true}
         domStorageEnabled={true}
         androidLayerType="hardware"
-        allowsFullscreenVideo={false} // Mantém o vídeo rigidamente preso ao layout do painel
+        allowsFullscreenVideo={false}
         mediaPlaybackRequiresUserAction={false}
         allowsInlineMediaPlayback={true}
-        // UserAgent padrão na TV para evitar o player pesado de desktop do YouTube e bloqueios
-        userAgent={
-          IS_TV
-            ? undefined
-            : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
-        }
+        userAgent={IS_TV ? undefined : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"}
         startInLoadingState={true}
         renderLoading={() => (
           <View style={styles.center}>
@@ -361,18 +360,11 @@ export default function App() {
         )}
         onMessage={handleMessage}
         onError={({ nativeEvent }) => {
-          // TVs disparam erros menores de certificado local.
-          // Logamos o erro no console em vez de matar a tela de senhas.
           console.warn("WebView Nativa onError:", nativeEvent.description);
         }}
         onHttpError={({ nativeEvent }) => {
-          // Filtramos apenas erros fatais de carregamento do app (como o servidor cair).
-          // Erros da API do clima (404/500 externo) ou do YouTube não quebram mais a tela.
           console.warn("WebView HTTP error:", nativeEvent.statusCode);
-          if (
-            nativeEvent.statusCode === 404 ||
-            nativeEvent.statusCode === 502
-          ) {
+          if (nativeEvent.statusCode === 404 || nativeEvent.statusCode === 502) {
             setHasError(true);
           }
         }}
@@ -415,7 +407,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     elevation: 5,
   },
-  cardTV: { maxWidth: 800, alignSelf: "center", width: "100%" },
+  cardTV: { maxWidth: 900, alignSelf: "center", width: "100%", padding: 48 },
   title: {
     fontSize: 28,
     fontWeight: "900",
@@ -423,44 +415,105 @@ const styles = StyleSheet.create({
     marginBottom: 32,
     textAlign: "center",
   },
-  titleTV: { fontSize: 42 },
-  label: { fontSize: 16, fontWeight: "700", color: "#475569", marginBottom: 8 },
-  labelTV: { fontSize: 24 },
-  input: {
+  titleTV: { fontSize: 48, marginBottom: 48 },
+  
+  modeSelectionRow: {
+    flexDirection: "row",
+    gap: 24,
+    justifyContent: "center",
+  },
+  bigModeCard: {
     backgroundColor: "#F1F5F9",
-    borderWidth: 2,
-    borderColor: "#E2E8F0",
-    borderRadius: 16,
-    padding: 16,
-    fontSize: 18,
-    marginBottom: 24,
-  },
-  inputTV: { fontSize: 28, padding: 24 },
-  row: { flexDirection: "row", gap: 12, marginBottom: 32 },
-  modeButton: {
-    flex: 1,
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: "#E2E8F0",
+    borderRadius: 24,
+    padding: 32,
     alignItems: "center",
+    justifyContent: "center",
+    width: 200,
+    height: 200,
+    borderWidth: 4,
+    borderColor: "transparent",
   },
-  modeButtonActive: { borderColor: "#4F46E5", backgroundColor: "#EEF2FF" },
-  modeText: { fontSize: 16, fontWeight: "700", color: "#64748B" },
-  modeTextActive: { color: "#4F46E5" },
-  saveButton: {
-    backgroundColor: "#4F46E5",
-    padding: 20,
-    borderRadius: 16,
+  bigModeIcon: { fontSize: 64, marginBottom: 16 },
+  bigModeText: { fontSize: 24, fontWeight: "800", color: "#334155" },
+  
+  panelsContainer: {
+    minHeight: 250,
+    justifyContent: "center",
+  },
+  scrollContent: {
+    gap: 24,
+    paddingHorizontal: 10,
+    paddingVertical: 20,
+  },
+  panelCard: {
+    backgroundColor: "#FFF",
+    borderRadius: 20,
+    padding: 24,
+    width: 220,
     alignItems: "center",
-  },
-  saveButtonText: { color: "#FFF", fontSize: 18, fontWeight: "900" },
-  focusedBorder: { borderColor: "#4F46E5", borderWidth: 3 },
-  focusedSaveButton: {
-    backgroundColor: "#4338CA",
-    borderColor: "#F59E0B",
     borderWidth: 3,
+    borderColor: "#E2E8F0",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    elevation: 4,
   },
+  focusedPanelCard: {
+    borderColor: "#10B981",
+    backgroundColor: "#ECFDF5",
+    transform: [{ scale: 1.05 }],
+  },
+  panelIconWrapper: {
+    width: 64,
+    height: 64,
+    borderRadius: 16,
+    backgroundColor: "#D1FAE5",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  panelIcon: { fontSize: 32 },
+  panelName: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: "#1E293B",
+    textAlign: "center",
+    marginBottom: 12,
+  },
+  panelBadge: {
+    backgroundColor: "#F1F5F9",
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  panelBadgeText: { fontSize: 14, fontWeight: "bold", color: "#64748B" },
+  
+  emptyContainer: {
+    alignItems: "center",
+    padding: 40,
+  },
+  emptyText: {
+    fontSize: 20,
+    color: "#64748B",
+    textAlign: "center",
+  },
+  
+  backButton: {
+    marginTop: 40,
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: "#F1F5F9",
+    alignSelf: "center",
+    borderWidth: 3,
+    borderColor: "transparent",
+    minWidth: 150,
+    alignItems: "center",
+  },
+  backButtonText: { fontSize: 18, fontWeight: "bold", color: "#475569" },
+  
+  focusedBorder: { borderColor: "#4F46E5", borderWidth: 4 },
+  
   errorContainer: {
     flex: 1,
     justifyContent: "center",
@@ -477,18 +530,8 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   errorIcon: { fontSize: 64, marginBottom: 24 },
-  errorTitle: {
-    fontSize: 28,
-    fontWeight: "900",
-    color: "#F1F5F9",
-    marginBottom: 12,
-  },
-  errorSubtitle: {
-    fontSize: 16,
-    color: "#94A3B8",
-    textAlign: "center",
-    marginBottom: 12,
-  },
+  errorTitle: { fontSize: 28, fontWeight: "900", color: "#F1F5F9", marginBottom: 12 },
+  errorSubtitle: { fontSize: 16, color: "#94A3B8", textAlign: "center", marginBottom: 12 },
   errorUrl: { fontSize: 14, color: "#4F46E5", marginBottom: 40 },
   retryButton: {
     backgroundColor: "#4F46E5",
@@ -508,26 +551,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   reconfigureButtonText: { color: "#94A3B8", fontSize: 16, fontWeight: "600" },
-  longPressArea: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    width: 100,
-    height: 8,
-  },
-  longPressTouchable: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    width: 100,
-    height: 100,
-  },
-  longPressBar: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    height: 6,
-    backgroundColor: "#4F46E5",
-    borderRadius: 3,
-  },
+  
+  longPressArea: { position: "absolute", top: 0, right: 0, width: 100, height: 8 },
+  longPressTouchable: { position: "absolute", top: 0, right: 0, width: 100, height: 100 },
+  longPressBar: { position: "absolute", top: 0, left: 0, height: 6, backgroundColor: "#4F46E5", borderRadius: 3 },
 });
