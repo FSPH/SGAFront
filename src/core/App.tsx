@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route } from "react-router";
-import HomePage from "@/pages/Home";
+// import HomePage from "@/pages/Home";
 import TotemPage from "@/pages/Totem";
 import DisplayPage from "@/pages/Display";
 import DisplayPanelsListPage from "@/pages/DisplayPanelsList";
@@ -7,7 +7,7 @@ import OperatorPage from "@/pages/Operator";
 import AdminPage from "@/pages/Admin";
 import WorkflowManagerPage from "@/pages/WorkflowManager";
 import TicketViewPage from "@/pages/TicketView";
-import AdminTotemsPage from "@/pages/AdminTotems";
+import TotemsListPage from "@/pages/TotemsList";
 import QuickAccessPage from "@/pages/QuickAccess";
 import TotemSelectionPage from "@/pages/TotemSelection";
 import ForbiddenPage from "@/pages/Forbidden";
@@ -47,8 +47,8 @@ function hasRoutePermission(pathname: string) {
   if (pathname === '/workflows') pathnamesToCheck.push('/fluxos');
   if (pathname === '/quick-access') pathnamesToCheck.push('/acesso-rapido');
 
-  return permissions.some((permission) => 
-    typeof permission === 'string' && 
+  return permissions.some((permission) =>
+    typeof permission === 'string' &&
     pathnamesToCheck.some(p => routeMatchesPermission(p, permission))
   );
 }
@@ -77,7 +77,7 @@ export default function App() {
 
   useEffect(() => {
     (async () => {
-    const publicPrefixes = ['/display', '/totem', '/admin/totems', '/ticket'];
+      const publicPrefixes = ['/display', '/totem', '/admin/totems', '/ticket'];
       const path = window.location.pathname || '/';
       const isPublic = publicPrefixes.some(p => path === p || path.startsWith(p + '/'));
 
@@ -111,7 +111,7 @@ export default function App() {
       <Router>
         <Routes>
           <Route path="/403" element={<ForbiddenPage />} />
-          <Route path="/" element={<ProtectedRoute requiredPath="/"><HomePage /></ProtectedRoute>} />
+          <Route path="/" element={<Navigate to="/admin" replace />} />
           <Route path="/quick-access" element={<ProtectedRoute requiredPath="/quick-access"><QuickAccessPage /></ProtectedRoute>} />
           <Route path="/totem-selection" element={<ProtectedRoute requiredPath="/totem-selection"><TotemSelectionPage /></ProtectedRoute>} />
           <Route path="/totem" element={<TotemPage />} />
@@ -120,10 +120,11 @@ export default function App() {
           <Route path="/display/:panelId" element={<DisplayPage />} />
           <Route path="/operator" element={<ProtectedRoute requiredPath="/operator"><OperatorPage /></ProtectedRoute>} />
           <Route path="/admin" element={<ProtectedRoute requiredPath="/admin"><AdminPage /></ProtectedRoute>} />
-          <Route path="/admin/totems" element={<AdminTotemsPage />} />
+          <Route path="/admin/totems" element={<TotemsListPage />} />
           <Route path="/workflows" element={<ProtectedRoute requiredPath="/workflows"><WorkflowManagerPage /></ProtectedRoute>} />
           <Route path="/ticket/:ticketId" element={<TicketViewPage />} />
         </Routes>
+
       </Router>
     </ErrorBoundary>
   );

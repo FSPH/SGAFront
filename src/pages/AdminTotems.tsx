@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router';
+
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Terminal, ExternalLink, Plus, Trash2, Settings, MonitorSmartphone, ArrowLeft } from 'lucide-react';
+import { Terminal, ExternalLink, Plus, Trash2, Settings, MonitorSmartphone } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { apiClient } from '@/lib/apiClient';
 import { useAlert } from '@/hooks/useAlert';
@@ -30,7 +30,7 @@ interface Totem {
 }
 
 export default function AdminTotems() {
-  const navigate = useNavigate();
+
   const [units, setUnits] = useState<Unit[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [totems, setTotems] = useState<Totem[]>([]);
@@ -144,36 +144,20 @@ export default function AdminTotems() {
   const getTotemUrl = (totem: Totem) => `${window.location.origin}/totem/${totem.unit_id}?totemId=${totem.id}`;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-sky-50">
-      <div className="container mx-auto px-4 py-8 max-w-7xl">
-
-        {/* Header — idêntico ao DisplayPanelsList */}
-        <div className="mb-8">
-          <Button
-            variant="ghost"
-            onClick={() => navigate('/')}
-            className="mb-4 hover:bg-white/50"
-          >
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Voltar ao Início
-          </Button>
-
-          <div className="flex items-center gap-4 mb-4">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 flex items-center justify-center shadow-lg">
-              <Terminal className="w-8 h-8 text-white" />
-            </div>
-            <div className="flex-1">
-              <h1 className="text-4xl font-bold text-gray-800">Totens de Autoatendimento</h1>
-              <p className="text-lg text-gray-600">Gerencie os totens de cada unidade</p>
-            </div>
-            <Button
-              onClick={handleOpenCreateTotem}
-              className="bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 shadow-lg font-bold"
-            >
-              <Plus className="w-4 h-4 mr-2" /> Novo Totem
-            </Button>
-          </div>
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex justify-between items-center">
+        <div>
+          <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight">Totens de Autoatendimento</h3>
+          <p className="text-xs text-slate-400 font-medium mt-0.5">{totems.length} totem{totems.length !== 1 ? 's' : ''} configurado{totems.length !== 1 ? 's' : ''}</p>
         </div>
+        <button
+          onClick={handleOpenCreateTotem}
+          className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-sky-500 to-blue-600 text-white text-sm font-black rounded-xl shadow-sm hover:shadow-blue-200 hover:-translate-y-0.5 active:scale-95 transition-all"
+        >
+          <Plus className="w-4 h-4" /> Novo Totem
+        </button>
+      </div>
 
         {loading ? (
           <div className="flex items-center justify-center py-20">
@@ -183,20 +167,19 @@ export default function AdminTotems() {
             </div>
           </div>
         ) : totems.length === 0 ? (
-          <Card className="border-2 border-dashed shadow-lg">
-            <CardContent className="pt-16 pb-16 text-center">
-              <div className="w-20 h-20 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-6">
-                <Terminal className="w-10 h-10 text-gray-400" />
-              </div>
-              <h3 className="text-2xl font-bold text-gray-800 mb-2">Nenhum totem criado</h3>
-              <p className="text-gray-600 mb-6 max-w-md mx-auto">
-                Crie totens de autoatendimento para as suas unidades
-              </p>
-              <Button onClick={handleOpenCreateTotem} className="bg-sky-600 hover:bg-sky-700">
-                Criar Primeiro Totem
-              </Button>
-            </CardContent>
-          </Card>
+          <div className="bg-white/70 backdrop-blur-md rounded-2xl border-2 border-dashed border-sky-200/60 p-12 text-center">
+            <div className="w-20 h-20 mx-auto rounded-full bg-sky-100 flex items-center justify-center mb-4">
+              <MonitorSmartphone className="w-10 h-10 text-sky-600" />
+            </div>
+            <h3 className="text-xl font-black text-slate-800 mb-2">Nenhum Totem Configurado</h3>
+            <p className="text-slate-400 text-sm font-medium mb-6">Crie totens de autoatendimento para as suas unidades</p>
+            <button
+              onClick={handleOpenCreateTotem}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-sky-500 to-blue-600 text-white text-sm font-black rounded-xl shadow-sm hover:-translate-y-0.5 transition-all"
+            >
+              <Plus className="w-4 h-4" /> Criar Primeiro Totem
+            </button>
+          </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {totems.map((totem) => {
@@ -287,37 +270,6 @@ export default function AdminTotems() {
             })}
           </div>
         )}
-
-        {/* Info Card — idêntico ao de painéis */}
-        {totems.length > 0 && (
-          <Card className="mt-8 border-2 bg-gradient-to-br from-sky-50 to-blue-50">
-            <CardContent className="pt-6">
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0">
-                  <MonitorSmartphone className="w-6 h-6 text-blue-600" />
-                </div>
-                <div>
-                  <h3 className="font-semibold text-lg text-gray-800 mb-2">Como usar os totens</h3>
-                  <ul className="space-y-2 text-gray-700">
-                    <li className="flex items-start gap-2">
-                      <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-2 flex-shrink-0" />
-                      <span>Clique em "Abrir Totem" para visualizar em nova aba</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-2 flex-shrink-0" />
-                      <span>Use em telas ou TVs dedicadas para exibição das chamadas</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-2 flex-shrink-0" />
-                      <span>Gerencie painéis no Painel de Gestão (aba Totens)</span>
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-      </div>
 
       {alertModal}
 
