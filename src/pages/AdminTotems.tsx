@@ -69,8 +69,6 @@ export default function AdminTotems() {
     return () => clearInterval(interval);
   }, []);
 
-  useEffect(() => { fetchData(); }, []);
-
   const fetchData = async () => {
     setLoading(true);
     try {
@@ -88,6 +86,8 @@ export default function AdminTotems() {
       setLoading(false);
     }
   };
+
+  useEffect(() => { fetchData(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleOpenCreateTotem = () => {
     setCreateTotemUnitId(units.length > 0 ? units[0].id : null);
