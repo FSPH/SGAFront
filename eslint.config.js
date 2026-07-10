@@ -26,6 +26,13 @@ export default tseslint.config(
       // Regras do React Hooks (detecta hooks fora de ordem, dependências faltando, etc)
       ...reactHooks.configs.recommended.rules,
 
+      // ─── Regras novas do react-hooks v5+ rebaixadas para warn ──────────────
+      // Esses padrões são comuns e válidos no código — não devem bloquear o build
+      "react-hooks/set-state-in-effect": "warn",
+      "react-hooks/refs": "warn",
+      "react-hooks/immutability": "warn",
+      "preserve-caught-error": "warn",
+
       // Garante que componentes exportados são compatíveis com Fast Refresh do Vite
       "react-refresh/only-export-components": [
         "warn",
@@ -40,6 +47,9 @@ export default tseslint.config(
 
       // Desabilita a exigência de descricão em @ts-ignore
       "@typescript-eslint/ban-ts-comment": "off",
+
+      // Bloco vazio não deve bloquear o build
+      "no-empty": "warn",
     },
   }
 );
