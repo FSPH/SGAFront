@@ -59,8 +59,6 @@ export default function TotemsList() {
     return () => clearInterval(interval);
   }, []);
 
-  useEffect(() => { fetchData(); }, []);
-
   const fetchData = async () => {
     setLoading(true);
     try {
@@ -79,6 +77,9 @@ export default function TotemsList() {
     }
   };
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { fetchData(); }, []);
+
   const getUnitName = (unitId: number) => units.find(u => u.id === unitId)?.name || 'Unidade Desconhecida';
   const getTotemServices = (totem: Totem) =>
     totem.services && totem.services.length > 0
@@ -93,7 +94,7 @@ export default function TotemsList() {
       window.location.search.includes("webview=true");
 
     if (isWebView) {
-      window.location.href = url + '&webview=true';
+      window.location.assign(url + '&webview=true');
     } else {
       window.open(url, "_blank");
     }
