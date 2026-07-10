@@ -6,6 +6,7 @@
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
+    "lint": "eslint .",
     "dev": "cross-env NODE_OPTIONS=--max-http-header-size=8000000 vite --host", 
     "build": "tsc && vite build",
     "preview": "vite preview",
