@@ -13,9 +13,9 @@ services:
           memory: 256M
           cpus: "0.50"
 
-    # ─── Healthcheck: Portainer saberá se o nginx está respondendo ───────────
+    # ─── Healthcheck: compatível com BusyBox wget do nginx:alpine ───────────
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:80"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost/ || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
