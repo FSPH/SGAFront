@@ -13,13 +13,13 @@ services:
           memory: 256M
           cpus: "0.50"
 
-    # ─── Healthcheck: compatível com BusyBox wget do nginx:alpine ───────────
+    # ─── Healthcheck: curl instalado via apk no Dockerfile ──────────────────
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost/ || exit 1"]
+      test: ["CMD", "curl", "-sf", "http://localhost/"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 15s
+      start_period: 30s
 
     # ─── Controle de logs para não lotar o disco em produção ─────────────────
     logging:

@@ -21,6 +21,9 @@ RUN npm run build
 # Estágio 2: Servidor Web (Nginx) de Alta Performance
 FROM nginx:alpine
 
+# Instalar curl para healthcheck confiável (BusyBox wget pode não estar disponível)
+RUN apk add --no-cache curl
+
 # Remove as configurações padrão do Nginx
 RUN rm -rf /usr/share/nginx/html/*
 
