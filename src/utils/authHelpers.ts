@@ -129,6 +129,15 @@ export async function restoreSession(): Promise<boolean> {
   }
 }
 
+export function getSaLoginUrl(): string {
+  const envUrl = import.meta.env.VITE_API_SA;
+  if (envUrl && envUrl !== '/') return envUrl;
+  if (typeof window !== 'undefined' && window.location && window.location.hostname) {
+    return `http://${window.location.hostname}:3007`;
+  }
+  return '/';
+}
+
 export function logoutRedirect() {
   clearSessionCache();
   // attempt server logout
@@ -139,8 +148,8 @@ export function logoutRedirect() {
   } catch (e) {
     // ignore
   }
-  const login = import.meta.env.VITE_API_SA || '/';
-  window.location.href = login as string;
+  const login = getSaLoginUrl();
+  window.location.href = login;
 }
 
 export function getUserId(): number | null {

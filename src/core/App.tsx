@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route } from "react-router";
-import HomePage from "@/pages/Home";
+// import HomePage from "@/pages/Home";
 import TotemPage from "@/pages/Totem";
 import DisplayPage from "@/pages/Display";
 import DisplayPanelsListPage from "@/pages/DisplayPanelsList";
@@ -15,7 +15,7 @@ import ForbiddenPage from "@/pages/Forbidden";
 import { ErrorBoundary } from "@/core/ErrorBoundary";
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { restoreSession } from '@/utils/authHelpers';
+import { restoreSession, getSaLoginUrl } from '@/utils/authHelpers';
 import { syncPermissions } from '@/utils/authPermissions';
 import { useSessionManager } from '@/shared/composables/useSessionManager';
 import { readKey } from '@/utils/storage';
@@ -58,8 +58,8 @@ function ProtectedRoute({ children, requiredPath }: { children: ReactNode; requi
   const upf = readKey('_upf');
 
   if (!upf) {
-    const login = import.meta.env.VITE_API_SA || '/';
-    window.location.href = login as string;
+    const login = getSaLoginUrl();
+    window.location.href = login;
     return null;
   }
 
@@ -68,6 +68,31 @@ function ProtectedRoute({ children, requiredPath }: { children: ReactNode; requi
   }
 
   return <>{children}</>;
+}
+
+function RootRedirect() {
+  const upf = readKey('_upf');
+
+  if (!upf) {
+    const login = getSaLoginUrl();
+    window.location.href = login;
+    return null;
+  }
+
+  if (hasRoutePermission('/quick-access')) {
+    return <Navigate to="/quick-access" replace />;
+  }
+  if (hasRoutePermission('/operator')) {
+    return <Navigate to="/operator" replace />;
+  }
+  if (hasRoutePermission('/totem-selection')) {
+    return <Navigate to="/totem-selection" replace />;
+  }
+  if (hasRoutePermission('/admin')) {
+    return <Navigate to="/admin" replace />;
+  }
+
+  return <Navigate to="/403" replace />;
 }
 
 export default function App() {
@@ -91,8 +116,8 @@ export default function App() {
       if (ok) {
         try { await syncPermissions(true); } catch (e) { /* ignore */ }
       } else {
-        const login = import.meta.env.VITE_API_SA || '/';
-        window.location.href = login as string;
+        const login = getSaLoginUrl();
+        window.location.href = login;
         return;
       }
 
@@ -111,7 +136,7 @@ export default function App() {
       <Router>
         <Routes>
           <Route path="/403" element={<ForbiddenPage />} />
-          <Route path="/" element={<ProtectedRoute requiredPath="/"><HomePage /></ProtectedRoute>} />
+          <Route path="/" element={<RootRedirect />} />
           <Route path="/quick-access" element={<ProtectedRoute requiredPath="/quick-access"><QuickAccessPage /></ProtectedRoute>} />
           <Route path="/totem-selection" element={<ProtectedRoute requiredPath="/totem-selection"><TotemSelectionPage /></ProtectedRoute>} />
           <Route path="/totem" element={<TotemPage />} />

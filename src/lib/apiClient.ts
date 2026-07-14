@@ -9,6 +9,8 @@ interface FetchOptions extends RequestInit {
   skipAuthRedirect?: boolean;
 }
 
+import { getSaLoginUrl } from '@/utils/authHelpers';
+
 export async function apiClient<T>(
   url: string,
   options: FetchOptions = {}
@@ -69,8 +71,8 @@ export async function apiClient<T>(
           sessionStorage.removeItem('_upf');
           sessionStorage.removeItem('_nav_m');
         } finally {
-          const login = import.meta.env.VITE_API_SA || '/';
-          window.location.href = login as string;
+          const login = getSaLoginUrl();
+          window.location.href = login;
         }
       }
 
