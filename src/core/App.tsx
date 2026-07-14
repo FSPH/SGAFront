@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route } from "react-router";
-// import HomePage from "@/pages/Home";
+import HomePage from "@/pages/Home";
 import TotemPage from "@/pages/Totem";
 import DisplayPage from "@/pages/Display";
 import DisplayPanelsListPage from "@/pages/DisplayPanelsList";
@@ -111,7 +111,7 @@ export default function App() {
       <Router>
         <Routes>
           <Route path="/403" element={<ForbiddenPage />} />
-          <Route path="/" element={<Navigate to="/admin" replace />} />
+          <Route path="/" element={<ProtectedRoute requiredPath="/"><HomePage /></ProtectedRoute>} />
           <Route path="/quick-access" element={<ProtectedRoute requiredPath="/quick-access"><QuickAccessPage /></ProtectedRoute>} />
           <Route path="/totem-selection" element={<ProtectedRoute requiredPath="/totem-selection"><TotemSelectionPage /></ProtectedRoute>} />
           <Route path="/totem" element={<TotemPage />} />
