@@ -79,17 +79,14 @@ function RootRedirect() {
     return null;
   }
 
-  if (hasRoutePermission('/quick-access')) {
-    return <Navigate to="/quick-access" replace />;
+  if (hasRoutePermission('/admin')) {
+    return <Navigate to="/admin" replace />;
   }
-  if (hasRoutePermission('/operator')) {
-    return <Navigate to="/operator" replace />;
+  if (hasRoutePermission('/operator') || hasRoutePermission('/quick-access')) {
+    return <Navigate to="/quick-access" replace />;
   }
   if (hasRoutePermission('/totem-selection')) {
     return <Navigate to="/totem-selection" replace />;
-  }
-  if (hasRoutePermission('/admin')) {
-    return <Navigate to="/admin" replace />;
   }
 
   return <Navigate to="/403" replace />;
