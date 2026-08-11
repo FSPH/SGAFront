@@ -10,7 +10,7 @@ let mainWindow;
 // ─────────────────────────────────────────────────────────────────
 function getAppUrl() {
   // Sempre aponta para o IP do servidor na rede
-  return process.env.TOTEM_URL || 'http://172.23.84.175:5173/totem';
+  return process.env.TOTEM_URL || 'http://172.23.42.30:5173/totem';
 }
 
 function createWindow() {
