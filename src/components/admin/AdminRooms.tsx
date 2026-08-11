@@ -25,7 +25,7 @@ const ROOM_TYPE_LABELS: Record<string, string> = {
 export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh }) => {
   const [openDialog, setOpenDialog] = useState(false);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
-  const [formData, setFormData] = useState<Partial<Room>>({ name: '', room_type: 'guiche', max_capacity: 1, unit_id: 0, can_finalize: 0 });
+  const [formData, setFormData] = useState<Partial<Room>>({ name: '', room_type: 'guiche', max_capacity: 1, unit_id: 0, can_finalize: 0, priority_alternation_count: 0 });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -50,7 +50,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
 
   const handleOpenCreate = () => {
     setEditingRoom(null);
-    setFormData({ name: '', room_type: 'guiche', max_capacity: 1, unit_id: units[0]?.id || 0, can_finalize: 0 });
+    setFormData({ name: '', room_type: 'guiche', max_capacity: 1, unit_id: units[0]?.id || 0, can_finalize: 0, priority_alternation_count: 0 });
     setSelectedServiceIds([]);
     setErrors({});
     setOpenDialog(true);
@@ -216,6 +216,11 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
                           Finaliza Geral
                         </span>
                       )}
+                      {room.priority_alternation_count && room.priority_alternation_count > 0 ? (
+                        <span className="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-black uppercase tracking-wider border border-blue-200">
+                          Alternância: {room.priority_alternation_count}
+                        </span>
+                      ) : null}
                     </div>
                     
                     {/* Serviços vinculados */}
@@ -319,6 +324,15 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
               <Label htmlFor="can_finalize" className="text-xs font-black text-slate-700 uppercase tracking-wider cursor-pointer select-none">
                 Permitir Finalizar Atendimento Geral (Paciente Inapto)
               </Label>
+            </div>
+
+            {/* Alternancia */}
+            <div className="space-y-2 mt-4">
+              <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Alternância de Prioridade (Qtd) *</Label>
+              <Input type="number" min="0" value={formData.priority_alternation_count || 0} onChange={(e) => setFormData({ ...formData, priority_alternation_count: parseInt(e.target.value) || 0 })} className={`h-11 rounded-xl border-slate-200 bg-slate-50`} />
+              <p className="text-[10px] text-slate-400 font-medium ml-1">
+                Força a chamada de 1 atendimento normal após N prioridades consecutivas (0 para desativar).
+              </p>
             </div>
 
             {/* ── Serviços vinculados ── */}

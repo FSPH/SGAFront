@@ -110,9 +110,12 @@ export default function Operator() {
   const [isUnfit, setIsUnfit] = useState(false);
   const [loading, setLoading] = useState(false);
   const [serviceTime, setServiceTime] = useState<number>(0);
+  const [now, setNow] = useState<number>(Date.now());
   const [sessionStats, setSessionStats] = useState({ total: 0, avgTime: 0 });
   const [showResumeDialog, setShowResumeDialog] = useState(false);
   const [resumeReason, setResumeReason] = useState("");
+  const [showCancelDialog, setShowCancelDialog] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
   const { showAlert, alertModal } = useAlert();
   const operatorUserId = getUserId();
   const operatorUserIdStr = operatorUserId !== null ? String(operatorUserId) : null;
@@ -212,6 +215,15 @@ export default function Operator() {
     ) {
       fetchState();
     }
+    if (
+      [
+        "rooms_updated",
+        "room_claimed",
+        "room_released",
+      ].includes(message.type)
+    ) {
+      fetchRooms();
+    }
   }, { userId: operatorUserIdStr });
 
   // Timer for service time
@@ -261,6 +273,11 @@ export default function Operator() {
     window.addEventListener("keydown", handleKeyPress);
     return () => window.removeEventListener("keydown", handleKeyPress);
   }, [currentTickets, activeTicketId]);
+
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     fetchUnits();
@@ -544,6 +561,27 @@ export default function Operator() {
     }
   }
 
+  async function handleCancel() {
+    if (!activeTicketId) return;
+    setLoading(true);
+    try {
+      const userId = requireOperatorUserId();
+      if (userId === null) return;
+
+      await apiClient(`/api/operator/tickets/${activeTicketId}/cancel`, {
+        method: "POST",
+        body: JSON.stringify({ notes: cancelReason }),
+      });
+      setShowCancelDialog(false);
+      setCancelReason("");
+      fetchState();
+    } catch (error) {
+      console.error("Error cancelling service:", error);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
@@ -558,7 +596,7 @@ export default function Operator() {
 
     const filteredRooms = selectedUnit
       ? rooms
-        .filter((r) => r.unit_id === selectedUnit && (!r.is_occupied || r.operator_id === operatorUserId))
+        .filter((r) => r.unit_id === selectedUnit)
         .filter((r) => r.unit_id === selectedUnit && (!selectedService || !r.services || r.services.length === 0 || r.services.some((s) => s.id === selectedService)))
         .sort((a, b) => a.name.localeCompare(b.name))
       : [];
@@ -683,11 +721,24 @@ export default function Operator() {
                       <SelectValue placeholder="Escolha seu guichê/sala" />
                     </SelectTrigger>
                     <SelectContent className="z-[100]">
-                      {filteredRooms.map((room) => (
-                        <SelectItem key={room.id} value={room.id.toString()} className="text-sm py-3 cursor-pointer">
-                          {room.name} ({room.room_type})
-                        </SelectItem>
-                      ))}
+                      {filteredRooms.map((room) => {
+                        const isOccupied = room.is_occupied === 1 && room.operator_id !== operatorUserId;
+                        return (
+                          <SelectItem 
+                            key={room.id} 
+                            value={room.id.toString()} 
+                            disabled={isOccupied}
+                            className="text-sm py-3 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-between"
+                          >
+                            <span>{room.name} ({room.room_type})</span>
+                            {isOccupied && (
+                              <span className="ml-2 inline-flex items-center gap-1.5 bg-rose-50 border border-rose-200 text-rose-700 px-2 py-0.5 rounded-full text-[10px] font-black">
+                                Ocupada
+                              </span>
+                            )}
+                          </SelectItem>
+                        );
+                      })}
                     </SelectContent>
                   </Select>
                 </div>
@@ -891,11 +942,27 @@ export default function Operator() {
                           </div>
                         );
 
+                      const getLocalCallTime = (ticketId: number, serverCalledAt: string) => {
+                        const key = `callTime_${ticketId}`;
+                        const saved = localStorage.getItem(key);
+                        if (saved) {
+                          try {
+                            const parsed = JSON.parse(saved);
+                            if (parsed.serverTime === serverCalledAt) {
+                              return parsed.localTime;
+                            }
+                          } catch (e) {}
+                        }
+                        const localTime = Date.now();
+                        localStorage.setItem(key, JSON.stringify({ serverTime: serverCalledAt, localTime }));
+                        return localTime;
+                      };
+
                       const canRecallTicket = currentTicket.status === "absent";
                       let timeUntilRecall = 0;
                       if (currentTicket.called_at) {
-                        const lastCalled = new Date(currentTicket.called_at).getTime();
-                        const diff = Date.now() - lastCalled;
+                        const lastCalled = getLocalCallTime(currentTicket.id, currentTicket.called_at);
+                        const diff = now - lastCalled;
                         if (diff >= 0 && diff < 15000) {
                           timeUntilRecall = Math.ceil((15000 - diff) / 1000);
                         }
@@ -1033,6 +1100,18 @@ export default function Operator() {
                                 >
                                   <UserX className="w-5 h-5 shrink-0" />
                                   <span className="truncate">Ausente</span>
+                                </Button>
+                              )}
+
+                              {currentTicket.status !== "absent" && (
+                                <Button
+                                  onClick={() => setShowCancelDialog(true)}
+                                  disabled={loading}
+                                  variant="outline"
+                                  className="h-14 text-xs md:text-sm border border-red-200 hover:border-red-400 text-red-600 font-black hover:bg-red-50 bg-white/60 transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
+                                >
+                                  <UserX className="w-5 h-5 shrink-0" />
+                                  <span className="truncate">Cancelar</span>
                                 </Button>
                               )}
                             </div>
@@ -1300,6 +1379,53 @@ export default function Operator() {
                   <PlayCircle className="w-4 h-4 mr-2" />
                 )}
                 Confirmar e Retomar
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog de justificativa para cancelar */}
+      <Dialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
+        <DialogContent className="sm:max-w-md bg-white border border-slate-200 shadow-2xl p-6 rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-xl font-bold text-rose-600">
+              <div className="w-10 h-10 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center">
+                <UserX className="w-5 h-5 text-rose-600" />
+              </div>
+              Cancelar Atendimento
+            </DialogTitle>
+            <DialogDescription className="text-slate-500 font-bold uppercase tracking-wider text-[10px] pt-2">
+              Por favor, informe o motivo do cancelamento deste atendimento.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <Textarea
+              placeholder="Motivo do cancelamento..."
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              className="min-h-[100px] text-sm border-rose-200 focus:border-rose-400 bg-rose-50/50 rounded-xl text-rose-900 placeholder:text-rose-300"
+              autoFocus
+            />
+            <div className="flex justify-end gap-3 pt-2">
+              <Button
+                variant="ghost"
+                onClick={() => setShowCancelDialog(false)}
+                className="font-bold text-xs uppercase tracking-wider text-slate-600 hover:bg-slate-100"
+              >
+                Voltar
+              </Button>
+              <Button
+                onClick={handleCancel}
+                className="bg-rose-600 hover:bg-rose-700 text-white font-black h-12 rounded-xl text-xs uppercase tracking-wider shadow-md"
+                disabled={!cancelReason.trim() || loading}
+              >
+                {loading ? (
+                  <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                ) : (
+                  <UserX className="w-4 h-4 mr-2" />
+                )}
+                Confirmar Cancelamento
               </Button>
             </div>
           </div>

@@ -49,6 +49,7 @@ export const RoomSchema = z.object({
   max_capacity: z.number().min(1, "Capacidade deve ser positiva"),
   is_active: z.number().optional(),
   can_finalize: z.number().optional(),
+  priority_alternation_count: z.number().min(0, "A alternância deve ser 0 ou maior").optional(),
   services: z.array(z.any()).optional(),
 });
 
