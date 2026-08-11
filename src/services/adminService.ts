@@ -66,5 +66,14 @@ export const adminService = {
   createWorkflow: (data: any) => apiClient("/api/workflows", { method: "POST", body: JSON.stringify(data) }),
   updateWorkflow: (id: number, data: any) => apiClient(`/api/workflows/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteWorkflow: (id: number) => apiClient(`/api/workflows/${id}`, { method: "DELETE" }),
-  toggleWorkflow: (id: number) => apiClient(`/api/workflows/${id}/toggle`, { method: "POST" })
+  toggleWorkflow: (id: number) => apiClient(`/api/workflows/${id}/toggle`, { method: "POST" }),
+
+  // Motivos de cancelamento por sala
+  getCancelReasons: (roomId: number) => apiClient<{ id: number; label: string; is_active: number; sort_order: number }[]>(`/api/admin/rooms/${roomId}/cancel-reasons`),
+  createCancelReason: (roomId: number, data: { label: string; sort_order?: number }) =>
+    apiClient(`/api/admin/rooms/${roomId}/cancel-reasons`, { method: "POST", body: JSON.stringify(data) }),
+  updateCancelReason: (id: number, data: { label?: string; sort_order?: number; is_active?: number }) =>
+    apiClient(`/api/admin/rooms/cancel-reasons/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteCancelReason: (id: number) =>
+    apiClient(`/api/admin/rooms/cancel-reasons/${id}`, { method: "DELETE" }),
 };
