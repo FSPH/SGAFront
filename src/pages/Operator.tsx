@@ -92,6 +92,7 @@ interface CurrentTicket extends QueueTicket {
   started_at: string | null;
   paused_at: string | null;
   called_at?: string | null;
+  notes?: string | null;
 }
 
 export default function Operator() {
@@ -115,7 +116,10 @@ export default function Operator() {
   const [showResumeDialog, setShowResumeDialog] = useState(false);
   const [resumeReason, setResumeReason] = useState("");
   const [showCancelDialog, setShowCancelDialog] = useState(false);
-  const [cancelReason, setCancelReason] = useState("");
+  // Motivos de cancelamento parametrizados por sala
+  const [cancelReasons, setCancelReasons] = useState<{ id: number; label: string }[]>([]);
+  const [selectedCancelReasonId, setSelectedCancelReasonId] = useState<number | null>(null);
+  const [cancelReasonOther, setCancelReasonOther] = useState("");
   const { showAlert, alertModal } = useAlert();
   const operatorUserId = getUserId();
   const operatorUserIdStr = operatorUserId !== null ? String(operatorUserId) : null;
@@ -333,11 +337,19 @@ export default function Operator() {
         setActiveTicketId((prev) => {
           if (data.currentTickets.length === 0) return null;
           const exists = data.currentTickets.find((t: any) => t.id === prev);
-          return exists ? prev : data.currentTickets[0].id;
+          if (exists) {
+            // Se o ticket já é o ativo, não sobrescrevemos o "notes" com o valor do backend 
+            // para não apagar o que o usuário está digitando durante o polling.
+            return prev;
+          }
+          const first = data.currentTickets[0];
+          setNotes(""); // Limpa o campo de anotação para o novo ticket
+          return first.id;
         });
       } else {
         setCurrentTickets([]);
         setActiveTicketId(null);
+        setNotes("");
       }
       setQueue(Array.isArray(data.queue) ? data.queue : []);
       setHistory(Array.isArray(data.history) ? data.history : []);
@@ -549,7 +561,7 @@ export default function Operator() {
 
       await apiClient(`/api/operator/tickets/${activeTicketId}/finish`, {
         method: "POST",
-        body: JSON.stringify({ notes, unfit: isUnfit }),
+        body: JSON.stringify({ notes, unfit: isUnfit, operator_name: getUserFullName() }),
       });
       setNotes("");
       setIsUnfit(false);
@@ -568,12 +580,23 @@ export default function Operator() {
       const userId = requireOperatorUserId();
       if (userId === null) return;
 
+      // Determina o motivo: razao pre-definida ou texto livre
+      const isOther = selectedCancelReasonId === -1;
+      const finalNotes = isOther || cancelReasons.length === 0
+        ? cancelReasonOther
+        : cancelReasons.find(r => r.id === selectedCancelReasonId)?.label || cancelReasonOther;
+
       await apiClient(`/api/operator/tickets/${activeTicketId}/cancel`, {
         method: "POST",
-        body: JSON.stringify({ notes: cancelReason }),
+        body: JSON.stringify({
+          notes: finalNotes,
+          cancel_reason_id: (!isOther && selectedCancelReasonId) ? selectedCancelReasonId : undefined,
+          operator_name: getUserFullName(),
+        }),
       });
       setShowCancelDialog(false);
-      setCancelReason("");
+      setSelectedCancelReasonId(null);
+      setCancelReasonOther("");
       fetchState();
     } catch (error) {
       console.error("Error cancelling service:", error);
@@ -1105,7 +1128,29 @@ export default function Operator() {
 
                               {currentTicket.status !== "absent" && (
                                 <Button
-                                  onClick={() => setShowCancelDialog(true)}
+                                  onClick={async () => {
+                                    // Carrega motivos da sala antes de abrir o dialog
+                                    setSelectedCancelReasonId(null);
+                                    setCancelReasonOther("");
+                                    setCancelReasons([]);
+                                    if (selectedRoom) {
+                                      try {
+                                        const reasons = await apiClient<{ id: number; label: string }[]>(
+                                          `/api/operator/rooms/${selectedRoom}/cancel-reasons`
+                                        );
+                                        setCancelReasons(Array.isArray(reasons) ? reasons : []);
+                                        if (Array.isArray(reasons) && reasons.length > 0) {
+                                          setSelectedCancelReasonId(reasons[0].id);
+                                        } else {
+                                          setSelectedCancelReasonId(-1); // -1 = Outros
+                                        }
+                                      } catch {
+                                        setCancelReasons([]);
+                                        setSelectedCancelReasonId(-1);
+                                      }
+                                    }
+                                    setShowCancelDialog(true);
+                                  }}
                                   disabled={loading}
                                   variant="outline"
                                   className="h-14 text-xs md:text-sm border border-red-200 hover:border-red-400 text-red-600 font-black hover:bg-red-50 bg-white/60 transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
@@ -1117,16 +1162,24 @@ export default function Operator() {
                             </div>
                           </div>
 
-                          {/* ── Observações compactas ── */}
-                          <div className="bg-white/60 rounded-xl p-2.5 border border-slate-200/50 flex flex-col h-[300px] shrink-0">
-                            <label className="block text-[10px] font-black text-slate-400 mb-1 uppercase tracking-widest shrink-0">
-                              Observações
+                          {/* ── Observações (Histórico e Nova Anotação) ── */}
+                          <div className="bg-white/60 rounded-xl p-2.5 border border-slate-200/50 flex flex-col h-[300px] shrink-0 gap-2">
+                            <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">
+                              Histórico de Observações
+                            </label>
+                            
+                            <div className="flex-1 overflow-y-auto text-xs text-slate-600 bg-slate-50/50 rounded-lg p-2 border border-slate-100 whitespace-pre-wrap">
+                              {currentTicket.notes ? currentTicket.notes : <span className="italic text-slate-400">Nenhuma observação anterior.</span>}
+                            </div>
+                            
+                            <label className="block text-[10px] font-black text-slate-400 mt-1 uppercase tracking-widest shrink-0">
+                              Nova Observação
                             </label>
                             <Textarea
                               value={notes}
                               onChange={(e) => setNotes(e.target.value)}
-                              placeholder="Detalhes do atendimento..."
-                              className="flex-1 resize-none border border-slate-200 focus:border-blue-400 bg-white/80 rounded-xl text-xs py-1 px-2.5 "
+                              placeholder="Digite sua anotação aqui..."
+                              className="h-[80px] shrink-0 resize-none border border-slate-200 focus:border-blue-400 bg-white/80 rounded-xl text-xs py-1.5 px-2.5"
                             />
                           </div>
 
@@ -1321,7 +1374,13 @@ export default function Operator() {
                                 : "bg-rose-50 text-rose-700"
                               }`}
                           >
-                            {h.status === "finished" ? "Concluído" : h.status === "unfit" ? "Inapto" : "Ausente"}
+                          {h.status === "finished"
+                            ? "Concluído"
+                            : h.status === "unfit"
+                              ? "Inapto"
+                              : h.status === "cancelled"
+                                ? "Cancelado"
+                                : "Ausente"}
                           </Badge>
                         </div>
                       </div>
@@ -1396,17 +1455,65 @@ export default function Operator() {
               Cancelar Atendimento
             </DialogTitle>
             <DialogDescription className="text-slate-500 font-bold uppercase tracking-wider text-[10px] pt-2">
-              Por favor, informe o motivo do cancelamento deste atendimento.
+              {cancelReasons.length > 0
+                ? "Selecione o motivo do cancelamento."
+                : "Informe o motivo do cancelamento deste atendimento."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
-            <Textarea
-              placeholder="Motivo do cancelamento..."
-              value={cancelReason}
-              onChange={(e) => setCancelReason(e.target.value)}
-              className="min-h-[100px] text-sm border-rose-200 focus:border-rose-400 bg-rose-50/50 rounded-xl text-rose-900 placeholder:text-rose-300"
-              autoFocus
-            />
+            {/* Lista de motivos pre-definidos */}
+            {cancelReasons.length > 0 && (
+              <div className="space-y-2">
+                {cancelReasons.map((reason) => (
+                  <label
+                    key={reason.id}
+                    className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                      selectedCancelReasonId === reason.id
+                        ? "bg-rose-50 border-rose-300"
+                        : "bg-white border-slate-100 hover:border-rose-200 hover:bg-rose-50/40"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="cancel_reason"
+                      value={reason.id}
+                      checked={selectedCancelReasonId === reason.id}
+                      onChange={() => setSelectedCancelReasonId(reason.id)}
+                      className="w-4 h-4 text-rose-600 border-rose-300 focus:ring-rose-500 shrink-0"
+                    />
+                    <span className="text-sm font-semibold text-slate-700">{reason.label}</span>
+                  </label>
+                ))}
+                {/* Opcao Outros */}
+                <label
+                  className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                    selectedCancelReasonId === -1
+                      ? "bg-rose-50 border-rose-300"
+                      : "bg-white border-slate-100 hover:border-rose-200 hover:bg-rose-50/40"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="cancel_reason"
+                    value="-1"
+                    checked={selectedCancelReasonId === -1}
+                    onChange={() => setSelectedCancelReasonId(-1)}
+                    className="w-4 h-4 text-rose-600 border-rose-300 focus:ring-rose-500 shrink-0"
+                  />
+                  <span className="text-sm font-semibold text-slate-500 italic">Outros...</span>
+                </label>
+              </div>
+            )}
+            {/* Campo livre: aparece quando nao ha motivos ou quando Outros e selecionado */}
+            {(cancelReasons.length === 0 || selectedCancelReasonId === -1) && (
+              <Textarea
+                placeholder="Descreva o motivo do cancelamento..."
+                value={cancelReasonOther}
+                onChange={(e) => setCancelReasonOther(e.target.value)}
+                className="min-h-[90px] text-sm border-rose-200 focus:border-rose-400 bg-rose-50/50 rounded-xl text-rose-900 placeholder:text-rose-300"
+                autoFocus
+              />
+            )}
             <div className="flex justify-end gap-3 pt-2">
               <Button
                 variant="ghost"
@@ -1418,7 +1525,9 @@ export default function Operator() {
               <Button
                 onClick={handleCancel}
                 className="bg-rose-600 hover:bg-rose-700 text-white font-black h-12 rounded-xl text-xs uppercase tracking-wider shadow-md"
-                disabled={!cancelReason.trim() || loading}
+                disabled={(
+                  (cancelReasons.length === 0 || selectedCancelReasonId === -1) && !cancelReasonOther.trim()
+                ) || selectedCancelReasonId === null || loading}
               >
                 {loading ? (
                   <Loader2 className="w-4 h-4 animate-spin mr-2" />
