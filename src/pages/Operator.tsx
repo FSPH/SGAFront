@@ -93,6 +93,7 @@ interface CurrentTicket extends QueueTicket {
   paused_at: string | null;
   called_at?: string | null;
   notes?: string | null;
+  has_next_step?: boolean;
 }
 
 export default function Operator() {
@@ -108,7 +109,6 @@ export default function Operator() {
   const [queue, setQueue] = useState<QueueTicket[]>([]);
   const [history, setHistory] = useState<any[]>([]);
   const [notes, setNotes] = useState("");
-  const [isUnfit, setIsUnfit] = useState(false);
   const [loading, setLoading] = useState(false);
   const [serviceTime, setServiceTime] = useState<number>(0);
   const [now, setNow] = useState<number>(Date.now());
@@ -564,10 +564,9 @@ export default function Operator() {
 
       await apiClient(`/api/operator/tickets/${activeTicketId}/finish`, {
         method: "POST",
-        body: JSON.stringify({ notes, unfit: isUnfit, operator_name: getUserFullName() }),
+        body: JSON.stringify({ notes, operator_name: getUserFullName() }),
       });
       setNotes("");
-      setIsUnfit(false);
       fetchState();
     } catch (error) {
       console.error("Error finishing service:", error);
@@ -984,7 +983,6 @@ export default function Operator() {
                         return localTime;
                       };
 
-                      const canRecallTicket = currentTicket.status === "absent";
                       let timeUntilRecall = 0;
                       if (currentTicket.called_at) {
                         const lastCalled = getLocalCallTime(currentTicket.id, currentTicket.called_at);
@@ -1049,119 +1047,109 @@ export default function Operator() {
                             )}
                           </div>
 
-                          {/* ── Botões de ação — grid 3 colunas, botões robustos ── */}
+                          {/* ── Botões de ação — sempre 4 colunas alinhadas ── */}
                           <div className="shrink-0">
-                            <div className="grid grid-cols-3 gap-2">
-                              {currentTicket.status === "called" && (
+                            <div className="grid grid-cols-4 gap-1.5">
+                              {/* Coluna 1: Ação Principal (Iniciar / Pausar / Retomar / Rechamar) */}
+                              {currentTicket.status === "called" ? (
                                 <Button
                                   onClick={handleStartService}
                                   disabled={loading}
-                                  className="h-14 text-xs md:text-sm bg-emerald-600 hover:bg-emerald-700 text-white font-black shadow-md transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
+                                  className="h-10 text-[9px] md:text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-black shadow-md transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
                                 >
-                                  <CheckCircle className="w-5 h-5 shrink-0" />
-                                  <span className="truncate">Iniciar</span>
+                                  <CheckCircle className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="truncate leading-tight">Iniciar</span>
                                 </Button>
-                              )}
-
-                              {/* Rechamar Novamente — quando já está chamado */}
-                              {currentTicket.status === "called" && (
-                                <Button
-                                  onClick={handleRecall}
-                                  disabled={isRecallDisabled}
-                                  variant="outline"
-                                  className="h-14 text-xs md:text-sm border border-blue-200 hover:border-blue-400 text-blue-700 font-black hover:bg-blue-50 bg-white/60 transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
-                                >
-                                  <Phone className="w-5 h-5 shrink-0" />
-                                  <span className="truncate">
-                                    {timeUntilRecall > 0 ? `Aguarde ${timeUntilRecall}s` : "Rechamar"}
-                                  </span>
-                                </Button>
-                              )}
-
-                              {/* Rechamar Ausente */}
-                              {canRecallTicket && (
-                                <Button
-                                  onClick={handleRecall}
-                                  disabled={isRecallDisabled}
-                                  variant="outline"
-                                  className="h-14 text-xs md:text-sm border border-indigo-200 hover:border-indigo-400 text-indigo-700 font-black hover:bg-indigo-50 bg-white/60 transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
-                                >
-                                  <Phone className="w-5 h-5 shrink-0" />
-                                  <span className="truncate">
-                                    {timeUntilRecall > 0 ? `Aguarde ${timeUntilRecall}s` : "Rechamar"}
-                                  </span>
-                                </Button>
-                              )}
-
-                              {currentTicket.status === "in_service" && (
+                              ) : currentTicket.status === "in_service" ? (
                                 <Button
                                   onClick={handlePause}
                                   disabled={loading}
                                   variant="outline"
-                                  className="h-14 text-xs md:text-sm border border-amber-200 hover:border-amber-400 text-amber-700 font-black hover:bg-amber-50 bg-white/60 transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
+                                  className="h-10 text-[9px] md:text-[10px] border border-amber-200 hover:border-amber-400 text-amber-700 font-black hover:bg-amber-50 bg-white/60 transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
                                 >
-                                  <Pause className="w-5 h-5 shrink-0" />
-                                  <span className="truncate">Pausar</span>
+                                  <Pause className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="truncate leading-tight">Pausar</span>
                                 </Button>
-                              )}
-
-                              {currentTicket.status === "paused" && (
+                              ) : currentTicket.status === "paused" ? (
                                 <Button
                                   onClick={() => setShowResumeDialog(true)}
                                   disabled={loading}
                                   variant="outline"
-                                  className="h-14 text-xs md:text-sm border border-emerald-300 hover:border-emerald-500 text-emerald-700 font-black hover:bg-emerald-50 bg-white/60 transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
+                                  className="h-10 text-[9px] md:text-[10px] border border-emerald-300 hover:border-emerald-500 text-emerald-700 font-black hover:bg-emerald-50 bg-white/60 transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
                                 >
-                                  <PlayCircle className="w-5 h-5 shrink-0" />
-                                  <span className="truncate">Retomar</span>
+                                  <PlayCircle className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="truncate leading-tight">Retomar</span>
                                 </Button>
-                              )}
-
-                              {currentTicket.status !== "absent" && (
+                              ) : (
                                 <Button
-                                  onClick={handleMarkAbsent}
-                                  disabled={loading}
+                                  onClick={handleRecall}
+                                  disabled={isRecallDisabled}
                                   variant="outline"
-                                  className="h-14 text-xs md:text-sm border border-red-200 hover:border-red-400 text-red-600 font-black hover:bg-red-50 bg-white/60 transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
+                                  className="h-10 text-[9px] md:text-[10px] border border-indigo-200 hover:border-indigo-400 text-indigo-700 font-black hover:bg-indigo-50 bg-white/60 transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
                                 >
-                                  <UserX className="w-5 h-5 shrink-0" />
-                                  <span className="truncate">Ausente</span>
+                                  <Phone className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="truncate leading-tight">
+                                    {timeUntilRecall > 0 ? `${timeUntilRecall}s` : "Rechamar"}
+                                  </span>
                                 </Button>
                               )}
 
-                              {currentTicket.status !== "absent" && (
-                                <Button
-                                  onClick={async () => {
-                                    // Carrega motivos da sala antes de abrir o dialog
-                                    setSelectedCancelReasonId(null);
-                                    setCancelReasonOther("");
-                                    setCancelReasons([]);
-                                    if (selectedRoom) {
-                                      try {
-                                        const reasons = await apiClient<{ id: number; label: string }[]>(
-                                          `/api/operator/rooms/${selectedRoom}/cancel-reasons`
-                                        );
-                                        setCancelReasons(Array.isArray(reasons) ? reasons : []);
-                                        if (Array.isArray(reasons) && reasons.length > 0) {
-                                          setSelectedCancelReasonId(reasons[0].id);
-                                        } else {
-                                          setSelectedCancelReasonId(-1); // -1 = Outros
-                                        }
-                                      } catch {
-                                        setCancelReasons([]);
-                                        setSelectedCancelReasonId(-1);
+                              {/* Coluna 2: Rechamar */}
+                              <Button
+                                onClick={handleRecall}
+                                disabled={isRecallDisabled || currentTicket.status === "in_service" || currentTicket.status === "paused"}
+                                variant="outline"
+                                className="h-10 text-[9px] md:text-[10px] border border-blue-200 hover:border-blue-400 text-blue-700 font-black hover:bg-blue-50 bg-white/60 transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5 disabled:opacity-40"
+                              >
+                                <Phone className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate leading-tight">
+                                  {timeUntilRecall > 0 ? `${timeUntilRecall}s` : "Rechamar"}
+                                </span>
+                              </Button>
+
+                              {/* Coluna 3: Ausente */}
+                              <Button
+                                onClick={handleMarkAbsent}
+                                disabled={loading || currentTicket.status === "absent"}
+                                variant="outline"
+                                className="h-10 text-[9px] md:text-[10px] border border-red-200 hover:border-red-400 text-red-600 font-black hover:bg-red-50 bg-white/60 transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5 disabled:opacity-40"
+                              >
+                                <UserX className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate leading-tight">Ausente</span>
+                              </Button>
+
+                              {/* Coluna 4: Cancelar */}
+                              <Button
+                                onClick={async () => {
+                                  // Carrega motivos da sala antes de abrir o dialog
+                                  setSelectedCancelReasonId(null);
+                                  setCancelReasonOther("");
+                                  setCancelReasons([]);
+                                  if (selectedRoom) {
+                                    try {
+                                      const reasons = await apiClient<{ id: number; label: string }[]>(
+                                        `/api/operator/rooms/${selectedRoom}/cancel-reasons`
+                                      );
+                                      setCancelReasons(Array.isArray(reasons) ? reasons : []);
+                                      if (Array.isArray(reasons) && reasons.length > 0) {
+                                        setSelectedCancelReasonId(reasons[0].id);
+                                      } else {
+                                        setSelectedCancelReasonId(-1); // -1 = Outros
                                       }
+                                    } catch {
+                                      setCancelReasons([]);
+                                      setSelectedCancelReasonId(-1);
                                     }
-                                    setShowCancelDialog(true);
-                                  }}
-                                  disabled={loading}
-                                  variant="outline"
-                                  className="h-14 text-xs md:text-sm border border-red-200 hover:border-red-400 text-red-600 font-black hover:bg-red-50 bg-white/60 transition-all active:scale-95 rounded-xl px-3 flex items-center justify-center gap-2"
-                                >
-                                  <UserX className="w-5 h-5 shrink-0" />
-                                  <span className="truncate">Cancelar</span>
-                                </Button>
-                              )}
+                                  }
+                                  setShowCancelDialog(true);
+                                }}
+                                disabled={loading || currentTicket.status === "absent"}
+                                variant="outline"
+                                className="h-10 text-[9px] md:text-[10px] border border-red-200 hover:border-red-400 text-red-600 font-black hover:bg-red-50 bg-white/60 transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5 disabled:opacity-40"
+                              >
+                                <UserX className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate leading-tight">Cancelar</span>
+                              </Button>
                             </div>
                           </div>
 
@@ -1189,34 +1177,18 @@ export default function Operator() {
                           {/* Espaçador flexível para empurrar o botão Finalizar para o rodapé */}
                           <div className="flex-1 min-h-0" />
 
-                          {/* ── Inapto (condicional) ── */}
-                          {selectedRoomData?.can_finalize === 1 && (
-                            <div className="bg-amber-50/50 rounded-xl px-3 py-2 border border-amber-200/60 flex items-center justify-between shrink-0">
-                              <label htmlFor="unfit-patient" className="text-[11px] font-black text-amber-800 uppercase tracking-wider cursor-pointer">
-                                Paciente Inapto
-                              </label>
-                              <input
-                                type="checkbox"
-                                id="unfit-patient"
-                                checked={isUnfit}
-                                onChange={(e) => setIsUnfit(e.target.checked)}
-                                className="w-4 h-4 text-amber-600 border-amber-300 rounded focus:ring-amber-500 cursor-pointer"
-                              />
-                            </div>
-                          )}
-
-                          {/* ── Finalizar — botão robusto ── */}
+                          {/* ── Finalizar / Encaminhar — botão robusto ── */}
                           <Button
                             onClick={handleFinish}
-                            disabled={loading}
-                            className="w-full h-11 text-sm font-black bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg transition-all active:scale-95 rounded-xl shrink-0"
+                            disabled={loading || (currentTicket.status !== "in_service" && currentTicket.status !== "paused")}
+                            className="w-full h-11 text-sm font-black bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg transition-all active:scale-95 rounded-xl shrink-0 disabled:opacity-50 disabled:grayscale"
                           >
                             {loading ? (
                               <Loader2 className="mr-2 w-5 h-5 animate-spin" />
                             ) : (
                               <Send className="mr-2 w-5 h-5" />
                             )}
-                            Finalizar Atendimento
+                            {currentTicket.has_next_step ? "Encaminhar Atendimento" : "Finalizar Atendimento"}
                           </Button>
                         </div>
                       );
