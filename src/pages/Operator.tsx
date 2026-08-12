@@ -145,6 +145,7 @@ export default function Operator() {
       await apiClient(`/api/operator/rooms/${roomId}/release`, {
         method: 'POST',
         body: JSON.stringify({ user_id: userId }),
+        keepalive: true, // Garante que requisições em navegações via SPA não sejam canceladas
       });
     } catch (e) {
       console.error('Erro ao liberar sala:', e);
@@ -198,14 +199,27 @@ export default function Operator() {
     roomIdRef.current = selectedRoom;
   }, [selectedRoom]);
 
-  // Release room on unmount
+  // Release room on unmount or tab close
   useEffect(() => {
+    const handleBeforeUnload = () => {
+      if (roomIdRef.current && operatorUserIdStr) {
+        // navigator.sendBeacon garante o envio mesmo durante o fechamento da aba
+        const blob = new Blob([JSON.stringify({ user_id: operatorUserIdStr })], {
+          type: 'application/json'
+        });
+        navigator.sendBeacon(`/api/operator/rooms/${roomIdRef.current}/release`, blob);
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
     return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
       if (roomIdRef.current) {
         releaseRoom(roomIdRef.current);
       }
     };
-  }, []);
+  }, [operatorUserIdStr]);
 
   const { isConnected } = useWebSocket((message) => {
     if (
