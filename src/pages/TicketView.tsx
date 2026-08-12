@@ -63,16 +63,17 @@ export default function TicketView() {
     const rawNext = Array.isArray(rawDisplayData.nextCalls) ? rawDisplayData.nextCalls : [];
     const countWaiting = Array.isArray(rawDisplayData.nextCalls) ? rawDisplayData.nextCalls.length : (typeof rawDisplayData.waiting_count === 'number' ? rawDisplayData.waiting_count : 0);
 
-    const mapDisplayTicket = (t: any) => ({
-      ticket_number: t.ticketNumber || t.ticket_number,
-      room_name: t.room?.name || t.room_name || (t.roomId ? `Guichê ${t.roomId}` : '---'),
-      color: t.service?.color || t.color || '#6366f1',
-      prefix: t.service?.prefix || t.prefix || ' ',
+    const mapDisplayTicket = (t: any & { room?: { name?: string }; service?: { color?: string; prefix?: string } }) => ({
+      ticket_number: (t.ticketNumber || t.ticket_number) as string,
+      room_name: t.room?.name || (t.room_name as string) || (t.roomId ? `Guichê ${t.roomId}` : '---'),
+      color: t.service?.color || (t.color as string) || '#6366f1',
+      prefix: t.service?.prefix || (t.prefix as string) || ' ',
       called_at: t.calledAt || t.updatedAt || t.createdAt || t.called_at,
       service_id: t.serviceId || t.service_id,
       status: t.status
     });
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setDisplayData({
       current: rawCurrent ? mapDisplayTicket(rawCurrent) : null,
       recent: rawRecent.map(mapDisplayTicket),

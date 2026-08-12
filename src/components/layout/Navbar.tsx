@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router'
-import { Home, LayoutDashboard, UserCircle, Menu, X, Zap, LogOut } from 'lucide-react'
+import { Menu, X, MonitorUp, LayoutDashboard, QrCode, Zap, LogOut, Home } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -48,18 +48,19 @@ function normalizePermissionList(value: unknown): string[] {
     .map(normalizeRoute);
 }
 
+const navLinks: NavLinkItem[] = [
+  // { to: '/', label: 'Início', icon: Home },
+  { to: '/admin', label: 'Administração', icon: LayoutDashboard },
+  { to: '/quick-access', label: 'Acesso Rápido', icon: Zap },
+  { to: '/operator', label: 'Painel do Operador', icon: MonitorUp },
+  { to: '/totem-selection', label: 'Totem', icon: QrCode },
+]
+
 export function Navbar() {
   const location = useLocation()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [permissions, setPermissions] = useState<string[]>(() => normalizePermissionList(readKey('_nav_m')))
   const [permissionsLoaded, setPermissionsLoaded] = useState(() => permissions.length > 0)
-
-  const navLinks: NavLinkItem[] = [
-    // { to: '/', label: 'Início', icon: Home },
-    { to: '/admin', label: 'Administração', icon: LayoutDashboard },
-    { to: '/quick-access', label: 'Acesso Rápido', icon: Zap },
-    { to: '/operator', label: 'Operador', icon: UserCircle },
-  ]
 
   useEffect(() => {
     let cancelled = false
@@ -95,7 +96,7 @@ export function Navbar() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [permissions.length])
 
   const visibleNavLinks = useMemo(() => {
     if (!permissionsLoaded) {

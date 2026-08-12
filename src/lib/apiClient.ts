@@ -40,8 +40,8 @@ export async function apiClient<T>(
     if (newToken) {
       // store in-memory on window as lightweight holder (not persisted)
       try {
-        (window as any).__auth_token = newToken;
-      } catch (e) {
+        (window as Window & { __auth_token?: string }).__auth_token = newToken;
+      } catch {
         // ignore
       }
     }
@@ -51,7 +51,7 @@ export async function apiClient<T>(
       // Validate JSON safely
       try {
         data = await response.json();
-      } catch (jsonError) {
+      } catch {
         throw new Error(`Servidor retornou JSON inválido para ${url}`);
       }
     } else {

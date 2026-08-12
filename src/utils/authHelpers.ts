@@ -15,7 +15,9 @@ function parseJwtPayload(token: string) {
   }
 }
 
-function mergeGroupsIfSameUser(currentUpf: any, newData: any) {
+type JsonRecord = any;
+
+function mergeGroupsIfSameUser(currentUpf: JsonRecord | null, newData: JsonRecord | null): JsonRecord | null {
   if (!currentUpf || !newData) return newData;
   const currentId = currentUpf?.user?.id ?? currentUpf?.id;
   const newId = newData?.user?.id ?? newData?.id;
@@ -24,7 +26,7 @@ function mergeGroupsIfSameUser(currentUpf: any, newData: any) {
 
   const finalData = { ...newData };
 
-  const preserveKeys = (source: any, target: any, keys: string[]) => {
+  const preserveKeys = (source: JsonRecord, target: JsonRecord, keys: string[]) => {
     if (!source || !target) return;
     for (const key of keys) {
       if (source[key] !== undefined && (target[key] === undefined || (Array.isArray(target[key]) && target[key].length === 0))) {
@@ -60,7 +62,7 @@ export async function restoreSession(): Promise<boolean> {
     try {
       const payload = parseJwtPayload(token);
       if (payload) {
-        const currentUpf = readKey('_upf') as any;
+        const currentUpf = readKey<JsonRecord>('_upf');
         const currentId = currentUpf?.user?.id ?? currentUpf?.id;
         const newId = payload?.user?.id ?? payload?.id;
 
@@ -108,7 +110,7 @@ export async function restoreSession(): Promise<boolean> {
     if (res.ok) {
       const data = await res.json();
 
-      const currentUpf = readKey('_upf') as any;
+      const currentUpf = readKey<JsonRecord>('_upf');
       const currentId = currentUpf?.user?.id ?? currentUpf?.id;
       const newId = data?.user?.id ?? data?.id;
 
@@ -145,7 +147,7 @@ export function logoutRedirect() {
     const base = import.meta.env.VITE_API_AUTH || import.meta.env.VITE_API_BASE || '';
     fetch(`${base.replace(/\/$/, '')}/apiauth/logout`, { method: 'POST', credentials: 'include' })
       .catch(() => { });
-  } catch (e) {
+  } catch {
     // ignore
   }
   const login = getSaLoginUrl();
@@ -153,7 +155,7 @@ export function logoutRedirect() {
 }
 
 export function getUserId(): number | null {
-  const userProfile = readKey('_upf') as any;
+  const userProfile = readKey<JsonRecord>('_upf');
   if (userProfile && userProfile.user && typeof userProfile.user.id === 'number') {
     return userProfile.user.id;
   }
@@ -161,7 +163,7 @@ export function getUserId(): number | null {
 }
 
 export function getUserFullName(): string {
-  const userProfile = readKey('_upf') as any;
+  const userProfile = readKey<JsonRecord>('_upf');
   if (userProfile && userProfile.user && typeof userProfile.user.fullname === 'string') {
     return userProfile.user.fullname;
   }

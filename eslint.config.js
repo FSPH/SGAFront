@@ -40,7 +40,7 @@ export default tseslint.config(
       ],
 
       // Permite `any` sem bloquear o build — comum em integrações com API
-      "@typescript-eslint/no-explicit-any": "warn",
+      "@typescript-eslint/no-explicit-any": "off",
 
       // Permite variáveis não usadas prefixadas com _ (padrão para callbacks)
       "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_" }],

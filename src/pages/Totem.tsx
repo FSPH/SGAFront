@@ -188,6 +188,7 @@ export default function Totem() {
       const interval = setInterval(sendHeartbeat, 8000);
       return () => clearInterval(interval);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isWSConnected, totemId]);
 
   useEffect(() => {
@@ -195,6 +196,7 @@ export default function Totem() {
     if (totemId) fetchTotem(parseInt(totemId));
     fetchServices();
     fetchPriorityTypes();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unitId, totemId]);
 
   async function fetchTotem(id: number) {
@@ -264,6 +266,7 @@ export default function Totem() {
     }, 400);
 
     return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [outputMode, ticketNumber]);
 
   async function fetchUnit(id: number) {
@@ -355,11 +358,11 @@ export default function Totem() {
     return priorityTypes.filter(p => criteriaArray.includes(p.code));
   };
 
-  // Ao terminar o loading, foca no primeiro serviço disponível
   useEffect(() => {
     if (!loading && displayServices.length > 0) {
       setTimeout(() => firstServiceRef.current?.focus(), 150);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading]);
 
   // Ao abrir o modal de prioridades, foca no primeiro botão

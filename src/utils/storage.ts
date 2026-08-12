@@ -20,7 +20,7 @@ export function storeKey(key: string, value: unknown) {
   }
 }
 
-export function readKey<T = any>(key: string): T | null {
+export function readKey<T = unknown>(key: string): T | null {
   try {
     const encoded = sessionStorage.getItem(key);
     if (!encoded) return null;

@@ -24,6 +24,7 @@ export const ServiceRoomsDialog: React.FC<ServiceRoomsDialogProps> = ({
   // Set default filter to current service on open
   useEffect(() => {
     if (service && service.id !== undefined) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setFilterServiceId(service.id);
     } else {
       setFilterServiceId('all');

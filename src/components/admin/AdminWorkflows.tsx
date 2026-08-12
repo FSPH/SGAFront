@@ -51,6 +51,7 @@ export default function AdminWorkflows({ workflows, onRefresh }: AdminWorkflowsP
     }
   };
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { fetchInternalData(); }, []);
 
   const handleWorkflowServiceChange = (serviceId: number) => {

@@ -25,7 +25,9 @@ function normalizeRouteValue(value: unknown): string | null {
   return null;
 }
 
-function extractGroupIds(upf: any): number[] {
+type JsonRecord = any;
+
+function extractGroupIds(upf: JsonRecord): number[] {
   const directGroupIds =
     upf?.groups_ids ??
     upf?.groupsIds ??
@@ -42,7 +44,7 @@ function extractGroupIds(upf: any): number[] {
 
   const arrayGroups = Array.isArray(upf?.groups) ? upf.groups : Array.isArray(upf?.user?.groups) ? upf.user.groups : [];
   const nestedGroupIds = arrayGroups
-    .map((group: any) => group?.id ?? group?.group_id ?? group?.groupId)
+    .map((group: JsonRecord) => group?.id ?? group?.group_id ?? group?.groupId)
     .filter(Boolean)
     .map((groupId: unknown) => Number(groupId))
     .filter(Boolean);
@@ -72,7 +74,7 @@ function extractGroupIds(upf: any): number[] {
   return [];
 }
 
-function extractApplicationId(item: any): number | null {
+function extractApplicationId(item: JsonRecord): number | null {
   const applicationId =
     item?.id_application ??
     item?.applicationId ??
@@ -90,7 +92,7 @@ export async function syncPermissions(force = false) {
     return cache;
   }
 
-  const upf = readKey('_upf') as any;
+  const upf = readKey<JsonRecord>('_upf');
   
   if (!upf) {
     storeKey('_nav_m', []);
@@ -110,7 +112,7 @@ export async function syncPermissions(force = false) {
     try {
       const url = `${base.replace(/\/$/, '')}/permissionsLinksGroups/byGroup/${gid}`;
       
-      const response = await apiClient<any>(url, { method: 'GET' });
+      const response = await apiClient<JsonRecord[] | { data?: JsonRecord[] }>(url, { method: 'GET' });
       const items = Array.isArray(response) ? response : response?.data || [];
       console.log(`[PERMISSIONS DEBUG] Fetched ${items.length} items for group ${gid} from ${url}`);
       
@@ -124,7 +126,7 @@ export async function syncPermissions(force = false) {
           results.push(route);
         }
       }
-    } catch (e) {
+    } catch {
       // silently continue if group fetch fails
     }
   }

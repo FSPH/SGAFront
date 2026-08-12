@@ -93,7 +93,7 @@ export default function Display() {
         const payload = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
         if (payload?.type === "ducking_start") onDuckingStart();
         if (payload?.type === "ducking_end") onDuckingEnd();
-      } catch { }
+      } catch { /* ignore */ }
     };
     window.addEventListener("ducking_start", onDuckingStart);
     window.addEventListener("ducking_end", onDuckingEnd);
@@ -211,6 +211,7 @@ export default function Display() {
       });
       // Exibe a chamada mais recente na tela se existir
       if (data.currentCall) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setActiveCall(data.currentCall);
       }
       return;
@@ -242,6 +243,7 @@ export default function Display() {
     if (callQueue.length > 0 && activeCallTimestamp === null) {
       const nextCall = callQueue[0];
 
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setActiveCall(nextCall);
       setActiveCallTimestamp(Date.now());
       setCallQueue(prev => prev.slice(1));

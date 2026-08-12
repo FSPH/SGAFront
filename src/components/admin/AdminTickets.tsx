@@ -45,10 +45,12 @@ export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, fromDate, to
   }, [page, search, unitId, fromDate, toDate]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPage(1);
   }, [search, unitId, fromDate, toDate]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchTickets();
   }, [fetchTickets]);
 

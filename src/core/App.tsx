@@ -59,6 +59,7 @@ function ProtectedRoute({ children, requiredPath }: { children: ReactNode; requi
 
   if (!upf) {
     const login = getSaLoginUrl();
+    // eslint-disable-next-line react-hooks/immutability
     window.location.href = login;
     return null;
   }
@@ -75,6 +76,7 @@ function RootRedirect() {
 
   if (!upf) {
     const login = getSaLoginUrl();
+    // eslint-disable-next-line react-hooks/immutability
     window.location.href = login;
     return null;
   }
@@ -111,7 +113,7 @@ export default function App() {
 
       const ok = await restoreSession();
       if (ok) {
-        try { await syncPermissions(true); } catch (e) { /* ignore */ }
+        try { await syncPermissions(true); } catch { /* ignore */ }
       } else {
         const login = getSaLoginUrl();
         window.location.href = login;

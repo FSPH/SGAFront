@@ -26,7 +26,7 @@ export default function DisplayPanelsList() {
 
   const openPanel = (panelId: number) => {
     const isWebView =
-      (window as any).ReactNativeWebView ||
+      (window as Window & { ReactNativeWebView?: unknown }).ReactNativeWebView ||
       window.location.search.includes("webview=true");
 
     if (isWebView) {
@@ -35,6 +35,7 @@ export default function DisplayPanelsList() {
       // nós usamos o 'window.location.href'. Isso força um HARD RELOAD completo na WebView.
       // Esse recarregamento limpa o cache de texturas do chip gráfico e garante que o Hardware Overlay do player
       // de vídeo inicialize em uma camada nativa limpa, eliminando o problema de tela preta intermitente.
+      // eslint-disable-next-line react-hooks/immutability
       window.location.href = `/display/${panelId}?webview=true`;
     } else {
       window.open(`/display/${panelId}`, "_blank");

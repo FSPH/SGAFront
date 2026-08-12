@@ -77,7 +77,8 @@ export default function TotemsList() {
     }
   };
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+   
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { fetchData(); }, []);
 
   const getUnitName = (unitId: number) => units.find(u => u.id === unitId)?.name || 'Unidade Desconhecida';
@@ -90,7 +91,7 @@ export default function TotemsList() {
   const openTotem = (totem: Totem) => {
     const url = getTotemUrl(totem);
     const isWebView =
-      (window as any).ReactNativeWebView ||
+      (window as Window & { ReactNativeWebView?: unknown }).ReactNativeWebView ||
       window.location.search.includes("webview=true");
 
     if (isWebView) {

@@ -79,7 +79,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
     setNewReasonLabel('');
     setEditingReasonId(null);
     if (room.services && Array.isArray(room.services)) {
-      setSelectedServiceIds(room.services.map((s: any) => s.id));
+      setSelectedServiceIds(room.services.map((s: any) => s.id as number));
     } else {
       setSelectedServiceIds([]);
     }

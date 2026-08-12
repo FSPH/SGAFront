@@ -347,7 +347,7 @@ export default function AdminDisplayPanels() {
                         if (service && service.priority_criteria) {
                           const codes = service.priority_criteria.split(',').filter((c: string) => c.trim());
                           fetch('/api/admin/priority-types').then(res => res.json()).then(priorities => {
-                            const sp = priorities.filter((p: any) => codes.includes(p.code) && p.is_active === 1).sort((a: any, b: any) => a.display_order - b.display_order);
+                            const sp = priorities.filter((p: any) => codes.includes(p.code as string) && p.is_active === 1).sort((a: any, b: any) => (a.display_order as number) - (b.display_order as number));
                             const nfd: any = { ...formData, service_id: newServiceId };
                             sp.forEach((p: any, i: number) => { if (i < 4) { nfd[`priority_emoji_${i + 1}`] = p.emoji; nfd[`priority_text_${i + 1}`] = p.description; } });
                             for (let i = sp.length; i < 4; i++) { nfd[`priority_emoji_${i + 1}`] = ''; nfd[`priority_text_${i + 1}`] = ''; }
@@ -412,7 +412,7 @@ export default function AdminDisplayPanels() {
                     {rooms
                       .filter((room) => {
                         if (!formData.service_ids || formData.service_ids.length === 0) return true;
-                        return room.services?.some((s: any) => formData.service_ids.includes(s.id));
+                        return room.services?.some((s: any) => formData.service_ids.includes(s.id as number));
                       })
                       .map((room) => {
                         const isChecked = formData.room_ids.includes(room.id);

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
 
 /**
  * Hook customizado para requisições HTTP (fetch) com controle de aborto,
@@ -14,7 +14,9 @@ export function useFetch<T = unknown>(url: string, options?: RequestInit) {
 
   // Estabiliza o options para evitar loops infinitos se passado como objeto literal no componente
   const optionsRef = useRef(options);
-  optionsRef.current = options;
+  useLayoutEffect(() => {
+    optionsRef.current = options;
+  });
 
   // Rastreia se o componente está montado
   const isMounted = useRef(true);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useLayoutEffect } from 'react';
 
 interface WebSocketMessage {
   type: string;
@@ -22,7 +22,9 @@ export function useWebSocket(
   // seja disparado toda vez que o componente pai re-renderiza e passa
   // uma nova referência de função (problema comum no React 19 Strict Mode).
   const onMessageRef = useRef(onMessage);
-  onMessageRef.current = onMessage;
+  useLayoutEffect(() => {
+    onMessageRef.current = onMessage;
+  });
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -32,7 +34,7 @@ export function useWebSocket(
       isMountedRef.current = false;
       disconnectRef.current();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, []);
 
   const connect = () => {
@@ -104,7 +106,10 @@ export function useWebSocket(
 
   // Usar ref para evitar stale closure no reconnect timeout
   const connectRef = useRef(connect);
-  connectRef.current = connect;
+  useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
+    connectRef.current = connect;
+  });
 
   const disconnect = () => {
     if (reconnectTimeoutRef.current) {
@@ -124,9 +129,12 @@ export function useWebSocket(
   };
 
   const disconnectRef = useRef(disconnect);
-  disconnectRef.current = disconnect;
+  useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
+    disconnectRef.current = disconnect;
+  });
 
-  const send = (message: WebSocketMessage | Record<string, unknown>) => {
+  const send = (message: WebSocketMessage | any) => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(message));
     }

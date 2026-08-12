@@ -40,7 +40,7 @@ export default defineConfig({
           proxy.on('error', (err, _req, _res) => {
             console.warn('⚠️ [Vite Proxy] Conexão WS caiu (Backend offline?).', err.message);
           });
-          proxy.on('proxyReqWs', (proxyReq, req, socket, options, head) => {
+          proxy.on('proxyReqWs', (proxyReq, req, socket, _options, _head) => {
             socket.on('error', (error) => {
               console.warn('⚠️ [Vite Socket] Erro no socket cliente:', error.message);
             });

@@ -87,7 +87,8 @@ export default function AdminTotems() {
     }
   };
 
-  useEffect(() => { fetchData(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { fetchData(); }, []);  
 
   const handleOpenCreateTotem = () => {
     setCreateTotemUnitId(units.length > 0 ? units[0].id : null);
@@ -106,7 +107,7 @@ export default function AdminTotems() {
       setIsCreateModalOpen(false);
       fetchData();
       showAlert({ title: 'Sucesso', description: 'Totem criado com sucesso!', type: 'success' });
-    } catch (error) {
+    } catch {
       showAlert({ title: 'Erro', description: 'Não foi possível criar o totem.', type: 'error' });
     }
   };
@@ -121,7 +122,7 @@ export default function AdminTotems() {
       setManageTotem(null);
       fetchData();
       showAlert({ title: 'Sucesso', description: 'Serviços vinculados com sucesso!', type: 'success' });
-    } catch (error) {
+    } catch {
       showAlert({ title: 'Erro', description: 'Não foi possível salvar os serviços.', type: 'error' });
     }
   };

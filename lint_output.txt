@@ -1,0 +1,358 @@
+﻿
+> sga-front@1.0.0 lint
+> eslint .
+
+
+C:\Users\pecsilva\Desktop\SGAFront\src\components\admin\AdminDisplayPanels.tsx
+  119:30   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  120:30   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  129:39   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  139:39   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  167:126  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  255:80   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  262:77   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  344:64   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  346:62   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  350:62   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  350:124  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  350:132  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  351:40   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  352:44   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  415:56   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  552:78   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\pecsilva\Desktop\SGAFront\src\components\admin\AdminRooms.tsx
+   82:51  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  119:24  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  159:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  191:36  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  253:47  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\pecsilva\Desktop\SGAFront\src\components\admin\AdminTickets.tsx
+  48:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\pecsilva\Desktop\SGAFront\src\components\admin\AdminTickets.tsx:48:5
+  46 |
+  47 |   useEffect(() => {
+> 48 |     setPage(1);
+     |     ^^^^^^^ Avoid calling setState() directly within an effect
+  49 |   }, [search, unitId, fromDate, toDate]);
+  50 |
+  51 |   useEffect(() => {                  react-hooks/set-state-in-effect
+  52:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\pecsilva\Desktop\SGAFront\src\components\admin\AdminTickets.tsx:52:5
+  50 |
+  51 |   useEffect(() => {
+> 52 |     fetchTickets();
+     |     ^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  53 |   }, [fetchTickets]);
+  54 |
+  55 |   const getStatusColor = (status: string) => {  react-hooks/set-state-in-effect
+
+C:\Users\pecsilva\Desktop\SGAFront\src\components\admin\AdminWorkflows.tsx
+   54:21  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\pecsilva\Desktop\SGAFront\src\components\admin\AdminWorkflows.tsx:54:21
+  52 |   };
+  53 |
+> 54 |   useEffect(() => { fetchInternalData(); }, []);
+     |                     ^^^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  55 |
+  56 |   const handleWorkflowServiceChange = (serviceId: number) => {
+  57 |     const service = services.find(s => s.id === serviceId);  react-hooks/set-state-in-effect
+   60:79  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        @typescript-eslint/no-explicit-any
+  144:81  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        @typescript-eslint/no-explicit-any
+  286:65  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        @typescript-eslint/no-explicit-any
+  465:53  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        @typescript-eslint/no-explicit-any
+
+C:\Users\pecsilva\Desktop\SGAFront\src\components\admin\ServiceRoomsDialog.tsx
+   27:7   warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\pecsilva\Desktop\SGAFront\src\components\admin\ServiceRoomsDialog.tsx:27:7
+  25 |   useEffect(() => {
+  26 |     if (service && service.id !== undefined) {
+> 27 |       setFilterServiceId(service.id);
+     |       ^^^^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  28 |     } else {
+  29 |       setFilterServiceId('all');
+  30 |     }  react-hooks/set-state-in-effect
+   37:31  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          @typescript-eslint/no-explicit-any
+   53:36  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          @typescript-eslint/no-explicit-any
+  134:49  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          @typescript-eslint/no-explicit-any
+
+C:\Users\pecsilva\Desktop\SGAFront\src\components\layout\Navbar.tsx
+   98:6  warning  React Hook useEffect has a missing dependency: 'permissions.length'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+  111:6  warning  React Hook useMemo has a missing dependency: 'navLinks'. Either include it or remove the dependency array              react-hooks/exhaustive-deps
+
+C:\Users\pecsilva\Desktop\SGAFront\src\components\ui\badge.tsx
+  45:17  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+C:\Users\pecsilva\Desktop\SGAFront\src\components\ui\button.tsx
+  60:18  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+C:\Users\pecsilva\Desktop\SGAFront\src\components\ui\tabs.tsx
+  88:52  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+C:\Users\pecsilva\Desktop\SGAFront\src\core\App.tsx
+   62:5   warning  Error: This value cannot be modified
+
+Modifying a variable defined outside a component or hook is not allowed. Consider using an effect.
+
+C:\Users\pecsilva\Desktop\SGAFront\src\core\App.tsx:62:5
+  60 |   if (!upf) {
+  61 |     const login = getSaLoginUrl();
+> 62 |     window.location.href = login;
+     |     ^^^^^^^^^^^^^^^ value cannot be modified
+  63 |     return null;
+  64 |   }
+  65 |  react-hooks/immutability
+   78:5   warning  Error: This value cannot be modified
+
+Modifying a variable defined outside a component or hook is not allowed. Consider using an effect.
+
+C:\Users\pecsilva\Desktop\SGAFront\src\core\App.tsx:78:5
+  76 |   if (!upf) {
+  77 |     const login = getSaLoginUrl();
+> 78 |     window.location.href = login;
+     |     ^^^^^^^^^^^^^^^ value cannot be modified
+  79 |     return null;
+  80 |   }
+  81 |  react-hooks/immutability
+  114:53  warning  'e' is defined but never used                                                                                                                                                                                                                                                                                                                                                                             @typescript-eslint/no-unused-vars
+
+C:\Users\pecsilva\Desktop\SGAFront\src\hooks\useFetch.ts
+  17:3  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+C:\Users\pecsilva\Desktop\SGAFront\src\hooks\useFetch.ts:17:3
+  15 |   // Estabiliza o options para evitar loops infinitos se passado como objeto literal no componente
+  16 |   const optionsRef = useRef(options);
+> 17 |   optionsRef.current = options;
+     |   ^^^^^^^^^^^^^^^^^^ Cannot update ref during render
+  18 |
+  19 |   // Rastreia se o componente est├í montado
+  20 |   const isMounted = useRef(true);  react-hooks/refs
+
+C:\Users\pecsilva\Desktop\SGAFront\src\hooks\useWebSocket.ts
+   25:3  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+C:\Users\pecsilva\Desktop\SGAFront\src\hooks\useWebSocket.ts:25:3
+  23 |   // uma nova refer├¬ncia de fun├º├úo (problema comum no React 19 Strict Mode).
+  24 |   const onMessageRef = useRef(onMessage);
+> 25 |   onMessageRef.current = onMessage;
+     |   ^^^^^^^^^^^^^^^^^^^^ Cannot update ref during render
+  26 |
+  27 |   useEffect(() => {
+  28 |     isMountedRef.current = true;                               react-hooks/refs
+  107:3  warning  Error: This value cannot be modified
+
+Modifying a value used previously in an effect function or as an effect dependency is not allowed. Consider moving the modification before calling useEffect().
+
+C:\Users\pecsilva\Desktop\SGAFront\src\hooks\useWebSocket.ts:107:3
+  105 |   // Usar ref para evitar stale closure no reconnect timeout
+  106 |   const connectRef = useRef(connect);
+> 107 |   connectRef.current = connect;
+      |   ^^^^^^^^^^ value cannot be modified
+  108 |
+  109 |   const disconnect = () => {
+  110 |     if (reconnectTimeoutRef.current) {
+
+Hint: If this value is a Ref (value returned by `useRef()`), rename the variable to end in "Ref"                                                                                             react-hooks/immutability
+  107:3  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+C:\Users\pecsilva\Desktop\SGAFront\src\hooks\useWebSocket.ts:107:3
+  105 |   // Usar ref para evitar stale closure no reconnect timeout
+  106 |   const connectRef = useRef(connect);
+> 107 |   connectRef.current = connect;
+      |   ^^^^^^^^^^^^^^^^^^ Cannot update ref during render
+  108 |
+  109 |   const disconnect = () => {
+  110 |     if (reconnectTimeoutRef.current) {                                  react-hooks/refs
+  127:3  warning  Error: This value cannot be modified
+
+Modifying a value used previously in an effect function or as an effect dependency is not allowed. Consider moving the modification before calling useEffect().
+
+C:\Users\pecsilva\Desktop\SGAFront\src\hooks\useWebSocket.ts:127:3
+  125 |
+  126 |   const disconnectRef = useRef(disconnect);
+> 127 |   disconnectRef.current = disconnect;
+      |   ^^^^^^^^^^^^^ value cannot be modified
+  128 |
+  129 |   const send = (message: WebSocketMessage | Record<string, unknown>) => {
+  130 |     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+
+Hint: If this value is a Ref (value returned by `useRef()`), rename the variable to end in "Ref"                                                             react-hooks/immutability
+  127:3  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+C:\Users\pecsilva\Desktop\SGAFront\src\hooks\useWebSocket.ts:127:3
+  125 |
+  126 |   const disconnectRef = useRef(disconnect);
+> 127 |   disconnectRef.current = disconnect;
+      |   ^^^^^^^^^^^^^^^^^^^^^ Cannot update ref during render
+  128 |
+  129 |   const send = (message: WebSocketMessage | Record<string, unknown>) => {
+  130 |     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {  react-hooks/refs
+
+C:\Users\pecsilva\Desktop\SGAFront\src\lib\apiClient.ts
+  43:20  warning  Unexpected any. Specify a different type                        @typescript-eslint/no-explicit-any
+  44:16  warning  'e' is defined but never used                                   @typescript-eslint/no-unused-vars
+  54:16  warning  'jsonError' is defined but never used                           @typescript-eslint/no-unused-vars
+  55:9   warning  There is no `cause` attached to the symptom error being thrown  preserve-caught-error
+  88:5   warning  There is no `cause` attached to the symptom error being thrown  preserve-caught-error
+
+C:\Users\pecsilva\Desktop\SGAFront\src\pages\AdminTotems.tsx
+   90:21  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\pecsilva\Desktop\SGAFront\src\pages\AdminTotems.tsx:90:21
+  88 |   };
+  89 |
+> 90 |   useEffect(() => { fetchData(); }, []);  
+     |                     ^^^^^^^^^ Avoid calling setState() directly within an effect
+  91 |
+  92 |   const handleOpenCreateTotem = () => {
+  93 |     setCreateTotemUnitId(units.length > 0 ? units[0].id : null);  react-hooks/set-state-in-effect
+  109:14  warning  'error' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 @typescript-eslint/no-unused-vars
+  124:14  warning  'error' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 @typescript-eslint/no-unused-vars
+
+C:\Users\pecsilva\Desktop\SGAFront\src\pages\Display.tsx
+   96:15  warning  Empty block statement                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           no-empty
+  214:9   warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\pecsilva\Desktop\SGAFront\src\pages\Display.tsx:214:9
+  212 |       // Exibe a chamada mais recente na tela se existir
+  213 |       if (data.currentCall) {
+> 214 |         setActiveCall(data.currentCall);
+      |         ^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  215 |       }
+  216 |       return;
+  217 |     }  react-hooks/set-state-in-effect
+  245:7   warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\pecsilva\Desktop\SGAFront\src\pages\Display.tsx:245:7
+  243 |       const nextCall = callQueue[0];
+  244 |
+> 245 |       setActiveCall(nextCall);
+      |       ^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  246 |       setActiveCallTimestamp(Date.now());
+  247 |       setCallQueue(prev => prev.slice(1));
+  248 |       react-hooks/set-state-in-effect
+  314:51  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        @typescript-eslint/no-explicit-any
+  393:28  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        @typescript-eslint/no-explicit-any
+  394:28  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        @typescript-eslint/no-explicit-any
+  395:28  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        @typescript-eslint/no-explicit-any
+  407:47  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        @typescript-eslint/no-explicit-any
+
+C:\Users\pecsilva\Desktop\SGAFront\src\pages\DisplayPanelsList.tsx
+  29:18  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                @typescript-eslint/no-explicit-any
+  38:7   warning  Error: This value cannot be modified
+
+Modifying a variable defined outside a component or hook is not allowed. Consider using an effect.
+
+C:\Users\pecsilva\Desktop\SGAFront\src\pages\DisplayPanelsList.tsx:38:7
+  36 |       // Esse recarregamento limpa o cache de texturas do chip gr├ífico e garante que o Hardware Overlay do player
+  37 |       // de v├¡deo inicialize em uma camada nativa limpa, eliminando o problema de tela preta intermitente.
+> 38 |       window.location.href = `/display/${panelId}?webview=true`;
+     |       ^^^^^^^^^^^^^^^ value cannot be modified
+  39 |     } else {
+  40 |       window.open(`/display/${panelId}`, "_blank");
+  41 |     }  react-hooks/immutability
+
+C:\Users\pecsilva\Desktop\SGAFront\src\pages\Operator.tsx
+  109:42  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               @typescript-eslint/no-explicit-any
+  185:21  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               @typescript-eslint/no-explicit-any
+  253:7   warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\pecsilva\Desktop\SGAFront\src\pages\Operator.tsx:253:7
+  251 |       const start = new Date(activeTicket.started_at).getTime();
+  252 |       const end = new Date(activeTicket.paused_at).getTime();
+> 253 |       setServiceTime(Math.floor((end - start) / 1000));
+      |       ^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  254 |     } else {
+  255 |       setServiceTime(0);
+  256 |     }  react-hooks/set-state-in-effect
+  279:6   warning  React Hook useEffect has missing dependencies: 'handleCallNext', 'handleFinish', and 'handleStartService'. Either include them or remove the dependency array                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          react-hooks/exhaustive-deps
+  300:6   warning  React Hook useEffect has a missing dependency: 'fetchState'. Either include it or remove the dependency array                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          react-hooks/exhaustive-deps
+  332:36  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               @typescript-eslint/no-explicit-any
+  339:55  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               @typescript-eslint/no-explicit-any
+  414:36  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               @typescript-eslint/no-explicit-any
+  441:36  warning  Unexpected any. Specify a different type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               @typescript-eslint/no-explicit-any
+  977:36  warning  'e' is defined but never used                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          @typescript-eslint/no-unused-vars
+  977:39  warning  Empty block statement                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  no-empty
+
+C:\Users\pecsilva\Desktop\SGAFront\src\pages\TicketView.tsx
+  46:70  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\pecsilva\Desktop\SGAFront\src\pages\Totem.tsx
+  194:3  warning  Unused eslint-disable directive (no problems were reported from 'react-hooks/exhaustive-deps')
+  200:6  warning  React Hook useEffect has a missing dependency: 'fetchServices'. Either include it or remove the dependency array           react-hooks/exhaustive-deps
+  361:3  warning  Unused eslint-disable directive (no problems were reported from 'react-hooks/exhaustive-deps')
+  366:6  warning  React Hook useEffect has a missing dependency: 'displayServices.length'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+
+C:\Users\pecsilva\Desktop\SGAFront\src\shared\composables\useSessionManager.ts
+  38:16  warning  '_e' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\Users\pecsilva\Desktop\SGAFront\src\utils\authHelpers.ts
+  150:12  warning  '_e' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\Users\pecsilva\Desktop\SGAFront\src\utils\authPermissions.ts
+  129:14  warning  '_e' is defined but never used  @typescript-eslint/no-unused-vars
+
+Ô£û 83 problems (0 errors, 83 warnings)
+  0 errors and 2 warnings potentially fixable with the `--fix` option.
+

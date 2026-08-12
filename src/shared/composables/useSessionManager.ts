@@ -35,7 +35,7 @@ export function useSessionManager(opts: Options = {}) {
         if (!res) {
           logoutRedirect();
         }
-      } catch (e) {
+      } catch {
         // if validation fails, logout
         logoutRedirect();
       }

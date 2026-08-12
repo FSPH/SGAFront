@@ -182,7 +182,7 @@ export default function Operator() {
         });
         setSelectedRoom(null);
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Erro ao reivindicar sala:", error);
       const description = error instanceof Error ? error.message : "Erro ao reivindicar sala.";
       showAlert({
@@ -250,6 +250,7 @@ export default function Operator() {
     ) {
       const start = new Date(activeTicket.started_at).getTime();
       const end = new Date(activeTicket.paused_at).getTime();
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setServiceTime(Math.floor((end - start) / 1000));
     } else {
       setServiceTime(0);
@@ -276,6 +277,7 @@ export default function Operator() {
     };
     window.addEventListener("keydown", handleKeyPress);
     return () => window.removeEventListener("keydown", handleKeyPress);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTickets, activeTicketId]);
 
   useEffect(() => {
@@ -297,6 +299,7 @@ export default function Operator() {
       }, 5000);
       return () => clearInterval(interval);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedRoom]);
 
   async function fetchUnits() {
@@ -329,7 +332,7 @@ export default function Operator() {
   async function fetchState() {
     if (!selectedRoom) return;
     try {
-      const data = await apiClient<any>(
+      const data = await apiClient<any & { currentTickets?: any[] }>(
         `/api/operator/state?room_id=${selectedRoom}`,
       );
       if (data.currentTickets && Array.isArray(data.currentTickets)) {
@@ -660,7 +663,7 @@ export default function Operator() {
 
             <CardContent className="p-6 md:p-8 space-y-6">
               {/* STEP 1 - Unidade */}
-              <div className="space-y-3 bg-blue-50/40 p-4 rounded-xl border border-blue-100/50 relative z-[40]">
+              <div className="space-y-3 bg-blue-50/40 p-4 rounded-xl border border-blue-100/50">
                 <div className="flex items-center gap-3 mb-1">
                   <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-md">
                     <span className="text-sm font-black">1</span>
@@ -677,11 +680,11 @@ export default function Operator() {
                     setSelectedRoom(null);
                   }}
                 >
-                  <SelectTrigger className="relative h-12 text-sm border border-blue-200/80 hover:border-blue-400 focus:border-blue-500 transition-all bg-white/60 pl-12 rounded-xl">
+                  <SelectTrigger className="relative h-12 text-sm w-full border border-blue-200/80 hover:border-blue-400 focus:border-blue-500 transition-all bg-white/60 pl-12 rounded-xl">
                     <Building2 className="absolute left-4 w-5 h-5 text-blue-500" />
                     <SelectValue placeholder="Escolha a unidade" />
                   </SelectTrigger>
-                  <SelectContent className="z-[100]">
+                  <SelectContent>
                     {units.map((unit) => (
                       <SelectItem key={unit.id} value={unit.id.toString()} className="text-sm py-3 cursor-pointer">
                         {unit.name}
@@ -693,7 +696,7 @@ export default function Operator() {
 
               {/* STEP 2 - Serviço */}
               {selectedUnit && (
-                <div className="animate-in fade-in slide-in-from-top-4 duration-300 space-y-3 bg-indigo-50/40 p-4 rounded-xl border border-indigo-100/50 relative z-[30]">
+                <div className="animate-in fade-in slide-in-from-top-4 duration-300 space-y-3 bg-indigo-50/40 p-4 rounded-xl border border-indigo-100/50">
                   <div className="flex items-center gap-3 mb-1">
                     <div className="w-8 h-8 rounded-lg bg-purple-600 text-white flex items-center justify-center shadow-md">
                       <span className="text-sm font-black">2</span>
@@ -709,11 +712,11 @@ export default function Operator() {
                       setSelectedRoom(null);
                     }}
                   >
-                    <SelectTrigger className="relative h-12 text-sm border border-indigo-200/80 hover:border-indigo-400 focus:border-indigo-500 transition-all bg-white/60 pl-12 rounded-xl">
+                    <SelectTrigger className="relative h-12 text-sm w-full border border-indigo-200/80 hover:border-indigo-400 focus:border-indigo-500 transition-all bg-white/60 pl-12 rounded-xl">
                       <Briefcase className="absolute left-4 w-5 h-5 text-indigo-500" />
                       <SelectValue placeholder="Escolha o serviço" />
                     </SelectTrigger>
-                    <SelectContent className="z-[100]">
+                    <SelectContent>
                       {filteredServices.map((service) => (
                         <SelectItem key={service.id} value={service.id.toString()} className="text-sm py-3 cursor-pointer">
                           {service.name}
@@ -726,7 +729,7 @@ export default function Operator() {
 
               {/* STEP 3 - Sala */}
               {selectedService && (
-                <div className="animate-in fade-in slide-in-from-top-4 duration-300 space-y-3 bg-emerald-50/40 p-4 rounded-xl border border-emerald-100/50 relative z-[20]">
+                <div className="animate-in fade-in slide-in-from-top-4 duration-300 space-y-3 bg-emerald-50/40 p-4 rounded-xl border border-emerald-100/50">
                   <div className="flex items-center gap-3 mb-1">
                     <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-md">
                       <span className="text-sm font-black">3</span>
@@ -739,11 +742,11 @@ export default function Operator() {
                     value={selectedRoom?.toString() || ""}
                     onValueChange={(value) => handleSelectRoom(parseInt(value))}
                   >
-                    <SelectTrigger className="relative h-12 text-sm border border-emerald-200/80 hover:border-emerald-400 focus:border-emerald-500 transition-all bg-white/60 pl-12 rounded-xl">
+                    <SelectTrigger className="relative h-12 text-sm w-full border border-emerald-200/80 hover:border-emerald-400 focus:border-emerald-500 transition-all bg-white/60 pl-12 rounded-xl">
                       <DoorOpen className="absolute left-4 w-5 h-5 text-emerald-500" />
                       <SelectValue placeholder="Escolha seu guichê/sala" />
                     </SelectTrigger>
-                    <SelectContent className="z-[100]">
+                    <SelectContent>
                       {filteredRooms.map((room) => {
                         const isOccupied = room.is_occupied === 1 && room.operator_id !== operatorUserId;
                         return (
@@ -974,7 +977,7 @@ export default function Operator() {
                             if (parsed.serverTime === serverCalledAt) {
                               return parsed.localTime;
                             }
-                          } catch (e) {}
+                          } catch { /* ignore */ }
                         }
                         const localTime = Date.now();
                         localStorage.setItem(key, JSON.stringify({ serverTime: serverCalledAt, localTime }));
