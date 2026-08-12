@@ -75,7 +75,7 @@ ipcMain.handle('print-ticket', async (_event, html) => {
 
   const safeClose = (win) => {
     if (win && !win.isDestroyed()) {
-      try { win.close(); } catch (_) {}
+      try { win.close(); } catch (_) { }
     }
   };
 
