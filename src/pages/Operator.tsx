@@ -748,7 +748,7 @@ export default function Operator() {
                     </SelectTrigger>
                     <SelectContent>
                       {filteredRooms.map((room) => {
-                        const isOccupied = room.is_occupied === 1 && room.operator_id !== operatorUserId;
+                        const isOccupied = Boolean(room.is_occupied) && String(room.operator_id) !== String(operatorUserId);
                         return (
                           <SelectItem 
                             key={room.id} 
