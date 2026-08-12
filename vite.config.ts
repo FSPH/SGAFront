@@ -17,6 +17,11 @@ export default defineConfig({
   server: {
     port: 5173,
     host: true, // Permite acesso pela rede (importante para o Totem Electron)
+    headers: {
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+      'Pragma': 'no-cache',
+      'Expires': '0',
+    },
     proxy: {
       '/api': {
         target: 'http://172.23.42.30:3001',
