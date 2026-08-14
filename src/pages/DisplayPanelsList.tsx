@@ -36,9 +36,9 @@ export default function DisplayPanelsList() {
       // Esse recarregamento limpa o cache de texturas do chip gráfico e garante que o Hardware Overlay do player
       // de vídeo inicialize em uma camada nativa limpa, eliminando o problema de tela preta intermitente.
       // eslint-disable-next-line react-hooks/immutability
-      window.location.href = `/display/${panelId}?webview=true`;
+      window.location.href = `/#/display/${panelId}?webview=true`;
     } else {
-      window.open(`/display/${panelId}`, "_blank");
+      window.open(`/#/display/${panelId}`, "_blank");
     }
   };
 

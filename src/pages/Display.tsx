@@ -162,7 +162,7 @@ export default function Display() {
   const fetchState = useCallback(async () => {
     try {
       const url = panelId ? `/api/display/${panelId}?t=${Date.now()}` : `/api/display?t=${Date.now()}`;
-      const json = await apiClient<DisplayState>(url);
+      const json = await apiClient<DisplayState>(url, { skipAuthRedirect: true });
       setData(json);
     } catch (err) {
       console.error("Erro de requisição Http no painel:", err);

@@ -86,7 +86,7 @@ export default function TotemsList() {
     totem.services && totem.services.length > 0
       ? totem.services.map(sid => services.find(s => s.id === sid)).filter(Boolean) as Service[]
       : [];
-  const getTotemUrl = (totem: Totem) => `${window.location.origin}/totem/${totem.unit_id}?totemId=${totem.id}`;
+  const getTotemUrl = (totem: Totem) => `${window.location.origin}/#/totem/${totem.unit_id}?totemId=${totem.id}`;
 
   const openTotem = (totem: Totem) => {
     const url = getTotemUrl(totem);

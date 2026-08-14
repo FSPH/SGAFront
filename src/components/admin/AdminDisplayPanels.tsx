@@ -196,7 +196,7 @@ export default function AdminDisplayPanels() {
     });
   };
 
-  const getPanelUrl = (panelId: number) => `${window.location.origin}/display/${panelId}`;
+  const getPanelUrl = (panelId: number) => `${window.location.origin}/#/display/${panelId}`;
 
   const copyToClipboard = async (panelId: number) => {
     try {

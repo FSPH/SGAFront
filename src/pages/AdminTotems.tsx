@@ -142,7 +142,7 @@ export default function AdminTotems() {
     totem.services && totem.services.length > 0
       ? totem.services.map(sid => services.find(s => s.id === sid)).filter(Boolean) as Service[]
       : [];
-  const getTotemUrl = (totem: Totem) => `${window.location.origin}/totem/${totem.unit_id}?totemId=${totem.id}`;
+  const getTotemUrl = (totem: Totem) => `${window.location.origin}/#/totem/${totem.unit_id}?totemId=${totem.id}`;
 
   return (
     <div className="space-y-6">

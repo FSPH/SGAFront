@@ -104,6 +104,16 @@ export default function App() {
       const publicPrefixes = ['/display', '/totem', '/admin/totems', '/ticket'];
       const rawPath = window.location.pathname || '/';
       const rawHash = window.location.hash ? window.location.hash.replace(/^#\/?/, '/') : '';
+
+      // If user navigated directly to a path like /display/1 without hash, redirect to /#/display/1
+      if (rawPath !== '/' && !window.location.hash) {
+        const isPublicPath = publicPrefixes.some(p => rawPath === p || rawPath.startsWith(p + '/'));
+        if (isPublicPath) {
+          window.location.replace(`${window.location.origin}/#${rawPath}${window.location.search}`);
+          return;
+        }
+      }
+
       const path = rawHash ? (rawHash.startsWith('/') ? rawHash : '/' + rawHash) : rawPath;
       const isPublic = publicPrefixes.some(p => path === p || path.startsWith(p + '/'));
 
