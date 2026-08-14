@@ -1064,8 +1064,8 @@ export default function Operator() {
                           {/* ── Botões de ação — sempre 4 colunas alinhadas ── */}
                           <div className="shrink-0">
                             <div className="grid grid-cols-4 gap-1.5">
-                              {/* Coluna 1: Ação Principal (Iniciar / Pausar / Retomar / Rechamar) */}
-                              {currentTicket.status === "called" ? (
+                              {/* Coluna 1: Ação Principal (Iniciar / Pausar / Retomar) */}
+                              {currentTicket.status === "called" || currentTicket.status === "absent" ? (
                                 <Button
                                   onClick={handleStartService}
                                   disabled={loading}
@@ -1096,15 +1096,12 @@ export default function Operator() {
                                 </Button>
                               ) : (
                                 <Button
-                                  onClick={handleRecall}
-                                  disabled={isRecallDisabled}
-                                  variant="outline"
-                                  className="h-10 text-[9px] md:text-[10px] border border-indigo-200 hover:border-indigo-400 text-indigo-700 font-black hover:bg-indigo-50 bg-white/60 transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
+                                  onClick={handleStartService}
+                                  disabled={loading}
+                                  className="h-10 text-[9px] md:text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-black shadow-md transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
                                 >
-                                  <Phone className="w-3.5 h-3.5 shrink-0" />
-                                  <span className="truncate leading-tight">
-                                    {timeUntilRecall > 0 ? `${timeUntilRecall}s` : "Rechamar"}
-                                  </span>
+                                  <CheckCircle className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="truncate leading-tight">Iniciar</span>
                                 </Button>
                               )}
 
