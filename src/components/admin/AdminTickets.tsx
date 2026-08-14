@@ -187,27 +187,27 @@ export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, fromDate, to
             </table>
           </div>
 
-          <div className="mt-8 flex justify-between items-center bg-slate-50 p-4 rounded-xl">
-            <span className="text-sm text-slate-500 font-medium">
+          <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row justify-between items-center bg-slate-50/80 p-3 sm:p-4 rounded-2xl gap-3 border border-slate-100">
+            <span className="text-xs sm:text-sm text-slate-500 font-medium text-center sm:text-left">
               Mostrando {tickets.length} de {totalItems} registros
             </span>
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
               <button
                 onClick={() => setPage(p => Math.max(1, p - 1))}
                 disabled={page === 1}
-                className="p-2 border rounded-lg hover:bg-white disabled:opacity-50 disabled:hover:bg-transparent transition-all"
+                className="p-2 border border-slate-200 rounded-xl hover:bg-white disabled:opacity-40 disabled:hover:bg-transparent transition-all bg-white shadow-sm"
               >
-                <ChevronLeft className="w-5 h-5" />
+                <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5 text-slate-600" />
               </button>
-              <div className="flex items-center px-4 font-bold text-slate-700 bg-white border rounded-lg">
+              <div className="flex items-center px-3 sm:px-4 py-1.5 font-bold text-xs sm:text-sm text-slate-700 bg-white border border-slate-200 rounded-xl shadow-sm">
                 {page} / {totalPages}
               </div>
               <button
                 onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                 disabled={page === totalPages}
-                className="p-2 border rounded-lg hover:bg-white disabled:opacity-50 disabled:hover:bg-transparent transition-all"
+                className="p-2 border border-slate-200 rounded-xl hover:bg-white disabled:opacity-40 disabled:hover:bg-transparent transition-all bg-white shadow-sm"
               >
-                <ChevronRight className="w-5 h-5" />
+                <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-600" />
               </button>
             </div>
           </div>

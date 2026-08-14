@@ -237,28 +237,28 @@ export default function WorkflowManager() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-indigo-50 p-8">
-      <div className="max-w-7xl mx-auto">
-        <div className="flex items-center justify-between mb-8">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-6">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 sm:mb-8 gap-4">
           <div>
-            <h1 className="text-4xl font-bold text-gray-800 mb-2">Gestão de Fluxos de Atendimento</h1>
-            <p className="text-gray-600">Configure etapas de atendimento vinculadas a serviços, com guichês, salas e mesas configuráveis por etapa</p>
+            <h1 className="text-2xl sm:text-4xl font-black text-gray-800 mb-1 sm:mb-2">Gestão de Fluxos de Atendimento</h1>
+            <p className="text-gray-600 text-xs sm:text-sm">Configure etapas de atendimento vinculadas a serviços, com guichês, salas e mesas configuráveis por etapa</p>
           </div>
           <Dialog open={openDialog} onOpenChange={setOpenDialog}>
             <DialogTrigger asChild>
-              <Button className="bg-indigo-600 hover:bg-indigo-700 h-12 px-6" onClick={resetForm}>
-                <Plus className="w-5 h-5 mr-2" />
+              <Button className="bg-indigo-600 hover:bg-indigo-700 h-11 sm:h-12 px-5 sm:px-6 font-bold shadow-lg shadow-indigo-100 shrink-0" onClick={resetForm}>
+                <Plus className="w-4 h-4 sm:w-5 sm:h-5 mr-2" />
                 Novo Fluxo
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+            <DialogContent className="w-[95vw] sm:w-full sm:max-w-4xl max-h-[90vh] overflow-y-auto p-4 sm:p-6 custom-scrollbar">
               <DialogHeader>
-                <DialogTitle>{editingWorkflow ? 'Editar Fluxo' : 'Criar Novo Fluxo'}</DialogTitle>
-                <DialogDescription>
+                <DialogTitle className="text-xl sm:text-2xl font-black">{editingWorkflow ? 'Editar Fluxo' : 'Criar Novo Fluxo'}</DialogTitle>
+                <DialogDescription className="text-xs sm:text-sm">
                   Configure as etapas sequenciais de atendimento. Em cada etapa, defina quais guichês, salas ou mesas podem atender.
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="space-y-6 pt-4">
+              <div className="space-y-4 sm:space-y-6 pt-3 sm:pt-4">
                 <div className="space-y-4">
                   <div>
                     <Label>Nome do Fluxo</Label>
@@ -393,7 +393,7 @@ export default function WorkflowManager() {
                       <p className="text-xs text-gray-600 mb-3">
                         Selecione um ou mais guichês, salas ou mesas. Qualquer local marcado poderá chamar o próximo cliente desta etapa.
                       </p>
-                      <div className="grid grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-white rounded border">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-white rounded-xl border custom-scrollbar">
                         {rooms.map((room) => (
                           <div
                             key={room.id}

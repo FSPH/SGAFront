@@ -34,8 +34,18 @@ export async function apiClient<T>(
     },
   };
 
+  // Resolve URL se for relativa
+  let targetUrl = url;
+  if (url.startsWith('/')) {
+    const apiBase = import.meta.env.VITE_API_BASE || 'http://172.23.42.30:3001';
+    // Se estiver em file:// ou em produção fora do Vite Dev Server, força a URL do backend
+    if (window.location.protocol === 'file:' || !window.location.port || window.location.port !== '5173') {
+      targetUrl = `${apiBase.replace(/\/$/, '')}${url}`;
+    }
+  }
+
   try {
-    const response = await fetch(url, config);
+    const response = await fetch(targetUrl, config);
     const contentType = response.headers.get('content-type');
 
     // If backend sent a rotated token for front usage, expose it in-memory

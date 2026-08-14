@@ -129,3 +129,8 @@ public/*.mkv
 public/*.avi
 public/*.mov
 
+# Agentes
+.agents/
+AGENTS.md 
+GEMINI.md
+

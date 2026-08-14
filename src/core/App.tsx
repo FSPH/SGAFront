@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route } from "react-router";
+import { HashRouter as Router, Routes, Route } from "react-router";
 // import HomePage from "@/pages/Home";
 import TotemPage from "@/pages/Totem";
 import DisplayPage from "@/pages/Display";
@@ -102,7 +102,9 @@ export default function App() {
   useEffect(() => {
     (async () => {
       const publicPrefixes = ['/display', '/totem', '/admin/totems', '/ticket'];
-      const path = window.location.pathname || '/';
+      const rawPath = window.location.pathname || '/';
+      const rawHash = window.location.hash ? window.location.hash.replace(/^#\/?/, '/') : '';
+      const path = rawHash ? (rawHash.startsWith('/') ? rawHash : '/' + rawHash) : rawPath;
       const isPublic = publicPrefixes.some(p => path === p || path.startsWith(p + '/'));
 
       if (isPublic) {

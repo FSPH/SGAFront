@@ -136,34 +136,34 @@ export default function TicketView() {
   const isMyTicketCalled = ['called', 'in_service'].includes(ticket.status);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-emerald-50 p-4 pb-20">
-      <div className="max-w-md mx-auto space-y-6">
+    <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-emerald-50 p-3 sm:p-4 pb-16 sm:pb-20">
+      <div className="max-w-md mx-auto space-y-4 sm:space-y-6">
         {/* Minha Senha */}
         <Card className={`border-2 shadow-2xl transition-all duration-500 overflow-hidden rounded-3xl ${isMyTicketCalled ? 'border-green-500 ring-4 ring-green-100' : 'border-white'}`}>
           <CardContent className="p-0">
             {/* Header da Senha */}
-            <div className={`p-8 text-center ${isMyTicketCalled ? 'bg-green-600 text-white' : 'bg-gradient-to-br from-indigo-500 to-violet-600 text-white'}`}>
-               <div className="flex justify-center mb-4">
-                <div className={`w-20 h-20 rounded-3xl flex items-center justify-center shadow-lg ${isMyTicketCalled ? 'bg-white/20' : 'bg-white/10 backdrop-blur-sm'}`}>
+            <div className={`p-5 sm:p-8 text-center ${isMyTicketCalled ? 'bg-green-600 text-white' : 'bg-gradient-to-br from-indigo-500 to-violet-600 text-white'}`}>
+               <div className="flex justify-center mb-3 sm:mb-4">
+                <div className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl sm:rounded-3xl flex items-center justify-center shadow-lg ${isMyTicketCalled ? 'bg-white/20' : 'bg-white/10 backdrop-blur-sm'}`}>
                   {isMyTicketCalled ? (
-                    <Bell className="w-10 h-10 text-white animate-ring" />
+                    <Bell className="w-8 h-8 sm:w-10 sm:h-10 text-white animate-ring" />
                   ) : (
-                    <Ticket className="w-10 h-10 text-white/90" />
+                    <Ticket className="w-8 h-8 sm:w-10 sm:h-10 text-white/90" />
                   )}
                 </div>
               </div>
-              <h1 className="text-3xl font-black mb-2 tracking-tight">
+              <h1 className="text-2xl sm:text-3xl font-black mb-1.5 sm:mb-2 tracking-tight">
                 {ticket.status === 'called' ? 'VOCÊ ESTÁ SENDO CHAMADO!' : 
                  ticket.status === 'in_service' ? 'SEU ATENDIMENTO' : 'Sua Senha'}
               </h1>
               {ticket.status === 'called' && (
-                 <p className="text-green-100 font-medium animate-pulse">Dirija-se ao guichê imediatamente</p>
+                 <p className="text-green-100 text-xs sm:text-sm font-medium animate-pulse">Dirija-se ao guichê imediatamente</p>
               )}
             </div>
 
-            <div className="p-8 space-y-6">
+            <div className="p-5 sm:p-8 space-y-4 sm:space-y-6">
               <div className="text-center">
-                <div className="text-6xl md:text-7xl font-black tracking-tighter text-slate-800 mb-2">
+                <div className="text-5xl sm:text-6xl md:text-7xl font-black tracking-tighter text-slate-800 mb-2">
                   {ticket.ticketNumber}
                 </div>
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-black uppercase tracking-widest">
@@ -172,11 +172,11 @@ export default function TicketView() {
               </div>
 
               {isMyTicketCalled && (
-                <div className="bg-slate-50 rounded-2xl p-6 text-center border-2 border-dashed border-slate-200">
-                  <p className="text-sm font-black text-slate-400 uppercase tracking-widest mb-2">
+                <div className="bg-slate-50 rounded-2xl p-4 sm:p-6 text-center border-2 border-dashed border-slate-200">
+                  <p className="text-xs sm:text-sm font-black text-slate-400 uppercase tracking-widest mb-1.5 sm:mb-2">
                     Local de Atendimento:
                   </p>
-                  <p className="text-4xl font-black text-indigo-600">
+                  <p className="text-3xl sm:text-4xl font-black text-indigo-600">
                     {ticket.room_name || 'Guichê'}
                   </p>
                 </div>

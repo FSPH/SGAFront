@@ -641,7 +641,7 @@ export default function Operator() {
       : [];
 
     return (
-      <div className="fixed inset-0 bg-slate-50 text-slate-800 font-sans overflow-y-auto select-none flex items-center justify-center p-4 md:p-8">
+      <div className="fixed inset-0 bg-slate-50 text-slate-800 font-sans overflow-y-auto select-none flex items-center justify-center p-3 sm:p-6 md:p-8">
         <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0 pointer-events-none">
           <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-sky-100/40 rounded-full blur-[130px]" />
           <div className="absolute top-[25%] right-[-10%] w-[45%] h-[45%] bg-teal-50/30 rounded-full blur-[120px]" />
@@ -650,7 +650,7 @@ export default function Operator() {
 
         <button
           onClick={() => navigate("/")}
-          className="absolute top-6 left-6 text-slate-500 hover:text-blue-600 transition-colors flex items-center gap-2 z-50 px-3 py-2 bg-white/60 hover:bg-white border border-slate-200/50 rounded-xl backdrop-blur-sm shadow-sm"
+          className="absolute top-3 left-3 sm:top-6 sm:left-6 text-slate-500 hover:text-blue-600 transition-colors flex items-center gap-2 z-50 px-3 py-2 bg-white/60 hover:bg-white border border-slate-200/50 rounded-xl backdrop-blur-sm shadow-sm"
         >
           <ArrowLeft className="w-4 h-4 shrink-0" />
           <span className="font-black text-[10px] tracking-widest uppercase">
@@ -659,14 +659,14 @@ export default function Operator() {
         </button>
 
         <div className="max-w-2xl w-full my-auto relative z-10">
-          <Card className="border border-slate-200/55 shadow-2xl bg-white/70 backdrop-blur-md overflow-visible rounded-2xl">
-            <CardHeader className="text-center bg-gradient-to-r from-blue-50/80 to-indigo-50/80 border-b border-slate-200/50 py-8 px-6 rounded-t-2xl">
-              <div className="flex justify-center mb-4">
-                <div className="w-16 h-16 rounded-xl bg-blue-50/60 border border-blue-200/40 flex items-center justify-center shadow-sm">
-                  <User className="w-8 h-8 text-blue-600" />
+          <Card className="border border-slate-200/55 shadow-2xl bg-white/70 backdrop-blur-md overflow-visible rounded-3xl">
+            <CardHeader className="text-center bg-gradient-to-r from-blue-50/80 to-indigo-50/80 border-b border-slate-200/50 py-6 sm:py-8 px-4 sm:px-6 rounded-t-3xl">
+              <div className="flex justify-center mb-3 sm:mb-4">
+                <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-blue-50/60 border border-blue-200/40 flex items-center justify-center shadow-sm">
+                  <User className="w-6 h-6 sm:w-8 sm:h-8 text-blue-600" />
                 </div>
               </div>
-              <CardTitle className="text-2xl font-black tracking-tight text-slate-800">
+              <CardTitle className="text-xl sm:text-2xl font-black tracking-tight text-slate-800">
                 Painel do Operador
               </CardTitle>
               <CardDescription className="text-slate-500 text-xs font-bold uppercase tracking-wider mt-1">
@@ -797,8 +797,8 @@ export default function Operator() {
   const priorityCount = queue.filter((t) => t.is_priority === 1).length;
 
   return (
-    // Layout fixo sem overflow — toda a altura é controlada pelos filhos
-    <div className="fixed inset-0 bg-slate-50 text-slate-800 font-sans select-none flex flex-col overflow-hidden">
+    // Layout responsivo — rola em telas menores / notebooks com DPI alto e fixa em monitores amplos
+    <div className="fixed inset-0 bg-slate-50 text-slate-800 font-sans select-none flex flex-col overflow-y-auto lg:overflow-hidden custom-scrollbar">
       {/* Gradientes de fundo */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
         <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-sky-100/40 rounded-full blur-[130px]" />
@@ -806,19 +806,19 @@ export default function Operator() {
         <div className="absolute bottom-[-10%] left-[20%] w-[50%] h-[50%] bg-indigo-100/30 rounded-full blur-[140px]" />
       </div>
 
-      {/* Container principal — flex coluna, ocupa 100% da altura */}
-      <div className="relative z-10 flex flex-col h-full p-3 gap-3 overflow-hidden">
-        <div className="max-w-7xl w-full mx-auto flex flex-col gap-3 flex-1 min-h-0 overflow-hidden">
+      {/* Container principal — flex coluna */}
+      <div className="relative z-10 flex flex-col min-h-full lg:h-full p-2 sm:p-3 gap-2 sm:gap-3">
+        <div className="max-w-7xl w-full mx-auto flex flex-col gap-2 sm:gap-3 flex-1 min-h-0">
 
           {/* ── Header ── */}
-          <div className="flex flex-col xl:flex-row items-center justify-between bg-white/70 backdrop-blur-md rounded-2xl p-3 border border-slate-200/50 shadow-sm gap-2 shrink-0">
-            <div className="flex flex-col md:flex-row items-center gap-3 text-center md:text-left">
+          <div className="flex flex-col xl:flex-row items-center justify-between bg-white/70 backdrop-blur-md rounded-2xl p-2.5 sm:p-3 border border-slate-200/50 shadow-sm gap-2 shrink-0">
+            <div className="flex flex-col md:flex-row items-center gap-2.5 sm:gap-3 text-center md:text-left">
               <div className="w-8 h-8 rounded-lg bg-blue-50/60 border border-blue-200/40 flex items-center justify-center shrink-0">
                 <User className="w-4 h-4 text-blue-600" />
               </div>
               <div className="min-w-0">
                 <div className="flex flex-col md:flex-row items-center gap-1 md:gap-2">
-                  <h1 className="text-base md:text-lg font-black text-slate-800 tracking-tight truncate">
+                  <h1 className="text-sm sm:text-base md:text-lg font-black text-slate-800 tracking-tight truncate">
                     Painel Operador {getUserFullName() ? `- ${getUserFullName()}` : ''}
                   </h1>
                   {isConnected ? (
@@ -831,7 +831,7 @@ export default function Operator() {
                     </div>
                   )}
                 </div>
-                <div className="text-slate-500 mt-0.5 text-[11px] md:text-xs flex flex-wrap justify-center md:justify-start items-center gap-x-1.5 font-bold opacity-90 uppercase">
+                <div className="text-slate-500 mt-0.5 text-[10px] sm:text-[11px] md:text-xs flex flex-wrap justify-center md:justify-start items-center gap-x-1.5 font-bold opacity-90 uppercase">
                   <span className="text-blue-700">{selectedUnitData?.name}</span>
                   <span className="opacity-40">/</span>
                   <span className="text-indigo-700">{selectedServiceData?.name}</span>

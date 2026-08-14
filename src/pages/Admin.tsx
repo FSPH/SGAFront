@@ -105,15 +105,15 @@ export default function Admin() {
       </div>
 
       <Navbar />
-      <main className="max-w-7xl mx-auto px-4 py-8 relative z-10">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+      <main className="max-w-7xl mx-auto px-3 sm:px-4 py-6 sm:py-8 relative z-10">
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 sm:mb-8 gap-4">
           <div>
-            <h2 className="text-3xl font-black text-slate-800 tracking-tight">Painel Administrativo</h2>
-            <p className="text-slate-500 text-sm font-bold uppercase tracking-wider mt-0.5">Gestão e análise de fluxo</p>
+            <h2 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight">Painel Administrativo</h2>
+            <p className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider mt-0.5">Gestão e análise de fluxo</p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 bg-white/70 backdrop-blur-md p-3 rounded-2xl border border-slate-200/50 shadow-sm">
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-blue-50/50 border border-blue-200/40 rounded-xl shadow-[0_2px_10px_rgba(59,130,246,0.03)]">
+          <div className="w-full lg:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 bg-white/70 backdrop-blur-md p-2.5 sm:p-3 rounded-2xl border border-slate-200/50 shadow-sm">
+            <div className="flex items-center justify-center sm:justify-start gap-2 px-3 py-1.5 bg-blue-50/50 border border-blue-200/40 rounded-xl shadow-[0_2px_10px_rgba(59,130,246,0.03)] shrink-0">
               <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-red-500'} animate-pulse`} />
               <span className="text-xs font-black text-slate-700 tracking-tight uppercase">
                 {isConnected ? 'Online' : 'Desconectado'}
@@ -124,7 +124,7 @@ export default function Admin() {
 
             <div className="flex flex-wrap items-center gap-2">
               <select
-                className="text-xs font-black uppercase bg-slate-50/50 border border-slate-200/80 rounded-lg py-1.5 px-3 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="flex-1 sm:flex-none text-xs font-black uppercase bg-slate-50/50 border border-slate-200/80 rounded-lg py-1.5 px-3 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 value={selectedUnit || ''}
                 onChange={(e) => setSelectedUnit(e.target.value ? Number(e.target.value) : undefined)}
               >
@@ -132,34 +132,36 @@ export default function Admin() {
                 {units.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
               </select>
 
-              <input
-                type="date"
-                className="text-xs font-black bg-slate-50/50 border border-slate-200/80 rounded-lg py-1.5 px-3 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-              />
-              <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">até</span>
-              <input
-                type="date"
-                className="text-xs font-black bg-slate-50/50 border border-slate-200/80 rounded-lg py-1.5 px-3 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
-              />
+              <div className="flex items-center gap-1.5 w-full sm:w-auto">
+                <input
+                  type="date"
+                  className="flex-1 sm:flex-none text-xs font-black bg-slate-50/50 border border-slate-200/80 rounded-lg py-1.5 px-2.5 sm:px-3 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                />
+                <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">até</span>
+                <input
+                  type="date"
+                  className="flex-1 sm:flex-none text-xs font-black bg-slate-50/50 border border-slate-200/80 rounded-lg py-1.5 px-2.5 sm:px-3 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                />
+              </div>
             </div>
           </div>
         </div>
 
         {/* Quick Filter Buttons — only shown on stats tab */}
         {activeTab === 'stats' && (
-          <div className="flex gap-2 mb-4">
-            <button onClick={() => handleQuickFilter('today')} className="text-[10px] font-black uppercase tracking-wider bg-white/75 border border-slate-250 px-4 py-2 rounded-xl hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-all shadow-sm">Hoje</button>
-            <button onClick={() => handleQuickFilter('week')} className="text-[10px] font-black uppercase tracking-wider bg-white/75 border border-slate-250 px-4 py-2 rounded-xl hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-all shadow-sm">Semana</button>
-            <button onClick={() => handleQuickFilter('month')} className="text-[10px] font-black uppercase tracking-wider bg-white/75 border border-slate-250 px-4 py-2 rounded-xl hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-all shadow-sm">Mês</button>
-            <button onClick={() => handleQuickFilter('semester')} className="text-[10px] font-black uppercase tracking-wider bg-white/75 border border-slate-250 px-4 py-2 rounded-xl hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-all shadow-sm">Semestre</button>
+          <div className="flex flex-wrap gap-2 mb-4 overflow-x-auto pb-1">
+            <button onClick={() => handleQuickFilter('today')} className="text-[10px] font-black uppercase tracking-wider bg-white/75 border border-slate-250 px-3 sm:px-4 py-2 rounded-xl hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-all shadow-sm">Hoje</button>
+            <button onClick={() => handleQuickFilter('week')} className="text-[10px] font-black uppercase tracking-wider bg-white/75 border border-slate-250 px-3 sm:px-4 py-2 rounded-xl hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-all shadow-sm">Semana</button>
+            <button onClick={() => handleQuickFilter('month')} className="text-[10px] font-black uppercase tracking-wider bg-white/75 border border-slate-250 px-3 sm:px-4 py-2 rounded-xl hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-all shadow-sm">Mês</button>
+            <button onClick={() => handleQuickFilter('semester')} className="text-[10px] font-black uppercase tracking-wider bg-white/75 border border-slate-250 px-3 sm:px-4 py-2 rounded-xl hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-all shadow-sm">Semestre</button>
             {(fromDate || toDate) && (
               <button
                 onClick={() => { setFromDate(''); setToDate(''); setSelectedUnit(undefined); }}
-                className="text-[10px] font-black uppercase tracking-wider bg-red-50 border border-red-200 px-4 py-2 rounded-xl hover:bg-red-100 hover:text-red-700 transition-all shadow-sm"
+                className="text-[10px] font-black uppercase tracking-wider bg-red-50 border border-red-200 px-3 sm:px-4 py-2 rounded-xl hover:bg-red-100 hover:text-red-700 transition-all shadow-sm"
               >
                 Limpar ×
               </button>

@@ -308,7 +308,7 @@ export default function AdminDisplayPanels() {
 
       {/* Dialog */}
       <Dialog open={openDialog} onOpenChange={setOpenDialog}>
-        <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="w-[95vw] sm:w-full sm:max-w-4xl max-h-[90vh] overflow-y-auto p-4 sm:p-6 custom-scrollbar">
           <DialogHeader className="space-y-3 pb-4 border-b">
             <div className="w-12 h-12 rounded-2xl bg-sky-100 flex items-center justify-center mx-auto flex-shrink-0">
               <Monitor className="w-6 h-6 text-sky-600" />
@@ -323,9 +323,9 @@ export default function AdminDisplayPanels() {
 
           <Tabs defaultValue="basic" className="pt-4">
             <TabsList className="grid w-full grid-cols-3 h-11 rounded-xl bg-slate-100">
-              <TabsTrigger value="basic" className="rounded-lg font-bold text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm">Informações</TabsTrigger>
-              <TabsTrigger value="media" className="rounded-lg font-bold text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm">Mídia</TabsTrigger>
-              <TabsTrigger value="priority" className="rounded-lg font-bold text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm">Prioridades</TabsTrigger>
+              <TabsTrigger value="basic" className="rounded-lg font-bold text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm">Informações</TabsTrigger>
+              <TabsTrigger value="media" className="rounded-lg font-bold text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm">Mídia</TabsTrigger>
+              <TabsTrigger value="priority" className="rounded-lg font-bold text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm">Prioridades</TabsTrigger>
             </TabsList>
 
             {/* Tab: Informações */}
@@ -376,7 +376,7 @@ export default function AdminDisplayPanels() {
               {/* Vínculo de Múltiplos Serviços */}
               <div className="space-y-2 border-t pt-4">
                 <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Exibir Senhas destes Serviços</Label>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-2 bg-slate-50 p-4 rounded-xl border border-slate-200/50">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 bg-slate-50 p-4 rounded-xl border border-slate-200/50">
                   {services.map((service) => {
                     const isChecked = formData.service_ids.includes(service.id);
                     return (
@@ -408,7 +408,7 @@ export default function AdminDisplayPanels() {
                 {rooms.length === 0 ? (
                   <p className="text-xs text-slate-400 italic ml-1">Nenhuma sala física disponível.</p>
                 ) : (
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-2 bg-slate-50 p-4 rounded-xl border border-slate-200/50">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 bg-slate-50 p-4 rounded-xl border border-slate-200/50">
                     {rooms
                       .filter((room) => {
                         if (!formData.service_ids || formData.service_ids.length === 0) return true;

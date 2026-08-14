@@ -57,29 +57,29 @@ export function AlertModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[425px] overflow-hidden p-0 border-0 shadow-2xl rounded-3xl">
-        <div className={`p-8 flex flex-col items-center text-center ${getHeaderColor()}`}>
-          <div className="mb-4 animate-in zoom-in duration-300">
+      <DialogContent className="w-[92vw] sm:w-full sm:max-w-[440px] max-h-[90vh] overflow-y-auto p-0 border-0 shadow-2xl rounded-3xl custom-scrollbar">
+        <div className={`p-6 sm:p-8 flex flex-col items-center text-center ${getHeaderColor()}`}>
+          <div className="mb-3 sm:mb-4 animate-in zoom-in duration-300">
             {getIcon()}
           </div>
-          <DialogTitle className="text-2xl font-black text-slate-900 mb-2 leading-tight">{title}</DialogTitle>
-          <DialogDescription className="text-slate-600 text-lg font-medium leading-relaxed">
+          <DialogTitle className="text-xl sm:text-2xl font-black text-slate-900 mb-2 leading-tight">{title}</DialogTitle>
+          <DialogDescription className="text-slate-600 text-sm sm:text-base font-medium leading-relaxed">
             {description}
           </DialogDescription>
         </div>
-        <DialogFooter className="p-6 bg-white sm:justify-center flex-row gap-3">
+        <DialogFooter className="p-4 sm:p-6 bg-white sm:justify-center flex-row gap-3">
           {type === 'confirm' && (
             <Button 
               variant="outline"
               onClick={onClose}
-              className="flex-1 h-12 text-base font-bold rounded-xl border-slate-200 text-slate-500 hover:bg-slate-50"
+              className="flex-1 h-11 sm:h-12 text-sm sm:text-base font-bold rounded-xl border-slate-200 text-slate-500 hover:bg-slate-50"
             >
               {cancelLabel}
             </Button>
           )}
           <Button 
             onClick={handleConfirm} 
-            className={`flex-1 h-12 text-base font-bold shadow-lg transition-all active:scale-95 rounded-xl ${
+            className={`flex-1 h-11 sm:h-12 text-sm sm:text-base font-bold shadow-lg transition-all active:scale-95 rounded-xl ${
               type === 'error' ? 'bg-red-600 hover:bg-red-700' :
               type === 'warning' ? 'bg-amber-600 hover:bg-amber-700' :
               type === 'success' ? 'bg-emerald-600 hover:bg-emerald-700' :

@@ -9,8 +9,15 @@ let mainWindow;
 // URL da aplicação
 // ─────────────────────────────────────────────────────────────────
 function getAppUrl() {
-  // Sempre aponta para o IP do servidor na rede
-  return process.env.TOTEM_URL || 'http://172.23.42.30:5173/totem';
+  if (process.env.TOTEM_URL) {
+    return process.env.TOTEM_URL;
+  }
+  // Se for build empacotado e existir o index.html local
+  const localFile = path.join(__dirname, '../dist/renderer/index.html');
+  if (app.isPackaged && fs.existsSync(localFile)) {
+    return `file://${localFile}#/totem`;
+  }
+  return 'http://172.23.42.30:5173/totem';
 }
 
 function createWindow() {
@@ -54,10 +61,53 @@ app.on('window-all-closed', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────
+// IPC: Listar Impressoras disponíveis no Windows
+// ─────────────────────────────────────────────────────────────────
+ipcMain.handle('get-printers', async () => {
+  if (!mainWindow) return [];
+  try {
+    const printers = await mainWindow.webContents.getPrintersAsync();
+    return printers;
+  } catch (error) {
+    console.error('[Print V7] Erro ao listar impressoras:', error);
+    return [];
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────
 // IPC: Impressão silenciosa com callback real + timeout de segurança
 // ─────────────────────────────────────────────────────────────────
-ipcMain.handle('print-ticket', async (_event, html) => {
+ipcMain.handle('print-ticket', async (_event, payload) => {
   console.log('[Print V7] Recebido comando de impressão...');
+
+  const html = typeof payload === 'string' ? payload : payload?.html;
+  const targetPrinter = typeof payload === 'object' ? payload?.printerName : undefined;
+
+  if (!html) {
+    return { success: false, error: 'Conteúdo HTML de impressão está vazio.' };
+  }
+
+  // Verifica impressoras disponíveis no SO
+  let availablePrinters = [];
+  if (mainWindow) {
+    try {
+      availablePrinters = await mainWindow.webContents.getPrintersAsync();
+      console.log('[Print V7] Impressoras no sistema:', availablePrinters.map(p => `${p.name}${p.isDefault ? ' (Padrão)' : ''}`));
+    } catch (e) {
+      console.warn('[Print V7] Não foi possível verificar lista de impressoras:', e.message);
+    }
+  }
+
+  const defaultPrinter = availablePrinters.find(p => p.isDefault);
+  const printOptions = {
+    silent: true,
+    printBackground: true,
+    margins: { marginType: 'none' },
+  };
+
+  if (targetPrinter) {
+    printOptions.deviceName = targetPrinter;
+  }
 
   const workerWindow = new BrowserWindow({
     show: false,
@@ -86,7 +136,7 @@ ipcMain.handle('print-ticket', async (_event, html) => {
       settled = true;
       console.error('[Print V7] TIMEOUT: impressão não concluída em 15s.');
       safeClose(workerWindow);
-      resolve({ success: false, error: 'Timeout: a janela de impressão não respondeu.' });
+      resolve({ success: false, error: 'Timeout: a janela de impressão do Electron não respondeu.' });
     }, 15000);
 
     // Detecta crash do processo de renderização antes do load
@@ -101,12 +151,12 @@ ipcMain.handle('print-ticket', async (_event, html) => {
 
     workerWindow.webContents.on('did-finish-load', () => {
       if (settled) return;
-      console.log('[Print V7] Conteúdo carregado. Disparando print...');
+      console.log('[Print V7] Conteúdo carregado no worker. Disparando .print()...');
 
       setTimeout(() => {
         // Callback real do .print() — captura falhas da impressora
         workerWindow.webContents.print(
-          { silent: true, printBackground: true, margins: { marginType: 'none' } },
+          printOptions,
           (success, failureReason) => {
             if (settled) return;
             settled = true;
@@ -118,12 +168,23 @@ ipcMain.handle('print-ticket', async (_event, html) => {
               console.error(`[Print V7] Falha na impressão: ${failureReason}`);
             }
 
+            let formattedError = failureReason;
+            if (!success) {
+              if (!availablePrinters || availablePrinters.length === 0) {
+                formattedError = 'Nenhuma impressora foi encontrada no Windows. Conecte uma impressora térmica ou configure no Painel de Controle.';
+              } else if (!targetPrinter && defaultPrinter && /pdf|xps|onenote|fax/i.test(defaultPrinter.name)) {
+                formattedError = `A impressora padrão "${defaultPrinter.name}" é uma impressora virtual que não aceita impressão silenciosa. Defina uma impressora física/térmica como padrão no Windows.`;
+              } else {
+                formattedError = failureReason || 'Verifique se a impressora térmica está ligada, conectada e com papel.';
+              }
+            }
+
             setTimeout(() => {
               safeClose(workerWindow);
               resolve(
                 success
                   ? { success: true }
-                  : { success: false, error: failureReason || 'Erro desconhecido na impressora.' }
+                  : { success: false, error: formattedError }
               );
             }, 1500);
           }
@@ -134,3 +195,4 @@ ipcMain.handle('print-ticket', async (_event, html) => {
     workerWindow.loadURL(dataUrl);
   });
 });
+

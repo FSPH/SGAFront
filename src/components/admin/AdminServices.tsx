@@ -178,18 +178,18 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, o
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {services.map((service) => (
-            <div key={service.id} className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-5 hover:shadow-md hover:-translate-y-0.5 transition-all">
-              <div className="flex items-start justify-between gap-3">
+            <div key={service.id} className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-4 sm:p-5 hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-4">
+              <div className="flex flex-col sm:flex-row items-start justify-between gap-3">
                 {/* Prefix badge + Info */}
                 <div className="flex items-start gap-3 flex-1 min-w-0">
                   <div
-                    className="w-12 h-12 rounded-xl flex items-center justify-center text-white font-black text-lg flex-shrink-0 shadow-sm"
+                    className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center text-white font-black text-base sm:text-lg shrink-0 shadow-sm"
                     style={{ backgroundColor: service.color || '#3b82f6' }}
                   >
                     {service.prefix}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h4 className="font-black text-slate-800 text-base leading-none mb-2 truncate">{service.name}</h4>
+                    <h4 className="font-black text-slate-800 text-sm sm:text-base leading-none mb-2 truncate">{service.name}</h4>
                     <div className="flex flex-wrap gap-1.5">
                       {service.is_active === 1
                         ? <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-[10px] font-black uppercase tracking-wider border border-emerald-200">
@@ -230,21 +230,22 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, o
                     </div>
                   </div>
                 </div>
-                {/* Actions */}
-                <div className="flex gap-1.5 flex-shrink-0 flex-wrap justify-end">
-                  <button onClick={() => service.id !== undefined && handleToggleActive(service.id)} className="px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wide rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all">
-                    {service.is_active === 1 ? 'Desativar' : 'Ativar'}
-                  </button>
-                  <button onClick={() => onManageRooms(service)} className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 transition-all" title="Gerenciar Salas">
-                    <DoorOpen className="w-3.5 h-3.5" />
-                  </button>
-                  <button onClick={() => handleOpenEdit(service)} className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-sky-50 hover:border-sky-200 text-slate-500 hover:text-sky-600 transition-all">
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  <button onClick={() => service.id !== undefined && handleDelete(service.id)} className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-400 hover:text-red-500 transition-all">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+              </div>
+
+              {/* Actions row */}
+              <div className="flex items-center justify-end gap-1.5 pt-3 border-t border-slate-100/80 flex-wrap">
+                <button onClick={() => service.id !== undefined && handleToggleActive(service.id)} className="px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wide rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all">
+                  {service.is_active === 1 ? 'Desativar' : 'Ativar'}
+                </button>
+                <button onClick={() => onManageRooms(service)} className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 transition-all" title="Gerenciar Salas">
+                  <DoorOpen className="w-3.5 h-3.5" />
+                </button>
+                <button onClick={() => handleOpenEdit(service)} className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-sky-50 hover:border-sky-200 text-slate-500 hover:text-sky-600 transition-all">
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+                <button onClick={() => service.id !== undefined && handleDelete(service.id)} className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-400 hover:text-red-500 transition-all">
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
           ))}
@@ -253,7 +254,7 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, o
 
       {/* Service Dialog */}
       <Dialog open={openDialog === 'service'} onOpenChange={(open) => setOpenDialog(open ? 'service' : null)}>
-        <DialogContent className="sm:max-w-2xl">
+        <DialogContent className="w-[94vw] sm:w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto p-4 sm:p-6 custom-scrollbar">
           <DialogHeader>
             <DialogTitle className="font-black text-slate-800">{editingService ? 'Editar Serviço' : 'Criar Novo Serviço'}</DialogTitle>
             <DialogDescription>Configure os detalhes do serviço de atendimento.</DialogDescription>

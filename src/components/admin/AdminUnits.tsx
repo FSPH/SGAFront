@@ -106,19 +106,19 @@ export const AdminUnits: React.FC<AdminUnitsProps> = ({ units, onRefresh }) => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {units.map((unit) => (
-            <div key={unit.id} className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-5 hover:shadow-md hover:-translate-y-0.5 transition-all">
-              <div className="flex items-start justify-between gap-3">
+            <div key={unit.id} className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-4 sm:p-5 hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-3">
+              <div className="flex flex-col sm:flex-row items-start justify-between gap-3">
                 {/* Avatar + Info */}
                 <div className="flex items-start gap-3 flex-1 min-w-0">
-                  <div className="w-12 h-12 rounded-xl bg-sky-100 border border-sky-200/60 flex items-center justify-center flex-shrink-0 overflow-hidden">
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-sky-100 border border-sky-200/60 flex items-center justify-center shrink-0 overflow-hidden">
                     {unit.logo_url
-                      ? <img src={unit.logo_url} alt={unit.name} className="w-10 h-10 object-contain" />
-                      : <Building2 className="w-6 h-6 text-sky-600" />
+                      ? <img src={unit.logo_url} alt={unit.name} className="w-8 h-8 sm:w-10 sm:h-10 object-contain" />
+                      : <Building2 className="w-5 h-5 sm:w-6 sm:h-6 text-sky-600" />
                     }
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1 flex-wrap">
-                      <h4 className="font-black text-slate-800 text-base leading-none truncate">{unit.name}</h4>
+                      <h4 className="font-black text-slate-800 text-sm sm:text-base leading-none truncate">{unit.name}</h4>
                       {unit.is_active === 1
                         ? <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-[10px] font-black uppercase tracking-wider border border-emerald-200">
                             <CheckCircle className="w-3 h-3" /> Ativo
@@ -136,27 +136,27 @@ export const AdminUnits: React.FC<AdminUnitsProps> = ({ units, onRefresh }) => {
                     </div>
                   </div>
                 </div>
-                {/* Actions */}
-                <div className="flex gap-1.5 flex-shrink-0">
-                  <button
-                    onClick={() => unit.id !== undefined && handleToggleActive(unit.id)}
-                    className="px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wide rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all"
-                  >
-                    {unit.is_active === 1 ? 'Desativar' : 'Ativar'}
-                  </button>
-                  <button
-                    onClick={() => handleOpenEdit(unit)}
-                    className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-sky-50 hover:border-sky-200 text-slate-500 hover:text-sky-600 transition-all"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => unit.id !== undefined && handleDelete(unit.id)}
-                    className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-400 hover:text-red-500 transition-all"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+              </div>
+              {/* Actions */}
+              <div className="flex items-center justify-end gap-1.5 pt-3 border-t border-slate-100/80 flex-wrap">
+                <button
+                  onClick={() => unit.id !== undefined && handleToggleActive(unit.id)}
+                  className="px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wide rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all"
+                >
+                  {unit.is_active === 1 ? 'Desativar' : 'Ativar'}
+                </button>
+                <button
+                  onClick={() => handleOpenEdit(unit)}
+                  className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-sky-50 hover:border-sky-200 text-slate-500 hover:text-sky-600 transition-all"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => unit.id !== undefined && handleDelete(unit.id)}
+                  className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-400 hover:text-red-500 transition-all"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
           ))}
@@ -165,7 +165,7 @@ export const AdminUnits: React.FC<AdminUnitsProps> = ({ units, onRefresh }) => {
 
       {/* Dialog */}
       <Dialog open={openDialog} onOpenChange={setOpenDialog}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="w-[94vw] sm:w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto p-4 sm:p-6 custom-scrollbar">
           <DialogHeader>
             <DialogTitle className="font-black text-slate-800">{editingUnit ? 'Editar Unidade' : 'Criar Nova Unidade'}</DialogTitle>
             <DialogDescription>Adicione ou atualize as informações da unidade.</DialogDescription>
