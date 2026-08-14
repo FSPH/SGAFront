@@ -1,9 +1,10 @@
 import { useNavigate } from "react-router";
+import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Monitor, ExternalLink, ArrowLeft, Tv } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { useFetch } from "@/hooks/useFetch";
+import { apiClient } from "@/lib/apiClient";
 
 interface DisplayPanel {
   id: number;
@@ -19,10 +20,22 @@ interface DisplayPanel {
 
 export default function DisplayPanelsList() {
   const navigate = useNavigate();
-  const { data, loading } = useFetch<DisplayPanel[]>(
-    "/api/admin/display-panels",
-  );
-  const panels = data || [];
+  const [panels, setPanels] = useState<DisplayPanel[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function fetchPanels() {
+      try {
+        const data = await apiClient<DisplayPanel[]>("/api/admin/display-panels", { skipAuthRedirect: true });
+        setPanels(Array.isArray(data) ? data : []);
+      } catch (err) {
+        console.error("Erro ao carregar painéis:", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchPanels();
+  }, []);
 
   const openPanel = (panelId: number) => {
     const isWebView =
