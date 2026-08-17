@@ -3,7 +3,7 @@ import { useParams } from "react-router";
 import { Volume2, Wifi, Users, Clock } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { DisplayState, TicketType } from "@/shared/types";
-import { apiClient } from "@/lib/apiClient";
+
 
 const setSpokenId = (id: number) =>
   localStorage.setItem("sga_last_spoken_id", id.toString());
@@ -162,7 +162,20 @@ export default function Display() {
   const fetchState = useCallback(async () => {
     try {
       const url = panelId ? `/api/display/${panelId}?t=${Date.now()}` : `/api/display?t=${Date.now()}`;
-      const json = await apiClient<DisplayState>(url, { skipAuthRedirect: true });
+      // Usando fetch nativo diretamente para não injetar tokens na chamada estática
+      let targetUrl = url;
+      if (url.startsWith('/')) {
+        const apiBase = import.meta.env.VITE_API_BASE;
+        if (window.location.protocol === 'file:') {
+          targetUrl = `${(apiBase || 'http://172.23.42.30:3001').replace(/\/$/, '')}${url}`;
+        } else if (apiBase) {
+          targetUrl = `${apiBase.replace(/\/$/, '')}${url}`;
+        }
+      }
+      
+      const res = await fetch(targetUrl);
+      if (!res.ok) throw new Error(`Falha HTTP: ${res.status}`);
+      const json = await res.json();
       setData(json);
     } catch (err) {
       console.error("Erro de requisição Http no painel:", err);
