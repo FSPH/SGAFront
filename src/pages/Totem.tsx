@@ -387,12 +387,12 @@ export default function Totem() {
     }
   }, [showPriorityModal]);
 
-  // Ao abrir o modal de nome, foca no botão de pular (primeiro focável)
+  // Ao abrir o modal de nome, foca no input de texto para o teclado físico
   useEffect(() => {
     if (showNameModal) {
       setTimeout(() => {
-        const first = document.querySelector<HTMLElement>('.focusable-key');
-        first?.focus();
+        const input = document.getElementById('customerNameInput');
+        input?.focus();
       }, 200);
     }
   }, [showNameModal]);
@@ -856,12 +856,13 @@ export default function Totem() {
           <div className="flex flex-col gap-2">
             <div className="relative flex items-center justify-center">
               <input
+                id="customerNameInput"
                 type="text"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value.toUpperCase())}
-                placeholder="DIGITE SEU NOME (OPCIONAL)"
-                className="w-full h-12 sm:h-16 px-4 sm:px-6 text-base sm:text-2xl font-black text-center uppercase tracking-wide rounded-2xl border-2 border-slate-200 focus:border-indigo-600 focus:ring-4 focus:ring-indigo-100 transition-all outline-none bg-slate-50/50 shadow-inner placeholder:text-slate-300 text-slate-700"
-                readOnly
+                placeholder="DIGITE SEU NOME"
+                className="w-full h-12 sm:h-16 px-4 sm:px-6 text-base sm:text-2xl font-black text-center uppercase tracking-wide rounded-2xl border-2 border-slate-200 focus:border-indigo-600 focus:ring-4 focus:ring-indigo-100 transition-all outline-none bg-white shadow-inner placeholder:text-slate-300 text-slate-700"
+                autoComplete="off"
               />
               {customerName && (
                 <button
@@ -951,28 +952,18 @@ export default function Totem() {
           </div>
 
           {/* Action Buttons */}
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 pt-2 border-t border-slate-100">
-            <button
-              type="button"
-              tabIndex={0}
-              onClick={() => handleGenerateTicket(undefined)}
-              className="focusable-totem h-12 sm:h-14 rounded-2xl border-2 border-slate-200 text-slate-500 hover:bg-slate-50 active:scale-95 transition-all text-xs sm:text-sm font-black uppercase tracking-wider flex items-center justify-center cursor-pointer"
-            >
-              Pular / Sem Nome
-            </button>
+          <div className="flex gap-3 sm:gap-4 pt-2 border-t border-slate-100">
             <button
               type="button"
               tabIndex={0}
               onClick={() => handleGenerateTicket(customerName)}
-              disabled={customerName.trim().length > 0 && customerName.trim().length < 3}
-              className={`focusable-totem h-12 sm:h-14 rounded-2xl font-black text-xs sm:text-sm uppercase tracking-wider transition-all duration-300 flex items-center justify-center shadow-lg cursor-pointer ${customerName.trim().length > 0 && customerName.trim().length < 3
+              disabled={customerName.trim().length < 3}
+              className={`focusable-totem flex-1 h-12 sm:h-14 rounded-2xl font-black text-xs sm:text-sm uppercase tracking-wider transition-all duration-300 flex items-center justify-center shadow-lg cursor-pointer ${customerName.trim().length < 3
                 ? 'bg-slate-100 border-2 border-slate-200 text-slate-300 cursor-not-allowed shadow-none'
-                : customerName.trim().length === 0
-                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:scale-[1.01] active:scale-95 shadow-blue-100'
-                  : 'bg-gradient-to-r from-emerald-600 to-green-600 text-white hover:scale-[1.01] active:scale-95 shadow-emerald-100'
+                : 'bg-gradient-to-r from-emerald-600 to-green-600 text-white hover:scale-[1.01] active:scale-95 shadow-emerald-100'
                 }`}
             >
-              {customerName.trim().length > 0 ? 'Confirmar e Gerar' : 'Confirmar Sem Nome'}
+              Confirmar e Gerar
             </button>
           </div>
         </DialogContent>
