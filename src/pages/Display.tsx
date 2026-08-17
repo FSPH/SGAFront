@@ -93,7 +93,7 @@ export default function Display() {
         const payload = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
         if (payload?.type === "ducking_start") onDuckingStart();
         if (payload?.type === "ducking_end") onDuckingEnd();
-      } catch { /* ignore */ }
+      } catch { }
     };
     window.addEventListener("ducking_start", onDuckingStart);
     window.addEventListener("ducking_end", onDuckingEnd);
@@ -211,7 +211,6 @@ export default function Display() {
       });
       // Exibe a chamada mais recente na tela se existir
       if (data.currentCall) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
         setActiveCall(data.currentCall);
       }
       return;
@@ -243,7 +242,6 @@ export default function Display() {
     if (callQueue.length > 0 && activeCallTimestamp === null) {
       const nextCall = callQueue[0];
 
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setActiveCall(nextCall);
       setActiveCallTimestamp(Date.now());
       setCallQueue(prev => prev.slice(1));
@@ -330,7 +328,7 @@ export default function Display() {
     } catch (error) {
       console.error("Falha de áudio local:", error);
     }
-    if (!("speechSynthesis" in window)) return;
+    if (typeof window === "undefined" || !("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") return;
     window.speechSynthesis.cancel();
     setTimeout(() => {
       const utterance = new SpeechSynthesisUtterance(text);
@@ -462,13 +460,13 @@ export default function Display() {
       <div className="relative z-10 flex flex-col h-full p-3 gap-3">
 
         {/* ══════════════════════════════════════════════
-            CORPO PRINCIPAL — 2 colunas em widescreen, empilhado em telas verticais/compactas
+            CORPO PRINCIPAL — 2 colunas: vídeo | direita
             vídeo: flex-[55] / direita: flex-[45]
             ══════════════════════════════════════════════ */}
-        <div className="flex flex-col lg:flex-row gap-3 flex-1 min-h-0 overflow-hidden">
+        <div className="flex gap-3 flex-1 min-h-0 overflow-hidden">
 
           {/* ── Coluna Esquerda: Player de Mídia ── */}
-          <div className="flex-[50] lg:flex-[55] min-h-[160px] lg:min-h-0 min-w-0 rounded-2xl overflow-hidden border border-slate-200/60 shadow-lg bg-slate-100 relative">
+          <div className="flex-[55] min-w-0 rounded-2xl overflow-hidden border border-slate-200/60 shadow-lg bg-slate-100 relative">
             {!media || !media.url ? (
               <div className="absolute inset-0 flex items-center justify-center">
                 <img
@@ -530,48 +528,49 @@ export default function Display() {
           </div>
 
           {/* ── Coluna Direita: Card único com header + senha ── */}
-          <div className={`flex-[50] lg:flex-[45] min-h-0 min-w-0 flex flex-col overflow-hidden rounded-2xl border border-slate-200/60 shadow-lg ${isWebView ? "bg-white" : "bg-white/80 backdrop-blur-md"} ${isCalling ? "animate-call" : ""}`}>
+          {/* Um único card branco que contém widgets no topo e a senha abaixo */}
+          <div className={`flex-[45] min-w-0 flex flex-col overflow-hidden rounded-2xl border border-slate-200/60 shadow-lg ${isWebView ? "bg-white" : "bg-white/80 backdrop-blur-md"} ${isCalling ? "animate-call" : ""}`}>
 
             {/* ── Widgets: Logo | Clima | Hora — borda inferior separa do conteúdo de senha ── */}
             <div className="shrink-0 flex items-stretch gap-0 border-b border-slate-100">
               {/* Logo */}
-              <div className="flex-1 flex items-center justify-center gap-2 bg-blue-50/60 px-2 sm:px-3 py-2 sm:py-3 min-w-0 border-r border-slate-100">
+              <div className="flex-1 flex items-center justify-center gap-2 bg-blue-50/60 px-3 py-3 min-w-0 border-r border-slate-100">
                 {data?.unitLogo ? (
-                  <img src={data.unitLogo} className="h-6 sm:h-8 object-contain max-w-full" alt="Logo" />
+                  <img src={data.unitLogo} className="h-8 object-contain max-w-full" alt="Logo" />
                 ) : (
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <div className="bg-blue-600 w-7 h-5 sm:w-8 sm:h-6 flex items-center justify-center rounded-lg shadow-sm shrink-0">
+                    <div className="bg-blue-600 w-8 h-6 flex items-center justify-center rounded-lg shadow-sm shrink-0">
                       <Users className="w-3 h-3 text-white" />
                     </div>
-                    <span className="font-black text-[10px] sm:text-xs text-blue-800 tracking-tight truncate">SGA</span>
+                    <span className="font-black text-xs text-blue-800 tracking-tight truncate">SGA</span>
                   </div>
                 )}
               </div>
 
               {/* Clima */}
-              <div className="flex-1 flex items-center justify-center gap-1.5 sm:gap-2 bg-amber-50/60 px-2 sm:px-3 py-2 sm:py-3 min-w-0 border-r border-slate-100">
-                <span className="text-base sm:text-xl leading-none shrink-0">{weather ? weather.icon : "🌤️"}</span>
+              <div className="flex-1 flex items-center justify-center gap-2 bg-amber-50/60 px-3 py-3 min-w-0 border-r border-slate-100">
+                <span className="text-xl leading-none shrink-0">{weather ? weather.icon : "🌤️"}</span>
                 <div className="flex flex-col text-left min-w-0">
-                  <span className="font-extrabold leading-none text-amber-800 truncate" style={{ fontSize: "clamp(0.7rem, 1.4vw, 1.1rem)" }}>
+                  <span className="font-extrabold leading-none text-amber-800 truncate" style={{ fontSize: "clamp(0.75rem, 1.4vw, 1.1rem)" }}>
                     {weather ? `${weather.temp}°C` : "--°C"}
                   </span>
-                  <span className="text-amber-600 font-bold uppercase tracking-wider truncate" style={{ fontSize: "clamp(7px, 0.7vw, 10px)" }}>
+                  <span className="text-amber-600 font-bold uppercase tracking-wider truncate" style={{ fontSize: "clamp(8px, 0.7vw, 10px)" }}>
                     {weather ? weather.description : "Carregando..."}
                   </span>
                 </div>
               </div>
 
               {/* Relógio */}
-              <div className="flex-1 flex items-center justify-center gap-1 sm:gap-1.5 bg-indigo-50/60 px-2 sm:px-3 py-2 sm:py-3 min-w-0">
-                <Clock className="w-4 h-4 sm:w-6 sm:h-6 text-indigo-500 shrink-0" />
-                <span className="font-bold font-mono text-indigo-800 leading-none tracking-tight" style={{ fontSize: "clamp(0.9rem, 1.6vw, 1.3rem)" }}>
+              <div className="flex-1 flex items-center justify-center gap-1.5 bg-indigo-50/60 px-3 py-3 min-w-0">
+                <Clock className="w-6 h-6 text-indigo-500 shrink-0" />
+                <span className="font-bold font-mono text-indigo-800 leading-none tracking-tight" style={{ fontSize: "clamp(1.1rem, 1.6vw, 1.3rem)" }}>
                   {currentTime.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
                 </span>
               </div>
             </div>
 
             {/* ── Área da Senha Atual — ocupa todo o espaço restante ── */}
-            <div className="flex-1 min-h-0 flex flex-col items-center justify-center p-3 sm:p-4 text-center">
+            <div className="flex-1 min-h-0 flex flex-col items-center justify-center p-4 text-center">
               {current ? (
                 <>
                   {/* Label status */}
@@ -593,7 +592,7 @@ export default function Display() {
 
                   {/* Nome do cliente */}
                   {current.customer_name && (
-                    <div className="font-black text-blue-700 tracking-tight my-1.5 sm:my-2 uppercase truncate max-w-full px-2 leading-tight" style={{ fontSize: "clamp(0.9rem, 2vw, 1.75rem)" }}>
+                    <div className="font-black text-blue-700 tracking-tight my-2 uppercase truncate max-w-full px-2 leading-tight" style={{ fontSize: "clamp(1rem, 2vw, 1.75rem)" }}>
                       {current.customer_name}
                     </div>
                   )}
@@ -611,8 +610,8 @@ export default function Display() {
                   </div>
 
                   {/* Local */}
-                  <div className="w-full flex flex-col items-center mt-1.5 sm:mt-2">
-                    <h3 className="font-black text-slate-400 uppercase tracking-widest mb-0.5 sm:mb-1" style={{ fontSize: "clamp(8px, 0.7vw, 11px)" }}>
+                  <div className="w-full flex flex-col items-center mt-2">
+                    <h3 className="font-black text-slate-400 uppercase tracking-widest mb-1" style={{ fontSize: "clamp(8px, 0.7vw, 11px)" }}>
                       Dirija-se para:
                     </h3>
                     <div className="font-black text-slate-900 leading-tight tracking-tight px-2 w-full" style={{ fontSize: "var(--room-font-size)" }}>
@@ -628,31 +627,32 @@ export default function Display() {
               )}
             </div>
 
+
           </div>
         </div>
 
         {/* ══════════════════════════════════════════════
             HISTÓRICO  —  ocupa largura total abaixo
             ══════════════════════════════════════════════ */}
-        <div className="shrink-0 flex flex-col gap-1.5 sm:gap-2">
+        <div className="shrink-0 flex flex-col gap-2">
           {/* Barra divisória */}
-          <div className="bg-gradient-to-r from-sky-50 to-indigo-50 py-1 px-4 sm:px-5 rounded-xl flex items-center justify-between border border-sky-100 shadow-sm">
-            <span className="text-[10px] sm:text-xs font-extrabold uppercase tracking-[0.2em] text-sky-800">
+          <div className="bg-gradient-to-r from-sky-50 to-indigo-50 py-1 px-5 rounded-xl flex items-center justify-between border border-sky-100 shadow-sm">
+            <span className="text-xs font-extrabold uppercase tracking-[0.2em] text-sky-800">
               Histórico do Painel
             </span>
-            <span className="text-[8px] sm:text-[9px] font-bold uppercase tracking-widest text-indigo-600">
+            <span className="text-[9px] font-bold uppercase tracking-widest text-indigo-600">
               Painel Histórico {next.length > 0 && `(Fila: ${next.length})`}
             </span>
           </div>
 
-          {/* Grid 2 ou 4 colunas dependendo do espaço */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 md:gap-3" style={{ minHeight: "75px", height: "clamp(75px, 13vh, 120px)" }}>
+          {/* Grid 4 colunas */}
+          <div className="grid grid-cols-4 gap-2 md:gap-3" style={{ height: "clamp(90px, 14vh, 130px)" }}>
             {displayHistory.map((ticket, index) => {
               if (!ticket) {
                 return (
                   <div key={`empty-${index}`} className="bg-slate-100/50 rounded-xl flex flex-col justify-center items-center border border-slate-200/30 opacity-40">
-                    <span className="text-sm sm:text-base font-bold text-slate-300 font-mono">----</span>
-                    <span className="text-[7px] sm:text-[8px] font-bold text-slate-300 uppercase mt-0.5">Vazio</span>
+                    <span className="text-base font-bold text-slate-300 font-mono">----</span>
+                    <span className="text-[8px] font-bold text-slate-300 uppercase mt-0.5">Vazio</span>
                   </div>
                 );
               }
@@ -747,15 +747,15 @@ export default function Display() {
               const testChime = new Audio('/chamada.mp3');
               testChime.play().catch(() => { });
 
-              if ('speechSynthesis' in window) {
+              if (typeof window !== "undefined" && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== "undefined") {
                 setTimeout(() => {
                   const utterance = new SpeechSynthesisUtterance("Sistema pronto");
                   utterance.volume = 0; // Silent test
                   window.speechSynthesis.speak(utterance);
                 }, 1500);
+                const utteranceEmpty = new SpeechSynthesisUtterance("");
+                window.speechSynthesis.speak(utteranceEmpty);
               }
-              const utterance = new SpeechSynthesisUtterance("");
-              window.speechSynthesis.speak(utterance);
             }}
             className="px-10 py-4 bg-gradient-to-r from-blue-600 to-blue-700 text-white text-xl font-bold rounded-xl shadow-xl hover:scale-105 active:scale-95 transition-all"
           >
