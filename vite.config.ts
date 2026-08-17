@@ -4,7 +4,7 @@ import path from 'path';
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  base: '/',
+  base: './', // Necessário para funcionar via file:// no Electron
   plugins: [react()],
   build: {
     outDir: 'dist/renderer',
