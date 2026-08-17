@@ -13,7 +13,7 @@ function getAppUrl() {
     return process.env.TOTEM_URL;
   }
   // Se for build empacotado e existir o index.html local
-  const localFile = path.join(__dirname, '../dist/renderer/index.html');
+  const localFile = path.join(__dirname, '../dist/electron-renderer/index.html');
   if (app.isPackaged && fs.existsSync(localFile)) {
     return `file://${localFile}#/totem`;
   }

@@ -4,10 +4,10 @@ import path from 'path';
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  base: './', // Necessário para funcionar via file:// no Electron
+  base: process.env.VITE_TARGET === 'electron' ? './' : '/', // ./ para Electron (file://), / para Web (Nginx)
   plugins: [react()],
   build: {
-    outDir: 'dist/renderer',
+    outDir: process.env.VITE_TARGET === 'electron' ? 'dist/electron-renderer' : 'dist/renderer',
     emptyOutDir: true,
   },
   resolve: {
