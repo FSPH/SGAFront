@@ -449,16 +449,16 @@ export default function Totem() {
             
             {/* Logout Button */}
             <Button
-              variant="ghost"
-              size="icon"
+              variant="outline"
+              size="sm"
               onClick={() => {
                 sessionStorage.clear();
                 window.location.href = '/#/login';
               }}
-              className="absolute top-2 right-2 sm:top-4 sm:right-4 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-full transition-colors"
+              className="absolute top-3 left-3 sm:top-4 sm:left-4 text-slate-500 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition-colors font-bold text-xs"
               title="Sair do Totem"
             >
-              <LogOut className="w-5 h-5" />
+              <LogOut className="w-4 h-4 mr-1.5" /> Sair
             </Button>
           </div>
           <CardDescription className="text-slate-450 text-[11px] sm:text-xs font-bold uppercase tracking-wider mt-1">
