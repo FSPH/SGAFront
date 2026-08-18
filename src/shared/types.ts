@@ -51,6 +51,13 @@ export const RoomSchema = z.object({
   can_finalize: z.number().optional(),
   priority_alternation_count: z.number().min(0, "A alternância deve ser 0 ou maior").optional(),
   services: z.array(z.any()).optional(),
+  is_occupied: z.number().optional(),
+  operator_id: z.number().nullable().optional(),
+  active_ticket: z.object({
+    status: z.string(),
+    service_name: z.string().optional(),
+    ticket_number: z.string().optional(),
+  }).nullable().optional(),
 });
 
 export type Room = z.infer<typeof RoomSchema>;

@@ -12,6 +12,7 @@ import { apiClient } from '@/lib/apiClient';
 import { useAlert } from '@/hooks/useAlert';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { useTVNavigation } from '@/hooks/useTVNavigation';
+import { readKey } from '@/utils/storage';
 
 const iconMap: Record<string, React.ElementType> = {
   'Financeiro': DollarSign,
@@ -163,7 +164,16 @@ export default function Totem() {
     }
     return true;
   });
-  const [ticketNumber, setTicketNumber] = useState('');
+  const [ticketNumber, setTicketNumber] = useState<string | null>(null);
+  // Verifica se o usuário tem a role SGA_TOTM ou SGA_ADMIN
+  const upf = readKey<any>('_upf');
+  const userGroups = upf?.groups || upf?.user?.groups || [];
+  const userRoles = upf?.roles || upf?.user?.roles || [];
+  const strUpf = JSON.stringify(upf || {});
+  const canSeeLogout = 
+    userGroups.some((g: any) => g?.name === 'SGA_TOTM' || g?.name === 'SGA_ADMIN') ||
+    userRoles.includes('SGA_TOTM') || userRoles.includes('SGA_ADMIN') ||
+    strUpf.includes('SGA_TOTM') || strUpf.includes('SGA_ADMIN');
   const [ticketId, setTicketId] = useState<number | null>(null);
   const [generating, setGenerating] = useState(false);
   const [outputMode, setOutputMode] = useState<OutputMode>(null);
@@ -446,20 +456,21 @@ export default function Totem() {
                 {totem.name}
               </Badge>
             )}
-            
-            {/* Logout Button */}
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => {
-                sessionStorage.clear();
-                window.location.href = '/#/login';
-              }}
-              className="absolute top-2 right-2 sm:top-4 sm:right-4 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-full transition-colors"
-              title="Sair do Totem"
-            >
-              <LogOut className="w-5 h-5" />
-            </Button>
+            {/* Logout Button (Visível apenas para SGA_TOTM / SGA_ADMIN) */}
+            {canSeeLogout && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  sessionStorage.clear();
+                  window.location.href = '/#/login';
+                }}
+                className="absolute top-3 left-3 sm:top-4 sm:left-4 text-slate-500 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition-colors font-bold text-xs"
+                title="Sair do Totem"
+              >
+                <LogOut className="w-4 h-4 mr-1.5" /> Sair
+              </Button>
+            )}
           </div>
           <CardDescription className="text-slate-450 text-[11px] sm:text-xs font-bold uppercase tracking-wider mt-1">
             Selecione o serviço abaixo para gerar sua senha

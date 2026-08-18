@@ -44,7 +44,6 @@ import {
   PlayCircle,
   Building2,
   Briefcase,
-  DoorOpen,
   BookOpen,
   ArrowLeft,
 } from "lucide-react";
@@ -73,6 +72,11 @@ interface Room {
   is_occupied?: number;
   operator_id?: number | null;
   services?: { id: number; name: string }[];
+  active_ticket?: {
+    status: string;
+    service_name?: string;
+    ticket_number?: string;
+  } | null;
 }
 
 interface QueueTicket {
@@ -751,35 +755,55 @@ export default function Operator() {
                       Selecione a Sala/Guichê
                     </label>
                   </div>
-                  <Select
-                    value={selectedRoom?.toString() || ""}
-                    onValueChange={(value) => handleSelectRoom(parseInt(value))}
-                  >
-                    <SelectTrigger className="relative h-12 text-sm w-full border border-emerald-200/80 hover:border-emerald-400 focus:border-emerald-500 transition-all bg-white/60 pl-12 rounded-xl">
-                      <DoorOpen className="absolute left-4 w-5 h-5 text-emerald-500" />
-                      <SelectValue placeholder="Escolha seu guichê/sala" />
-                    </SelectTrigger>
-                    <SelectContent>
+                  {filteredRooms.length === 0 ? (
+                    <p className="text-sm text-slate-500 italic mt-4 text-center">Nenhuma sala configurada para este serviço.</p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-4">
                       {filteredRooms.map((room) => {
                         const isOccupied = Boolean(room.is_occupied) && String(room.operator_id) !== String(operatorUserId);
+                        const isWaiting = room.active_ticket?.status === 'called';
+                        const inService = room.active_ticket?.status === 'in_service';
+                        
+                        let statusColor = "bg-white border-emerald-200 text-emerald-700 hover:border-emerald-500 hover:bg-emerald-50 hover:shadow-md";
+                        let statusText = "🟢 Livre";
+                        let serviceText = room.services && room.services.length > 0 
+                          ? room.services.map((s: any) => s.name).join(", ") 
+                          : "Qualquer serviço";
+
+                        if (isOccupied) {
+                          if (inService) {
+                            statusColor = "bg-rose-50 border-rose-200 text-rose-700 opacity-70 cursor-not-allowed";
+                            statusText = "🔴 Em Atendimento";
+                          } else if (isWaiting) {
+                            statusColor = "bg-amber-50 border-amber-200 text-amber-700 opacity-70 cursor-not-allowed";
+                            statusText = "🟡 Aguardando Iniciar";
+                          } else {
+                            statusColor = "bg-rose-50 border-rose-200 text-rose-700 opacity-70 cursor-not-allowed";
+                            statusText = "🔴 Ocupada";
+                          }
+                          
+                          if (room.active_ticket?.service_name) {
+                            serviceText = `Servindo: ${room.active_ticket.service_name}`;
+                          }
+                        }
+
                         return (
-                          <SelectItem 
-                            key={room.id} 
-                            value={room.id.toString()} 
+                          <button
+                            key={room.id}
                             disabled={isOccupied}
-                            className="text-sm py-3 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-between"
+                            onClick={() => handleSelectRoom(room.id!)}
+                            className={`flex flex-col items-start p-3 sm:p-4 rounded-xl border-2 transition-all text-left group ${statusColor}`}
                           >
-                            <span>{room.name} ({room.room_type})</span>
-                            {isOccupied && (
-                              <span className="ml-2 inline-flex items-center gap-1.5 bg-rose-50 border border-rose-200 text-rose-700 px-2 py-0.5 rounded-full text-[10px] font-black">
-                                Ocupada
-                              </span>
-                            )}
-                          </SelectItem>
+                            <span className="font-black text-sm sm:text-base mb-1">{room.name}</span>
+                            <span className="text-xs font-bold mb-3">{statusText}</span>
+                            <span className="text-[10px] sm:text-xs font-medium uppercase tracking-wider opacity-80 mt-auto line-clamp-2">
+                              {serviceText}
+                            </span>
+                          </button>
                         );
                       })}
-                    </SelectContent>
-                  </Select>
+                    </div>
+                  )}
                 </div>
               )}
             </CardContent>
