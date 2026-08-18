@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Ticket, Users, DollarSign, Headphones, ShoppingBag, Check, Loader2, Printer, QrCode, X, Settings } from 'lucide-react';
+import { Ticket, Users, DollarSign, Headphones, ShoppingBag, Check, Loader2, Printer, QrCode, X, Settings, LogOut } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { createPortal } from 'react-dom';
 import type { Service, CreateTicketRequest } from '@/shared/types';
@@ -446,6 +446,20 @@ export default function Totem() {
                 {totem.name}
               </Badge>
             )}
+            
+            {/* Logout Button */}
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => {
+                sessionStorage.clear();
+                window.location.href = '/#/login';
+              }}
+              className="absolute top-2 right-2 sm:top-4 sm:right-4 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-full transition-colors"
+              title="Sair do Totem"
+            >
+              <LogOut className="w-5 h-5" />
+            </Button>
           </div>
           <CardDescription className="text-slate-450 text-[11px] sm:text-xs font-bold uppercase tracking-wider mt-1">
             Selecione o serviço abaixo para gerar sua senha

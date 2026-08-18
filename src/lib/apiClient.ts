@@ -27,6 +27,7 @@ export async function apiClient<T>(
 
   const config: RequestInit = {
     credentials: 'include',
+    cache: 'no-store', // Fix cache issue globally
     ...requestOptions,
     headers: {
       ...defaultHeaders,
