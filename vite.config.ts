@@ -25,15 +25,15 @@ export default defineConfig({
     },
     proxy: {
       '/api': {
-        target: 'http://172.23.84.175:3001',
+        target: 'http://172.23.42.30:3001',
         changeOrigin: true,
       },
       '/videos': {
-        target: 'http://172.23.84.175:3001',
+        target: 'http://172.23.42.30:3001',
         changeOrigin: true,
       },
       '/ws': {
-        target: 'ws://172.23.84.175:3001',
+        target: 'ws://172.23.42.30:3001',
         ws: true,
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/ws/, '/ws'),
