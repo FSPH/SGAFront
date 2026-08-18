@@ -164,8 +164,7 @@ export default function Totem() {
     }
     return true;
   });
-  const [settingsPassword, setSettingsPassword] = useState('');
-
+  const [ticketNumber, setTicketNumber] = useState<string | null>(null);
   // Verifica se o usuário tem a role SGA_TOTM ou SGA_ADMIN
   const upf = readKey<any>('_upf');
   const userGroups = upf?.groups || upf?.user?.groups || [];
