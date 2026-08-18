@@ -8,7 +8,7 @@ import { DisplayState, TicketType } from "@/shared/types";
 const setSpokenId = (id: number) =>
   localStorage.setItem("sga_last_spoken_id", id.toString());
 
-const formatYoutubeUrl = (url: string) => {
+const formatYoutubeUrl = (url: string, loop = false) => {
   if (!url) return "";
   let videoId = "";
   try {
@@ -38,6 +38,7 @@ const formatYoutubeUrl = (url: string) => {
   }
 
   let baseUrl = `https://www.youtube.com/embed/${videoId}?autoplay=1&controls=0&modestbranding=1&rel=0&enablejsapi=1&fs=0&iv_load_policy=3&vq=hd720`;
+  if (loop) baseUrl += `&loop=1&playlist=${videoId}`;
   if (origin && origin.startsWith("http")) {
     baseUrl += `&origin=${encodeURIComponent(origin)}`;
   }
@@ -480,7 +481,7 @@ export default function Display() {
 
           {/* ── Coluna Esquerda: Player de Mídia ── */}
           <div className="flex-[55] min-w-0 rounded-2xl overflow-hidden border border-slate-200/60 shadow-lg bg-slate-100 relative">
-            {!media || !media.url ? (
+            {!media || (!media.url && (!media.videoPlaylist || (media.videoPlaylist as string[]).length === 0)) ? (
               <div className="absolute inset-0 flex items-center justify-center">
                 <img
                   src={data?.unitLogo || "/placeholder-logo.png"}
@@ -490,55 +491,104 @@ export default function Display() {
               </div>
             ) : (
               <>
-                {typeof media.url === "string" && (media.url.includes("youtube.com") || media.url.includes("youtu.be")) ? (
+                {/* YouTube-only mode */}
+                {media.type === "youtube" && media.url && (
                   <iframe
                     ref={iframeRef}
                     key="youtube-player"
                     className="absolute inset-0 border-0 bg-transparent"
-                    src={`${formatYoutubeUrl(media.url)}&mute=${(!audioEnabled || !media.playMediaAudio) ? 1 : 0}`}
+                    src={`${formatYoutubeUrl(media.url, !!(media as any).youtubeLoop)}&mute=${(!audioEnabled || !media.playMediaAudio) ? 1 : 0}`}
                     title="Media Player"
                     allow="autoplay; encrypted-media"
                     referrerPolicy="strict-origin-when-cross-origin"
                     loading="eager"
                     style={{ width: "100%", height: "100%", border: "none" }}
                   />
-                ) : media.type === "video" ? (
-                  (() => {
-                    const videoList =
-                      typeof media.url === "string"
+                )}
+
+                {/* Video-only mode — carrossel com videoPlaylist */}
+                {media.type === "video" && (() => {
+                  const videoList: string[] = Array.isArray((media as any).videoPlaylist) && (media as any).videoPlaylist.length > 0
+                    ? (media as any).videoPlaylist
+                    : (typeof media.url === "string"
                         ? media.url.split(/[\n,]/).map((u: string) => u.trim()).filter((u: string) => u.length > 0 && (u.startsWith("http") || u.startsWith("/")))
-                        : [];
-                    if (videoList.length === 0) {
-                      return <div className="absolute inset-0 flex items-center justify-center bg-slate-900 text-white text-xs">Nenhum vídeo válido</div>;
-                    }
-                    const activeSrc = videoList[currentVideoIndex % videoList.length];
+                        : []);
+                  if (videoList.length === 0) {
+                    return <div className="absolute inset-0 flex items-center justify-center bg-slate-900 text-white text-xs">Nenhum vídeo configurado</div>;
+                  }
+                  const activeSrc = videoList[currentVideoIndex % videoList.length];
+                  return (
+                    <video
+                      key={`local-video-${currentVideoIndex}`}
+                      src={activeSrc}
+                      className="absolute inset-0 object-cover bg-black"
+                      autoPlay muted={!audioEnabled || !media.playMediaAudio} playsInline controls={false} preload="auto"
+                      style={{ width: "100%", height: "100%" }}
+                      onEnded={(e) => {
+                        if (videoList.length > 1) {
+                          setCurrentVideoIndex(prev => (prev + 1) % videoList.length);
+                        } else {
+                          e.currentTarget.currentTime = 0;
+                          e.currentTarget.play().catch(err => console.warn("Erro ao reiniciar:", err));
+                        }
+                      }}
+                      onError={() => {
+                        if (videoList.length > 1) setTimeout(() => setCurrentVideoIndex(prev => (prev + 1) % videoList.length), 2000);
+                      }}
+                    />
+                  );
+                })()}
+
+                {/* Mixed mode — alternates YouTube iframe and local video */}
+                {media.type === "mixed" && (() => {
+                  const videoList: string[] = Array.isArray((media as any).videoPlaylist) ? (media as any).videoPlaylist : [];
+                  // Even indices = YouTube, Odd indices = local video carousel slot
+                  const showYouTube = currentVideoIndex % 2 === 0 || videoList.length === 0;
+                  if (showYouTube && media.url) {
                     return (
-                      <video
-                        key={`local-video-${currentVideoIndex}`}
-                        src={activeSrc}
-                        className="absolute inset-0 object-cover bg-black"
-                        autoPlay muted={!audioEnabled || !media.playMediaAudio} playsInline controls={false} preload="auto"
-                        style={{ width: "100%", height: "100%" }}
-                        onEnded={(e) => {
-                          if (videoList.length > 1) {
-                            setCurrentVideoIndex(prev => (prev + 1) % videoList.length);
-                          } else {
-                            e.currentTarget.currentTime = 0;
-                            e.currentTarget.play().catch(err => console.warn("Erro ao reiniciar:", err));
+                      <iframe
+                        ref={iframeRef}
+                        key={`mixed-yt-${currentVideoIndex}`}
+                        className="absolute inset-0 border-0 bg-transparent"
+                        src={`${formatYoutubeUrl(media.url, false)}&mute=${(!audioEnabled || !media.playMediaAudio) ? 1 : 0}`}
+                        title="Media Player"
+                        allow="autoplay; encrypted-media"
+                        referrerPolicy="strict-origin-when-cross-origin"
+                        loading="eager"
+                        style={{ width: "100%", height: "100%", border: "none" }}
+                        onLoad={() => {
+                          // After 30s switch to video
+                          if (videoList.length > 0) {
+                            setTimeout(() => setCurrentVideoIndex(prev => prev + 1), 30000);
                           }
-                        }}
-                        onError={() => {
-                          if (videoList.length > 1) setTimeout(() => setCurrentVideoIndex(prev => (prev + 1) % videoList.length), 2000);
                         }}
                       />
                     );
-                  })()
-                ) : media.type === "image" ? (
+                  }
+                  const vidIdx = Math.floor(currentVideoIndex / 2) % Math.max(videoList.length, 1);
+                  const activeSrc = videoList[vidIdx];
+                  if (!activeSrc) return null;
+                  return (
+                    <video
+                      key={`mixed-vid-${currentVideoIndex}`}
+                      src={activeSrc}
+                      className="absolute inset-0 object-cover bg-black"
+                      autoPlay muted={!audioEnabled || !media.playMediaAudio} playsInline controls={false} preload="auto"
+                      style={{ width: "100%", height: "100%" }}
+                      onEnded={() => setCurrentVideoIndex(prev => prev + 1)}
+                      onError={() => setTimeout(() => setCurrentVideoIndex(prev => prev + 1), 2000)}
+                    />
+                  );
+                })()}
+
+                {/* Image mode */}
+                {media.type === "image" && (
                   <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${media.url})` }} />
-                ) : null}
+                )}
               </>
             )}
           </div>
+
 
           {/* ── Coluna Direita: Card único com header + senha ── */}
           {/* Um único card branco que contém widgets no topo e a senha abaixo */}
