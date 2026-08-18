@@ -163,8 +163,10 @@ export interface DisplayState {
   recent?: Ticket[];
   unitLogo?: string;
   media: {
-    type: "youtube" | "video" | "image" | string;
+    type: "youtube" | "video" | "image" | "mixed" | string;
     url: string;
+    videoPlaylist?: string[];
+    youtubeLoop?: boolean;
     playMediaAudio?: boolean;
   };
 }

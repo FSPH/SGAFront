@@ -848,6 +848,19 @@ export default function Operator() {
                 size="sm"
                 onClick={() => {
                   if (selectedRoom) releaseRoom(selectedRoom);
+                  navigate('/quick-access');
+                }}
+                className="h-7.5 px-2.5 text-[9px] font-black border border-slate-200/50 bg-white/60 hover:bg-slate-100 text-slate-600 transition-all active:scale-95 uppercase tracking-wider shadow-sm rounded-lg"
+                title="Voltar para a tela anterior"
+              >
+                <ArrowLeft className="w-3 h-3 mr-1.5" /> Voltar
+              </Button>
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (selectedRoom) releaseRoom(selectedRoom);
                   setSelectedRoom(null);
                   setSelectedService(null);
                   setSelectedUnit(null);
