@@ -182,7 +182,8 @@ export default function Totem() {
   const [showNameModal, setShowNameModal] = useState(false);
   const { showAlert, alertModal } = useAlert();
   const { isConnected: isWSConnected, send: sendWS } = useWebSocket();
-  const ticketUrl = ticketId ? `${window.location.origin}/ticket/${ticketId}` : '';
+  // Aponta o QR Code diretamente para o domínio público acessível externamente
+  const ticketUrl = ticketId ? `https://sga.fsph.se.gov.br/#/ticket/${ticketId}` : '';
 
   useEffect(() => {
     if (isWSConnected && totemId) {
