@@ -82,12 +82,23 @@ export default function TicketView() {
     });
   }, [rawDisplayData]);
 
-  useWebSocket((message) => {
+  const { isConnected } = useWebSocket((message) => {
     if (['ticket_created', 'ticket_called', 'ticket_started', 'ticket_finished'].includes(message.type)) {
       refetchDisplay();
       refetchTicket();
     }
   });
+
+  // Fallback de Polling: Se o WebSocket cair ou for bloqueado por proxies externos (ex: Cloudflare/Nginx),
+  // fazemos verificações periódicas para garantir que a tela atualize.
+  useEffect(() => {
+    const pollInterval = setInterval(() => {
+      refetchDisplay();
+      refetchTicket();
+    }, isConnected ? 40000 : 10000); // 10s se desconectado, 40s se conectado (como segurança)
+    
+    return () => clearInterval(pollInterval);
+  }, [isConnected, refetchDisplay, refetchTicket]);
 
   if (loading) {
     return (
