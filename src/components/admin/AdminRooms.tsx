@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { DoorOpen, Plus, Trash2, Pencil, CheckCircle, XCircle, Check, Layers, Ban, ChevronDown, ChevronUp, GripVertical } from 'lucide-react';
+import { DoorOpen, Plus, Trash2, Pencil, CheckCircle, XCircle, Check, Layers, Ban, ChevronDown, ChevronUp, GripVertical, UserX } from 'lucide-react';
 import { Room, Unit, Service, adminService } from '@/services/adminService';
 import { RoomSchema } from '@/shared/types';
 import { useAlert } from '@/hooks/useAlert';
@@ -32,7 +32,7 @@ const ROOM_TYPE_LABELS: Record<string, string> = {
 export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh }) => {
   const [openDialog, setOpenDialog] = useState(false);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
-  const [formData, setFormData] = useState<Partial<Room>>({ name: '', room_type: 'guiche', max_capacity: 1, unit_id: 0, can_finalize: 0, priority_alternation_count: 0 });
+  const [formData, setFormData] = useState<Partial<Room>>({ name: '', room_type: 'guiche', max_capacity: 1, max_operators: 1, unit_id: 0, can_finalize: 0, priority_alternation_count: 0 });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -47,7 +47,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
   const [editingReasonId, setEditingReasonId] = useState<number | null>(null);
   const [editingReasonLabel, setEditingReasonLabel] = useState('');
 
-  const { confirm, alertModal } = useAlert();
+  const { confirm, showAlert, alertModal } = useAlert();
 
   useEffect(() => {
     adminService.getServices()
@@ -61,7 +61,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
 
   const handleOpenCreate = () => {
     setEditingRoom(null);
-    setFormData({ name: '', room_type: 'guiche', max_capacity: 1, unit_id: units[0]?.id || 0, can_finalize: 0, priority_alternation_count: 0 });
+    setFormData({ name: '', room_type: 'guiche', max_capacity: 1, max_operators: 1, unit_id: units[0]?.id || 0, can_finalize: 0, priority_alternation_count: 0 });
     setSelectedServiceIds([]);
     setCancelReasons([]);
     setShowCancelReasons(false);
@@ -186,6 +186,38 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
     }
   };
 
+  const handleReleaseOccupant = (roomId: number, operatorId?: number, operatorName?: string | null) => {
+    const label = operatorId != null
+      ? (operatorName || `Operador #${operatorId}`)
+      : 'todos os operadores';
+    confirm(
+      'Liberar sala',
+      `Deseja liberar ${label} desta sala?`,
+      async () => {
+        try {
+          await adminService.releaseRoomOccupant(roomId, operatorId);
+          showAlert({
+            title: 'Sala liberada',
+            description: operatorId != null
+              ? `${label} foi removido(a) da sala.`
+              : 'Todos os operadores foram removidos da sala.',
+            type: 'success',
+          });
+          onRefresh();
+        } catch (err) {
+          console.error('Erro ao liberar ocupante:', err);
+          showAlert({
+            title: 'Erro',
+            description: 'Não foi possível liberar o ocupante.',
+            type: 'error',
+          });
+        }
+      },
+      'Liberar',
+      'Cancelar'
+    );
+  };
+
   const filteredRooms = rooms.filter(room => {
     if (!filterServiceId) return true;
     return room.services?.some((s: any) => s.id === filterServiceId);
@@ -245,9 +277,47 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
                       }
                       <span className="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-600 text-[10px] font-black uppercase tracking-wider border border-indigo-100">{ROOM_TYPE_LABELS[room.room_type] || room.room_type}</span>
                       <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-500 text-[10px] font-bold border border-slate-200">Cap. {room.max_capacity}</span>
+                      {(room.max_operators ?? 1) > 1 && (
+                        <span className="px-2 py-0.5 rounded-lg bg-violet-50 text-violet-700 text-[10px] font-black uppercase tracking-wider border border-violet-200">Op. {room.max_operators}</span>
+                      )}
                       {room.can_finalize === 1 && <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 text-[10px] font-black uppercase tracking-wider border border-amber-200">Finaliza Geral</span>}
                       {room.priority_alternation_count && room.priority_alternation_count > 0 ? <span className="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-black uppercase tracking-wider border border-blue-200">Alternancia: {room.priority_alternation_count}</span> : null}
                     </div>
+                    {room.occupants && room.occupants.length > 0 && (
+                      <div className="mt-2 space-y-1.5">
+                        <p className="text-[10px] font-black text-slate-500 uppercase tracking-wider">Ocupantes</p>
+                        {room.occupants.map((occ) => {
+                          const shortName = occ.operator_name
+                            ? occ.operator_name.trim().split(' ').slice(0, 2).join(' ')
+                            : `Operador #${occ.operator_id}`;
+                          return (
+                            <div key={occ.operator_id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5">
+                              <div className="min-w-0 flex items-center gap-1.5">
+                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${occ.online ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                                <span className="text-[11px] font-bold text-slate-700 truncate">{shortName}</span>
+                                <span className="text-[9px] text-slate-400 font-semibold uppercase">{occ.online ? 'online' : 'offline'}</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => room.id !== undefined && handleReleaseOccupant(room.id, occ.operator_id, occ.operator_name)}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[9px] font-black uppercase tracking-wide rounded-md border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 transition-all shrink-0"
+                              >
+                                <UserX className="w-3 h-3" /> Liberar
+                              </button>
+                            </div>
+                          );
+                        })}
+                        {room.occupants.length > 1 && room.id !== undefined && (
+                          <button
+                            type="button"
+                            onClick={() => handleReleaseOccupant(room.id!)}
+                            className="text-[9px] font-black uppercase tracking-wide text-rose-500 hover:text-rose-700"
+                          >
+                            Liberar todos
+                          </button>
+                        )}
+                      </div>
+                    )}
                     <div className="mt-2.5 flex flex-wrap gap-1">
                       {room.services && room.services.length > 0 ? (
                         room.services.map((s: any) => (
@@ -309,9 +379,23 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
               </div>
               <div className="space-y-2">
                 <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Capacidade Max.</Label>
-                <Input type="number" value={formData.max_capacity} onChange={(e) => setFormData({ ...formData, max_capacity: parseInt(e.target.value) || 1 })} className={`h-11 rounded-xl border-slate-200 bg-slate-50 ${errors.max_capacity ? 'border-red-400' : ''}`} />
+                <Input type="number" min={1} value={formData.max_capacity} onChange={(e) => setFormData({ ...formData, max_capacity: parseInt(e.target.value) || 1 })} className={`h-11 rounded-xl border-slate-200 bg-slate-50 ${errors.max_capacity ? 'border-red-400' : ''}`} />
                 {errors.max_capacity && <p className="text-red-500 text-[10px] ml-1 font-bold uppercase">{errors.max_capacity}</p>}
+                <p className="text-[10px] text-slate-400 font-medium ml-1">Atendimentos simultaneos por operador.</p>
               </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Max. Operadores</Label>
+              <Input
+                type="number"
+                min={1}
+                value={formData.max_operators ?? 1}
+                onChange={(e) => setFormData({ ...formData, max_operators: parseInt(e.target.value) || 1 })}
+                className={`h-11 rounded-xl border-slate-200 bg-slate-50 ${errors.max_operators ? 'border-red-400' : ''}`}
+              />
+              {errors.max_operators && <p className="text-red-500 text-[10px] ml-1 font-bold uppercase">{errors.max_operators}</p>}
+              <p className="text-[10px] text-slate-400 font-medium ml-1">Quantos operadores podem ocupar esta sala ao mesmo tempo (ex.: 2 para coleta).</p>
             </div>
 
 
