@@ -1,0 +1,40 @@
+services:
+  sga-front:
+    image: alltechsistemas/sga-front-homolog:latest
+    container_name: sga-front-homolog
+    ports:
+      - "5175:80"
+    restart: always
+
+    # ─── Limite de recursos para evitar consumo descontrolado ────────────────
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.50"
+
+    # ─── Healthcheck: curl instalado via apk no Dockerfile ──────────────────
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+    # ─── Controle de logs para não lotar o disco em produção ─────────────────
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    # ─── Rede compartilhada com o backend (SGABack) ───────────────────────────
+    # Descomente se o frontend precisar se comunicar internamente com o backend
+    # networks:
+    #   - sga-network
+
+# ─── Definição da rede compartilhada (descomente se usar networks acima) ────
+# networks:
+#   sga-network:
+#     external: true
+#     name: sga-network
