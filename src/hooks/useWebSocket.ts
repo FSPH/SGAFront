@@ -26,6 +26,13 @@ export function useWebSocket(
     onMessageRef.current = onMessage;
   });
 
+  const normalizedUserId =
+    options.userId === null || options.userId === undefined || options.userId === ''
+      ? null
+      : String(options.userId);
+
+  // Reconecta quando o usuário muda (ex.: perfil carregado depois da montagem),
+  // para que o servidor saiba qual operador está nesta conexão.
   useEffect(() => {
     isMountedRef.current = true;
     connectRef.current();
@@ -34,8 +41,8 @@ export function useWebSocket(
       isMountedRef.current = false;
       disconnectRef.current();
     };
-     
-  }, []);
+
+  }, [normalizedUserId]);
 
   const connect = () => {
     // Não conectar se o componente foi desmontado
@@ -49,10 +56,6 @@ export function useWebSocket(
     // redireciona a rota /ws para o backend na porta 3001.
     const wsUrl = `${protocol}//${window.location.host}/ws`;
 
-    const normalizedUserId =
-      options.userId === null || options.userId === undefined || options.userId === ''
-        ? null
-        : String(options.userId);
     const urlWithParams = normalizedUserId
       ? `${wsUrl}?user_id=${encodeURIComponent(normalizedUserId)}`
       : wsUrl;
@@ -84,6 +87,7 @@ export function useWebSocket(
       ws.onclose = (event) => {
         console.warn(`🔌 [WebSocket Close]: Code=${event.code}, Reason=${event.reason}, Clean=${event.wasClean}`);
         if (!isMountedRef.current) return; // Não reconectar se desmontado
+        if (wsRef.current !== ws) return; // Socket antigo (já substituído): não mexer no atual
         setIsConnected(false);
         wsRef.current = null;
 

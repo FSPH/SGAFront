@@ -25,6 +25,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useWebSocket } from "@/hooks/useWebSocket";
+import type { Room as SharedRoom } from "@/shared/types";
 import { apiClient } from "@/lib/apiClient";
 import {
   Phone,
@@ -62,23 +63,8 @@ interface Service {
   unit_id: number;
 }
 
-interface Room {
-  id: number;
-  name: string;
-  room_type: string;
-  unit_id: number;
-  max_capacity?: number;
-  can_finalize?: number;
-  is_occupied?: number;
-  operator_id?: number | null;
-  operator_name?: string | null;
-  services?: { id: number; name: string }[];
-  active_ticket?: {
-    status: string;
-    service_name?: string;
-    ticket_number?: string;
-  } | null;
-}
+/** Sala como retornada pela API (fonte única em shared/types), sempre com id. */
+type Room = SharedRoom & { id: number };
 
 interface WorkflowStep {
   id: number;
@@ -186,25 +172,12 @@ export default function Operator() {
     }
 
     try {
-      const data = await apiClient<{ success: boolean; error?: string }>(
-        `/api/operator/rooms/${roomId}/claim`,
-        {
-          method: "POST",
-          body: JSON.stringify({ user_id: userId, operator_name: getUserFullName() }),
-        }
-      );
-
-      if (data && data.success) {
-        setSelectedRoom(roomId);
-      } else {
-        const errorMsg = data?.error || "Essa sala já está em uso por outro operador";
-        showAlert({
-          title: "Erro ao selecionar sala",
-          description: errorMsg,
-          type: "error",
-        });
-        setSelectedRoom(null);
-      }
+      // apiClient lança erro em respostas não-2xx (ex.: 409 sala cheia, 404 sala inexistente)
+      await apiClient(`/api/operator/rooms/${roomId}/claim`, {
+        method: "POST",
+        body: JSON.stringify({ user_id: userId, operator_name: getUserFullName() }),
+      });
+      setSelectedRoom(roomId);
     } catch (error: unknown) {
       console.error("Erro ao reivindicar sala:", error);
       const description = error instanceof Error ? error.message : "Erro ao reivindicar sala.";
@@ -223,25 +196,32 @@ export default function Operator() {
 
   // Release room on unmount or tab close
   useEffect(() => {
-    const handleBeforeUnload = () => {
+    const handlePageHide = () => {
       if (roomIdRef.current && operatorUserIdStr) {
-        // navigator.sendBeacon garante o envio mesmo durante o fechamento da aba
-        const blob = new Blob([JSON.stringify({ user_id: operatorUserIdStr })], {
-          type: 'application/json'
-        });
-        navigator.sendBeacon(`/api/operator/rooms/${roomIdRef.current}/release`, blob);
+        // fetch com keepalive (via apiClient) sobrevive ao fechamento da aba e,
+        // diferente do sendBeacon, respeita VITE_API_BASE/Electron e envia o JSON corretamente
+        releaseRoom(roomIdRef.current);
       }
     };
 
-    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('pagehide', handlePageHide);
 
     return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handlePageHide);
       if (roomIdRef.current) {
         releaseRoom(roomIdRef.current);
       }
     };
   }, [operatorUserIdStr]);
+
+  /** Sai da sala localmente (sem chamar a API) e avisa o operador. */
+  const leaveRoomLocally = (description: string) => {
+    setSelectedRoom(null);
+    setCurrentTickets([]);
+    setQueue([]);
+    setHistory([]);
+    showAlert({ title: "Sala liberada", description, type: "warning" });
+  };
 
   const { isConnected } = useWebSocket((message) => {
     if (
@@ -264,11 +244,67 @@ export default function Operator() {
     ) {
       fetchRooms();
     }
+    // Liberação forçada pelo admin: se eu for o afetado (ou todos), volto à seleção
+    if (message.type === "room_released" && message.forced) {
+      const affectedId = message.operator_id;
+      const targetsMe =
+        affectedId == null ||
+        (operatorUserIdStr != null && String(affectedId) === operatorUserIdStr);
+      const currentRoom = roomIdRef.current;
+      if (
+        targetsMe &&
+        currentRoom != null &&
+        Number(message.room_id) === Number(currentRoom)
+      ) {
+        leaveRoomLocally("Sua sessão nesta sala foi liberada pelo administrador.");
+      }
+    }
   }, { userId: operatorUserIdStr });
+
+  // Heartbeat da ocupação: mantém a vaga enquanto o operador está na sala.
+  // Roda ao entrar, a cada 15s e ao reconectar o WebSocket. Se a vaga foi perdida
+  // (ex.: queda longa), tenta reocupar; se a sala estiver cheia, volta para a seleção.
+  useEffect(() => {
+    if (selectedRoom == null || operatorUserId === null) return;
+    const roomId = selectedRoom;
+
+    const beat = async () => {
+      try {
+        const res = await apiClient<{ occupant: boolean }>(`/api/operator/rooms/${roomId}/heartbeat`, {
+          method: "POST",
+          body: JSON.stringify({ user_id: operatorUserId }),
+        });
+        if (res.occupant || roomIdRef.current !== roomId) return;
+
+        await apiClient(`/api/operator/rooms/${roomId}/claim`, {
+          method: "POST",
+          body: JSON.stringify({ user_id: operatorUserId, operator_name: getUserFullName() }),
+        });
+      } catch {
+        if (roomIdRef.current === roomId) {
+          leaveRoomLocally("Sua conexão caiu e a sala foi ocupada por outro operador.");
+        }
+      }
+    };
+
+    beat();
+    const interval = setInterval(beat, 15000);
+    return () => clearInterval(interval);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedRoom, isConnected]);
+
+  // Na tela de seleção, recarrega a lista de salas periodicamente como garantia
+  // caso alguma notificação do WebSocket se perca.
+  useEffect(() => {
+    if (selectedRoom != null) return;
+    fetchRooms();
+    const interval = setInterval(fetchRooms, 10000);
+    return () => clearInterval(interval);
+  }, [selectedRoom, isConnected]);
 
   // Timer for service time — usa serverTimeOffset para corrigir diferença entre relógio local e servidor
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval: ReturnType<typeof setInterval> | undefined;
     const activeTicket = currentTickets.find((t) => t.id === activeTicketId);
 
     if (activeTicket?.status === "in_service" && activeTicket.started_at) {
@@ -839,7 +875,14 @@ export default function Operator() {
                           )}
                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                             {group.rooms.map((room) => {
-                              const isOccupied = Boolean(room.is_occupied) && String(room.operator_id) !== String(operatorUserId);
+                              const maxOperators = room.max_operators ?? 1;
+                              // Apenas ocupantes que ainda detêm a vaga (online ou reconectando)
+                              const occupants = (room.occupants ?? []).filter((o) => o.active ?? o.online);
+                              const activeCount = room.occupants_active ?? occupants.length;
+                              const isMeOccupant = occupants.some(
+                                (o) => String(o.operator_id) === String(operatorUserId)
+                              );
+                              const isFull = activeCount >= maxOperators && !isMeOccupant;
                               const isWaiting = room.active_ticket?.status === 'called';
                               const inService = room.active_ticket?.status === 'in_service';
 
@@ -849,12 +892,15 @@ export default function Operator() {
                                 ? room.services.map((s: any) => s.name).join(", ")
                                 : "Qualquer serviço";
 
-                              // Nome abreviado do operador que ocupa a sala (2 primeiros nomes)
-                              const occupantName = room.operator_name
-                                ? room.operator_name.trim().split(' ').slice(0, 2).join(' ')
-                                : null;
+                              const occupantNames = occupants
+                                .map((o) =>
+                                  o.operator_name
+                                    ? o.operator_name.trim().split(' ').slice(0, 2).join(' ')
+                                    : `Operador #${o.operator_id}`
+                                )
+                                .filter(Boolean);
 
-                              if (isOccupied) {
+                              if (isFull) {
                                 if (inService) {
                                   statusColor = "bg-rose-50 border-rose-200 text-rose-700 opacity-70 cursor-not-allowed";
                                   statusText = "🔴 Em Atendimento";
@@ -863,26 +909,31 @@ export default function Operator() {
                                   statusText = "🟡 Aguardando Iniciar";
                                 } else {
                                   statusColor = "bg-rose-50 border-rose-200 text-rose-700 opacity-70 cursor-not-allowed";
-                                  statusText = "🔴 Ocupada";
+                                  statusText = maxOperators > 1 ? `🔴 Cheia (${activeCount}/${maxOperators})` : "🔴 Ocupada";
                                 }
 
                                 if (room.active_ticket?.service_name) {
                                   serviceText = `Servindo: ${room.active_ticket.service_name}`;
                                 }
+                              } else if (activeCount > 0) {
+                                statusColor = "bg-amber-50/80 border-amber-200 text-amber-800 hover:border-amber-400 hover:bg-amber-50 hover:shadow-md";
+                                statusText = maxOperators > 1
+                                  ? `🟡 ${activeCount}/${maxOperators} ocupando`
+                                  : "🟡 Em uso";
                               }
 
                               return (
                                 <button
                                   key={room.id}
-                                  disabled={isOccupied}
+                                  disabled={isFull}
                                   onClick={() => handleSelectRoom(room.id!)}
                                   className={`flex flex-col items-start p-3 sm:p-4 rounded-xl border-2 transition-all text-left group ${statusColor}`}
                                 >
                                   <span className="font-black text-sm sm:text-base mb-1">{room.name}</span>
                                   <span className="text-xs font-bold">{statusText}</span>
-                                  {isOccupied && occupantName && (
-                                    <span className="text-[10px] font-semibold text-rose-600 mt-0.5 truncate max-w-full">
-                                      👤 {occupantName}
+                                  {occupantNames.length > 0 && (
+                                    <span className="text-[10px] font-semibold text-slate-600 mt-0.5 truncate max-w-full">
+                                      👤 {occupantNames.join(', ')}
                                     </span>
                                   )}
                                   <span className="text-[10px] sm:text-xs font-medium uppercase tracking-wider opacity-80 mt-auto pt-2 line-clamp-2">

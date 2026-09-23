@@ -173,7 +173,7 @@ export default function Display() {
           targetUrl = `${apiBase.replace(/\/$/, '')}${url}`;
         }
       }
-      
+
       const res = await fetch(targetUrl);
       if (!res.ok) throw new Error(`Falha HTTP: ${res.status}`);
       const json = await res.json();
@@ -511,8 +511,8 @@ export default function Display() {
                   const videoList: string[] = Array.isArray((media as any).videoPlaylist) && (media as any).videoPlaylist.length > 0
                     ? (media as any).videoPlaylist
                     : (typeof media.url === "string"
-                        ? media.url.split(/[\n,]/).map((u: string) => u.trim()).filter((u: string) => u.length > 0 && (u.startsWith("http") || u.startsWith("/")))
-                        : []);
+                      ? media.url.split(/[\n,]/).map((u: string) => u.trim()).filter((u: string) => u.length > 0 && (u.startsWith("http") || u.startsWith("/")))
+                      : []);
                   if (videoList.length === 0) {
                     return <div className="absolute inset-0 flex items-center justify-center bg-slate-900 text-white text-xs">Nenhum vídeo configurado</div>;
                   }
