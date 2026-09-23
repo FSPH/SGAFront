@@ -68,15 +68,32 @@ interface Room {
   room_type: string;
   unit_id: number;
   max_capacity?: number;
+  max_operators?: number;
   can_finalize?: number;
   is_occupied?: number;
   operator_id?: number | null;
+  operator_name?: string | null;
+  occupants?: { operator_id: number; operator_name?: string | null; online?: boolean }[];
+  occupants_online?: number;
   services?: { id: number; name: string }[];
   active_ticket?: {
     status: string;
     service_name?: string;
     ticket_number?: string;
   } | null;
+}
+
+interface WorkflowStep {
+  id: number;
+  name: string;
+  step_order: number;
+  rooms: { id: number; name: string; room_type: string }[];
+}
+
+interface Workflow {
+  id: number;
+  service_id: number;
+  steps: WorkflowStep[];
 }
 
 interface QueueTicket {
@@ -117,6 +134,10 @@ export default function Operator() {
   const [serviceTime, setServiceTime] = useState<number>(0);
   const [now, setNow] = useState<number>(Date.now());
   const [sessionStats, setSessionStats] = useState({ total: 0, avgTime: 0 });
+  // Offset entre o relógio local e o relógio do servidor (local - server), em ms
+  const [serverTimeOffset, setServerTimeOffset] = useState<number>(0);
+  // Workflow do serviço selecionado para agrupar salas
+  const [serviceWorkflow, setServiceWorkflow] = useState<Workflow | null>(null);
   const [showResumeDialog, setShowResumeDialog] = useState(false);
   const [resumeReason, setResumeReason] = useState("");
   const [showCancelDialog, setShowCancelDialog] = useState(false);
@@ -172,14 +193,14 @@ export default function Operator() {
         `/api/operator/rooms/${roomId}/claim`,
         {
           method: "POST",
-          body: JSON.stringify({ user_id: userId }),
+          body: JSON.stringify({ user_id: userId, operator_name: getUserFullName() }),
         }
       );
 
       if (data && data.success) {
         setSelectedRoom(roomId);
       } else {
-        const errorMsg = data?.error || "Essa sala já está em uso por outro operador";
+        const errorMsg = data?.error || "Essa sala já está com o número máximo de operadores";
         showAlert({
           title: "Erro ao selecionar sala",
           description: errorMsg,
@@ -246,11 +267,34 @@ export default function Operator() {
     ) {
       fetchRooms();
     }
+    // Liberação forçada pelo admin: se eu for o afetado (ou todos), volto à seleção
+    if (message.type === "room_released" && message.forced) {
+      const affectedId = message.operator_id;
+      const targetsMe =
+        affectedId == null ||
+        (operatorUserIdStr != null && String(affectedId) === operatorUserIdStr);
+      const currentRoom = roomIdRef.current;
+      if (
+        targetsMe &&
+        currentRoom != null &&
+        Number(message.room_id) === Number(currentRoom)
+      ) {
+        setSelectedRoom(null);
+        setCurrentTickets([]);
+        setQueue([]);
+        setHistory([]);
+        showAlert({
+          title: "Sala liberada",
+          description: "Sua sessão nesta sala foi liberada pelo administrador.",
+          type: "warning",
+        });
+      }
+    }
   }, { userId: operatorUserIdStr });
 
-  // Timer for service time
+  // Timer for service time — usa serverTimeOffset para corrigir diferença entre relógio local e servidor
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval: ReturnType<typeof setInterval> | undefined;
     const activeTicket = currentTickets.find((t) => t.id === activeTicketId);
 
     if (activeTicket?.status === "in_service" && activeTicket.started_at) {
@@ -258,8 +302,9 @@ export default function Operator() {
         let startedAtStr = activeTicket.started_at!;
         if (!startedAtStr.includes('T') && !startedAtStr.includes('Z')) startedAtStr = startedAtStr.replace(' ', 'T') + 'Z';
         const start = new Date(startedAtStr).getTime();
-        const now = new Date().getTime();
-        setServiceTime(Math.max(0, Math.floor((now - start) / 1000)));
+        // Hora local corrigida pelo offset em relação ao servidor
+        const serverNow = Date.now() - serverTimeOffset;
+        setServiceTime(Math.max(0, Math.floor((serverNow - start) / 1000)));
       }, 1000);
     } else if (
       activeTicket?.status === "paused" &&
@@ -274,7 +319,8 @@ export default function Operator() {
       setServiceTime(0);
     }
     return () => clearInterval(interval);
-  }, [currentTickets, activeTicketId]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentTickets, activeTicketId, serverTimeOffset]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -308,6 +354,20 @@ export default function Operator() {
     fetchServices();
     fetchRooms();
   }, []);
+
+  // Busca o workflow do serviço selecionado para agrupar salas por etapa
+  useEffect(() => {
+    if (!selectedService) {
+      setServiceWorkflow(null);
+      return;
+    }
+    apiClient<Workflow[]>('/api/workflows')
+      .then((workflows) => {
+        const found = workflows.find((w) => w.service_id === selectedService && (w as any).is_active !== 0);
+        setServiceWorkflow(found ?? null);
+      })
+      .catch(() => setServiceWorkflow(null));
+  }, [selectedService]);
 
   useEffect(() => {
     if (selectedRoom) {
@@ -350,9 +410,17 @@ export default function Operator() {
   async function fetchState() {
     if (!selectedRoom) return;
     try {
-      const data = await apiClient<any & { currentTickets?: any[] }>(
+      const data = await apiClient<any & { currentTickets?: any[]; server_time?: string }>(
         `/api/operator/state?room_id=${selectedRoom}`,
       );
+
+      // Calcula o offset entre horário local e horário do servidor para sincronizar o cronômetro
+      if (data.server_time) {
+        const serverTs = new Date(data.server_time).getTime();
+        const localTs = Date.now();
+        setServerTimeOffset(localTs - serverTs);
+      }
+
       if (data.currentTickets && Array.isArray(data.currentTickets)) {
         setCurrentTickets(data.currentTickets);
         setActiveTicketId((prev) => {
@@ -640,9 +708,36 @@ export default function Operator() {
     const filteredRooms = selectedUnit
       ? rooms
         .filter((r) => r.unit_id === selectedUnit)
-        .filter((r) => r.unit_id === selectedUnit && (!selectedService || !r.services || r.services.length === 0 || r.services.some((s) => s.id === selectedService)))
+        .filter((r) => (!selectedService || !r.services || r.services.length === 0 || r.services.some((s) => s.id === selectedService)))
         .sort((a, b) => a.name.localeCompare(b.name))
       : [];
+
+    // Agrupa as salas pelas etapas do workflow do serviço (quando houver workflow)
+    type RoomGroup = { label: string; rooms: typeof filteredRooms };
+    const roomGroups: RoomGroup[] = [];
+    if (serviceWorkflow && serviceWorkflow.steps.length > 0) {
+      // Salas que fazem parte do workflow
+      const roomsInWorkflow = new Set<number>();
+      serviceWorkflow.steps
+        .slice()
+        .sort((a, b) => a.step_order - b.step_order)
+        .forEach((step) => {
+          const stepRoomIds = new Set(step.rooms.map((r) => r.id));
+          const stepRooms = filteredRooms.filter((r) => stepRoomIds.has(r.id));
+          stepRooms.forEach((r) => roomsInWorkflow.add(r.id));
+          if (stepRooms.length > 0) {
+            roomGroups.push({ label: `Etapa ${step.step_order}: ${step.name}`, rooms: stepRooms });
+          }
+        });
+      // Salas do serviço que não estão em nenhuma etapa do workflow
+      const ungrouped = filteredRooms.filter((r) => !roomsInWorkflow.has(r.id));
+      if (ungrouped.length > 0) {
+        roomGroups.push({ label: 'Outras Salas', rooms: ungrouped });
+      }
+    } else {
+      // Sem workflow, exibe todas as salas em um único grupo sem label
+      roomGroups.push({ label: '', rooms: filteredRooms });
+    }
 
     return (
       <div className="fixed inset-0 bg-slate-50 text-slate-800 font-sans overflow-y-auto select-none flex items-center justify-center p-3 sm:p-6 md:p-8">
@@ -758,50 +853,87 @@ export default function Operator() {
                   {filteredRooms.length === 0 ? (
                     <p className="text-sm text-slate-500 italic mt-4 text-center">Nenhuma sala configurada para este serviço.</p>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-4">
-                      {filteredRooms.map((room) => {
-                        const isOccupied = Boolean(room.is_occupied) && String(room.operator_id) !== String(operatorUserId);
-                        const isWaiting = room.active_ticket?.status === 'called';
-                        const inService = room.active_ticket?.status === 'in_service';
-                        
-                        let statusColor = "bg-white border-emerald-200 text-emerald-700 hover:border-emerald-500 hover:bg-emerald-50 hover:shadow-md";
-                        let statusText = "🟢 Livre";
-                        let serviceText = room.services && room.services.length > 0 
-                          ? room.services.map((s: any) => s.name).join(", ") 
-                          : "Qualquer serviço";
+                    <div className="mt-4 space-y-5">
+                      {roomGroups.map((group, gi) => (
+                        <div key={gi}>
+                          {group.label && (
+                            <div className="text-[10px] font-black text-emerald-700 uppercase tracking-widest mb-2 flex items-center gap-2">
+                              <span className="h-px flex-1 bg-emerald-200/60" />
+                              {group.label}
+                              <span className="h-px flex-1 bg-emerald-200/60" />
+                            </div>
+                          )}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            {group.rooms.map((room) => {
+                              const maxOperators = room.max_operators ?? 1;
+                              const occupants = room.occupants ?? [];
+                              const onlineCount = room.occupants_online ?? occupants.filter((o) => o.online).length;
+                              const isMeOccupant = occupants.some(
+                                (o) => String(o.operator_id) === String(operatorUserId)
+                              );
+                              const isFull = onlineCount >= maxOperators && !isMeOccupant;
+                              const isWaiting = room.active_ticket?.status === 'called';
+                              const inService = room.active_ticket?.status === 'in_service';
 
-                        if (isOccupied) {
-                          if (inService) {
-                            statusColor = "bg-rose-50 border-rose-200 text-rose-700 opacity-70 cursor-not-allowed";
-                            statusText = "🔴 Em Atendimento";
-                          } else if (isWaiting) {
-                            statusColor = "bg-amber-50 border-amber-200 text-amber-700 opacity-70 cursor-not-allowed";
-                            statusText = "🟡 Aguardando Iniciar";
-                          } else {
-                            statusColor = "bg-rose-50 border-rose-200 text-rose-700 opacity-70 cursor-not-allowed";
-                            statusText = "🔴 Ocupada";
-                          }
-                          
-                          if (room.active_ticket?.service_name) {
-                            serviceText = `Servindo: ${room.active_ticket.service_name}`;
-                          }
-                        }
+                              let statusColor = "bg-white border-emerald-200 text-emerald-700 hover:border-emerald-500 hover:bg-emerald-50 hover:shadow-md";
+                              let statusText = "🟢 Livre";
+                              let serviceText = room.services && room.services.length > 0
+                                ? room.services.map((s: any) => s.name).join(", ")
+                                : "Qualquer serviço";
 
-                        return (
-                          <button
-                            key={room.id}
-                            disabled={isOccupied}
-                            onClick={() => handleSelectRoom(room.id!)}
-                            className={`flex flex-col items-start p-3 sm:p-4 rounded-xl border-2 transition-all text-left group ${statusColor}`}
-                          >
-                            <span className="font-black text-sm sm:text-base mb-1">{room.name}</span>
-                            <span className="text-xs font-bold mb-3">{statusText}</span>
-                            <span className="text-[10px] sm:text-xs font-medium uppercase tracking-wider opacity-80 mt-auto line-clamp-2">
-                              {serviceText}
-                            </span>
-                          </button>
-                        );
-                      })}
+                              const occupantNames = occupants
+                                .map((o) =>
+                                  o.operator_name
+                                    ? o.operator_name.trim().split(' ').slice(0, 2).join(' ')
+                                    : `Operador #${o.operator_id}`
+                                )
+                                .filter(Boolean);
+
+                              if (isFull) {
+                                if (inService) {
+                                  statusColor = "bg-rose-50 border-rose-200 text-rose-700 opacity-70 cursor-not-allowed";
+                                  statusText = "🔴 Em Atendimento";
+                                } else if (isWaiting) {
+                                  statusColor = "bg-amber-50 border-amber-200 text-amber-700 opacity-70 cursor-not-allowed";
+                                  statusText = "🟡 Aguardando Iniciar";
+                                } else {
+                                  statusColor = "bg-rose-50 border-rose-200 text-rose-700 opacity-70 cursor-not-allowed";
+                                  statusText = maxOperators > 1 ? `🔴 Cheia (${onlineCount}/${maxOperators})` : "🔴 Ocupada";
+                                }
+
+                                if (room.active_ticket?.service_name) {
+                                  serviceText = `Servindo: ${room.active_ticket.service_name}`;
+                                }
+                              } else if (onlineCount > 0) {
+                                statusColor = "bg-amber-50/80 border-amber-200 text-amber-800 hover:border-amber-400 hover:bg-amber-50 hover:shadow-md";
+                                statusText = maxOperators > 1
+                                  ? `🟡 ${onlineCount}/${maxOperators} ocupando`
+                                  : "🟡 Em uso";
+                              }
+
+                              return (
+                                <button
+                                  key={room.id}
+                                  disabled={isFull}
+                                  onClick={() => handleSelectRoom(room.id!)}
+                                  className={`flex flex-col items-start p-3 sm:p-4 rounded-xl border-2 transition-all text-left group ${statusColor}`}
+                                >
+                                  <span className="font-black text-sm sm:text-base mb-1">{room.name}</span>
+                                  <span className="text-xs font-bold">{statusText}</span>
+                                  {occupantNames.length > 0 && (
+                                    <span className="text-[10px] font-semibold text-slate-600 mt-0.5 truncate max-w-full">
+                                      👤 {occupantNames.join(', ')}
+                                    </span>
+                                  )}
+                                  <span className="text-[10px] sm:text-xs font-medium uppercase tracking-wider opacity-80 mt-auto pt-2 line-clamp-2">
+                                    {serviceText}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -1390,20 +1522,23 @@ export default function Operator() {
                           )}
                           <Badge
                             variant="secondary"
-                            className={`font-black text-[9px] uppercase px-2 py-0.5 rounded-md border-0 ${h.status === "finished"
-                              ? "bg-emerald-50 text-emerald-700"
-                              : h.status === "unfit"
-                                ? "bg-amber-50 text-amber-700"
-                                : "bg-rose-50 text-rose-700"
-                              }`}
+                            className={`font-black text-[9px] uppercase px-2 py-0.5 rounded-md border-0 ${
+                              (h._display_status || h.status) === "finished" || (h._display_status || h.status) === "step_done"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : (h._display_status || h.status) === "unfit"
+                                  ? "bg-amber-50 text-amber-700"
+                                  : (h._display_status || h.status) === "cancelled"
+                                    ? "bg-slate-100 text-slate-600"
+                                    : "bg-rose-50 text-rose-700"
+                            }`}
                           >
-                          {h.status === "finished"
-                            ? "Concluído"
-                            : h.status === "unfit"
-                              ? "Inapto"
-                              : h.status === "cancelled"
-                                ? "Cancelado"
-                                : "Ausente"}
+                            {(h._display_status || h.status) === "finished" || (h._display_status || h.status) === "step_done"
+                              ? "Concluído"
+                              : (h._display_status || h.status) === "unfit"
+                                ? "Inapto"
+                                : (h._display_status || h.status) === "cancelled"
+                                  ? "Cancelado"
+                                  : "Ausente"}
                           </Badge>
                         </div>
                       </div>

@@ -52,6 +52,11 @@ export const adminService = {
   updateRoom: (id: number, data: Partial<Room>) => apiClient(`/api/admin/rooms/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   toggleRoom: (id: number) => apiClient(`/api/admin/rooms/${id}/toggle`, { method: "POST" }),
   deleteRoom: (id: number) => apiClient(`/api/admin/rooms/${id}`, { method: "DELETE" }),
+  releaseRoomOccupant: (roomId: number, operatorId?: number) =>
+    apiClient(`/api/admin/rooms/${roomId}/release-occupant`, {
+      method: "POST",
+      body: JSON.stringify(operatorId != null ? { operator_id: operatorId } : {}),
+    }),
   
   createService: (data: Partial<Service>) => apiClient("/api/admin/services", { method: "POST", body: JSON.stringify(data) }),
   updateService: (id: number, data: Partial<Service>) => apiClient(`/api/admin/services/${id}`, { method: "PUT", body: JSON.stringify(data) }),
