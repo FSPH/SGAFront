@@ -24,7 +24,18 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { OccupancyPrivacyNotice } from "@/components/OccupancyPrivacyNotice";
 import { useWebSocket } from "@/hooks/useWebSocket";
+import { useRoomOccupancy } from "@/hooks/useRoomOccupancy";
+import {
+  applyRoomEvent,
+  getOccupiedCount,
+  getRoomOccupancyStatus,
+  isRoomOccupancyEvent,
+  mergeFetchedRooms,
+  type RoomEvent,
+  type RoomWithTs,
+} from "@/hooks/roomEvents";
 import type { Room as SharedRoom } from "@/shared/types";
 import { apiClient } from "@/lib/apiClient";
 import {
@@ -47,10 +58,13 @@ import {
   Briefcase,
   BookOpen,
   ArrowLeft,
+  Clock,
+  AlertTriangle,
 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useAlert } from "@/hooks/useAlert";
 import { getUserId, getUserFullName } from "@/utils/authHelpers";
+import { parseServerDate } from "@/utils/serverTime";
 
 interface Unit {
   id: number;
@@ -64,7 +78,7 @@ interface Service {
 }
 
 /** Sala como retornada pela API (fonte única em shared/types), sempre com id. */
-type Room = SharedRoom & { id: number };
+type Room = SharedRoom & RoomWithTs & { id: number };
 
 interface WorkflowStep {
   id: number;
@@ -100,6 +114,8 @@ interface CurrentTicket extends QueueTicket {
   has_next_step?: boolean;
 }
 
+const ROOMS_SAFETY_POLL_MS = 30000;
+
 export default function Operator() {
   const navigate = useNavigate();
   const [units, setUnits] = useState<Unit[]>([]);
@@ -107,7 +123,6 @@ export default function Operator() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [selectedUnit, setSelectedUnit] = useState<number | null>(null);
   const [selectedService, setSelectedService] = useState<number | null>(null);
-  const [selectedRoom, setSelectedRoom] = useState<number | null>(null);
   const [currentTickets, setCurrentTickets] = useState<CurrentTicket[]>([]);
   const [activeTicketId, setActiveTicketId] = useState<number | null>(null);
   const [queue, setQueue] = useState<QueueTicket[]>([]);
@@ -144,85 +159,13 @@ export default function Operator() {
     return operatorUserId;
   };
 
-  const roomIdRef = useRef(selectedRoom);
-
-  const releaseRoom = async (roomId: number) => {
-    const userId = getUserId();
-    if (!userId) return;
-    try {
-      await apiClient(`/api/operator/rooms/${roomId}/release`, {
-        method: 'POST',
-        body: JSON.stringify({ user_id: userId }),
-        keepalive: true, // Garante que requisições em navegações via SPA não sejam canceladas
-      });
-    } catch (e) {
-      console.error('Erro ao liberar sala:', e);
-    }
-  };
-
-  const handleSelectRoom = async (roomId: number) => {
-    const userId = getUserId();
-    if (!userId) {
-      showAlert({
-        title: "Sessão inválida",
-        description: "Não foi possível identificar o usuário logado.",
-        type: "error",
-      });
-      return;
-    }
-
-    try {
-      // apiClient lança erro em respostas não-2xx (ex.: 409 sala cheia, 404 sala inexistente)
-      await apiClient(`/api/operator/rooms/${roomId}/claim`, {
-        method: "POST",
-        body: JSON.stringify({ user_id: userId, operator_name: getUserFullName() }),
-      });
-      setSelectedRoom(roomId);
-    } catch (error: unknown) {
-      console.error("Erro ao reivindicar sala:", error);
-      const description = error instanceof Error ? error.message : "Erro ao reivindicar sala.";
-      showAlert({
-        title: "Sala Ocupada",
-        description: description,
-        type: "error",
-      });
-      setSelectedRoom(null);
-    }
-  };
-
+  const roomsRef = useRef<Room[]>([]);
   useEffect(() => {
-    roomIdRef.current = selectedRoom;
-  }, [selectedRoom]);
+    roomsRef.current = rooms;
+  }, [rooms]);
 
-  // Release room on unmount or tab close
-  useEffect(() => {
-    const handlePageHide = () => {
-      if (roomIdRef.current && operatorUserIdStr) {
-        // fetch com keepalive (via apiClient) sobrevive ao fechamento da aba e,
-        // diferente do sendBeacon, respeita VITE_API_BASE/Electron e envia o JSON corretamente
-        releaseRoom(roomIdRef.current);
-      }
-    };
-
-    window.addEventListener('pagehide', handlePageHide);
-
-    return () => {
-      window.removeEventListener('pagehide', handlePageHide);
-      if (roomIdRef.current) {
-        releaseRoom(roomIdRef.current);
-      }
-    };
-  }, [operatorUserIdStr]);
-
-  /** Sai da sala localmente (sem chamar a API) e avisa o operador. */
-  const leaveRoomLocally = (description: string) => {
-    setSelectedRoom(null);
-    setCurrentTickets([]);
-    setQueue([]);
-    setHistory([]);
-    showAlert({ title: "Sala liberada", description, type: "warning" });
-  };
-
+  // UMA única assinatura de WebSocket na página: os eventos de sala vão para o reducer
+  // (sem refetch) e os que afetam a minha ocupação para o hook de ocupação.
   const { isConnected } = useWebSocket((message) => {
     if (
       [
@@ -235,72 +178,59 @@ export default function Operator() {
     ) {
       fetchState();
     }
-    if (
-      [
-        "rooms_updated",
-        "room_claimed",
-        "room_released",
-      ].includes(message.type)
-    ) {
+    if (isRoomOccupancyEvent(message.type)) {
+      const event = message as RoomEvent;
+      const roomKnown = roomsRef.current.some((r) => r.id === Number(event.room_id));
+      if (roomKnown) {
+        setRooms((prev) => applyRoomEvent(prev, event));
+      } else {
+        fetchRooms(); // sala nova/desconhecida: reconcilia com o servidor
+      }
+    }
+    // rooms_updated continua como fallback (mudança estrutural de salas)
+    if (message.type === "rooms_updated") {
       fetchRooms();
     }
-    // Liberação forçada pelo admin: se eu for o afetado (ou todos), volto à seleção
-    if (message.type === "room_released" && message.forced) {
-      const affectedId = message.operator_id;
-      const targetsMe =
-        affectedId == null ||
-        (operatorUserIdStr != null && String(affectedId) === operatorUserIdStr);
-      const currentRoom = roomIdRef.current;
-      if (
-        targetsMe &&
-        currentRoom != null &&
-        Number(message.room_id) === Number(currentRoom)
-      ) {
-        leaveRoomLocally("Sua sessão nesta sala foi liberada pelo administrador.");
-      }
-    }
+    occupancy.handleWsMessage(message);
   }, { userId: operatorUserIdStr });
 
-  // Heartbeat da ocupação: mantém a vaga enquanto o operador está na sala.
-  // Roda ao entrar, a cada 15s e ao reconectar o WebSocket. Se a vaga foi perdida
-  // (ex.: queda longa), tenta reocupar; se a sala estiver cheia, volta para a seleção.
+  const occupancy = useRoomOccupancy({
+    userId: operatorUserId,
+    operatorName: getUserFullName(),
+    isConnected,
+    showAlert,
+    onLeaveRoom: () => {
+      setCurrentTickets([]);
+      setQueue([]);
+      setHistory([]);
+    },
+  });
+  const { selectedRoom, claimRoom, leaveRoom, idleWarning, confirmPresence, connectionWarning } = occupancy;
+
+  const handleSelectRoom = async (roomId: number) => {
+    const result = await claimRoom(roomId);
+    // Sala cheia/inativa/inexistente: a lista local está desatualizada, reconcilia.
+    if (result === "full" || result === "inactive" || result === "not_found") fetchRooms();
+  };
+
+  // Ao reconectar o WebSocket (não na primeira conexão), um único refetch das salas
+  // recupera eventos perdidos durante a queda.
+  const hasConnectedOnceRef = useRef(false);
   useEffect(() => {
-    if (selectedRoom == null || operatorUserId === null) return;
-    const roomId = selectedRoom;
-
-    const beat = async () => {
-      try {
-        const res = await apiClient<{ occupant: boolean }>(`/api/operator/rooms/${roomId}/heartbeat`, {
-          method: "POST",
-          body: JSON.stringify({ user_id: operatorUserId }),
-        });
-        if (res.occupant || roomIdRef.current !== roomId) return;
-
-        await apiClient(`/api/operator/rooms/${roomId}/claim`, {
-          method: "POST",
-          body: JSON.stringify({ user_id: operatorUserId, operator_name: getUserFullName() }),
-        });
-      } catch {
-        if (roomIdRef.current === roomId) {
-          leaveRoomLocally("Sua conexão caiu e a sala foi ocupada por outro operador.");
-        }
-      }
-    };
-
-    beat();
-    const interval = setInterval(beat, 15000);
-    return () => clearInterval(interval);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedRoom, isConnected]);
+    if (!isConnected) return;
+    if (hasConnectedOnceRef.current) fetchRooms();
+    hasConnectedOnceRef.current = true;
+  }, [isConnected]);
 
   // Na tela de seleção, recarrega a lista de salas periodicamente como garantia
   // caso alguma notificação do WebSocket se perca.
   useEffect(() => {
     if (selectedRoom != null) return;
     fetchRooms();
-    const interval = setInterval(fetchRooms, 10000);
+    // Rede de segurança lenta: o tempo real vem dos eventos de WebSocket (applyRoomEvent).
+    const interval = setInterval(fetchRooms, ROOMS_SAFETY_POLL_MS);
     return () => clearInterval(interval);
-  }, [selectedRoom, isConnected]);
+  }, [selectedRoom]);
 
   // Timer for service time — usa serverTimeOffset para corrigir diferença entre relógio local e servidor
   useEffect(() => {
@@ -309,9 +239,7 @@ export default function Operator() {
 
     if (activeTicket?.status === "in_service" && activeTicket.started_at) {
       interval = setInterval(() => {
-        let startedAtStr = activeTicket.started_at!;
-        if (!startedAtStr.includes('T') && !startedAtStr.includes('Z')) startedAtStr = startedAtStr.replace(' ', 'T') + 'Z';
-        const start = new Date(startedAtStr).getTime();
+        const start = parseServerDate(activeTicket.started_at!);
         // Hora local corrigida pelo offset em relação ao servidor
         const serverNow = Date.now() - serverTimeOffset;
         setServiceTime(Math.max(0, Math.floor((serverNow - start) / 1000)));
@@ -321,15 +249,14 @@ export default function Operator() {
       activeTicket.started_at &&
       activeTicket.paused_at
     ) {
-      const start = new Date(activeTicket.started_at).getTime();
-      const end = new Date(activeTicket.paused_at).getTime();
+      const start = parseServerDate(activeTicket.started_at);
+      const end = parseServerDate(activeTicket.paused_at);
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setServiceTime(Math.floor((end - start) / 1000));
     } else {
       setServiceTime(0);
     }
     return () => clearInterval(interval);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTickets, activeTicketId, serverTimeOffset]);
 
   // Keyboard shortcuts
@@ -411,7 +338,7 @@ export default function Operator() {
   async function fetchRooms() {
     try {
       const data = await apiClient<Room[]>("/api/admin/rooms");
-      setRooms(data);
+      setRooms((prev) => mergeFetchedRooms(prev, data));
     } catch (error) {
       console.error("Error fetching rooms:", error);
     }
@@ -799,7 +726,6 @@ export default function Operator() {
                   onValueChange={(value) => {
                     setSelectedUnit(parseInt(value));
                     setSelectedService(null);
-                    setSelectedRoom(null);
                   }}
                 >
                   <SelectTrigger className="relative h-12 text-sm w-full border border-blue-200/80 hover:border-blue-400 focus:border-blue-500 transition-all bg-white/60 pl-12 rounded-xl">
@@ -831,7 +757,6 @@ export default function Operator() {
                     value={selectedService?.toString() || ""}
                     onValueChange={(value) => {
                       setSelectedService(parseInt(value));
-                      setSelectedRoom(null);
                     }}
                   >
                     <SelectTrigger className="relative h-12 text-sm w-full border border-indigo-200/80 hover:border-indigo-400 focus:border-indigo-500 transition-all bg-white/60 pl-12 rounded-xl">
@@ -878,11 +803,13 @@ export default function Operator() {
                               const maxOperators = room.max_operators ?? 1;
                               // Apenas ocupantes que ainda detêm a vaga (online ou reconectando)
                               const occupants = (room.occupants ?? []).filter((o) => o.active ?? o.online);
-                              const activeCount = room.occupants_active ?? occupants.length;
+                              const activeCount = getOccupiedCount(room);
                               const isMeOccupant = occupants.some(
                                 (o) => String(o.operator_id) === String(operatorUserId)
                               );
-                              const isFull = activeCount >= maxOperators && !isMeOccupant;
+                              const occupancyStatus = getRoomOccupancyStatus(room);
+                              const isInactive = occupancyStatus === 'inactive';
+                              const isFull = occupancyStatus === 'full' && !isMeOccupant;
                               const isWaiting = room.active_ticket?.status === 'called';
                               const inService = room.active_ticket?.status === 'in_service';
 
@@ -900,7 +827,10 @@ export default function Operator() {
                                 )
                                 .filter(Boolean);
 
-                              if (isFull) {
+                              if (isInactive) {
+                                statusColor = "bg-slate-100 border-slate-200 text-slate-500 opacity-70 cursor-not-allowed";
+                                statusText = "⚫ Inativa";
+                              } else if (isFull) {
                                 if (inService) {
                                   statusColor = "bg-rose-50 border-rose-200 text-rose-700 opacity-70 cursor-not-allowed";
                                   statusText = "🔴 Em Atendimento";
@@ -925,7 +855,7 @@ export default function Operator() {
                               return (
                                 <button
                                   key={room.id}
-                                  disabled={isFull}
+                                  disabled={isFull || isInactive}
                                   onClick={() => handleSelectRoom(room.id!)}
                                   className={`flex flex-col items-start p-3 sm:p-4 rounded-xl border-2 transition-all text-left group ${statusColor}`}
                                 >
@@ -1006,6 +936,7 @@ export default function Operator() {
                     {selectedRoomData?.name}
                   </Badge>
                 </div>
+                <OccupancyPrivacyNotice className="mt-1 max-w-xl justify-center md:justify-start text-left" />
               </div>
             </div>
 
@@ -1014,7 +945,7 @@ export default function Operator() {
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  if (selectedRoom) releaseRoom(selectedRoom);
+                  void leaveRoom();
                   navigate('/quick-access');
                 }}
                 className="h-7.5 px-2.5 text-[9px] font-black border border-slate-200/50 bg-white/60 hover:bg-slate-100 text-slate-600 transition-all active:scale-95 uppercase tracking-wider shadow-sm rounded-lg"
@@ -1027,8 +958,7 @@ export default function Operator() {
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  if (selectedRoom) releaseRoom(selectedRoom);
-                  setSelectedRoom(null);
+                  void leaveRoom();
                   setSelectedService(null);
                   setSelectedUnit(null);
                 }}
@@ -1161,26 +1091,11 @@ export default function Operator() {
                           </div>
                         );
 
-                      const getLocalCallTime = (ticketId: number, serverCalledAt: string) => {
-                        const key = `callTime_${ticketId}`;
-                        const saved = localStorage.getItem(key);
-                        if (saved) {
-                          try {
-                            const parsed = JSON.parse(saved);
-                            if (parsed.serverTime === serverCalledAt) {
-                              return parsed.localTime;
-                            }
-                          } catch { /* ignore */ }
-                        }
-                        const localTime = Date.now();
-                        localStorage.setItem(key, JSON.stringify({ serverTime: serverCalledAt, localTime }));
-                        return localTime;
-                      };
-
+                      // Cooldown de 15s do "Rechamar" calculado com o horário do servidor
+                      // (called_at + offset), sem persistir nada no navegador.
                       let timeUntilRecall = 0;
                       if (currentTicket.called_at) {
-                        const lastCalled = getLocalCallTime(currentTicket.id, currentTicket.called_at);
-                        const diff = now - lastCalled;
+                        const diff = now - serverTimeOffset - parseServerDate(currentTicket.called_at);
                         if (diff >= 0 && diff < 15000) {
                           timeUntilRecall = Math.ceil((15000 - diff) / 1000);
                         }
@@ -1709,6 +1624,39 @@ export default function Operator() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {idleWarning && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-1.5rem)] max-w-md flex items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-3 shadow-xl"
+        >
+          <Clock className="w-6 h-6 text-amber-600 shrink-0" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-black text-amber-900">Você ainda está aí?</p>
+            <p className="text-xs font-medium text-amber-800">Sua vaga nesta sala será liberada por inatividade.</p>
+          </div>
+          <Button
+            size="sm"
+            onClick={confirmPresence}
+            className="bg-amber-600 hover:bg-amber-700 text-white font-black text-xs rounded-lg shrink-0"
+          >
+            Estou aqui
+          </Button>
+        </div>
+      )}
+      {connectionWarning && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-1.5rem)] max-w-md flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 shadow-lg"
+        >
+          <AlertTriangle className="w-5 h-5 text-red-600 shrink-0" aria-hidden="true" />
+          <p className="text-xs font-bold text-red-800">
+            Conexão instável com o servidor. Sua vaga na sala pode expirar se a conexão não voltar.
+          </p>
+        </div>
+      )}
 
       {alertModal}
     </div>

@@ -117,7 +117,7 @@ export function Navbar() {
   }
 
   const handleLogout = () => {
-    logoutRedirect();
+    void logoutRedirect();
   }
 
   return (

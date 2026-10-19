@@ -41,26 +41,37 @@ export const ServiceSchema = z.object({
 
 export type Service = z.infer<typeof ServiceSchema>;
 
+export const OccupantSchema = z.object({
+  operator_id: z.number(),
+  operator_name: z.string().nullable().optional(),
+  claimed_at: z.string().nullable().optional(),
+  last_seen_at: z.string().nullable().optional(),
+  idle: z.boolean().optional(),
+  connected: z.boolean().optional(),
+  online: z.boolean().optional(),
+  active: z.boolean().optional(),
+});
+
+export type Occupant = z.infer<typeof OccupantSchema>;
+
 export const RoomSchema = z.object({
   id: z.number().optional(),
   unit_id: z.number(),
   name: z.string().min(2, "Identificação da sala/guichê muito curta"),
   room_type: z.string(),
   max_capacity: z.number().min(1, "Capacidade deve ser positiva"),
-  max_operators: z.number().min(1, "Mínimo de 1 operador").optional(),
+  // Efetivo (override da sala ou padrão global). No formulário admin, null = usar padrão global.
+  max_operators: z.number().int("Informe um número inteiro").min(1, "Mínimo de 1 operador").nullable().optional(),
+  max_operators_override: z.number().nullable().optional(),
   is_active: z.number().optional(),
   can_finalize: z.number().optional(),
   priority_alternation_count: z.number().min(0, "A alternância deve ser 0 ou maior").optional(),
   services: z.array(z.any()).optional(),
   is_occupied: z.number().optional(),
   operator_id: z.number().nullable().optional(),
-  occupants: z.array(z.object({
-    operator_id: z.number(),
-    operator_name: z.string().nullable().optional(),
-    online: z.boolean().optional(),
-    active: z.boolean().optional(),
-  })).optional(),
+  occupants: z.array(OccupantSchema).optional(),
   occupants_active: z.number().optional(),
+  occupied_count: z.number().optional(),
   active_ticket: z.object({
     status: z.string(),
     service_name: z.string().optional(),
@@ -69,6 +80,34 @@ export const RoomSchema = z.object({
 });
 
 export type Room = z.infer<typeof RoomSchema>;
+
+export const SystemSettingsSchema = z.object({
+  default_max_operators: z.number(),
+  occupancy_timeout_s: z.number(),
+  idle_timeout_s: z.number(),
+  idle_warning_s: z.number(),
+  heartbeat_interval_s: z.number().optional(),
+  updated_at: z.string().nullable().optional(),
+});
+
+export type SystemSettings = z.infer<typeof SystemSettingsSchema>;
+
+/** Parâmetros de ocupação devolvidos a cada heartbeat. */
+export interface OccupancySettings {
+  idle_timeout_s: number;
+  idle_warning_s: number;
+  heartbeat_interval_s: number;
+}
+
+export type HeartbeatReason = "ok" | "released" | "expired" | "inactive" | "full";
+
+export interface HeartbeatResponse {
+  success: boolean;
+  occupant: boolean;
+  reason: HeartbeatReason;
+  server_time?: string;
+  settings?: OccupancySettings;
+}
 
 export const PriorityTypeSchema = z.object({
   id: z.number().optional(),

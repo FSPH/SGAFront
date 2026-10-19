@@ -3,6 +3,7 @@ import { useParams } from "react-router";
 import { Volume2, Wifi, Users, Clock } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { DisplayState, TicketType } from "@/shared/types";
+import { API_FALLBACK } from "@/lib/apiClient";
 
 
 const setSpokenId = (id: number) =>
@@ -168,7 +169,7 @@ export default function Display() {
       if (url.startsWith('/')) {
         const apiBase = import.meta.env.VITE_API_BASE;
         if (window.location.protocol === 'file:') {
-          targetUrl = `${(apiBase || 'http://172.23.42.30:3001').replace(/\/$/, '')}${url}`;
+          targetUrl = `${(apiBase || API_FALLBACK).replace(/\/$/, '')}${url}`;
         } else if (apiBase) {
           targetUrl = `${apiBase.replace(/\/$/, '')}${url}`;
         }

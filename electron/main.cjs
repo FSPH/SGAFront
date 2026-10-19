@@ -17,7 +17,7 @@ function getAppUrl() {
   if (app.isPackaged && fs.existsSync(localFile)) {
     return `file://${localFile}#/totem`;
   }
-  return 'http://172.23.42.30:5173/totem';
+  return 'http://172.23.84.102:5173/totem';
 }
 
 function createWindow() {

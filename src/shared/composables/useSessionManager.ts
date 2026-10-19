@@ -34,11 +34,11 @@ export function useSessionManager(opts: Options = {}) {
           cache: 'no-store'
         });
         if (!res) {
-          logoutRedirect();
+          void logoutRedirect({ runHandlers: false });
         }
       } catch {
         // if validation fails, logout
-        logoutRedirect();
+        void logoutRedirect({ runHandlers: false });
       }
     }, validateIntervalMs);
 

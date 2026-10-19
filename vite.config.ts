@@ -2,6 +2,10 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 
+// Alvo do proxy de desenvolvimento (sobrescreva com VITE_DEV_API_TARGET, ex.: http://localhost:3001)
+const DEV_API_TARGET = process.env.VITE_DEV_API_TARGET || 'http://172.23.84.102:3001';
+const DEV_WS_TARGET = DEV_API_TARGET.replace(/^http/, 'ws');
+
 // https://vitejs.dev/config/
 export default defineConfig({
   base: process.env.VITE_TARGET === 'electron' ? './' : '/', // ./ para Electron (file://), / para Web (Nginx)
@@ -23,19 +27,21 @@ export default defineConfig({
       'Pragma': 'no-cache',
       'Expires': '0',
     },
+    // changeOrigin=false mantém o Host do browser (ex.: 172.23.84.102:5173): o backend compara
+    // Origin x Host (CSRF/CORS/WS same-host) e rejeitaria se o proxy trocasse o Host pelo do alvo.
     proxy: {
       '/api': {
-        target: 'http://172.23.42.30:3001',
-        changeOrigin: true,
+        target: DEV_API_TARGET,
+        changeOrigin: false,
       },
       '/videos': {
-        target: 'http://172.23.42.30:3001',
-        changeOrigin: true,
+        target: DEV_API_TARGET,
+        changeOrigin: false,
       },
       '/ws': {
-        target: 'ws://172.23.42.30:3001',
+        target: DEV_WS_TARGET,
         ws: true,
-        changeOrigin: true,
+        changeOrigin: false,
         rewrite: (path) => path.replace(/^\/ws/, '/ws'),
         configure: (proxy, _options) => {
           proxy.on('error', (err, _req, _res) => {

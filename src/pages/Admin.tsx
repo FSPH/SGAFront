@@ -1,14 +1,16 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Navbar } from '@/components/layout/Navbar';
 import { useWebSocket } from '@/hooks/useWebSocket';
-import { adminService, Unit, Service, Room, Stats, PriorityType, Workflow } from '@/services/adminService';
+import { adminService, Unit, Service, Room, Stats, PriorityType, Workflow, SystemSettings } from '@/services/adminService';
+import { applyRoomEvent, isRoomOccupancyEvent, mergeFetchedRooms, parseEventTs, type RoomEvent, type RoomWithTs } from '@/hooks/roomEvents';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Building2, Package, DoorOpen, BarChart3, Star, Monitor, GitBranch, Clock, MonitorSmartphone } from 'lucide-react';
+import { Building2, Package, DoorOpen, BarChart3, Star, Monitor, GitBranch, Clock, MonitorSmartphone, Settings } from 'lucide-react';
 
 import { AdminStats } from '@/components/admin/AdminStats';
 import { AdminUnits } from '@/components/admin/AdminUnits';
 import { AdminServices } from '@/components/admin/AdminServices';
 import { AdminRooms } from '@/components/admin/AdminRooms';
+import { AdminSettings } from '@/components/admin/AdminSettings';
 import { AdminPriorities } from '@/components/admin/AdminPriorities';
 import AdminDisplayPanels from '@/components/admin/AdminDisplayPanels';
 import AdminWorkflows from '@/components/admin/AdminWorkflows';
@@ -18,7 +20,11 @@ import AdminTotems from '@/pages/AdminTotems'
 export default function Admin() {
   const [units, setUnits] = useState<Unit[]>([]);
   const [services, setServices] = useState<Service[]>([]);
-  const [rooms, setRooms] = useState<Room[]>([]);
+  const [rooms, setRooms] = useState<(Room & RoomWithTs)[]>([]);
+  const [settings, setSettings] = useState<SystemSettings | null>(null);
+  // Offset relógio local - relógio do servidor (ms), estimado pelo ts dos eventos de WebSocket
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
+  const roomsRef = useRef<(Room & RoomWithTs)[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [priorities, setPriorities] = useState<PriorityType[]>([]);
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
@@ -30,10 +36,42 @@ export default function Admin() {
   const [toDate, setToDate] = useState<string>('');
 
   const { isConnected } = useWebSocket((message) => {
+    if (isRoomOccupancyEvent(message.type)) {
+      // Ocupação em tempo real: aplica o evento direto na lista, sem refetch.
+      const event = message as RoomEvent;
+      const ts = parseEventTs(event.ts);
+      if (ts !== null) setServerOffsetMs(Date.now() - ts);
+      if (roomsRef.current.some((r) => r.id === Number(event.room_id))) {
+        setRooms((prev) => applyRoomEvent(prev, event));
+      } else {
+        fetchBaseData();
+      }
+      return;
+    }
+    if (message.type === 'settings_updated' && message.settings) {
+      setSettings(message.settings as SystemSettings);
+      return;
+    }
     if (['units_updated', 'services_updated', 'rooms_updated', 'priorities_updated', 'workflows_updated', 'ticket_called', 'ticket_finished'].includes(message.type)) {
       fetchBaseData();
     }
   });
+
+  // Ao reconectar o WebSocket (não na primeira vez), um único refetch recupera eventos perdidos.
+  const hasConnectedOnceRef = useRef(false);
+  useEffect(() => {
+    if (!isConnected) return;
+    if (hasConnectedOnceRef.current) fetchBaseData();
+    hasConnectedOnceRef.current = true;
+  }, [isConnected]);
+
+  useEffect(() => {
+    roomsRef.current = rooms;
+  }, [rooms]);
+
+  useEffect(() => {
+    adminService.getSettings().then(setSettings).catch((error) => console.error('Error fetching settings:', error));
+  }, []);
 
   useEffect(() => {
     fetchBaseData();
@@ -51,7 +89,7 @@ export default function Admin() {
       ]);
       setUnits(unitsData);
       setServices(servicesData);
-      setRooms(roomsData);
+      setRooms((prev) => mergeFetchedRooms(prev, roomsData));
       setPriorities(priorityData);
       setWorkflows(workflowsData);
     } catch (error) {
@@ -198,6 +236,9 @@ export default function Admin() {
             <TabsTrigger value="totem" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
               <MonitorSmartphone className="w-4 h-4 " />Totens
             </TabsTrigger>
+            <TabsTrigger value="settings" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
+              <Settings className="w-4 h-4 mr-2" />Configurações
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="stats">
@@ -221,7 +262,7 @@ export default function Admin() {
           </TabsContent>
 
           <TabsContent value="rooms">
-            <AdminRooms rooms={rooms} units={units} onRefresh={fetchBaseData} />
+            <AdminRooms rooms={rooms} units={units} onRefresh={fetchBaseData} defaultMaxOperators={settings?.default_max_operators} serverOffsetMs={serverOffsetMs} />
           </TabsContent>
 
           <TabsContent value="priorities">
@@ -233,6 +274,10 @@ export default function Admin() {
           </TabsContent>
           <TabsContent value="totem">
             <AdminTotems />
+          </TabsContent>
+
+          <TabsContent value="settings">
+            <AdminSettings settings={settings} onSaved={setSettings} />
           </TabsContent>
         </Tabs>
       </main>

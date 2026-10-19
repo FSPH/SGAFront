@@ -1,7 +1,7 @@
 import { apiClient } from "@/lib/apiClient";
-import { Unit, Service, Room, Stats, Ticket, PerformanceData, PriorityType, Workflow, WorkflowStep } from "@/shared/types";
+import { Unit, Service, Room, Stats, Ticket, PerformanceData, PriorityType, Workflow, WorkflowStep, SystemSettings } from "@/shared/types";
 
-export type { Unit, Service, Room, Stats, Ticket, PerformanceData, PriorityType, Workflow, WorkflowStep };
+export type { Unit, Service, Room, Stats, Ticket, PerformanceData, PriorityType, Workflow, WorkflowStep, SystemSettings };
 
 export const adminService = {
   getStats: (params?: { from?: string; to?: string; unitId?: number }) => {
@@ -58,6 +58,11 @@ export const adminService = {
       body: JSON.stringify(operatorId != null ? { operator_id: operatorId } : {}),
     }),
   
+  // Parâmetros globais de ocupação/ociosidade (PUT parcial)
+  getSettings: () => apiClient<SystemSettings>("/api/admin/settings"),
+  updateSettings: (data: Partial<Omit<SystemSettings, "heartbeat_interval_s" | "updated_at">>) =>
+    apiClient<SystemSettings>("/api/admin/settings", { method: "PUT", body: JSON.stringify(data) }),
+
   createService: (data: Partial<Service>) => apiClient("/api/admin/services", { method: "POST", body: JSON.stringify(data) }),
   updateService: (id: number, data: Partial<Service>) => apiClient(`/api/admin/services/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   toggleService: (id: number) => apiClient(`/api/admin/services/${id}/toggle`, { method: "POST" }),

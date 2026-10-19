@@ -2,12 +2,15 @@ import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { DoorOpen, Plus, Trash2, Pencil, CheckCircle, XCircle, Check, Layers, Ban, ChevronDown, ChevronUp, GripVertical, UserX } from 'lucide-react';
+import { DoorOpen, Plus, Trash2, Pencil, CheckCircle, XCircle, Check, Layers, Ban, ChevronDown, ChevronUp, GripVertical, UserX, AlertTriangle } from 'lucide-react';
 import { Room, Unit, Service, adminService } from '@/services/adminService';
 import { RoomSchema } from '@/shared/types';
 import { useAlert } from '@/hooks/useAlert';
+import { getOccupiedCount } from '@/hooks/roomEvents';
+import { elapsedSince, formatElapsed } from '@/utils/serverTime';
 import { z } from 'zod';
 
 interface CancelReason {
@@ -21,7 +24,23 @@ interface AdminRoomsProps {
   rooms: Room[];
   units: Unit[];
   onRefresh: () => void;
+  /** Padrão global de operadores por sala (exibido em "usar padrão global"). */
+  defaultMaxOperators?: number;
+  /** Relógio local - relógio do servidor (ms), para o tempo ocupado. */
+  serverOffsetMs?: number;
 }
+
+/** Campos de ocupação/estado calculados que não pertencem ao payload de edição da sala. */
+const READ_ONLY_ROOM_FIELDS = [
+  'occupants', 'occupants_active', 'occupied_count', 'is_occupied', 'operator_id',
+  'max_operators_override', 'active_ticket', 'last_event_ts',
+] as const;
+
+const stripReadOnlyFields = (room: Partial<Room>): Partial<Room> => {
+  const copy: Record<string, unknown> = { ...room };
+  READ_ONLY_ROOM_FIELDS.forEach((k) => delete copy[k]);
+  return copy as Partial<Room>;
+};
 
 const ROOM_TYPE_LABELS: Record<string, string> = {
   guiche: 'Guiche',
@@ -29,10 +48,10 @@ const ROOM_TYPE_LABELS: Record<string, string> = {
   consultorio: 'Consultorio',
 };
 
-export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh }) => {
+export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh, defaultMaxOperators, serverOffsetMs = 0 }) => {
   const [openDialog, setOpenDialog] = useState(false);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
-  const [formData, setFormData] = useState<Partial<Room>>({ name: '', room_type: 'guiche', max_capacity: 1, max_operators: 1, unit_id: 0, can_finalize: 0, priority_alternation_count: 0 });
+  const [formData, setFormData] = useState<Partial<Room>>({ name: '', room_type: 'guiche', max_capacity: 1, max_operators: null, unit_id: 0, can_finalize: 0, priority_alternation_count: 0 });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -49,6 +68,13 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
 
   const { confirm, showAlert, alertModal } = useAlert();
 
+  // Relógio para "tempo ocupado" / "último sinal"
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 10000);
+    return () => clearInterval(t);
+  }, []);
+
   useEffect(() => {
     adminService.getServices()
       .then(setAllServices)
@@ -61,7 +87,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
 
   const handleOpenCreate = () => {
     setEditingRoom(null);
-    setFormData({ name: '', room_type: 'guiche', max_capacity: 1, max_operators: 1, unit_id: units[0]?.id || 0, can_finalize: 0, priority_alternation_count: 0 });
+    setFormData({ name: '', room_type: 'guiche', max_capacity: 1, max_operators: null, unit_id: units[0]?.id || 0, can_finalize: 0, priority_alternation_count: 0 });
     setSelectedServiceIds([]);
     setCancelReasons([]);
     setShowCancelReasons(false);
@@ -73,7 +99,8 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
   const handleOpenEdit = async (room: Room) => {
     if (editingRoom?.id === room.id) { setOpenDialog(true); return; }
     setEditingRoom(room);
-    setFormData(room);
+    // max_operators no formulário = override da sala (null = usar padrão global)
+    setFormData({ ...room, max_operators: room.max_operators_override ?? null });
     setErrors({});
     setShowCancelReasons(false);
     setNewReasonLabel('');
@@ -110,13 +137,14 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
       setSaving(true);
       setErrors({});
       RoomSchema.parse({ ...formData, id: editingRoom?.id || 0 });
+      const payload = stripReadOnlyFields(formData);
 
       let roomId: number;
       if (editingRoom && editingRoom.id !== undefined) {
-        await adminService.updateRoom(editingRoom.id, formData);
+        await adminService.updateRoom(editingRoom.id, payload);
         roomId = editingRoom.id;
       } else {
-        const created: any = await adminService.createRoom(formData);
+        const created: any = await adminService.createRoom(payload);
         roomId = created.id;
       }
 
@@ -191,8 +219,10 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
       ? (operatorName || `Operador #${operatorId}`)
       : 'todos os operadores';
     confirm(
-      'Liberar sala',
-      `Deseja liberar ${label} desta sala?`,
+      operatorId != null ? 'Derrubar operador' : 'Derrubar todos',
+      operatorId != null
+        ? `Deseja derrubar ${label} desta sala? Ele(a) será removido(a) imediatamente e poderá ocupar a sala novamente.`
+        : 'Deseja derrubar todos os operadores desta sala? Eles serão removidos imediatamente e poderão ocupar a sala novamente.',
       async () => {
         try {
           await adminService.releaseRoomOccupant(roomId, operatorId);
@@ -205,15 +235,15 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
           });
           onRefresh();
         } catch (err) {
-          console.error('Erro ao liberar ocupante:', err);
+          console.error('Erro ao derrubar ocupante:', err);
           showAlert({
             title: 'Erro',
-            description: 'Não foi possível liberar o ocupante.',
+            description: 'Não foi possível derrubar o ocupante.',
             type: 'error',
           });
         }
       },
-      'Liberar',
+      'Derrubar',
       'Cancelar'
     );
   };
@@ -280,6 +310,11 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
                       {(room.max_operators ?? 1) > 1 && (
                         <span className="px-2 py-0.5 rounded-lg bg-violet-50 text-violet-700 text-[10px] font-black uppercase tracking-wider border border-violet-200">Op. {room.max_operators}</span>
                       )}
+                      {getOccupiedCount(room) > (room.max_operators ?? 1) && (
+                        <span role="status" className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 text-[10px] font-black uppercase tracking-wider border border-rose-200">
+                          <AlertTriangle className="w-3 h-3" aria-hidden="true" /> acima do limite ({getOccupiedCount(room)}/{room.max_operators ?? 1})
+                        </span>
+                      )}
                       {room.can_finalize === 1 && <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 text-[10px] font-black uppercase tracking-wider border border-amber-200">Finaliza Geral</span>}
                       {room.priority_alternation_count && room.priority_alternation_count > 0 ? <span className="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-black uppercase tracking-wider border border-blue-200">Alternancia: {room.priority_alternation_count}</span> : null}
                     </div>
@@ -287,22 +322,35 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
                       <div className="mt-2 space-y-1.5">
                         <p className="text-[10px] font-black text-slate-500 uppercase tracking-wider">Ocupantes</p>
                         {room.occupants.map((occ) => {
-                          const shortName = occ.operator_name
-                            ? occ.operator_name.trim().split(' ').slice(0, 2).join(' ')
-                            : `Operador #${occ.operator_id}`;
+                          const displayName = occ.operator_name?.trim() || `Operador #${occ.operator_id}`;
+                          const occupiedFor = elapsedSince(occ.claimed_at, nowMs, serverOffsetMs);
+                          const lastSeen = elapsedSince(occ.last_seen_at, nowMs, serverOffsetMs);
+                          const isOnline = occ.connected ?? occ.online;
                           return (
                             <div key={occ.operator_id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5">
-                              <div className="min-w-0 flex items-center gap-1.5">
-                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${occ.online ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                                <span className="text-[11px] font-bold text-slate-700 truncate">{shortName}</span>
-                                <span className="text-[9px] text-slate-400 font-semibold uppercase">{occ.online ? 'online' : 'offline'}</span>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isOnline ? 'bg-emerald-500' : 'bg-slate-300'}`} aria-hidden="true" />
+                                  <span className="text-[11px] font-bold text-slate-700 truncate">{displayName}</span>
+                                  <span className="text-[9px] text-slate-400 font-semibold">ID {occ.operator_id}</span>
+                                  <span className="text-[9px] text-slate-400 font-semibold uppercase">{isOnline ? 'online' : 'offline'}</span>
+                                  {occ.idle && (
+                                    <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-black uppercase tracking-wide">ocioso</span>
+                                  )}
+                                </div>
+                                <p className="text-[9px] text-slate-400 font-medium mt-0.5">
+                                  {occupiedFor !== null && <>Ocupando há {formatElapsed(occupiedFor)}</>}
+                                  {occupiedFor !== null && lastSeen !== null && ' · '}
+                                  {lastSeen !== null && <>Último sinal {lastSeen < 5000 ? 'agora' : `há ${formatElapsed(lastSeen)}`}</>}
+                                </p>
                               </div>
                               <button
                                 type="button"
+                                aria-label={`Derrubar ${displayName}`}
                                 onClick={() => room.id !== undefined && handleReleaseOccupant(room.id, occ.operator_id, occ.operator_name)}
                                 className="inline-flex items-center gap-1 px-2 py-1 text-[9px] font-black uppercase tracking-wide rounded-md border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 transition-all shrink-0"
                               >
-                                <UserX className="w-3 h-3" /> Liberar
+                                <UserX className="w-3 h-3" aria-hidden="true" /> Derrubar
                               </button>
                             </div>
                           );
@@ -313,7 +361,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
                             onClick={() => handleReleaseOccupant(room.id!)}
                             className="text-[9px] font-black uppercase tracking-wide text-rose-500 hover:text-rose-700"
                           >
-                            Liberar todos
+                            Derrubar todos
                           </button>
                         )}
                       </div>
@@ -386,15 +434,32 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh 
             </div>
 
             <div className="space-y-2">
-              <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Max. Operadores</Label>
-              <Input
-                type="number"
-                min={1}
-                value={formData.max_operators ?? 1}
-                onChange={(e) => setFormData({ ...formData, max_operators: parseInt(e.target.value) || 1 })}
-                className={`h-11 rounded-xl border-slate-200 bg-slate-50 ${errors.max_operators ? 'border-red-400' : ''}`}
-              />
-              {errors.max_operators && <p className="text-red-500 text-[10px] ml-1 font-bold uppercase">{errors.max_operators}</p>}
+              <Label htmlFor="room-max-operators" className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Max. Operadores</Label>
+              <div className="flex items-center gap-2 ml-1">
+                <Checkbox
+                  id="room-use-default-max"
+                  checked={formData.max_operators == null}
+                  onCheckedChange={(checked) =>
+                    setFormData({ ...formData, max_operators: checked === true ? null : (defaultMaxOperators ?? 1) })
+                  }
+                />
+                <Label htmlFor="room-use-default-max" className="text-xs font-semibold text-slate-600 cursor-pointer">
+                  Usar padrão global{defaultMaxOperators != null ? ` (${defaultMaxOperators})` : ''}
+                </Label>
+              </div>
+              {formData.max_operators != null && (
+                <Input
+                  id="room-max-operators"
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={formData.max_operators}
+                  onChange={(e) => setFormData({ ...formData, max_operators: parseInt(e.target.value) || 1 })}
+                  aria-invalid={errors.max_operators ? true : undefined}
+                  className={`h-11 rounded-xl border-slate-200 bg-slate-50 ${errors.max_operators ? 'border-red-400' : ''}`}
+                />
+              )}
+              {errors.max_operators && <p role="alert" className="text-red-500 text-[10px] ml-1 font-bold uppercase">{errors.max_operators}</p>}
               <p className="text-[10px] text-slate-400 font-medium ml-1">Quantos operadores podem ocupar esta sala ao mesmo tempo (ex.: 2 para coleta).</p>
             </div>
 

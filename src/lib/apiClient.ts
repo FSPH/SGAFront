@@ -11,6 +11,27 @@ interface FetchOptions extends RequestInit {
 
 import { getSaLoginUrl } from '@/utils/authHelpers';
 
+/** Base da API quando o app roda via file:// (Electron) sem VITE_API_BASE. */
+export const API_FALLBACK: string = import.meta.env.VITE_API_FALLBACK || 'http://172.23.84.102:3001';
+
+/**
+ * Erro de resposta HTTP não-2xx. Erros de rede (fetch rejeitado) NÃO são ApiError,
+ * o que permite distinguir "o servidor recusou" de "sem conexão".
+ */
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  fields?: Record<string, string>;
+
+  constructor(message: string, status: number, code?: string, fields?: Record<string, string>) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.fields = fields;
+  }
+}
+
 export async function apiClient<T>(
   url: string,
   options: FetchOptions = {}
@@ -40,7 +61,7 @@ export async function apiClient<T>(
   if (url.startsWith('/')) {
     const apiBase = import.meta.env.VITE_API_BASE;
     if (window.location.protocol === 'file:') {
-      targetUrl = `${(apiBase || 'http://172.23.42.30:3001').replace(/\/$/, '')}${url}`;
+      targetUrl = `${(apiBase || API_FALLBACK).replace(/\/$/, '')}${url}`;
     } else if (apiBase) {
       targetUrl = `${apiBase.replace(/\/$/, '')}${url}`;
     }
@@ -92,7 +113,7 @@ export async function apiClient<T>(
       }
 
       const errorMessage = data?.error || `Erro de API ${response.status}: ${response.statusText}`;
-      throw new Error(errorMessage);
+      throw new ApiError(errorMessage, response.status, data?.code, data?.fields);
     }
 
     return data as T;

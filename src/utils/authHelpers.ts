@@ -140,7 +140,39 @@ export function getSaLoginUrl(): string {
   return '/';
 }
 
-export function logoutRedirect() {
+type BeforeLogoutHandler = () => Promise<void> | void;
+const beforeLogoutHandlers = new Set<BeforeLogoutHandler>();
+
+/** Tempo máximo esperando os handlers de pré-logout (ex.: liberar a sala) antes de seguir. */
+const BEFORE_LOGOUT_TIMEOUT_MS = 2000;
+
+/**
+ * Registra uma ação assíncrona a executar ANTES de a sessão ser limpa no logout
+ * (ex.: liberar a sala ocupada, que exige o token ainda válido). Retorna o "unregister".
+ */
+export function registerBeforeLogout(handler: BeforeLogoutHandler): () => void {
+  beforeLogoutHandlers.add(handler);
+  return () => {
+    beforeLogoutHandlers.delete(handler);
+  };
+}
+
+async function runBeforeLogoutHandlers(): Promise<void> {
+  if (beforeLogoutHandlers.size === 0) return;
+  const running = Promise.allSettled(Array.from(beforeLogoutHandlers).map((h) => Promise.resolve().then(h)));
+  const timeout = new Promise<void>((resolve) => setTimeout(resolve, BEFORE_LOGOUT_TIMEOUT_MS));
+  await Promise.race([running, timeout]);
+}
+
+/**
+ * Encerra a sessão. Antes de limpar o cache executa os handlers registrados
+ * (liberação da sala). Use `{ runHandlers: false }` quando a sessão já é inválida
+ * (ex.: falha de validação), pois nenhuma chamada autenticada funcionaria.
+ */
+export async function logoutRedirect(options: { runHandlers?: boolean } = {}): Promise<void> {
+  if (options.runHandlers !== false) {
+    await runBeforeLogoutHandlers();
+  }
   clearSessionCache();
   // attempt server logout
   try {
