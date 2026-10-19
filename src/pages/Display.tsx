@@ -4,6 +4,7 @@ import { Volume2, Wifi, Users, Clock } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { DisplayState, TicketType } from "@/shared/types";
 import { API_FALLBACK } from "@/lib/apiClient";
+import { formatNameForSpeech } from "@/utils/speech";
 
 
 const setSpokenId = (id: number) =>
@@ -328,7 +329,7 @@ export default function Display() {
 
   const speak = useCallback((ticket: TicketType | any) => {
     let text = `Senha ${ticket.ticket_number}.`;
-    if (ticket.customer_name) text += ` ${ticket.customer_name}.`;
+    if (ticket.customer_name) text += ` ${formatNameForSpeech(ticket.customer_name)}.`;
     text += ` Dirija-se ${ticket.room_type === "guiche" ? "ao" : "à"} ${ticket.room_name || "recepção"}.`;
 
     const nativeWebView = (window as Window & { ReactNativeWebView?: { postMessage: (message: string) => void } }).ReactNativeWebView;
