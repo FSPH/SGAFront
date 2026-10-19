@@ -4,7 +4,8 @@ import { useWebSocket } from '@/hooks/useWebSocket';
 import { adminService, Unit, Service, Room, Stats, PriorityType, Workflow, SystemSettings } from '@/services/adminService';
 import { applyRoomEvent, isRoomOccupancyEvent, mergeFetchedRooms, parseEventTs, type RoomEvent, type RoomWithTs } from '@/hooks/roomEvents';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Building2, Package, DoorOpen, BarChart3, Star, Monitor, GitBranch, Clock, MonitorSmartphone, Settings } from 'lucide-react';
+import { Building2, Package, DoorOpen, BarChart3, Star, Monitor, GitBranch, Clock, MonitorSmartphone, Settings, LineChart } from 'lucide-react';
+import { AnalyticsPanel } from '@/components/analytics/AnalyticsPanel';
 
 import { AdminStats } from '@/components/admin/AdminStats';
 import { AdminUnits } from '@/components/admin/AdminUnits';
@@ -150,7 +151,7 @@ export default function Admin() {
             <p className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider mt-0.5">Gestão e análise de fluxo</p>
           </div>
 
-          <div className="w-full lg:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 bg-white/70 backdrop-blur-md p-2.5 sm:p-3 rounded-2xl border border-slate-200/50 shadow-sm">
+          <div className={`${activeTab === 'analytics' ? 'hidden ' : ''}w-full lg:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 bg-white/70 backdrop-blur-md p-2.5 sm:p-3 rounded-2xl border border-slate-200/50 shadow-sm`}>
             <div className="flex items-center justify-center sm:justify-start gap-2 px-3 py-1.5 bg-blue-50/50 border border-blue-200/40 rounded-xl shadow-[0_2px_10px_rgba(59,130,246,0.03)] shrink-0">
               <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-red-500'} animate-pulse`} />
               <span className="text-xs font-black text-slate-700 tracking-tight uppercase">
@@ -212,7 +213,10 @@ export default function Admin() {
             <TabsTrigger value="stats" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
               <BarChart3 className="w-4 h-4 mr-2" />Estatísticas
             </TabsTrigger>
-            <TabsTrigger value="history" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
+            <TabsTrigger value="analytics" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
+              <LineChart className="w-4 h-4 mr-2" />Analytics
+            </TabsTrigger>
+            <TabsTrigger value="history"className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
               <Clock className="w-4 h-4 mr-2" />Histórico
             </TabsTrigger>
             <TabsTrigger value="units" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
@@ -243,6 +247,10 @@ export default function Admin() {
 
           <TabsContent value="stats">
             <AdminStats stats={stats} fromDate={fromDate} toDate={toDate} unitId={selectedUnit} />
+          </TabsContent>
+
+          <TabsContent value="analytics">
+            <AnalyticsPanel units={units} services={services} />
           </TabsContent>
 
           <TabsContent value="history">

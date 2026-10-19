@@ -227,3 +227,30 @@
   background-color: rgba(255, 255, 255, 1) !important;
 }
 
+
+/* Impressão do módulo Analytics: escopado a páginas que contêm .analytics-root
+   (não afeta a impressão térmica do Totem). */
+@media print {
+  body:has(.analytics-root) aside,
+  body:has(.analytics-root) nav:not(.analytics-root nav),
+  body:has(.analytics-root) [role="tablist"]:not(.analytics-root [role="tablist"]),
+  body:has(.analytics-root) .no-print {
+    display: none !important;
+  }
+  body:has(.analytics-root) {
+    background: #fff !important;
+  }
+  body:has(.analytics-root) .md\:pl-64 {
+    padding-left: 0 !important;
+  }
+  body:has(.analytics-root) .backdrop-blur-md {
+    backdrop-filter: none !important;
+  }
+  body:has(.analytics-root) .print-avoid-break {
+    break-inside: avoid;
+  }
+  body:has(.analytics-root) .analytics-root {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
