@@ -191,6 +191,10 @@ export default function AdminDisplayPanels() {
   };
 
   const handleSave = async () => {
+    if (!(formData.service_ids?.length) && !(formData.room_ids?.length)) {
+      showAlert({ title: 'Painel sem alocação', description: 'Selecione ao menos um serviço ou uma sala. Um painel sem alocação não exibe chamadas.', type: 'error' });
+      return;
+    }
     try {
       // Convert YouTube URL to embed when saving
       const saveData = {

@@ -69,6 +69,9 @@ export default function Display() {
   const [activeCall, setActiveCall] = useState<TicketType | null>(null);
   const [activeCallTimestamp, setActiveCallTimestamp] = useState<number | null>(null);
   const seenCallsRef = useRef<Set<string>>(new Set());
+  const fetchSeqRef = useRef(0);
+  const isInitialLoadRef = useRef(true);
+  const [panelNotFound, setPanelNotFound] = useState(false);
 
   const isWebView = window.location.search.includes("webview=true");
 
@@ -163,6 +166,7 @@ export default function Display() {
 
   // ---------- Fetch State ----------
   const fetchState = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     try {
       const url = panelId ? `/api/display/${panelId}?t=${Date.now()}` : `/api/display?t=${Date.now()}`;
       // Usando fetch nativo diretamente para não injetar tokens na chamada estática
@@ -177,14 +181,34 @@ export default function Display() {
       }
 
       const res = await fetch(targetUrl);
+      if (res.status === 404) {
+        if (seq === fetchSeqRef.current) { setData(null); setPanelNotFound(true); }
+        return;
+      }
       if (!res.ok) throw new Error(`Falha HTTP: ${res.status}`);
       const json = await res.json();
+      // Descarta respostas fora de ordem / de um painel anterior
+      if (seq !== fetchSeqRef.current) return;
+      setPanelNotFound(false);
       setData(json);
     } catch (err) {
       console.error("Erro de requisição Http no painel:", err);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) setLoading(false);
     }
+  }, [panelId]);
+
+  // Ao trocar de painel, descarta estado do painel anterior (evita narrar/exibir chamadas de outro painel)
+  useEffect(() => {
+    fetchSeqRef.current++;
+    isInitialLoadRef.current = true;
+    seenCallsRef.current = new Set();
+    setData(null);
+    setPanelNotFound(false);
+    setCallQueue([]);
+    setActiveCall(null);
+    setActiveCallTimestamp(null);
+    setLoading(true);
   }, [panelId]);
 
   const { isConnected } = useWebSocket((msg) => {
@@ -206,8 +230,6 @@ export default function Display() {
 
   // ---------- Queue Processing ----------
   const queueTimeoutRef = useRef<number | null>(null);
-
-  const isInitialLoadRef = useRef(true);
 
   useEffect(() => {
     if (!data) return;
@@ -271,7 +293,7 @@ export default function Display() {
   }, [callQueue, activeCallTimestamp]);
 
   const recent = useMemo(() => data?.lastCalls || data?.recent || [], [data]);
-  const historyKey = `sga_display_history_${panelId || "default"}`;
+  const historyKey = `sga_display_history_v2_${panelId || "default"}`;
 
   const historyItems = useMemo(() => {
     try {
@@ -386,8 +408,12 @@ export default function Display() {
       <div className="min-h-screen bg-slate-50 flex items-center justify-center text-slate-700 p-6">
         <div className={`relative z-10 text-center p-8 rounded-xl border border-slate-200/60 max-w-md shadow-xl ${isWebView ? "bg-white" : "bg-white/70 backdrop-blur-md"}`}>
           <Wifi className="w-12 h-12 mx-auto mb-4 text-red-500 animate-pulse" />
-          <h2 className="text-2xl font-black mb-2 text-slate-800 uppercase tracking-tight">Sem Conexão</h2>
-          <p className="text-slate-500 mb-6 text-sm">Não foi possível carregar os dados do painel {panelId ? `#${panelId}` : ""}.</p>
+          <h2 className="text-2xl font-black mb-2 text-slate-800 uppercase tracking-tight">{panelNotFound ? "Painel não encontrado" : "Sem Conexão"}</h2>
+          <p className="text-slate-500 mb-6 text-sm">
+            {panelNotFound
+              ? `O painel ${panelId ? `#${panelId} ` : ""}não existe ou foi removido. Verifique o endereço configurado nesta TV.`
+              : `Não foi possível carregar os dados do painel ${panelId ? `#${panelId}` : ""}.`}
+          </p>
           <button onClick={() => { setLoading(true); fetchState(); }} className="w-full py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold rounded-lg shadow-md">
             Tentar Novamente
           </button>

@@ -97,7 +97,6 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh,
   };
 
   const handleOpenEdit = async (room: Room) => {
-    if (editingRoom?.id === room.id) { setOpenDialog(true); return; }
     setEditingRoom(room);
     // max_operators no formulário = override da sala (null = usar padrão global)
     setFormData({ ...room, max_operators: room.max_operators_override ?? null });
