@@ -3,7 +3,7 @@ import { Info } from "lucide-react";
 export const OCCUPANCY_PRIVACY_TEXT =
   "A inatividade (sem mouse/teclado/toque) é detectada apenas para liberar a vaga. " +
   "O administrador vê seu nome, horário de entrada e último sinal. " +
-  "Nada é gravado após você sair da sala.";
+  "Seu nome e os tempos dos seus atendimentos ficam registrados para o administrador acompanhar o desempenho do atendimento.";
 
 /** Aviso de transparência (LGPD) sobre a ocupação de sala. Texto sempre visível (não depende de hover). */
 export function OccupancyPrivacyNotice({ className = "" }: { className?: string }) {

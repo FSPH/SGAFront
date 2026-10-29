@@ -10,6 +10,8 @@ import { CHART_COLORS, AXIS_PROPS } from "./chartTheme";
 import { DataTable, type Column } from "./DataTable";
 import { useAnalyticsData } from "./useAnalyticsData";
 import type { AnalyticsTabProps } from "./tabTypes";
+import { SlaStepsSection } from "./SlaStepsSection";
+import { SlaOperatorsSection } from "./SlaOperatorsSection";
 
 const PAGE_SIZE = 10;
 
@@ -34,6 +36,8 @@ export const SlaTab: React.FC<AnalyticsTabProps> = ({ params, paramsKey, valid }
       <span className="inline-flex items-center gap-1.5">{r.ticketNumber}{r.isPriority && <Badge variant="outline">Prioritária</Badge>}</span>
     ) },
     { key: "service", header: "Serviço", sortValue: (r) => r.serviceName ?? null, render: (r) => r.serviceName ?? "—" },
+    // PII (só tela admin): renderizado como texto puro, nunca como HTML.
+    { key: "customer", header: "Cliente", sortValue: (r) => r.customerName ?? null, render: (r) => r.customerName || "—" },
     { key: "createdAt", header: "Emissão", sortValue: (r) => r.createdAt, render: (r) => formatDateTime(r.createdAt, data?.meta.timezone) },
     { key: "wait", header: "Espera", align: "right", sortValue: (r) => r.waitMinutes, render: (r) => formatMinutes(r.waitMinutes) },
     { key: "target", header: "Meta", align: "right", sortValue: (r) => r.targetMinutes, render: (r) => formatMinutes(r.targetMinutes) },
@@ -109,6 +113,8 @@ export const SlaTab: React.FC<AnalyticsTabProps> = ({ params, paramsKey, valid }
           </ChartCard>
         </div>
       </AsyncBlock>
+      <SlaStepsSection params={params} paramsKey={paramsKey} valid={valid} />
+      <SlaOperatorsSection params={params} paramsKey={paramsKey} valid={valid} />
     </div>
   );
 };

@@ -314,6 +314,8 @@ export const SlaWorstItemSchema = z.object({
   waitMinutes: z.number(),
   targetMinutes: z.number(),
   excessMinutes: z.number(),
+  /** PII: nome do cliente, só para a tela admin (nunca no CSV). Renderizar como texto. */
+  customerName: z.string().nullable().optional(),
 });
 export type SlaWorstItem = z.infer<typeof SlaWorstItemSchema>;
 
@@ -355,6 +357,55 @@ export const SlaResponseSchema = z.object({
   }),
 });
 export type SlaResponse = z.infer<typeof SlaResponseSchema>;
+
+export const StatSchema = z.object({
+  count: z.number(),
+  avg: nullableNum,
+  median: nullableNum,
+  p90: nullableNum,
+  lowSample: z.boolean(),
+});
+export type Stat = z.infer<typeof StatSchema>;
+
+const TimingDiscardedSchema = z.object({ negative: z.number(), outlier: z.number() });
+
+export const SlaStepSchema = z.object({
+  workflowId: z.number().nullable(),
+  workflowName: z.string(),
+  stepOrder: z.number(),
+  stepName: z.string(),
+  samples: z.number(),
+  avg: nullableNum,
+  median: nullableNum,
+  p90: nullableNum,
+  lowSample: z.boolean(),
+  slowest: z.boolean(),
+});
+export type SlaStep = z.infer<typeof SlaStepSchema>;
+
+export const SlaStepsResponseSchema = z.object({
+  meta: AnalyticsMetaSchema,
+  steps: z.array(SlaStepSchema),
+  incompleteTickets: z.number(),
+  discarded: TimingDiscardedSchema,
+});
+export type SlaStepsResponse = z.infer<typeof SlaStepsResponseSchema>;
+
+export const SlaOperatorSchema = z.object({
+  operatorId: z.number(),
+  name: z.string(),
+  response: StatSchema,
+  service: StatSchema,
+});
+export type SlaOperator = z.infer<typeof SlaOperatorSchema>;
+
+export const SlaOperatorsResponseSchema = z.object({
+  meta: AnalyticsMetaSchema,
+  operators: z.array(SlaOperatorSchema),
+  incompleteTickets: z.number(),
+  discarded: TimingDiscardedSchema,
+});
+export type SlaOperatorsResponse = z.infer<typeof SlaOperatorsResponseSchema>;
 
 export const AnalyticsTargetsSchema = z.object({
   timezone: z.string(),

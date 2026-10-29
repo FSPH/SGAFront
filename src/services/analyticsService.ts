@@ -1,7 +1,9 @@
 import { apiClient, API_FALLBACK } from "@/lib/apiClient";
 import {
   KpisResponseSchema, TimeseriesResponseSchema, DemandResponseSchema, SlaResponseSchema, AnalyticsTargetsSchema,
+  SlaStepsResponseSchema, SlaOperatorsResponseSchema,
   type KpisResponse, type TimeseriesResponse, type DemandResponse, type SlaResponse, type AnalyticsTargets,
+  type SlaStepsResponse, type SlaOperatorsResponse,
 } from "@/shared/types";
 import type { z } from "zod";
 
@@ -60,6 +62,12 @@ export const analyticsService = {
     get(`/api/analytics/demand?${buildAnalyticsQuery(f, { metric })}`, DemandResponseSchema, signal),
   getSla: (f: AnalyticsFilterParams, page: number, pageSize: number, signal?: AbortSignal): Promise<SlaResponse> =>
     get(`/api/analytics/sla?${buildAnalyticsQuery(f, { page, pageSize, sort: "delay_desc" })}`, SlaResponseSchema, signal),
+  /** Espera por etapa do fluxo (só tickets com eventos). */
+  getSlaSteps: (f: AnalyticsFilterParams, signal?: AbortSignal): Promise<SlaStepsResponse> =>
+    get(`/api/analytics/sla/steps?${buildAnalyticsQuery(f)}`, SlaStepsResponseSchema, signal),
+  /** Ranking de operadores (resposta e atendimento); admin-only. O filtro de operador não se aplica. */
+  getSlaOperators: (f: AnalyticsFilterParams, signal?: AbortSignal): Promise<SlaOperatorsResponse> =>
+    get(`/api/analytics/sla/operators?${buildAnalyticsQuery(f)}`, SlaOperatorsResponseSchema, signal),
   getTargets: (signal?: AbortSignal): Promise<AnalyticsTargets> => get("/api/analytics/targets", AnalyticsTargetsSchema, signal),
   updateTargets: (body: { defaultWaitMinutes?: number | null; overrides?: AnalyticsTargets["overrides"]; timezone?: string }) =>
     apiClient<unknown>("/api/analytics/targets", { method: "PUT", body: JSON.stringify(body) }),
