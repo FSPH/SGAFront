@@ -4,7 +4,7 @@ import { useWebSocket } from '@/hooks/useWebSocket';
 import { adminService, Unit, Service, Room, Stats, PriorityType, Workflow, SystemSettings } from '@/services/adminService';
 import { applyRoomEvent, isRoomOccupancyEvent, mergeFetchedRooms, parseEventTs, type RoomEvent, type RoomWithTs } from '@/hooks/roomEvents';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Building2, Package, DoorOpen, BarChart3, Star, Monitor, GitBranch, Clock, MonitorSmartphone, Settings, LineChart } from 'lucide-react';
+import { Building2, Package, DoorOpen, BarChart3, Star, Monitor, GitBranch, Clock, MonitorSmartphone, Settings, LineChart, CalendarCheck } from 'lucide-react';
 import { AnalyticsPanel } from '@/components/analytics/AnalyticsPanel';
 
 import { AdminStats } from '@/components/admin/AdminStats';
@@ -17,6 +17,7 @@ import AdminDisplayPanels from '@/components/admin/AdminDisplayPanels';
 import AdminWorkflows from '@/components/admin/AdminWorkflows';
 import { AdminTickets } from '@/components/admin/AdminTickets';
 import AdminTotems from '@/pages/AdminTotems'
+import { AdminCaptacao } from '@/components/admin/captacao/AdminCaptacao';
 
 export default function Admin() {
   const [units, setUnits] = useState<Unit[]>([]);
@@ -151,7 +152,7 @@ export default function Admin() {
             <p className="text-slate-500 text-xs sm:text-sm font-bold uppercase tracking-wider mt-0.5">Gestão e análise de fluxo</p>
           </div>
 
-          <div className={`${activeTab === 'analytics' ? 'hidden ' : ''}w-full lg:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 bg-white/70 backdrop-blur-md p-2.5 sm:p-3 rounded-2xl border border-slate-200/50 shadow-sm`}>
+          <div className={`${activeTab === 'analytics' || activeTab === 'captacao' ? 'hidden ' : ''}w-full lg:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 bg-white/70 backdrop-blur-md p-2.5 sm:p-3 rounded-2xl border border-slate-200/50 shadow-sm`}>
             <div className="flex items-center justify-center sm:justify-start gap-2 px-3 py-1.5 bg-blue-50/50 border border-blue-200/40 rounded-xl shadow-[0_2px_10px_rgba(59,130,246,0.03)] shrink-0">
               <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-red-500'} animate-pulse`} />
               <span className="text-xs font-black text-slate-700 tracking-tight uppercase">
@@ -240,6 +241,9 @@ export default function Admin() {
             <TabsTrigger value="totem" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
               <MonitorSmartphone className="w-4 h-4 " />Totens
             </TabsTrigger>
+            <TabsTrigger value="captacao" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
+              <CalendarCheck className="w-4 h-4 mr-2" />Captação
+            </TabsTrigger>
             <TabsTrigger value="settings" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
               <Settings className="w-4 h-4 mr-2" />Configurações
             </TabsTrigger>
@@ -282,6 +286,11 @@ export default function Admin() {
           </TabsContent>
           <TabsContent value="totem">
             <AdminTotems />
+          </TabsContent>
+
+          {/* Rotas /api/admin/captacao exigem requireAdmin; o /admin já é restrito a administradores. */}
+          <TabsContent value="captacao">
+            <AdminCaptacao units={units} services={services} />
           </TabsContent>
 
           <TabsContent value="settings">
