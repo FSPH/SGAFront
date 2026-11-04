@@ -1,8 +1,9 @@
 /** Lógica pura do admin da Captação (sem React): conversões de formulário, validações e sobreposição. */
 import { ApiError } from "@/lib/apiClient";
 import {
-  CHOICE_TYPES, EMAIL_ERROR_LABEL, EMAIL_NOT_RESENDABLE_ERRORS, EMAIL_SKIP_REASON_LABEL, EMAIL_STATUS_LABEL, KEY_RE, LIMITS,
-  OPERATORS_BY_TYPE, TIME_RE, isValidCpf, type AppointmentEmail, type PersonSearchInput, type AgendaRegra, type AgendaRegraInput, type AppointmentListItem, type Bloqueio, type BloqueioInput, type Opcao, type Questionario,
+  CHOICE_TYPES, CONFIGURABLE_DONOR_FIELDS, EMAIL_ERROR_LABEL, EMAIL_NOT_RESENDABLE_ERRORS, EMAIL_SKIP_REASON_LABEL, EMAIL_STATUS_LABEL, KEY_RE, LIMITS,
+  OPERATORS_BY_TYPE, SLUG_RE, TIME_RE, allowsMinors, consentTextErrors, effectiveAgeRange, hasAgePolicy, isValidCpf, privacyNoticeError,
+  type AgePolicy, type Agenda, type AgendaInput, type AgendaStatus, type ConfigurableDonorField, type FieldMode, type AppointmentEmail, type PersonSearchInput, type AgendaRegra, type AgendaRegraInput, type AppointmentListItem, type Bloqueio, type BloqueioInput, type Opcao, type Questionario,
   type QuestionarioInput, type QuestionType, type RuleOperator, type RuleValue,
 } from "@/shared/captacao";
 
@@ -404,3 +405,223 @@ export function formatAnswer(value: unknown): string {
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }
+
+// ─── Formulário da agenda (wizard) ──────────────────────────────────────────
+
+export type FieldChoice = FieldMode | "OFF";
+
+export interface FormState {
+  name: string;
+  slug: string;
+  description: string;
+  unitId: string;
+  serviceId: string;
+  status: AgendaStatus;
+  timezone: string;
+  slotIntervalMinutes: string;
+  slotCapacity: string;
+  dailyCapacity: string;
+  minAdvanceMinutes: string;
+  maxAdvanceDays: string;
+  instructions: string;
+  privacyNotice: string;
+  consentVersion: string;
+  requiredFields: Record<ConfigurableDonorField, FieldChoice>;
+  minAge: string;
+  maxAge: string;
+  acceptsMinors: boolean;
+  healthConsentText: string;
+  guardianConsentText: string;
+}
+
+/** Textos sob a mesma `consentVersion`: mudar qualquer um faz o back subir a versão sozinho. */
+export const CONSENT_TEXTS = [
+  ["privacyNotice", "aviso de privacidade"],
+  ["healthConsentText", "consentimento de dados de saúde"],
+  ["guardianConsentText", "autorização do responsável"],
+] as const;
+
+export const agePolicyOf = (f: FormState): AgePolicy => ({
+  minAge: toIntOrNull(f.minAge),
+  maxAge: toIntOrNull(f.maxAge),
+  acceptsMinors: f.acceptsMinors,
+});
+
+const isAge = (v: number | null) => v === null || (Number.isInteger(v) && v >= LIMITS.age.min && v <= LIMITS.age.max);
+
+const fieldChoice = (a: Agenda | null, field: ConfigurableDonorField, createDefault: FieldChoice): FieldChoice => {
+  if (!a) return createDefault;
+  const mode = a.requiredFields?.[field];
+  return mode === "REQUIRED" || mode === "OPTIONAL" ? mode : "OFF";
+};
+
+export const toForm = (a: Agenda | null, defaultUnitId?: number): FormState => ({
+  name: a?.name ?? "",
+  slug: a?.slug ?? "",
+  description: a?.description ?? "",
+  unitId: a ? String(a.unitId) : defaultUnitId ? String(defaultUnitId) : "",
+  serviceId: a ? String(a.serviceId) : "",
+  status: a?.status ?? "DRAFT",
+  timezone: a?.timezone ?? "America/Sao_Paulo",
+  slotIntervalMinutes: String(a?.slotIntervalMinutes ?? 15),
+  slotCapacity: String(a?.slotCapacity ?? 1),
+  dailyCapacity: a?.dailyCapacity != null ? String(a.dailyCapacity) : "",
+  minAdvanceMinutes: String(a?.minAdvanceMinutes ?? 60),
+  maxAdvanceDays: String(a?.maxAdvanceDays ?? 30),
+  instructions: a?.instructions ?? "",
+  privacyNotice: a?.privacyNotice ?? "",
+  consentVersion: a?.consentVersion ?? "1",
+  // Em agenda existente, campo ausente = não pedido; numa nova, sugere só o telefone.
+  requiredFields: {
+    phone: fieldChoice(a, "phone", "REQUIRED"),
+    cpf: fieldChoice(a, "cpf", "OFF"),
+    birthDate: fieldChoice(a, "birthDate", "OFF"),
+  },
+  minAge: a?.minAge != null ? String(a.minAge) : "",
+  maxAge: a?.maxAge != null ? String(a.maxAge) : "",
+  acceptsMinors: a?.acceptsMinors ?? false,
+  healthConsentText: a?.healthConsentText ?? "",
+  guardianConsentText: a?.guardianConsentText ?? "",
+});
+
+/** Com política de idade o back grava a data de nascimento como REQUIRED; o form mostra e envia o mesmo. */
+export const effectiveChoice = (f: FormState, field: ConfigurableDonorField): FieldChoice =>
+  field === "birthDate" && hasAgePolicy(agePolicyOf(f)) ? "REQUIRED" : f.requiredFields[field];
+
+/** Validação local (espelha o zod do back nos pontos que o usuário mais erra). Chaves = caminhos do back. */
+export function validateAgendaForm(f: FormState, publishedQuestionnaireId: number | null): Record<string, string> {
+  const e: Record<string, string> = {};
+  if (f.name.trim().length < 2) e.name = "Informe o nome (mín. 2 caracteres)";
+  if (f.slug.length < 2 || !SLUG_RE.test(f.slug)) e.slug = "Use letras minúsculas, números e hífens";
+  if (!f.unitId) e.unitId = "Selecione a unidade";
+  if (!f.serviceId) e.serviceId = "Selecione o serviço";
+  const interval = toIntOrNull(f.slotIntervalMinutes);
+  if (interval === null || !Number.isInteger(interval) || interval < LIMITS.slotIntervalMinutes.min || interval > LIMITS.slotIntervalMinutes.max) {
+    e.slotIntervalMinutes = `Entre ${LIMITS.slotIntervalMinutes.min} e ${LIMITS.slotIntervalMinutes.max} minutos`;
+  }
+  if (!isPositiveInt(toIntOrNull(f.slotCapacity))) e.slotCapacity = "Inteiro maior ou igual a 1";
+  const daily = toIntOrNull(f.dailyCapacity);
+  if (daily !== null && !isPositiveInt(daily)) e.dailyCapacity = "Inteiro maior ou igual a 1 (ou vazio)";
+  const minAdv = toIntOrNull(f.minAdvanceMinutes);
+  if (minAdv === null || !Number.isInteger(minAdv) || minAdv < 0 || minAdv > LIMITS.minAdvanceMinutesMax) e.minAdvanceMinutes = "Entre 0 e 86400 minutos";
+  const maxAdv = toIntOrNull(f.maxAdvanceDays);
+  if (maxAdv === null || !Number.isInteger(maxAdv) || maxAdv < LIMITS.maxAdvanceDays.min || maxAdv > LIMITS.maxAdvanceDays.max) {
+    e.maxAdvanceDays = `Entre ${LIMITS.maxAdvanceDays.min} e ${LIMITS.maxAdvanceDays.max} dias`;
+  }
+  if (!f.timezone.trim()) e.timezone = "Informe o fuso horário";
+  if (!f.consentVersion.trim()) e.consentVersion = "Informe a versão do consentimento";
+  const policy = agePolicyOf(f);
+  const ageMsg = `Entre ${LIMITS.age.min} e ${LIMITS.age.max} anos (ou vazio)`;
+  if (!isAge(policy.minAge)) e.minAge = ageMsg;
+  if (!isAge(policy.maxAge)) e.maxAge = ageMsg;
+  else if (isAge(policy.minAge) && policy.minAge !== null && policy.maxAge !== null && policy.minAge > policy.maxAge) {
+    e.maxAge = "Idade mínima deve ser menor ou igual à máxima";
+  }
+  // Estado final exigido pelo back para ACTIVE (mesmas chaves/mensagens).
+  const notice = privacyNoticeError(f.status, f.privacyNotice);
+  if (notice) e.privacyNotice = notice;
+  Object.assign(e, consentTextErrors({
+    status: f.status,
+    publishedQuestionnaireId,
+    healthConsentText: f.healthConsentText,
+    guardianConsentText: f.guardianConsentText,
+    ...policy,
+  }));
+  return e;
+}
+
+export const toPayload = (f: FormState): AgendaInput => ({
+  name: f.name.trim(),
+  slug: f.slug,
+  description: f.description.trim() || null,
+  unitId: Number(f.unitId),
+  serviceId: Number(f.serviceId),
+  status: f.status,
+  timezone: f.timezone.trim(),
+  slotIntervalMinutes: Number(f.slotIntervalMinutes),
+  slotCapacity: Number(f.slotCapacity),
+  dailyCapacity: toIntOrNull(f.dailyCapacity),
+  minAdvanceMinutes: Number(f.minAdvanceMinutes),
+  maxAdvanceDays: Number(f.maxAdvanceDays),
+  instructions: f.instructions.trim() || null,
+  privacyNotice: f.privacyNotice.trim() || null,
+  consentVersion: f.consentVersion.trim(),
+  requiredFields: Object.fromEntries(
+    CONFIGURABLE_DONOR_FIELDS.map((k) => [k, effectiveChoice(f, k)] as const).filter(([, v]) => v !== "OFF"),
+  ) as AgendaInput["requiredFields"],
+  minAge: toIntOrNull(f.minAge),
+  maxAge: toIntOrNull(f.maxAge),
+  acceptsMinors: f.acceptsMinors,
+  healthConsentText: f.healthConsentText.trim() || null,
+  guardianConsentText: f.guardianConsentText.trim() || null,
+});
+
+/** Resumo legível da faixa etária que o back aplicará. */
+export function ageSummary(p: AgePolicy): string {
+  if (!hasAgePolicy(p)) return "Sem checagem de idade.";
+  const { min, max } = effectiveAgeRange(p);
+  const range = max == null ? `${min} anos ou mais` : `de ${min} a ${max} anos`;
+  const notes: string[] = [];
+  if (!allowsMinors(p) && p.minAge == null) notes.push(`Sem aceitar menores, o mínimo é ${LIMITS.adultAge}.`);
+  if (!p.acceptsMinors && p.minAge != null && p.minAge < LIMITS.adultAge) {
+    notes.push(`Idade mínima abaixo de ${LIMITS.adultAge} já faz a agenda aceitar menores (com autorização do responsável).`);
+  }
+  return [`Faixa aplicada: ${range}, contada no dia do horário.`, ...notes].join(" ");
+}
+
+/** Campos do formulário, na ordem visual (para focar o primeiro com erro). */
+export const FIELD_ORDER = [
+  "name", "slug", "unitId", "serviceId", "status", "description", "slotIntervalMinutes", "slotCapacity", "dailyCapacity",
+  "minAdvanceMinutes", "maxAdvanceDays", "timezone", "minAge", "maxAge", "acceptsMinors",
+  "requiredFields.phone", "requiredFields.cpf", "requiredFields.birthDate",
+  "instructions", "privacyNotice", "healthConsentText", "guardianConsentText", "consentVersion",
+];
+export const fieldId = (path: string) => `agenda-${path.replace(/\./g, "-")}`;
+
+/** Campos de {@link FormState} que cada etapa (índice) do wizard edita; as etapas só de editor (2, 3, 6) não têm campos. */
+export const WIZARD_STEP_FIELDS: Record<number, readonly string[]> = {
+  0: ["name", "slug", "unitId", "serviceId", "timezone", "description"],
+  1: ["slotIntervalMinutes", "slotCapacity", "dailyCapacity", "minAdvanceMinutes", "maxAdvanceDays"],
+  4: ["minAge", "maxAge", "acceptsMinors", "requiredFields.phone", "requiredFields.cpf", "requiredFields.birthDate"],
+  5: ["instructions", "privacyNotice", "healthConsentText", "guardianConsentText", "consentVersion"],
+  7: ["status"],
+};
+
+/** Etapa (índice) que edita o campo, ou undefined se o campo não pertence a nenhuma. */
+export function stepOfField(path: string): number | undefined {
+  const entry = Object.entries(WIZARD_STEP_FIELDS).find(([, fields]) => fields.includes(path));
+  return entry ? Number(entry[0]) : undefined;
+}
+
+// ─── Agendados do dia ───────────────────────────────────────────────────────
+
+/** Fuso do "hoje" do módulo (mesmo padrão do back para `date` omitido). */
+export const DAY_TZ = "America/Sao_Paulo";
+
+/** Data de hoje (YYYY-MM-DD) no fuso informado. */
+export const todayKey = (now: Date = new Date(), timeZone: string = DAY_TZ): string =>
+  new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+
+/** Hora (HH:mm) de um instante ISO no fuso informado. */
+export const formatTime = (iso: string, timeZone: string = DAY_TZ): string =>
+  new Intl.DateTimeFormat("pt-BR", { timeZone, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+
+/** Mantém só os erros dos campos da etapa. */
+export const pickStepErrors = (errors: Record<string, string>, step: number): Record<string, string> =>
+  Object.fromEntries(Object.entries(errors).filter(([k]) => WIZARD_STEP_FIELDS[step]?.includes(k)));
+
+/** Mensagens claras para os erros do check-in/lista do dia (códigos do back); o resto usa a mensagem do servidor. */
+const ATTENDANCE_ERROR_TEXT: Record<string, string> = {
+  ATTENDANCE_DAY_ONLY: "O atendimento só enxerga os agendamentos de hoje. Volte para a data de hoje.",
+  OUTSIDE_ATTENDANCE_DAY: "O check-in só pode ser feito no dia do agendamento.",
+  INVALID_TRANSITION: "Este agendamento não aceita essa ação agora (ainda não foi confirmado pelo doador ou já teve a presença registrada).",
+};
+
+export function attendanceErrorMessage(e: unknown, fallback?: string): string {
+  const code = e instanceof ApiError ? e.code : undefined;
+  return (code && ATTENDANCE_ERROR_TEXT[code]) || errorMessage(e, fallback);
+}
+
+/** Id de rota válido = inteiro positivo; senão null. */
+export const parseAgendaId = (raw: string | undefined): number | null =>
+  raw !== undefined && /^\d{1,9}$/.test(raw) && Number(raw) >= 1 ? Number(raw) : null;

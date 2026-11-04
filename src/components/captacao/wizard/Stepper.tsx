@@ -1,0 +1,64 @@
+import React from "react";
+import { Check } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
+
+export interface StepperStep {
+  id: string;
+  label: string;
+}
+
+interface StepperProps {
+  steps: readonly StepperStep[];
+  /** Índice (0-based) da etapa atual. */
+  current: number;
+  /** Maior etapa já liberada: as até ela podem ser reabertas pelo clique. */
+  maxReached: number;
+  onSelect: (index: number) => void;
+}
+
+/** Barra de passos do wizard: etapa atual com `aria-current="step"`; só as já liberadas são clicáveis. */
+export const Stepper: React.FC<StepperProps> = ({ steps, current, maxReached, onSelect }) => {
+  const percent = Math.round(((current + 1) / steps.length) * 100);
+  return (
+    <nav aria-label="Etapas da agenda" className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs font-black uppercase tracking-wider text-slate-700" aria-live="polite">
+          Etapa {current + 1} de {steps.length}: {steps[current]?.label}
+        </p>
+      </div>
+      <Progress value={percent} aria-label="Progresso do cadastro da agenda" className="h-2 bg-emerald-100 [&>div]:bg-gradient-to-r [&>div]:from-emerald-600 [&>div]:to-teal-700" />
+      <ol className="flex gap-1 overflow-x-auto pb-1 custom-scrollbar">
+        {steps.map((step, i) => {
+          const done = i < current;
+          const isCurrent = i === current;
+          const reachable = i <= maxReached && !isCurrent;
+          const cls = `flex items-center gap-2 min-h-[44px] px-3 rounded-xl border text-xs font-bold whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+            isCurrent
+              ? "bg-gradient-to-r from-emerald-600 to-teal-700 text-white border-transparent shadow-sm"
+              : done
+                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                : "bg-white/70 text-slate-600 border-slate-200"
+          }`;
+          const content = (
+            <>
+              <span aria-hidden="true" className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-black ${isCurrent ? "bg-white/25" : done ? "bg-emerald-600 text-white" : "bg-slate-100"}`}>
+                {done ? <Check className="w-3 h-3" /> : i + 1}
+              </span>
+              <span>{step.label}</span>
+              {done && <span className="sr-only"> (concluída)</span>}
+            </>
+          );
+          return (
+            <li key={step.id} className="shrink-0">
+              {reachable ? (
+                <button type="button" className={`${cls} hover:bg-emerald-100`} onClick={() => onSelect(i)}>{content}</button>
+              ) : (
+                <span className={`${cls} ${isCurrent ? "" : "opacity-70"}`} aria-current={isCurrent ? "step" : undefined}>{content}</span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+};

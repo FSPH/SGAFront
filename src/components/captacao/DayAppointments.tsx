@@ -1,0 +1,199 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight, Clock, RotateCw, Search, UserCheck, UserX } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { AsyncBlock } from "@/components/analytics/AsyncBlock";
+import { useAlert } from "@/hooks/useAlert";
+import type { Unit } from "@/services/adminService";
+import { captacaoService } from "@/services/captacaoService";
+import {
+  APPOINTMENT_STATUS_LABEL, APPOINTMENT_STATUSES, type AdminDayAppointmentItem, type AdminDayAppointmentPage, type AppointmentStatus,
+  type AttendanceStatus,
+} from "@/shared/captacao";
+import { AppointmentDetailDialog, CpfText, DonorCell, StatusPill } from "./AppointmentsPanel";
+import { attendanceErrorMessage, formatTime, todayKey } from "./captacaoLogic";
+import { fieldCls, smallLabelCls } from "./fieldStyles";
+
+const PAGE_SIZE = 20;
+
+interface DayAppointmentsProps {
+  units: Unit[];
+  /** Nível gestão: data livre, detalhe e "Faltou". Atendimento: só hoje e check-in. */
+  canManage: boolean;
+}
+
+const COUNTERS: { label: string; match: (s: AppointmentStatus) => boolean }[] = [
+  { label: "Agendados", match: (s) => s === "AGENDADO" },
+  { label: "Compareceram", match: (s) => s === "COMPARECEU" },
+  { label: "Pendentes de confirmação", match: (s) => s === "PENDENTE_CONFIRMACAO" },
+];
+
+/** "Agendados do dia": todos os agendamentos do dia por horário, com check-in manual (marca COMPARECEU). */
+export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canManage }) => {
+  const [date, setDate] = useState(() => todayKey());
+  const [unitId, setUnitId] = useState("");
+  const [status, setStatus] = useState<AppointmentStatus | "">("");
+  const [draftQ, setDraftQ] = useState("");
+  /** Termo aplicado (vai só no corpo do POST, nunca na URL). */
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<AdminDayAppointmentPage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [detailId, setDetailId] = useState<number | null>(null);
+  const detailTz = data?.items.find((a) => a.id === detailId)?.agendaTimezone ?? "America/Sao_Paulo";
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const { showAlert, alertModal } = useAlert();
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    const filters = { date: canManage ? date || undefined : undefined, unitId: unitId ? Number(unitId) : undefined, status: status || undefined, page, limit: PAGE_SIZE };
+    try {
+      setData(q ? await captacaoService.searchDayAppointments(q, filters) : await captacaoService.listDayAppointments(filters));
+    } catch (e) {
+      setError(attendanceErrorMessage(e, "Não foi possível carregar os agendamentos do dia."));
+    } finally {
+      setLoading(false);
+    }
+  }, [canManage, date, unitId, status, q, page]);
+
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- busca ao montar/trocar filtro (padrão do projeto)
+  useEffect(() => { void load(); }, [load]);
+
+  const isToday = !canManage || date === todayKey();
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1;
+  const resetPage = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(1); };
+  const unitName = (id: number) => units.find((u) => u.id === id)?.name ?? `Unidade #${id}`;
+
+  const mark = async (a: AdminDayAppointmentItem, s: AttendanceStatus) => {
+    setBusyId(a.id);
+    try {
+      await captacaoService.setAttendance(a.id, s);
+      showAlert({ title: s === "COMPARECEU" ? "Check-in feito" : "Falta registrada", description: `${a.donorName ?? "Doador"}: ${APPOINTMENT_STATUS_LABEL[s]}.`, type: "success" });
+      await load();
+    } catch (e) {
+      showAlert({ title: "Não foi possível registrar", description: attendanceErrorMessage(e), type: "error" });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const submitSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    setQ(draftQ.trim());
+    setPage(1);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div role="search" aria-label="Filtrar agendados do dia" className="flex flex-wrap items-end gap-3 bg-white/70 backdrop-blur-md p-3 rounded-2xl border border-slate-200/50 shadow-sm">
+        {canManage ? (
+          <div className="w-44">
+            <label htmlFor="day-date" className={smallLabelCls}>Data</label>
+            {/* required + fallback: apagar a data volta para hoje (o back trata "sem data" como hoje, mas a tela precisa refletir). */}
+            <input id="day-date" type="date" required className={fieldCls} value={date}
+              onChange={(e) => resetPage(setDate)(e.target.value || todayKey())} />
+          </div>
+        ) : (
+          <div className="w-44">
+            <span className={smallLabelCls}>Data</span>
+            <p className="min-h-[44px] sm:min-h-[36px] flex items-center text-sm font-black text-slate-800">Hoje</p>
+          </div>
+        )}
+        <div className="w-48">
+          <label htmlFor="day-unit" className={smallLabelCls}>Unidade</label>
+          <select id="day-unit" className={fieldCls} value={unitId} onChange={(e) => resetPage(setUnitId)(e.target.value)}>
+            <option value="">Todas</option>
+            {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+          </select>
+        </div>
+        <div className="w-48">
+          <label htmlFor="day-status" className={smallLabelCls}>Situação</label>
+          <select id="day-status" className={fieldCls} value={status} onChange={(e) => resetPage(setStatus)(e.target.value as AppointmentStatus | "")}>
+            <option value="">Todas</option>
+            {APPOINTMENT_STATUSES.map((s) => <option key={s} value={s}>{APPOINTMENT_STATUS_LABEL[s]}</option>)}
+          </select>
+        </div>
+        <form onSubmit={submitSearch} className="flex items-end gap-2 flex-1 min-w-[240px]">
+          <div className="flex-1">
+            <label htmlFor="day-q" className={smallLabelCls}>Nome, CPF ou e-mail</label>
+            <input id="day-q" type="search" className={fieldCls} value={draftQ} maxLength={100} autoComplete="off" onChange={(e) => setDraftQ(e.target.value)} />
+          </div>
+          <Button type="submit" variant="outline" className="min-h-[44px] sm:min-h-9"><Search aria-hidden="true" /> Buscar</Button>
+          {q && (
+            <Button type="button" variant="ghost" className="min-h-[44px] sm:min-h-9" onClick={() => { setDraftQ(""); setQ(""); setPage(1); }}>Limpar busca</Button>
+          )}
+        </form>
+        <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" onClick={() => void load()} disabled={loading}>
+          <RotateCw aria-hidden="true" /> Atualizar
+        </Button>
+      </div>
+
+      {data && data.items.length > 0 && (
+        <dl aria-label="Resumo por situação" className="flex flex-wrap gap-2">
+          {COUNTERS.map((c) => (
+            <div key={c.label} className="rounded-xl border border-slate-200/60 bg-white/70 px-3 py-2">
+              <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-600">{c.label}</dt>
+              <dd className="text-xl font-black tabular-nums text-slate-800">{data.items.filter((a) => c.match(a.status)).length}</dd>
+            </div>
+          ))}
+          {data.total > data.items.length && <p className="self-center text-xs text-slate-600">Contagem desta página ({data.items.length} de {data.total}).</p>}
+        </dl>
+      )}
+
+      <AsyncBlock loading={loading} error={error} onRetry={load} skeletonClassName="h-48" empty={!!data && data.items.length === 0}
+        emptyText={isToday && !unitId && !status && !q ? "Nenhum agendamento hoje." : "Nenhum agendamento para os filtros selecionados."}>
+        <ul aria-label="Agendados do dia" className="space-y-2">
+          {data?.items.map((a) => (
+            <li key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-3 sm:p-4">
+              <p className="w-16 text-lg font-black tabular-nums text-slate-800">{formatTime(a.slotStart, a.agendaTimezone)}</p>
+              <div className="min-w-0 flex-1 basis-48 space-y-0.5">
+                <DonorCell item={a} />
+                <p className="text-xs text-slate-600 truncate">{a.agendaName} · {unitName(a.unitId)}</p>
+              </div>
+              <p className="font-mono text-xs text-slate-700"><span className="sr-only">CPF </span><CpfText item={a} /></p>
+              <StatusPill status={a.status} />
+              <div className="flex flex-wrap items-center gap-2 ml-auto">
+                {a.status === "PENDENTE_CONFIRMACAO" && (
+                  <p className="flex items-center gap-1 text-xs text-violet-800 max-w-[220px]">
+                    <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> Aguardando confirmação do doador: check-in indisponível.
+                  </p>
+                )}
+                {a.status === "AGENDADO" && !a.anonymized && (
+                  <>
+                    <Button type="button" className="min-h-[44px] bg-gradient-to-r from-emerald-600 to-teal-700 text-white font-black rounded-xl"
+                      disabled={busyId !== null} onClick={() => void mark(a, "COMPARECEU")} aria-label={`Fazer check-in de ${a.donorName ?? "doador"}`}>
+                      <UserCheck aria-hidden="true" /> Fazer check-in
+                    </Button>
+                    <Button type="button" variant="outline" className="min-h-[44px] rounded-xl" disabled={busyId !== null}
+                      onClick={() => void mark(a, "FALTOU")} aria-label={`Registrar falta de ${a.donorName ?? "doador"}`}>
+                      <UserX aria-hidden="true" /> Faltou
+                    </Button>
+                  </>
+                )}
+                {canManage && <Button type="button" variant="outline" className="min-h-[44px] rounded-xl" onClick={() => setDetailId(a.id)}
+                  aria-label={`Detalhes do agendamento das ${formatTime(a.slotStart, a.agendaTimezone)} de ${a.donorName ?? "doador"}`}>
+                  Detalhes
+                </Button>}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <nav aria-label="Paginação dos agendados do dia" className="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <p className="text-xs text-slate-600">{data?.total ?? 0} agendamento(s) · página {page} de {pages}</p>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
+              <ChevronLeft aria-hidden="true" /> Anterior
+            </Button>
+            <Button type="button" variant="outline" size="sm" disabled={page >= pages || loading} onClick={() => setPage((p) => p + 1)}>
+              Próxima <ChevronRight aria-hidden="true" />
+            </Button>
+          </div>
+        </nav>
+      </AsyncBlock>
+
+      {canManage && <AppointmentDetailDialog id={detailId} timezone={detailTz} onClose={() => setDetailId(null)} onChanged={() => void load()} />}
+      {alertModal}
+    </div>
+  );
+};

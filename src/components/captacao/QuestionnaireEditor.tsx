@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useDirtyReport } from "./useDirtyReport";
 import { AlertTriangle, ArrowDown, ArrowUp, Ban, CheckCircle2, FileEdit, Pencil, Plus, Save, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,13 +29,15 @@ interface QuestionnaireEditorProps {
   onEditAgenda?: () => void;
   /** Depois de publicar (a agenda passa a ter questionário publicado). */
   onPublished?: () => void;
+  /** Avisa o pai quando o rascunho local tem alterações não salvas. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /**
  * Triagem versionada: edita-se o rascunho; "Publicar" o transforma em nova versão imutável usada pelos
  * novos agendamentos. As regras de inelegibilidade nunca são expostas ao público.
  */
-export const QuestionnaireEditor: React.FC<QuestionnaireEditorProps> = ({ agendaId, healthConsentMissing = false, onEditAgenda, onPublished }) => {
+export const QuestionnaireEditor: React.FC<QuestionnaireEditorProps> = ({ agendaId, healthConsentMissing = false, onEditAgenda, onPublished, onDirtyChange }) => {
   const [state, setState] = useState<QuestionnaireState | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -46,6 +49,7 @@ export const QuestionnaireEditor: React.FC<QuestionnaireEditorProps> = ({ agenda
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<"save" | "publish" | null>(null);
   const { showAlert, confirm, alertModal } = useAlert();
+  useDirtyReport(dirty, onDirtyChange);
 
   const applyState = useCallback((s: QuestionnaireState) => {
     setState(s);

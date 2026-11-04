@@ -1,10 +1,13 @@
 import { Link, useLocation } from 'react-router'
-import { Menu, X, MonitorUp, LayoutDashboard, QrCode, Zap, LogOut, Home } from 'lucide-react'
+import { Menu, X, MonitorUp, LayoutDashboard, QrCode, Zap, LogOut, Home, CalendarCheck } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { syncPermissions } from '@/utils/authPermissions'
 import { readKey } from '@/utils/storage'
+import {
+  CAPTACAO_ATTENDANCE_PATH, CAPTACAO_MANAGEMENT_PATH, captacaoAccess, hasRoutePermission, normalizePermissionList, normalizeRoute,
+} from '@/utils/routePermissions'
 import { logoutRedirect } from '@/utils/authHelpers'
 import sgaLogo from '@/asssets/logos/logo-sga.png'
 
@@ -12,46 +15,27 @@ type NavLinkItem = {
   to: string
   label: string
   icon: typeof Home
-}
-
-function normalizeRoute(route: string) {
-  const normalized = route.trim().toLowerCase();
-  if (!normalized || normalized === '/') return '/';
-  return normalized.replace(/\/+$/, '');
-}
-
-function routeMatchesPermission(route: string, permission: string) {
-  const normalizedRoute = normalizeRoute(route);
-  const normalizedPermission = normalizeRoute(permission);
-
-  if (normalizedRoute === '/') return true;
-  return normalizedPermission === normalizedRoute || normalizedPermission.startsWith(`${normalizedRoute}/`);
-}
-
-function normalizePermissionList(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-
-  return value
-    .map((item) => {
-      if (typeof item === 'string') return item;
-
-      if (item && typeof item === 'object') {
-        const candidate = (item as { path?: unknown; link?: unknown }).path ?? (item as { link?: unknown }).link;
-        if (typeof candidate === 'string') {
-          return candidate;
-        }
-      }
-
-      return null;
-    })
-    .filter((item): item is string => Boolean(item))
-    .map(normalizeRoute);
+  /** Rota usada na checagem de permissão do item (padrão: `to`). */
+  access?: string
+  /** Subitens, exibidos quando a rota ativa começa por `to`. */
+  children?: { to: string; label: string; access: string }[]
 }
 
 const navLinks: NavLinkItem[] = [
   // { to: '/', label: 'Início', icon: Home },
   { to: '/admin', label: 'Administração', icon: LayoutDashboard },
   { to: '/quick-access', label: 'Acesso Rápido', icon: Zap },
+  {
+    to: '/captacao',
+    label: 'Captação',
+    icon: CalendarCheck,
+    // Aparece para atendimento e gestão; os subitens filtram por nível.
+    access: CAPTACAO_ATTENDANCE_PATH,
+    children: [
+      { to: '/captacao/agendas', label: 'Criar agendamento', access: CAPTACAO_MANAGEMENT_PATH },
+      { to: CAPTACAO_ATTENDANCE_PATH, label: 'Agendados do dia', access: CAPTACAO_ATTENDANCE_PATH },
+    ],
+  },
   { to: '/operator', label: 'Painel do Operador', icon: MonitorUp },
   { to: '/totem-selection', label: 'Totem', icon: QrCode },
 ]
@@ -107,7 +91,7 @@ export function Navbar() {
       const route = normalizeRoute(link.to)
       if (route === '/') return true
 
-      return permissions.some((permission) => routeMatchesPermission(route, permission))
+      return hasRoutePermission(link.access ?? route, permissions)
     })
   }, [permissions, permissionsLoaded])
 
@@ -115,6 +99,38 @@ export function Navbar() {
     if (path === '/') return location.pathname === '/'
     return location.pathname.startsWith(path)
   }
+
+  const canSee = (access: string) => hasRoutePermission(access, permissions)
+  /** Quem só tem atendimento entra na Captação direto em "Agendados do dia". */
+  const hrefOf = (link: NavLinkItem) =>
+    link.to === CAPTACAO_MANAGEMENT_PATH && !captacaoAccess(permissions).management ? CAPTACAO_ATTENDANCE_PATH : link.to
+
+  const isExpanded = (link: NavLinkItem) => !!link.children && isActive(link.to)
+
+  /** Subitens do módulo ativo (desktop e drawer), com `aria-current="page"` no atual. */
+  const renderChildren = (link: NavLinkItem, onNavigate?: () => void) =>
+    isExpanded(link) && (
+      <ul aria-label={`Subitens de ${link.label}`} className="mt-1 ml-5 space-y-1 border-l border-slate-200 pl-3">
+        {link.children!.filter((child) => canSee(child.access)).map((child) => {
+          const current = location.pathname.startsWith(child.to)
+          return (
+            <li key={child.to}>
+              <Link
+                to={child.to}
+                onClick={onNavigate}
+                aria-current={current ? 'page' : undefined}
+                className={cn(
+                  'flex min-h-[44px] items-center rounded-lg px-3 text-sm transition-colors',
+                  current ? 'bg-emerald-50 font-bold text-emerald-700' : 'font-medium text-slate-600 hover:bg-slate-100/60 hover:text-emerald-700',
+                )}
+              >
+                {child.label}
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    )
 
   const handleLogout = () => {
     void logoutRedirect();
@@ -148,9 +164,9 @@ export function Navbar() {
               const Icon = link.icon;
               const active = isActive(link.to);
               return (
+                <div key={link.to}>
                 <Link
-                  key={link.to}
-                  to={link.to}
+                  to={hrefOf(link)}
                   className={cn(
                     "group flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-all duration-300",
                     active
@@ -166,6 +182,8 @@ export function Navbar() {
                   />
                   {link.label}
                 </Link>
+                {renderChildren(link)}
+                </div>
               );
             })}
           </div>
@@ -228,9 +246,9 @@ export function Navbar() {
                 const Icon = link.icon;
                 const active = isActive(link.to);
                 return (
+                  <div key={link.to}>
                   <Link
-                    key={link.to}
-                    to={link.to}
+                    to={hrefOf(link)}
                     onClick={() => setMobileMenuOpen(false)}
                     className={cn(
                       "flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-all",
@@ -242,6 +260,8 @@ export function Navbar() {
                     <Icon className="h-5 w-5" />
                     {link.label}
                   </Link>
+                  {renderChildren(link, () => setMobileMenuOpen(false))}
+                  </div>
                 );
               })}
             </div>

@@ -19,39 +19,11 @@ import { restoreSession, getSaLoginUrl } from '@/utils/authHelpers';
 import { syncPermissions } from '@/utils/authPermissions';
 import { useSessionManager } from '@/shared/composables/useSessionManager';
 import { readKey } from '@/utils/storage';
+import { CAPTACAO_ATTENDANCE_PATH, CAPTACAO_MANAGEMENT_PATH, captacaoAccess, hasRoutePermission } from '@/utils/routePermissions';
 import { Navigate, useLocation } from 'react-router';
-
-function normalizeRoute(route: string) {
-  const normalized = route.trim().toLowerCase();
-  if (!normalized || normalized === '/') return '/';
-  return normalized.replace(/\/+$/, '');
-}
-
-function routeMatchesPermission(route: string, permission: string) {
-  const normalizedRoute = normalizeRoute(route);
-  const normalizedPermission = normalizeRoute(permission);
-
-  if (normalizedRoute === '/') return true;
-  return normalizedPermission === normalizedRoute || normalizedPermission.startsWith(`${normalizedRoute}/`);
-}
-
-function hasRoutePermission(pathname: string) {
-  const permissions = readKey('_nav_m');
-  if (!Array.isArray(permissions) || permissions.length === 0) {
-    return false;
-  }
-
-  const pathnamesToCheck = [pathname];
-  if (pathname === '/operator') pathnamesToCheck.push('/operador');
-  if (pathname === '/admin') pathnamesToCheck.push('/administrador');
-  if (pathname === '/workflows') pathnamesToCheck.push('/fluxos');
-  if (pathname === '/quick-access') pathnamesToCheck.push('/acesso-rapido');
-
-  return permissions.some((permission) =>
-    typeof permission === 'string' &&
-    pathnamesToCheck.some(p => routeMatchesPermission(p, permission))
-  );
-}
+import CaptacaoAgendasPage from "@/pages/CaptacaoAgendas";
+import CaptacaoWizardPage from "@/pages/CaptacaoWizard";
+import CaptacaoHojePage from "@/pages/CaptacaoHoje";
 
 function ProtectedRoute({ children, requiredPath }: { children: ReactNode; requiredPath: string }) {
   const location = useLocation();
@@ -69,6 +41,12 @@ function ProtectedRoute({ children, requiredPath }: { children: ReactNode; requi
   }
 
   return <>{children}</>;
+}
+
+/** /captacao: gestão vai para "Criar agendamento"; quem só tem atendimento vai direto para "Agendados do dia". */
+function CaptacaoIndexRedirect() {
+  const { management } = captacaoAccess();
+  return <Navigate to={management ? '/captacao/agendas' : CAPTACAO_ATTENDANCE_PATH} replace />;
 }
 
 function RootRedirect() {
@@ -158,6 +136,13 @@ export default function App() {
           <Route path="/admin" element={<ProtectedRoute requiredPath="/admin"><AdminPage /></ProtectedRoute>} />
           <Route path="/admin/totems" element={<TotemsListPage />} />
           <Route path="/workflows" element={<ProtectedRoute requiredPath="/workflows"><WorkflowManagerPage /></ProtectedRoute>} />
+          <Route path="/captacao" element={<ProtectedRoute requiredPath={CAPTACAO_ATTENDANCE_PATH}><CaptacaoIndexRedirect /></ProtectedRoute>} />
+          <Route path="/captacao/agendas" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoAgendasPage /></ProtectedRoute>} />
+          <Route path="/captacao/agendas/nova" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoWizardPage /></ProtectedRoute>} />
+          <Route path="/captacao/agendas/:id/editar" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoWizardPage /></ProtectedRoute>} />
+          <Route path="/captacao/agendas/:id/configurar" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoAgendasPage /></ProtectedRoute>} />
+          <Route path="/captacao/atendimento" element={<ProtectedRoute requiredPath={CAPTACAO_ATTENDANCE_PATH}><CaptacaoHojePage /></ProtectedRoute>} />
+          <Route path="/captacao/hoje" element={<Navigate to={CAPTACAO_ATTENDANCE_PATH} replace />} />
           <Route path="/ticket/:ticketId" element={<TicketViewPage />} />
         </Routes>
 

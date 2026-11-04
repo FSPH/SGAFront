@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
+import { makeAgenda } from "./testFixtures";
 import {
-  appointmentActions, draftToInput, emptyRuleRow, findOverlaps, keyFromText, maskCpf, moveItem, parseRuleValue, personSearchError,
+  FIELD_ORDER, WIZARD_STEP_FIELDS, ageSummary, agePolicyOf, appointmentActions, draftToInput, formatTime, pickStepErrors, stepOfField, toForm, toPayload, todayKey, validateAgendaForm,
+  emptyRuleRow, findOverlaps, keyFromText, maskCpf, moveItem, parseRuleValue, personSearchError,
   questionnaireToDraft, slugify, toPersonSearchInput, validateBlockRow, validateQuestionnaire, validateRuleRow, type QuestionDraft, type RuleDraft,
 } from "./captacaoLogic";
 
@@ -123,5 +125,48 @@ describe("captacaoLogic", () => {
     expect(personSearchError("email", " maria@example.com ")).toBeNull();
     expect(toPersonSearchInput("cpf", "529.982.247-25")).toEqual({ cpf: "52998224725" });
     expect(toPersonSearchInput("email", " Maria@Example.com ")).toEqual({ email: "maria@example.com" });
+  });
+
+  describe("formulário da agenda", () => {
+    const agenda = makeAgenda({ status: "DRAFT" });
+
+    it("toForm/toPayload fazem o round-trip e omitem campos do doador não pedidos", () => {
+      const payload = toPayload(toForm(agenda));
+      expect(payload).toMatchObject({ name: "Doação Centro", slug: "doacao-centro", unitId: 1, serviceId: 10, requiredFields: { phone: "REQUIRED" } });
+      expect(payload.requiredFields).not.toHaveProperty("cpf");
+      expect(toForm(null, 3).unitId).toBe("3");
+    });
+
+    it("com política de idade a data de nascimento vira obrigatória", () => {
+      const f = { ...toForm(agenda), minAge: "18" };
+      expect(toPayload(f).requiredFields.birthDate).toBe("REQUIRED");
+      expect(ageSummary(agePolicyOf(f))).toMatch(/18 anos ou mais/);
+      expect(ageSummary(agePolicyOf(toForm(agenda)))).toBe("Sem checagem de idade.");
+    });
+
+    it("valida campos e as regras de ACTIVE", () => {
+      const f = { ...toForm(agenda), name: "", slotIntervalMinutes: "2", minAge: "30", maxAge: "20" };
+      expect(Object.keys(validateAgendaForm(f, null))).toEqual(expect.arrayContaining(["name", "slotIntervalMinutes", "maxAge"]));
+      const active = validateAgendaForm({ ...toForm(makeAgenda({ privacyNotice: "curto" })), status: "ACTIVE" }, 5);
+      expect(active).toHaveProperty("privacyNotice");
+      expect(active).toHaveProperty("healthConsentText");
+    });
+
+    it("mapeia campo -> etapa e filtra erros da etapa; todo campo de etapa está em FIELD_ORDER", () => {
+      expect(stepOfField("slug")).toBe(0);
+      expect(stepOfField("maxAdvanceDays")).toBe(1);
+      expect(stepOfField("requiredFields.cpf")).toBe(4);
+      expect(stepOfField("privacyNotice")).toBe(5);
+      expect(stepOfField("nada")).toBeUndefined();
+      expect(pickStepErrors({ name: "x", slotCapacity: "y" }, 0)).toEqual({ name: "x" });
+      for (const fields of Object.values(WIZARD_STEP_FIELDS)) for (const k of fields) expect(FIELD_ORDER).toContain(k);
+    });
+  });
+
+  it("todayKey/formatTime usam o fuso informado", () => {
+    const now = new Date("2026-11-03T01:30:00Z");
+    expect(todayKey(now, "America/Sao_Paulo")).toBe("2026-11-02");
+    expect(todayKey(now, "UTC")).toBe("2026-11-03");
+    expect(formatTime("2026-11-03T12:30:00Z", "America/Sao_Paulo")).toBe("09:30");
   });
 });

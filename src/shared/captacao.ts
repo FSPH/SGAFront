@@ -58,8 +58,6 @@ export const LIMITS = {
   privacyNoticeMin: 200,
   /** Máximo dos textos de consentimento de saúde / autorização do responsável. */
   consentTextMax: 5000,
-  /** Máximo da mensagem exibida ao doador inelegível na triagem. */
-  ineligibleMessageMax: 500,
   /** Máximo de agendamentos devolvidos na busca por titular. */
   personSearchMax: 100,
   /** Faixa etária configurável por agenda. */
@@ -203,7 +201,6 @@ export const AgendaSchema = z.object({
   acceptsMinors: z.boolean().default(false),
   healthConsentText: z.string().nullable().default(null),
   guardianConsentText: z.string().nullable().default(null),
-  ineligibleMessage: z.string().nullable().default(null),
   /** Opcional: por que o back tira a agenda ACTIVE do ar (códigos). Ausente = o front deriva. */
   offlineReasons: z.array(z.string()).optional(),
   publishedQuestionnaireId: z.number().nullable(),
@@ -309,6 +306,26 @@ export const AppointmentPageSchema = z.object({
   limit: z.number(),
 });
 export type AppointmentPage = z.infer<typeof AppointmentPageSchema>;
+
+/**
+ * Item de GET /agendamentos ("Agendados do dia"): a listagem por agenda SEM e-mail/telefone (o atendimento não os vê)
+ * + a identificação da agenda e o fuso dela (o horário se exibe no fuso da agenda).
+ */
+export const AdminDayAppointmentItemSchema = AppointmentListItemSchema.omit({ donorEmail: true, donorPhone: true }).extend({
+  agendaName: z.string(),
+  agendaTimezone: z.string(),
+  unitId: z.number(),
+  serviceId: z.number(),
+});
+export type AdminDayAppointmentItem = z.infer<typeof AdminDayAppointmentItemSchema>;
+
+export const AdminDayAppointmentPageSchema = z.object({
+  items: z.array(AdminDayAppointmentItemSchema),
+  total: z.number(),
+  page: z.number(),
+  limit: z.number(),
+});
+export type AdminDayAppointmentPage = z.infer<typeof AdminDayAppointmentPageSchema>;
 
 export const AppointmentEmailSchema = z.object({
   id: z.number(),
@@ -476,7 +493,6 @@ export interface AgendaInput {
   acceptsMinors: boolean;
   healthConsentText: string | null;
   guardianConsentText: string | null;
-  ineligibleMessage: string | null;
 }
 
 /** Corpo de POST /agendamentos/busca: exatamente um dos dois (no corpo, nunca na URL). */

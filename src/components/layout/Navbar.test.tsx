@@ -1,0 +1,108 @@
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+
+const nav = vi.hoisted(() => ({ perms: [] as unknown[], cached: true, sync: undefined as undefined | (() => Promise<unknown>) }));
+vi.mock("@/utils/storage", () => ({ readKey: vi.fn(() => (nav.cached ? nav.perms : [])) }));
+vi.mock("@/utils/authPermissions", () => ({ syncPermissions: vi.fn(() => (nav.sync ? nav.sync() : Promise.resolve(nav.perms))) }));
+const logout = vi.hoisted(() => vi.fn());
+vi.mock("@/utils/authHelpers", () => ({ logoutRedirect: logout }));
+vi.mock("@/asssets/logos/logo-sga.png", () => ({ default: "logo.png" }));
+
+import { Navbar } from "./Navbar";
+
+beforeEach(() => { nav.cached = true; nav.sync = undefined; });
+afterEach(() => { cleanup(); nav.perms = []; vi.clearAllMocks(); });
+
+const renderAt = (path: string, perms: unknown[]) => {
+  nav.perms = perms;
+  return render(<MemoryRouter initialEntries={[path]}><Navbar /></MemoryRouter>);
+};
+
+const openDrawer = () => fireEvent.click(document.querySelector("nav button") as HTMLElement);
+
+describe("Navbar - Captação por nível", () => {
+  it("gestão vê os dois subitens e marca o atual com aria-current", () => {
+    renderAt("/captacao/atendimento", ["/captacao"]);
+    expect(screen.getByRole("link", { name: "Captação" })).toHaveAttribute("href", "/captacao");
+    expect(screen.getByRole("link", { name: "Criar agendamento" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: "Agendados do dia" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("link", { name: "Administração" })).not.toBeInTheDocument();
+  });
+
+  it("atendimento só vê Agendados do dia e o item aponta direto para o atendimento", () => {
+    renderAt("/captacao/atendimento", ["/captacao/atendimento"]);
+    expect(screen.getByRole("link", { name: "Captação" })).toHaveAttribute("href", "/captacao/atendimento");
+    expect(screen.getByRole("link", { name: "Agendados do dia" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Criar agendamento" })).not.toBeInTheDocument();
+  });
+
+  it("aliases /capitacao e /administrador dão gestão; /capitacao/atendimento dá atendimento; sem permissão não vê", () => {
+    renderAt("/captacao/agendas", ["/capitacao"]);
+    expect(screen.getByRole("link", { name: "Criar agendamento" })).toBeInTheDocument();
+    cleanup();
+    renderAt("/captacao/agendas", ["/administrador"]);
+    expect(screen.getByRole("link", { name: "Criar agendamento" })).toBeInTheDocument();
+    cleanup();
+    renderAt("/captacao/atendimento", ["/capitacao/atendimento"]);
+    expect(screen.queryByRole("link", { name: "Criar agendamento" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Agendados do dia" })).toBeInTheDocument();
+    cleanup();
+    renderAt("/captacao", ["/operator"]);
+    expect(screen.queryByRole("link", { name: "Captação" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Painel do Operador" })).toBeInTheDocument();
+  });
+
+  it("recolhe os subitens fora do módulo", () => {
+    renderAt("/admin", ["/captacao", "/admin"]);
+    expect(screen.getByRole("link", { name: "Captação" })).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Subitens de Captação" })).not.toBeInTheDocument();
+  });
+
+  it("menu mobile: abre, expande os subitens, fecha ao navegar e fecha pelo overlay/botão", () => {
+    renderAt("/captacao/agendas", ["/captacao"]);
+    openDrawer();
+    expect(screen.getAllByRole("list", { name: "Subitens de Captação" })).toHaveLength(2);
+    expect(screen.getByText("Menu")).toBeInTheDocument();
+    const links = screen.getAllByRole("link", { name: "Agendados do dia" });
+    fireEvent.click(links[links.length - 1]);
+    expect(screen.getAllByRole("list", { name: "Subitens de Captação" })).toHaveLength(1);
+    expect(screen.queryByText("Menu")).not.toBeInTheDocument();
+
+    openDrawer();
+    fireEvent.click(screen.getByText("Menu").closest(".fixed.inset-0") as HTMLElement);
+    expect(screen.queryByText("Menu")).not.toBeInTheDocument();
+    openDrawer();
+    openDrawer();
+    expect(screen.queryByText("Menu")).not.toBeInTheDocument();
+  });
+
+  it("sair do sistema chama o logout (desktop e drawer)", () => {
+    renderAt("/captacao/agendas", ["/captacao"]);
+    fireEvent.click(screen.getByRole("button", { name: /Sair do Sistema/ }));
+    openDrawer();
+    fireEvent.click(screen.getAllByRole("button", { name: /Sair do Sistema/ })[1]);
+    expect(logout).toHaveBeenCalledTimes(2);
+  });
+
+  it("sem permissões em cache sincroniza com o barramento; falha só avisa e não quebra", async () => {
+    nav.cached = false;
+    nav.sync = async () => ["/captacao"];
+    renderAt("/captacao/agendas", ["/captacao"]);
+    expect(await screen.findByRole("link", { name: "Captação" })).toBeInTheDocument();
+    cleanup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    nav.sync = async () => { throw new Error("offline"); };
+    renderAt("/captacao/agendas", []);
+    await waitFor(() => expect(warn).toHaveBeenCalled());
+    expect(screen.queryByRole("link", { name: "Captação" })).not.toBeInTheDocument();
+    warn.mockRestore();
+  });
+
+  it("com permissões ainda não carregadas não mostra itens protegidos", () => {
+    nav.cached = false;
+    nav.sync = () => new Promise(() => {});
+    renderAt("/", ["/captacao"]);
+    expect(screen.queryByRole("link", { name: "Captação" })).not.toBeInTheDocument();
+  });
+});

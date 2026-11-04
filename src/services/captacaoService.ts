@@ -1,8 +1,8 @@
 import { apiClient } from "@/lib/apiClient";
 import {
-  AgendaSchema, AgendaPreviewSchema, QuestionnaireStateSchema, QuestionarioSchema, AppointmentPageSchema, AppointmentDetailSchema,
+  AgendaSchema, AgendaPreviewSchema, QuestionnaireStateSchema, QuestionarioSchema, AppointmentPageSchema, AppointmentDetailSchema, AdminDayAppointmentPageSchema,
   type Agenda, type AgendaInput, type AgendaPreview, type AgendaRegraInput, type BloqueioInput, type QuestionnaireState,
-  type Questionario, type QuestionarioInput, type AppointmentPage, type AppointmentDetail, type AppointmentStatus,
+  type Questionario, type QuestionarioInput, type AppointmentPage, type AdminDayAppointmentPage, type AppointmentDetail, type AppointmentStatus,
   type AttendanceStatus, type AgendaStatus, type PersonSearchInput, type PersonSearchResult, type SameIpCancelResult,
   PersonSearchResultSchema, SameIpCancelSchema,
 } from "@/shared/captacao";
@@ -49,6 +49,16 @@ export interface AppointmentFilters {
   limit?: number;
 }
 
+/** Filtros de "Agendados do dia" (`date` omitido = hoje em America/Sao_Paulo, decidido pelo back). */
+export interface DayAppointmentFilters {
+  date?: string;
+  unitId?: number;
+  serviceId?: number;
+  status?: AppointmentStatus;
+  page?: number;
+  limit?: number;
+}
+
 export const captacaoService = {
   listAgendas: (filters: { unitId?: number; status?: AgendaStatus } = {}): Promise<Agenda[]> =>
     request(`/agendas${query({ unitId: filters.unitId, status: filters.status })}`, z.array(AgendaSchema)),
@@ -73,6 +83,12 @@ export const captacaoService = {
 
   listAppointments: (agendaId: number, filters: AppointmentFilters = {}): Promise<AppointmentPage> =>
     request(`/agendas/${agendaId}/agendamentos${query({ ...filters })}`, AppointmentPageSchema),
+  /** Agendamentos de todas as agendas num dia (sem dado de busca: nome/CPF/e-mail só vão no corpo, ver `searchDayAppointments`). */
+  listDayAppointments: (filters: DayAppointmentFilters = {}): Promise<AdminDayAppointmentPage> =>
+    request(`/agendamentos${query({ ...filters })}`, AdminDayAppointmentPageSchema),
+  /** Igual a `listDayAppointments` com busca por nome/CPF/e-mail em `q`, no CORPO (nunca na URL, que cai em log). */
+  searchDayAppointments: (q: string, filters: DayAppointmentFilters = {}): Promise<AdminDayAppointmentPage> =>
+    request("/agendamentos/dia/busca", AdminDayAppointmentPageSchema, json("POST", { ...filters, q })),
   getAppointment: (id: number): Promise<AppointmentDetail> => request(`/agendamentos/${id}`, AppointmentDetailSchema),
   cancelAppointment: (id: number) => request(`/agendamentos/${id}/cancelar`, CancelSchema, json("POST")),
   /** Abuso: cancela os ativos futuros da mesma agenda vindos da mesma rede deste agendamento (inclusive ele). */

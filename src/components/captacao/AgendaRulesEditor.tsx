@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { useDirtyReport } from "./useDirtyReport";
 import { AlertTriangle, CalendarDays, Plus, Repeat, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChartCard } from "@/components/analytics/ChartCard";
@@ -14,11 +15,15 @@ import { WeekdayPicker } from "./WeekdayPicker";
 interface AgendaRulesEditorProps {
   agenda: Agenda;
   onSaved: (agenda: Agenda) => void;
+  /** Avisa o pai quando há linhas não salvas. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /** Janelas de atendimento (semanais ou em datas específicas) com sobrescritas de vagas/intervalo. */
-export const AgendaRulesEditor: React.FC<AgendaRulesEditorProps> = ({ agenda, onSaved }) => {
+export const AgendaRulesEditor: React.FC<AgendaRulesEditorProps> = ({ agenda, onSaved, onDirtyChange }) => {
   const [rows, setRows] = useState<RuleRow[]>(() => (agenda.regras ?? []).map(regraToRow));
+  const [baseline, setBaseline] = useState(() => JSON.stringify((agenda.regras ?? []).map(regraToRow)));
+  useDirtyReport(JSON.stringify(rows) !== baseline, onDirtyChange);
   const [bulkDays, setBulkDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [bulkStart, setBulkStart] = useState("08:00");
   const [bulkEnd, setBulkEnd] = useState("12:00");
@@ -49,7 +54,9 @@ export const AgendaRulesEditor: React.FC<AgendaRulesEditorProps> = ({ agenda, on
     setServerErrors({});
     try {
       const updated = await captacaoService.replaceRegras(agenda.id, rows.map(rowToRegraInput));
-      setRows((updated.regras ?? []).map(regraToRow));
+      const saved = (updated.regras ?? []).map(regraToRow);
+      setRows(saved);
+      setBaseline(JSON.stringify(saved));
       onSaved(updated);
       showAlert({ title: "Horários salvos", description: "As janelas de atendimento foram atualizadas.", type: "success" });
     } catch (e) {

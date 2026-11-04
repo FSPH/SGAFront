@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { useDirtyReport } from "./useDirtyReport";
 import { CalendarX, Plus, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,13 +13,17 @@ import { errorCls, fieldCls, smallLabelCls } from "./fieldStyles";
 interface BlockedDatesEditorProps {
   agenda: Agenda;
   onSaved: (agenda: Agenda) => void;
+  /** Avisa o pai quando há linhas não salvas. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 const emptyBlock = (): BlockRow => ({ date: "", allDay: true, startTime: "", endTime: "", reason: "" });
 
 /** Feriados, folgas e manutenções: o dia inteiro ou só um intervalo deixa de oferecer horários. */
-export const BlockedDatesEditor: React.FC<BlockedDatesEditorProps> = ({ agenda, onSaved }) => {
+export const BlockedDatesEditor: React.FC<BlockedDatesEditorProps> = ({ agenda, onSaved, onDirtyChange }) => {
   const [rows, setRows] = useState<BlockRow[]>(() => (agenda.bloqueios ?? []).map(bloqueioToRow));
+  const [baseline, setBaseline] = useState(() => JSON.stringify((agenda.bloqueios ?? []).map(bloqueioToRow)));
+  useDirtyReport(JSON.stringify(rows) !== baseline, onDirtyChange);
   const [saving, setSaving] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const { showAlert, alertModal } = useAlert();
@@ -39,7 +44,9 @@ export const BlockedDatesEditor: React.FC<BlockedDatesEditorProps> = ({ agenda, 
     setServerErrors({});
     try {
       const updated = await captacaoService.replaceBloqueios(agenda.id, rows.map(rowToBloqueioInput));
-      setRows((updated.bloqueios ?? []).map(bloqueioToRow));
+      const saved = (updated.bloqueios ?? []).map(bloqueioToRow);
+      setRows(saved);
+      setBaseline(JSON.stringify(saved));
       onSaved(updated);
       showAlert({ title: "Bloqueios salvos", description: "As datas bloqueadas foram atualizadas.", type: "success" });
     } catch (e) {

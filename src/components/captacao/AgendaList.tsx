@@ -1,54 +1,34 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import {
-  AlertTriangle, ArrowLeft, CalendarCheck, CheckCircle2, ClipboardList, Clock, Eye, FileQuestion, Pencil, Plus, Search, Settings2, Trash2, Users, CalendarX, WifiOff,
+  ArrowRight, CalendarCheck, CheckCircle2, Clock, FileQuestion, Pencil, Plus, Search, Settings2, Trash2, WifiOff,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AsyncBlock } from "@/components/analytics/AsyncBlock";
 import { useAlert } from "@/hooks/useAlert";
 import type { Service, Unit } from "@/services/adminService";
 import { captacaoService } from "@/services/captacaoService";
-import { AGENDA_STATUS_LABEL, AGENDA_STATUSES, agendaOfflineReasons, hasText, type Agenda, type AgendaStatus } from "@/shared/captacao";
-import { AgendaFormDialog } from "./AgendaFormDialog";
-import { AgendaPreview } from "./AgendaPreview";
-import { AgendaRulesEditor } from "./AgendaRulesEditor";
-import { AppointmentsPanel } from "./AppointmentsPanel";
-import { BlockedDatesEditor } from "./BlockedDatesEditor";
+import { AGENDA_STATUS_LABEL, AGENDA_STATUSES, agendaOfflineReasons, type Agenda, type AgendaStatus } from "@/shared/captacao";
+import { AgendaStatusBadge, badge } from "./AgendaStatusBadge";
 import { PersonSearchDialog } from "./PersonSearchDialog";
-import { QuestionnaireEditor } from "./QuestionnaireEditor";
 import { errorMessage } from "./captacaoLogic";
 import { fieldCls, smallLabelCls } from "./fieldStyles";
 
-interface AdminCaptacaoProps {
+interface AgendaListProps {
   units: Unit[];
   services: Service[];
 }
 
-const STATUS_STYLE: Record<AgendaStatus, string> = {
-  ACTIVE: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  DRAFT: "bg-amber-50 text-amber-900 border-amber-300",
-  INACTIVE: "bg-slate-100 text-slate-700 border-slate-200",
-};
-
-const badge = "inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider border";
-
-const AgendaStatusBadge: React.FC<{ status: AgendaStatus }> = ({ status }) => (
-  <span className={`${badge} ${STATUS_STYLE[status]}`}>{AGENDA_STATUS_LABEL[status]}</span>
-);
-
-/** Aba "Captação" do /admin: agendas de agendamento de doadores e sua configuração. */
-export const AdminCaptacao: React.FC<AdminCaptacaoProps> = ({ units, services }) => {
+/** "Criar agendamento": agendas de agendamento de doadores; criar/retomar (wizard), configurar e excluir. */
+export const AgendaList: React.FC<AgendaListProps> = ({ units, services }) => {
   const [agendas, setAgendas] = useState<Agenda[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [unitFilter, setUnitFilter] = useState("");
   const [serviceFilter, setServiceFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<AgendaStatus | "">("");
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<Agenda | null>(null);
-  const [managingId, setManagingId] = useState<number | null>(null);
-  const [managerReload, setManagerReload] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
+  const navigate = useNavigate();
   const { showAlert, confirm, alertModal } = useAlert();
 
   const load = useCallback(async () => {
@@ -75,24 +55,8 @@ export const AdminCaptacao: React.FC<AdminCaptacaoProps> = ({ units, services })
   const visible = agendas.filter((a) => !serviceFilter || a.serviceId === Number(serviceFilter));
   const hasFilters = !!(unitFilter || serviceFilter || statusFilter);
 
-  const openCreate = () => { setEditing(null); setFormOpen(true); };
-  const openEdit = (a: Agenda) => { setEditing(a); setFormOpen(true); };
-
-  const onSaved = (saved: Agenda, created: boolean) => {
-    setFormOpen(false);
-    setAgendas((list) => (created ? [saved, ...list] : list.map((a) => (a.id === saved.id ? { ...a, ...saved } : a))));
-    const versionChanged = !created && editing != null && editing.consentVersion !== saved.consentVersion;
-    showAlert({
-      title: created ? "Agenda criada" : "Agenda atualizada",
-      description: created
-        ? "Agora configure os horários e o questionário em \"Configurar\"."
-        : versionChanged
-          ? `As alterações foram salvas. A versão do consentimento passou de ${editing.consentVersion} para ${saved.consentVersion}.`
-          : "As alterações foram salvas.",
-      type: "success",
-    });
-    void load();
-  };
+  const openCreate = () => navigate("/captacao/agendas/nova");
+  const openEdit = (a: Agenda) => navigate(`/captacao/agendas/${a.id}/editar`);
 
   const remove = (a: Agenda) =>
     confirm("Excluir agenda?", `A agenda "${a.name}" e sua configuração serão removidas. Agendas com agendamentos não podem ser excluídas; inative-as.`, async () => {
@@ -104,24 +68,6 @@ export const AdminCaptacao: React.FC<AdminCaptacaoProps> = ({ units, services })
         showAlert({ title: "Não foi possível excluir", description: errorMessage(e), type: "error" });
       }
     });
-
-  if (managingId != null) {
-    return (
-      <>
-        <AgendaManager
-          agendaId={managingId}
-          reloadToken={managerReload}
-          unitName={unitName}
-          serviceName={serviceName}
-          onBack={() => { setManagingId(null); void load(); }}
-          onEdit={openEdit}
-        />
-        <AgendaFormDialog open={formOpen} agenda={editing} units={units} services={services} onClose={() => setFormOpen(false)}
-          onSaved={(saved, created) => { onSaved(saved, created); setManagerReload((n) => n + 1); }} />
-        {alertModal}
-      </>
-    );
-  }
 
   return (
     <div className="space-y-6">
@@ -220,7 +166,13 @@ export const AdminCaptacao: React.FC<AdminCaptacaoProps> = ({ units, services })
                   </p>
                 </div>
                 <div className="flex items-center justify-end gap-1.5 pt-3 border-t border-slate-100/80 flex-wrap">
-                  <Button type="button" size="sm" onClick={() => setManagingId(a.id)} aria-label={`Configurar agenda ${a.name}`}>
+                  {a.status === "DRAFT" && (
+                    <Button type="button" size="sm" variant="outline" className="border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                      onClick={() => openEdit(a)} aria-label={`Continuar configuração da agenda ${a.name}`}>
+                      <ArrowRight aria-hidden="true" /> Continuar configuração
+                    </Button>
+                  )}
+                  <Button type="button" size="sm" onClick={() => navigate(`/captacao/agendas/${a.id}/configurar`)} aria-label={`Configurar agenda ${a.name}`}>
                     <Settings2 aria-hidden="true" /> Configurar
                   </Button>
                   <Button type="button" variant="outline" size="icon-sm" onClick={() => openEdit(a)} aria-label={`Editar agenda ${a.name}`} title="Editar">
@@ -236,111 +188,9 @@ export const AdminCaptacao: React.FC<AdminCaptacaoProps> = ({ units, services })
         )}
       </AsyncBlock>
 
-      <AgendaFormDialog open={formOpen} agenda={editing} units={units} services={services}
-        defaultUnitId={unitFilter ? Number(unitFilter) : undefined} onClose={() => setFormOpen(false)} onSaved={onSaved} />
       <PersonSearchDialog open={searchOpen} agendas={agendas} onClose={() => setSearchOpen(false)} />
       {alertModal}
     </div>
   );
 };
 
-// ─── Configuração de uma agenda ─────────────────────────────────────────────
-
-interface AgendaManagerProps {
-  agendaId: number;
-  /** Muda quando os dados gerais são editados fora do gerenciador (Dialog), para recarregar. */
-  reloadToken: number;
-  unitName: (id: number) => string;
-  serviceName: (id: number) => string;
-  onBack: () => void;
-  onEdit: (agenda: Agenda) => void;
-}
-
-const tabCls = "data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-4 py-2.5 rounded-lg flex-shrink-0 font-bold text-slate-600";
-
-const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, reloadToken, unitName, serviceName, onBack, onEdit }) => {
-  const [agenda, setAgenda] = useState<Agenda | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  /** Incrementa a cada salvamento, para a pré-visualização recarregar. */
-  const [revision, setRevision] = useState(0);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setAgenda(await captacaoService.getAgenda(agendaId));
-    } catch (e) {
-      setError(errorMessage(e, "Não foi possível carregar a agenda."));
-    } finally {
-      setLoading(false);
-    }
-  }, [agendaId]);
-
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- busca ao montar/trocar filtro (padrão do projeto)
-  useEffect(() => { void load(); }, [load, reloadToken]);
-
-  const onSaved = (a: Agenda) => { setAgenda(a); setRevision((r) => r + 1); };
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" onClick={onBack}>
-            <ArrowLeft aria-hidden="true" /> Agendas
-          </Button>
-          {agenda && (
-            <div className="min-w-0">
-              <h3 className="text-lg font-black text-slate-800 tracking-tight flex flex-wrap items-center gap-2">
-                <span className="break-words">{agenda.name}</span> <AgendaStatusBadge status={agenda.status} />
-              </h3>
-              <p className="text-xs text-slate-600">{unitName(agenda.unitId)} · {serviceName(agenda.serviceId)} · /{agenda.slug}</p>
-            </div>
-          )}
-        </div>
-        {agenda && (
-          <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" onClick={() => onEdit(agenda)}>
-            <Pencil aria-hidden="true" /> Editar dados gerais
-          </Button>
-        )}
-      </div>
-
-      {agenda && agendaOfflineReasons(agenda).length > 0 && (
-        <div role="alert" className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          <p className="flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-            <span>
-              Esta agenda está ativa, mas <strong>fora do ar no site</strong>: falta {agendaOfflineReasons(agenda).join(", ")}.
-              Preencha em &quot;Editar dados gerais&quot;.
-            </span>
-          </p>
-          <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9 shrink-0 bg-white" onClick={() => onEdit(agenda)}>
-            <Pencil aria-hidden="true" /> Corrigir agora
-          </Button>
-        </div>
-      )}
-
-      <AsyncBlock loading={loading && !agenda} error={error} onRetry={load} skeletonClassName="h-64">
-        {agenda && (
-          <Tabs defaultValue="rules" className="space-y-4">
-            <TabsList className="w-full bg-white/70 backdrop-blur-md border border-slate-200/50 rounded-xl p-1 h-auto flex flex-nowrap overflow-x-auto justify-start gap-1 custom-scrollbar">
-              <TabsTrigger value="rules" className={tabCls}><Clock className="w-4 h-4 mr-1.5" aria-hidden="true" />Horários</TabsTrigger>
-              <TabsTrigger value="blocks" className={tabCls}><CalendarX className="w-4 h-4 mr-1.5" aria-hidden="true" />Bloqueios</TabsTrigger>
-              <TabsTrigger value="questionnaire" className={tabCls}><ClipboardList className="w-4 h-4 mr-1.5" aria-hidden="true" />Questionário</TabsTrigger>
-              <TabsTrigger value="preview" className={tabCls}><Eye className="w-4 h-4 mr-1.5" aria-hidden="true" />Pré-visualização</TabsTrigger>
-              <TabsTrigger value="appointments" className={tabCls}><Users className="w-4 h-4 mr-1.5" aria-hidden="true" />Agendamentos</TabsTrigger>
-            </TabsList>
-            {/* Editores com rascunho local ficam montados (só ocultos) para não perder alterações ao trocar de aba. */}
-            <TabsContent value="rules" forceMount className="data-[state=inactive]:hidden"><AgendaRulesEditor key={agenda.id} agenda={agenda} onSaved={onSaved} /></TabsContent>
-            <TabsContent value="blocks" forceMount className="data-[state=inactive]:hidden"><BlockedDatesEditor key={agenda.id} agenda={agenda} onSaved={onSaved} /></TabsContent>
-            <TabsContent value="questionnaire" forceMount className="data-[state=inactive]:hidden"><QuestionnaireEditor agendaId={agenda.id}
-              healthConsentMissing={agenda.status === "ACTIVE" && !hasText(agenda.healthConsentText)}
-              onEditAgenda={() => onEdit(agenda)} onPublished={() => void load()} /></TabsContent>
-            <TabsContent value="preview"><AgendaPreview agendaId={agenda.id} version={`${revision}-${reloadToken}`} /></TabsContent>
-            <TabsContent value="appointments"><AppointmentsPanel agendaId={agenda.id} timezone={agenda.timezone} /></TabsContent>
-          </Tabs>
-        )}
-      </AsyncBlock>
-    </div>
-  );
-};

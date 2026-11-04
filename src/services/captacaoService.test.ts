@@ -91,4 +91,23 @@ describe("captacaoService", () => {
     vi.mocked(apiClient).mockResolvedValue({ id: "x" });
     await expect(captacaoService.getAgenda(7)).rejects.toThrow(/formato esperado/);
   });
+
+  it("Agendados do dia: GET sem busca na URL e POST com q no corpo", async () => {
+    const item = {
+      id: 1, agendaId: 7, slotStart: "2026-11-03T12:00:00Z", slotDate: "2026-11-03", status: "AGENDADO", donorName: "Ana",
+      donorCpf: null, createdAt: "2026-11-01T10:00:00Z", cancelledAt: null, anonymized: false, agendaName: "A", agendaTimezone: "America/Sao_Paulo", unitId: 1, serviceId: 2,
+    };
+    // Mesmo que o servidor mande e-mail/telefone, o DTO do dia os descarta (atendimento não os vê).
+    vi.mocked(apiClient).mockResolvedValue({ items: [{ ...item, donorEmail: "a@b.com", donorPhone: "11999999999" }], total: 1, page: 1, limit: 20 });
+    const day = await captacaoService.listDayAppointments({ date: "2026-11-03", unitId: 1, page: 1 });
+    expect(day.items[0]).not.toHaveProperty("donorEmail");
+    expect(day.items[0]).not.toHaveProperty("donorPhone");
+    expect(day.items[0].agendaTimezone).toBe("America/Sao_Paulo");
+    await expect(captacaoService.listDayAppointments({ date: "2026-11-03", unitId: 1, page: 1 })).resolves.toMatchObject({ total: 1 });
+    expect(apiClient).toHaveBeenLastCalledWith("/api/admin/captacao/agendamentos?date=2026-11-03&unitId=1&page=1", undefined);
+    await captacaoService.searchDayAppointments("52998224725", { date: "2026-11-03" });
+    expect(apiClient).toHaveBeenLastCalledWith("/api/admin/captacao/agendamentos/dia/busca", {
+      method: "POST", body: JSON.stringify({ date: "2026-11-03", q: "52998224725" }),
+    });
+  });
 });

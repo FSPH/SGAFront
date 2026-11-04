@@ -60,6 +60,20 @@ export const StatusCell: React.FC<{ item: Pick<AppointmentListItem, "status" | "
   </div>
 );
 
+/** Doador (nome + e-mail) de uma linha de agendamento; anonimizado não mostra dado pessoal. Compartilhado com "Agendados do dia". */
+export const DonorCell: React.FC<{ item: Pick<AppointmentListItem, "anonymized" | "donorName"> & { donorEmail?: string | null } }> = ({ item }) =>
+  item.anonymized ? <span className="italic text-slate-600">Anonimizado</span> : (
+    <div className="min-w-0">
+      <p className="font-bold text-slate-800 truncate max-w-[220px]">{item.donorName ?? "—"}</p>
+      {item.donorEmail !== undefined && <p className="text-xs text-slate-600 truncate max-w-[220px]">{item.donorEmail ?? ""}</p>}
+    </div>
+  );
+
+/** CPF sempre mascarado na lista (o completo só no detalhe, com registro de acesso). */
+export const CpfText: React.FC<{ item: Pick<AppointmentListItem, "anonymized" | "donorCpf"> }> = ({ item }) => (
+  <>{item.anonymized ? "—" : maskCpf(item.donorCpf)}</>
+);
+
 /** Agendamentos da agenda: lista paginada, filtros e detalhe com ações (presença, cancelar, anonimizar, e-mails). */
 export const AppointmentsPanel: React.FC<AppointmentsPanelProps> = ({ agendaId, timezone }) => {
   const [from, setFrom] = useState("");
@@ -133,15 +147,8 @@ export const AppointmentsPanel: React.FC<AppointmentsPanelProps> = ({ agendaId, 
             {data?.items.map((a) => (
               <TableRow key={a.id}>
                 <TableCell className="tabular-nums">{formatDateTime(a.slotStart, timezone)}</TableCell>
-                <TableCell>
-                  {a.anonymized ? <span className="italic text-slate-600">Anonimizado</span> : (
-                    <div className="min-w-0">
-                      <p className="font-bold text-slate-800 truncate max-w-[220px]">{a.donorName ?? "—"}</p>
-                      <p className="text-xs text-slate-600 truncate max-w-[220px]">{a.donorEmail ?? ""}</p>
-                    </div>
-                  )}
-                </TableCell>
-                <TableCell className="font-mono text-xs">{a.anonymized ? "—" : maskCpf(a.donorCpf)}</TableCell>
+                <TableCell><DonorCell item={a} /></TableCell>
+                <TableCell className="font-mono text-xs"><CpfText item={a} /></TableCell>
                 <TableCell><StatusCell item={a} timezone={timezone} /></TableCell>
                 <TableCell className="text-right">
                   <Button type="button" variant="outline" size="sm" onClick={() => setDetailId(a.id)}
