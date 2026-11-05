@@ -1,17 +1,17 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("@/services/captacaoService", () => ({
   captacaoService: {
     createAgenda: vi.fn(), updateAgenda: vi.fn(), getAgenda: vi.fn(), replaceRegras: vi.fn(), replaceBloqueios: vi.fn(),
-    getQuestionnaire: vi.fn(), preview: vi.fn(),
+    getQuestionnaire: vi.fn(), preview: vi.fn(), getConsentConfig: vi.fn(),
   },
 }));
 
 import { captacaoService } from "@/services/captacaoService";
 import { ApiError } from "@/lib/apiClient";
 import { AgendaWizard } from "./AgendaWizard";
-import { makeAgenda, services, units } from "../testFixtures";
+import { makeAgenda, makeConsent, services, units } from "../testFixtures";
 
 // jsdom não implementa estes métodos de ponteiro/rolagem usados pelo Radix Select.
 Element.prototype.hasPointerCapture ??= () => false;
@@ -19,7 +19,7 @@ Element.prototype.setPointerCapture ??= () => {};
 Element.prototype.releasePointerCapture ??= () => {};
 Element.prototype.scrollIntoView ??= () => {};
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); sessionStorage.clear(); });
 
 const renderWizard = (initial = null as ReturnType<typeof makeAgenda> | null, onDone = vi.fn(), onCancel = vi.fn()) =>
   render(<AgendaWizard units={units} services={services} initialAgenda={initial} onDone={onDone} onCancel={onCancel} />);
@@ -49,9 +49,9 @@ describe("AgendaWizard", () => {
     await pick("Unidade *", "Hemocentro");
     await pick("Serviço da unidade *", "Coleta");
     advance();
-    expect(await screen.findByText(/Etapa 2 de 8/)).toBeInTheDocument();
+    expect(await screen.findByText(/Etapa 2 de 7/)).toBeInTheDocument();
     advance();
-    expect(await screen.findByText(/Etapa 3 de 8/)).toBeInTheDocument();
+    expect(await screen.findByText(/Etapa 3 de 7/)).toBeInTheDocument();
     expect(captacaoService.createAgenda).toHaveBeenCalledTimes(1);
     expect(vi.mocked(captacaoService.createAgenda).mock.calls[0][0]).toMatchObject({ name: "Doação Centro", slug: "doacao-centro", unitId: 1, serviceId: 10, status: "DRAFT" });
   });
@@ -60,11 +60,11 @@ describe("AgendaWizard", () => {
     const draft = makeAgenda({ status: "DRAFT", regras: [], bloqueios: [] });
     vi.mocked(captacaoService.updateAgenda).mockResolvedValue(draft);
     renderWizard(draft);
-    expect(screen.getByText(/Etapa 1 de 8: Dados gerais/)).toBeInTheDocument();
+    expect(screen.getByText(/Etapa 1 de 7: Dados gerais/)).toBeInTheDocument();
     advance();
-    expect(await screen.findByText(/Etapa 2 de 8: Capacidade/)).toBeInTheDocument();
+    expect(await screen.findByText(/Etapa 2 de 7: Capacidade/)).toBeInTheDocument();
     advance();
-    expect(await screen.findByText(/Etapa 3 de 8: Horários/)).toBeInTheDocument();
+    expect(await screen.findByText(/Etapa 3 de 7: Horários/)).toBeInTheDocument();
     expect(captacaoService.updateAgenda).toHaveBeenCalledTimes(2);
     expect(vi.mocked(captacaoService.updateAgenda).mock.calls[0][1]).toMatchObject({ status: "DRAFT", slug: "doacao-centro" });
     expect(screen.getByRole("button", { name: /Salvar horários/ })).toBeInTheDocument();
@@ -76,9 +76,9 @@ describe("AgendaWizard", () => {
     renderWizard(draft);
     // Pula para a etapa 2 pelo stepper (agenda existente libera todas).
     fireEvent.click(screen.getByRole("button", { name: /Capacidade/ }));
-    expect(await screen.findByText(/Etapa 2 de 8/)).toBeInTheDocument();
+    expect(await screen.findByText(/Etapa 2 de 7/)).toBeInTheDocument();
     advance();
-    expect(await screen.findByText(/Etapa 1 de 8: Dados gerais/)).toBeInTheDocument();
+    expect(await screen.findByText(/Etapa 1 de 7: Dados gerais/)).toBeInTheDocument();
     expect(screen.getByText("Em uso")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Revise os campos destacados.");
   });
@@ -89,7 +89,7 @@ describe("AgendaWizard", () => {
     renderWizard(draft);
     advance();
     expect(await screen.findByRole("alert")).toHaveTextContent("Agenda não encontrada");
-    expect(screen.getByText(/Etapa 1 de 8/)).toBeInTheDocument();
+    expect(screen.getByText(/Etapa 1 de 7/)).toBeInTheDocument();
   });
 
   it("na revisão, publica (ATIVA) quando as regras passam e chama onDone", async () => {
@@ -99,63 +99,194 @@ describe("AgendaWizard", () => {
     const onDone = vi.fn();
     renderWizard(active, onDone);
     fireEvent.click(screen.getByRole("button", { name: /Revisão/ }));
-    expect(await screen.findByText(/Etapa 8 de 8: Revisão/)).toBeInTheDocument();
+    expect(await screen.findByText(/Etapa 7 de 7: Revisão/)).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText(/Publicar \(ativa\)/));
     fireEvent.click(screen.getByRole("button", { name: /Publicar agenda/ }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(vi.mocked(captacaoService.updateAgenda).mock.calls[0][1]).toMatchObject({ status: "ACTIVE" });
   });
 
-  it("na revisão, impede publicar com aviso de privacidade curto e mantém rascunho possível", async () => {
-    const draft = makeAgenda({ status: "DRAFT", privacyNotice: "curto", regras: [], bloqueios: [] });
-    vi.mocked(captacaoService.preview).mockResolvedValue({ from: "2026-11-03", to: "2026-11-10", timezone: "America/Sao_Paulo", days: [] } as never);
-    vi.mocked(captacaoService.updateAgenda).mockResolvedValue(draft);
-    const onDone = vi.fn();
-    renderWizard(draft, onDone);
-    fireEvent.click(screen.getByRole("button", { name: /Revisão/ }));
-    fireEvent.click(await screen.findByLabelText(/Publicar \(ativa\)/));
-    expect(screen.getByRole("alert")).toHaveTextContent(/Para publicar, ajuste antes/);
-    expect(screen.getByRole("button", { name: /Publicar agenda/ })).toBeDisabled();
-    fireEvent.click(screen.getByLabelText(/Manter como rascunho/));
-    fireEvent.click(screen.getByRole("button", { name: /Salvar agenda/ }));
-    await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(vi.mocked(captacaoService.updateAgenda).mock.calls[0][1]).toMatchObject({ status: "DRAFT" });
+  describe("revisão e consentimento global (LGPD)", () => {
+    const draft = () => makeAgenda({ status: "DRAFT", regras: [], bloqueios: [] });
+    const emptyPreview = () => vi.mocked(captacaoService.preview).mockResolvedValue({ from: "2026-11-03", to: "2026-11-10", timezone: "America/Sao_Paulo", days: [] } as never);
+    const goReview = async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Revisão/ }));
+      return screen.findByLabelText(/Publicar \(ativa\)/);
+    };
+    const beAdmin = () => sessionStorage.setItem("_nav_m", JSON.stringify(["/admin"]));
+
+    it("administrador com consentimento global vazio: avisa com link para Admin > Configurações e bloqueia Ativar, mas permite Rascunho", async () => {
+      beAdmin();
+      vi.mocked(captacaoService.getConsentConfig).mockResolvedValue(makeConsent({ consentVersion: null, privacyNotice: null, healthConsentText: null, guardianConsentText: null }));
+      emptyPreview();
+      vi.mocked(captacaoService.updateAgenda).mockResolvedValue(draft());
+      const onDone = vi.fn();
+      renderWizard(draft(), onDone);
+      fireEvent.click(await goReview());
+      const warning = await screen.findByRole("region", { name: /Consentimento \(LGPD\) incompleto/ });
+      expect(warning).toHaveTextContent(/aviso de privacidade global/);
+      const link = within(warning).getByRole("link", { name: /Abrir Admin > Configurações/ });
+      expect(link).toHaveAttribute("href", "#/admin?tab=settings");
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(screen.getByRole("button", { name: /Publicar agenda/ })).toBeDisabled();
+      expect(screen.getByText(/Para publicar, ajuste antes/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByLabelText(/Manter como rascunho/));
+      fireEvent.click(screen.getByRole("button", { name: /Salvar agenda/ }));
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(vi.mocked(captacaoService.updateAgenda).mock.calls[0][1]).toMatchObject({ status: "DRAFT" });
+    });
+
+    it("administrador: aviso curto, saúde (com questionário) e responsável (aceita menores) ausentes são listados", async () => {
+      beAdmin();
+      vi.mocked(captacaoService.getConsentConfig).mockResolvedValue(makeConsent({ privacyNotice: "curto", healthConsentText: null, guardianConsentText: null }));
+      emptyPreview();
+      renderWizard(makeAgenda({ status: "DRAFT", regras: [], bloqueios: [], publishedQuestionnaireId: 4, acceptsMinors: true }));
+      await goReview();
+      const warning = await screen.findByRole("region", { name: /Consentimento \(LGPD\) incompleto/ });
+      expect(warning).toHaveTextContent(/ao menos 200/);
+      expect(warning).toHaveTextContent(/consentimento de dados de saúde global/);
+      expect(warning).toHaveTextContent(/autorização do responsável global/);
+    });
+
+    it("administrador com consentimento suficiente: sem aviso e publica normalmente", async () => {
+      beAdmin();
+      vi.mocked(captacaoService.getConsentConfig).mockResolvedValue(makeConsent());
+      emptyPreview();
+      vi.mocked(captacaoService.updateAgenda).mockResolvedValue({ ...draft(), status: "ACTIVE" });
+      const onDone = vi.fn();
+      renderWizard(draft(), onDone);
+      fireEvent.click(await goReview());
+      await waitFor(() => expect(screen.getByRole("button", { name: /Publicar agenda/ })).toBeEnabled());
+      expect(screen.queryByRole("region", { name: /Consentimento \(LGPD\) incompleto/ })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /Publicar agenda/ }));
+      await waitFor(() => expect(onDone).toHaveBeenCalled());
+      expect(vi.mocked(captacaoService.updateAgenda).mock.calls[0][1]).toMatchObject({ status: "ACTIVE" });
+    });
+
+    it("Verificar novamente relê o global: depois de um admin preencher os textos, libera Ativar", async () => {
+      beAdmin();
+      vi.mocked(captacaoService.getConsentConfig)
+        .mockResolvedValueOnce(makeConsent({ privacyNotice: null }))
+        .mockResolvedValue(makeConsent());
+      emptyPreview();
+      renderWizard(draft());
+      fireEvent.click(await goReview());
+      await screen.findByRole("region", { name: /Consentimento \(LGPD\) incompleto/ });
+      expect(screen.getByRole("button", { name: /Publicar agenda/ })).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: /Verificar novamente/ }));
+      await waitFor(() => expect(screen.queryByRole("region", { name: /Consentimento \(LGPD\) incompleto/ })).not.toBeInTheDocument());
+      expect(screen.getByRole("button", { name: /Publicar agenda/ })).toBeEnabled();
+      expect(captacaoService.getConsentConfig).toHaveBeenCalledTimes(2);
+    });
+
+    it("enquanto verifica o global (administrador), Ativar fica bloqueado", async () => {
+      beAdmin();
+      vi.mocked(captacaoService.getConsentConfig).mockReturnValue(new Promise(() => {}));
+      emptyPreview();
+      renderWizard(draft());
+      fireEvent.click(await goReview());
+      expect(screen.getByRole("button", { name: /Publicar agenda/ })).toBeDisabled();
+      expect(screen.getByText(/Verificando o consentimento global/)).toBeInTheDocument();
+    });
+
+    it("sem acesso de administrador: não consulta o global, avisa que só um admin vê e deixa o back decidir", async () => {
+      emptyPreview();
+      vi.mocked(captacaoService.updateAgenda).mockRejectedValue(new ApiError("Dados inválidos", 400, "VALIDATION_ERROR", {
+        privacyNotice: "Agenda ativa exige o aviso de privacidade global (Admin > Configurações)",
+      }));
+      const onDone = vi.fn();
+      renderWizard(draft(), onDone);
+      fireEvent.click(await goReview());
+      expect(captacaoService.getConsentConfig).not.toHaveBeenCalled();
+      expect(screen.getByRole("note")).toHaveTextContent(/só um administrador consegue consultá-lo/);
+      expect(screen.queryByRole("region", { name: /Consentimento \(LGPD\) incompleto/ })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /Publicar agenda/ }));
+      const alert = await screen.findByText(/Configure o consentimento global em Admin > Configurações \(somente administrador\)/);
+      expect(alert).toHaveTextContent(/aviso de privacidade global/);
+      expect(onDone).not.toHaveBeenCalled();
+    });
+
+    it("CONSENT_OUTDATED do back vira mensagem clara de recarregar", async () => {
+      emptyPreview();
+      vi.mocked(captacaoService.updateAgenda).mockRejectedValue(new ApiError("O aviso foi atualizado", 409, "CONSENT_OUTDATED"));
+      renderWizard(draft());
+      fireEvent.click(await goReview());
+      fireEvent.click(screen.getByLabelText(/Publicar \(ativa\)/));
+      fireEvent.click(screen.getByRole("button", { name: /Publicar agenda/ }));
+      expect(await screen.findByText(/atualizado por um administrador/)).toBeInTheDocument();
+    });
+
+    it("falha ao ler o global (ex.: 403): não bloqueia por conta própria e orienta o usuário", async () => {
+      beAdmin();
+      vi.mocked(captacaoService.getConsentConfig).mockRejectedValue(new ApiError("Acesso negado", 403));
+      emptyPreview();
+      renderWizard(draft());
+      fireEvent.click(await goReview());
+      await screen.findByRole("note");
+      expect(screen.getByRole("note")).toHaveTextContent(/só um administrador consegue consultá-lo/);
+      // "Publicar (ativa)" foi marcado acima: sem o global legível o botão não é travado pelo front (o back decide).
+      expect(screen.getByRole("button", { name: /Publicar agenda/ })).toBeEnabled();
+    });
   });
 
   it("etapa 5 (público): idade mínima maior que a máxima bloqueia, não chama a API e mostra o erro na etapa", async () => {
     const draft = makeAgenda({ status: "DRAFT", regras: [], bloqueios: [] });
     renderWizard(draft);
     fireEvent.click(screen.getByRole("button", { name: /Público e dados/ }));
-    expect(await screen.findByText(/Etapa 5 de 8/)).toBeInTheDocument();
+    expect(await screen.findByText(/Etapa 5 de 7/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Idade mínima"), { target: { value: "70" } });
     fireEvent.change(screen.getByLabelText("Idade máxima"), { target: { value: "20" } });
     advance();
-    await waitFor(() => expect(screen.getByText(/Etapa 5 de 8/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/Etapa 5 de 7/)).toBeInTheDocument());
     expect(captacaoService.updateAgenda).not.toHaveBeenCalled();
     expect(document.querySelector("[aria-invalid='true']")).not.toBeNull();
   });
 
-  it("etapa 6 (textos): grava o aviso de privacidade editado e avança para o questionário", async () => {
+  it("não há mais etapa de textos de consentimento nem intervalo geral: o stepper tem 7 etapas e a capacidade só pede vagas e antecedência", async () => {
     const draft = makeAgenda({ status: "DRAFT", regras: [], bloqueios: [] });
-    vi.mocked(captacaoService.updateAgenda).mockResolvedValue(draft);
-    vi.mocked(captacaoService.getQuestionnaire).mockResolvedValue({ draft: null, published: null } as never);
     renderWizard(draft);
-    fireEvent.click(screen.getByRole("button", { name: /Textos e consentimento/ }));
-    expect(await screen.findByText(/Etapa 6 de 8/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(/Instruções/), { target: { value: "Traga documento" } });
-    advance();
-    expect(await screen.findByText(/Etapa 7 de 8/)).toBeInTheDocument();
-    expect(vi.mocked(captacaoService.updateAgenda).mock.calls[0][1]).toMatchObject({ instructions: "Traga documento", status: "DRAFT" });
+    // Agenda existente libera todas as etapas; a atual (Dados gerais) é texto, as outras 6 são botões do stepper.
+    for (const label of ["Capacidade", "Horários", "Bloqueios", "Público e dados", "Questionário", "Revisão"]) {
+      expect(screen.getByRole("button", { name: new RegExp(label) })).toBeInTheDocument();
+    }
+    expect(screen.getAllByRole("listitem").filter((li) => li.closest("nav, ol"))).toHaveLength(7);
+    expect(screen.queryByRole("button", { name: /Textos e consentimento/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Etapa 1 de 7/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Capacidade/ }));
+    expect(await screen.findByText(/Etapa 2 de 7: Capacidade/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Intervalo entre horários/)).not.toBeInTheDocument();
+    expect(screen.getByText(/definido em cada janela/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Vagas por horário/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Antecedência máxima/)).toBeInTheDocument();
   });
 
-  it("agenda já ATIVA: aviso de privacidade curto bloqueia ao avançar (nunca grava ACTIVE inválida)", async () => {
-    const active = makeAgenda({ status: "ACTIVE", regras: [], bloqueios: [] });
-    renderWizard(active);
-    fireEvent.click(screen.getByRole("button", { name: /Textos e consentimento/ }));
-    fireEvent.change(await screen.findByLabelText(/Aviso de privacidade/), { target: { value: "curto" } });
+  it("etapa 1 traz as instruções ao doador e nenhum campo de consentimento; o payload não envia textos de consentimento nem intervalo", async () => {
+    const draft = makeAgenda({ status: "DRAFT", regras: [], bloqueios: [] });
+    vi.mocked(captacaoService.updateAgenda).mockResolvedValue(draft);
+    renderWizard(draft);
+    expect(screen.queryByLabelText(/Aviso de privacidade/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Consentimento de dados de saúde/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Autorização do responsável/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Instruções/), { target: { value: "Traga documento" } });
     advance();
-    await waitFor(() => expect(document.querySelector("[aria-invalid='true']")).not.toBeNull());
-    expect(screen.getByText(/Etapa 6 de 8/)).toBeInTheDocument();
+    expect(await screen.findByText(/Etapa 2 de 7/)).toBeInTheDocument();
+    const payload = vi.mocked(captacaoService.updateAgenda).mock.calls[0][1] as Record<string, unknown>;
+    expect(payload).toMatchObject({ instructions: "Traga documento", status: "DRAFT" });
+    for (const k of ["slotIntervalMinutes", "privacyNotice", "healthConsentText", "guardianConsentText", "consentVersion"]) {
+      expect(payload).not.toHaveProperty(k);
+    }
+  });
+
+  it("agenda já ATIVA sem consentimento global (admin): a revisão bloqueia manter ATIVA, sem gravar", async () => {
+    sessionStorage.setItem("_nav_m", JSON.stringify(["/admin"]));
+    vi.mocked(captacaoService.getConsentConfig).mockResolvedValue(makeConsent({ privacyNotice: null }));
+    vi.mocked(captacaoService.preview).mockResolvedValue({ from: "2026-11-03", to: "2026-11-10", timezone: "America/Sao_Paulo", days: [] } as never);
+    renderWizard(makeAgenda({ status: "ACTIVE", regras: [], bloqueios: [] }));
+    fireEvent.click(screen.getByRole("button", { name: /Revisão/ }));
+    await screen.findByRole("region", { name: /Consentimento \(LGPD\) incompleto/ });
+    expect(screen.getByRole("button", { name: /Publicar agenda/ })).toBeDisabled();
     expect(captacaoService.updateAgenda).not.toHaveBeenCalled();
   });
 
@@ -195,8 +326,8 @@ describe("AgendaWizard", () => {
     const goToRules = async () => {
       renderWizard(draft());
       fireEvent.click(screen.getByRole("button", { name: /Horários/ }));
-      expect(await screen.findByText(/Etapa 3 de 8/)).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: /Adicionar aos dias/ }));
+      expect(await screen.findByText(/Etapa 3 de 7/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /Janela semanal/ }));
     };
 
     it("avisa ao avançar com linhas de horário não salvas; dá para voltar e salvar ou continuar sem salvar", async () => {
@@ -204,10 +335,10 @@ describe("AgendaWizard", () => {
       advance();
       expect(await screen.findByText("Alterações não salvas")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Voltar e salvar" }));
-      expect(screen.getByText(/Etapa 3 de 8/)).toBeInTheDocument();
+      expect(screen.getByText(/Etapa 3 de 7/)).toBeInTheDocument();
       advance();
       fireEvent.click(await screen.findByRole("button", { name: "Continuar sem salvar" }));
-      expect(await screen.findByText(/Etapa 4 de 8/)).toBeInTheDocument();
+      expect(await screen.findByText(/Etapa 4 de 7/)).toBeInTheDocument();
     });
 
     it("avisa ao voltar, ao trocar de etapa pelo stepper e ao sair; sem alterações não avisa", async () => {
@@ -225,7 +356,7 @@ describe("AgendaWizard", () => {
       const onCancel = vi.fn();
       renderWizard(draft(), vi.fn(), onCancel);
       fireEvent.click(screen.getByRole("button", { name: /Horários/ }));
-      fireEvent.click(await screen.findByRole("button", { name: /Adicionar aos dias/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /Janela semanal/ }));
       fireEvent.click(screen.getByRole("button", { name: "Sair do assistente" }));
       expect(onCancel).not.toHaveBeenCalled();
       fireEvent.click(await screen.findByRole("button", { name: "Continuar sem salvar" }));
@@ -236,9 +367,9 @@ describe("AgendaWizard", () => {
     it("sem alterações navega direto, sem confirmação", async () => {
       renderWizard(draft());
       fireEvent.click(screen.getByRole("button", { name: /Horários/ }));
-      expect(await screen.findByText(/Etapa 3 de 8/)).toBeInTheDocument();
+      expect(await screen.findByText(/Etapa 3 de 7/)).toBeInTheDocument();
       advance();
-      expect(await screen.findByText(/Etapa 4 de 8/)).toBeInTheDocument();
+      expect(await screen.findByText(/Etapa 4 de 7/)).toBeInTheDocument();
       expect(screen.queryByText("Alterações não salvas")).not.toBeInTheDocument();
     });
   });

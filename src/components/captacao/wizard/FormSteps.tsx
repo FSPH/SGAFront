@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { History, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,8 +7,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Service, Unit } from "@/services/adminService";
-import { CONFIGURABLE_DONOR_FIELDS, DONOR_FIELD_LABEL, LIMITS, allowsMinors, hasAgePolicy, type Agenda } from "@/shared/captacao";
-import { CONSENT_TEXTS, agePolicyOf, ageSummary, effectiveChoice, fieldId, slugify, type FieldChoice, type FormState } from "../captacaoLogic";
+import { CONFIGURABLE_DONOR_FIELDS, DONOR_FIELD_LABEL, LIMITS, hasAgePolicy } from "@/shared/captacao";
+import { agePolicyOf, ageSummary, effectiveChoice, fieldId, slugify, type FieldChoice, type FormState } from "../captacaoLogic";
 import { errorCls, formLabelCls, hintCls } from "../fieldStyles";
 
 /** Contrato comum das etapas de formulário: estado único no wizard, `patch` limpa o erro dos campos alterados. */
@@ -115,6 +115,12 @@ export const GeneralStep: React.FC<GeneralStepProps> = ({ form, errors, patch, u
           onChange={(e) => patch({ description: e.target.value })} />
         {renderErr("description")}
       </div>
+      <div className="space-y-1.5 md:col-span-2">
+        <Label htmlFor={fieldId("instructions")} className={formLabelCls}>Instruções (vão no e-mail de confirmação)</Label>
+        <Textarea {...errProps("instructions")} value={form.instructions} maxLength={5000} rows={4} className="rounded-xl border-slate-200 bg-slate-50"
+          placeholder="Ex.: traga documento com foto, alimente-se antes…" onChange={(e) => patch({ instructions: e.target.value })} />
+        {renderErr("instructions")}
+      </div>
     </fieldset>
   );
 };
@@ -124,10 +130,10 @@ export const GeneralStep: React.FC<GeneralStepProps> = ({ form, errors, patch, u
 export const CapacityStep: React.FC<StepProps> = ({ form, errors, patch }) => {
   const { numberField } = useFieldKit(form, errors, patch);
   return (
-    <fieldset className="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4">
       <legend className="text-base font-black text-slate-800 mb-2">Capacidade e antecedência</legend>
-      {numberField("slotIntervalMinutes", "Intervalo entre horários (min) *", "Ex.: 15 gera 08:00, 08:15, 08:30…")}
-      {numberField("slotCapacity", "Vagas por horário *")}
+      <p className={`md:col-span-2 ${hintCls}`}>O intervalo entre horários é definido em cada janela, na etapa Horários.</p>
+      {numberField("slotCapacity", "Vagas por horário *", "Padrão da agenda; cada janela pode ter o seu valor.")}
       {numberField("dailyCapacity", "Vagas por dia", "Vazio = sem limite diário.", "Sem limite")}
       {numberField("minAdvanceMinutes", "Antecedência mínima (min) *", "Ex.: 120 = agendar até 2 h antes.")}
       {numberField("maxAdvanceDays", "Antecedência máxima (dias) *", `De ${LIMITS.maxAdvanceDays.min} a ${LIMITS.maxAdvanceDays.max}.`)}
@@ -198,93 +204,5 @@ export const AudienceStep: React.FC<StepProps> = ({ form, errors, patch }) => {
         })}
       </fieldset>
     </div>
-  );
-};
-
-// ─── Etapa 6: textos e consentimento ────────────────────────────────────────
-
-interface TextsStepProps extends StepProps {
-  /** Agenda já gravada (base para detectar textos alterados e saber se há questionário publicado). */
-  agenda: Agenda | null;
-}
-
-export const TextsStep: React.FC<TextsStepProps> = ({ form, errors, patch, agenda }) => {
-  const { errProps, renderErr, inputCls } = useFieldKit(form, errors, patch);
-  const policy = agePolicyOf(form);
-  const minors = allowsMinors(policy);
-  const isActive = form.status === "ACTIVE";
-  const healthRequired = isActive && agenda?.publishedQuestionnaireId != null;
-  const guardianRequired = isActive && minors;
-  const noticeLength = form.privacyNotice.trim().length;
-  /** Textos de consentimento alterados em relação ao gravado (o back sobe a versão se o admin não a trocar). */
-  const changedTexts = agenda
-    ? CONSENT_TEXTS.filter(([k]) => (form[k].trim() || null) !== (agenda[k] ?? null)).map(([, label]) => label)
-    : [];
-  const versionEdited = !!agenda && form.consentVersion.trim() !== agenda.consentVersion;
-
-  return (
-    <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <legend className="text-base font-black text-slate-800 mb-2">Textos ao doador</legend>
-      <div className="space-y-1.5 md:col-span-2">
-        <Label htmlFor={fieldId("instructions")} className={formLabelCls}>Instruções (vão no e-mail de confirmação)</Label>
-        <Textarea {...errProps("instructions")} value={form.instructions} maxLength={5000} rows={4} className="rounded-xl border-slate-200 bg-slate-50"
-          placeholder="Ex.: traga documento com foto, alimente-se antes…" onChange={(e) => patch({ instructions: e.target.value })} />
-        {renderErr("instructions")}
-      </div>
-      <div className="space-y-1.5 md:col-span-2">
-        <Label htmlFor={fieldId("privacyNotice")} className={formLabelCls}>Aviso de privacidade{isActive ? " *" : ""}</Label>
-        <Textarea {...errProps("privacyNotice", true)} value={form.privacyNotice} maxLength={10000} rows={4} className="rounded-xl border-slate-200 bg-slate-50"
-          onChange={(e) => patch({ privacyNotice: e.target.value })} />
-        <p id={`${fieldId("privacyNotice")}-hint`} className={hintCls}>
-          O doador precisa aceitar este texto. Para ativar a agenda: ao menos {LIMITS.privacyNoticeMin} caracteres
-          {" "}({noticeLength < LIMITS.privacyNoticeMin ? `${noticeLength}/${LIMITS.privacyNoticeMin}` : `${noticeLength} caracteres, ok`}).
-        </p>
-        {renderErr("privacyNotice")}
-      </div>
-      <div className="space-y-1.5 md:col-span-2">
-        <Label htmlFor={fieldId("healthConsentText")} className={formLabelCls}>Consentimento de dados de saúde{healthRequired ? " *" : ""}</Label>
-        <Textarea {...errProps("healthConsentText", true)} value={form.healthConsentText} maxLength={LIMITS.consentTextMax} rows={3}
-          className="rounded-xl border-slate-200 bg-slate-50" onChange={(e) => patch({ healthConsentText: e.target.value })} />
-        <p id={`${fieldId("healthConsentText")}-hint`} className={hintCls}>
-          Aceite específico exibido com o questionário de triagem (dado sensível). Obrigatório para ativar uma agenda com questionário publicado
-          e para publicar questionário numa agenda ativa.
-        </p>
-        {renderErr("healthConsentText")}
-      </div>
-      <div className="space-y-1.5 md:col-span-2">
-        <Label htmlFor={fieldId("guardianConsentText")} className={formLabelCls}>Autorização do responsável{guardianRequired ? " *" : ""}</Label>
-        <Textarea {...errProps("guardianConsentText", true)} value={form.guardianConsentText} maxLength={LIMITS.consentTextMax} rows={3}
-          className="rounded-xl border-slate-200 bg-slate-50" onChange={(e) => patch({ guardianConsentText: e.target.value })} />
-        <p id={`${fieldId("guardianConsentText")}-hint`} className={hintCls}>
-          {minors
-            ? `Exibido quando o doador tem menos de ${LIMITS.adultAge} anos no dia do horário. Obrigatório para ativar esta agenda.`
-            : `Só é usado se a agenda aceitar menores de ${LIMITS.adultAge}.`}
-        </p>
-        {renderErr("guardianConsentText")}
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor={fieldId("consentVersion")} className={formLabelCls}>Versão do consentimento *</Label>
-        <Input {...errProps("consentVersion", true)} value={form.consentVersion} maxLength={40} className={inputCls("consentVersion")}
-          onChange={(e) => patch({ consentVersion: e.target.value })} />
-        <p id={`${fieldId("consentVersion")}-hint`} className={hintCls}>
-          {agenda
-            ? "Sobe sozinha ao salvar quando um dos três textos acima muda. Só altere à mão se precisar de uma numeração específica."
-            : "Versão inicial dos três textos acima."}
-        </p>
-        {renderErr("consentVersion")}
-      </div>
-      {changedTexts.length > 0 && (
-        <p role="status" className="md:col-span-2 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          <History className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-          <span>
-            Você alterou: {changedTexts.join(", ")}.{" "}
-            {versionEdited
-              ? `A versão informada (${form.consentVersion.trim() || "vazia"}) será usada no lugar do aumento automático.`
-              : `Ao salvar, a versão do consentimento sobe automaticamente (hoje: ${agenda?.consentVersion}).`}
-            {" "}Novos agendamentos registram a nova versão; os já feitos mantêm a versão que o doador aceitou.
-          </span>
-        </p>
-      )}
-    </fieldset>
   );
 };

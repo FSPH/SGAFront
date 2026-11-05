@@ -2,7 +2,7 @@
 import { ApiError } from "@/lib/apiClient";
 import {
   CHOICE_TYPES, CONFIGURABLE_DONOR_FIELDS, EMAIL_ERROR_LABEL, EMAIL_NOT_RESENDABLE_ERRORS, EMAIL_SKIP_REASON_LABEL, EMAIL_STATUS_LABEL, KEY_RE, LIMITS,
-  OPERATORS_BY_TYPE, SLUG_RE, TIME_RE, allowsMinors, consentTextErrors, effectiveAgeRange, hasAgePolicy, isValidCpf, privacyNoticeError,
+  OPERATORS_BY_TYPE, CONSENT_FIELDS, SLUG_RE, TIME_RE, allowsMinors, effectiveAgeRange, hasAgePolicy, isValidCpf,
   type AgePolicy, type Agenda, type AgendaInput, type AgendaStatus, type ConfigurableDonorField, type FieldMode, type AppointmentEmail, type PersonSearchInput, type AgendaRegra, type AgendaRegraInput, type AppointmentListItem, type Bloqueio, type BloqueioInput, type Opcao, type Questionario,
   type QuestionarioInput, type QuestionType, type RuleOperator, type RuleValue,
 } from "@/shared/captacao";
@@ -33,49 +33,95 @@ export const isPositiveInt = (v: number | null) => v !== null && Number.isIntege
 
 // ─── Regras de atendimento ──────────────────────────────────────────────────
 
+/**
+ * Uma janela do editor. WEEKLY vale para um CONJUNTO de dias da semana (`weekdays`); o back guarda 1 regra por
+ * dia, então a janela é expandida ao salvar ({@link expandRows}) e reagrupada ao carregar ({@link groupRegras}).
+ * DATE vale para uma data específica.
+ */
 export interface RuleRow {
   kind: "WEEKLY" | "DATE";
-  weekday: number;
+  /** Dias da semana (0 = domingo … 6 = sábado), ordenados e sem repetição. Só WEEKLY. */
+  weekdays: number[];
   date: string;
   startTime: string;
   endTime: string;
+  /** Obrigatório (5..720): o intervalo vive só na janela. */
   slotIntervalMinutes: string;
   slotCapacity: string;
   dailyCapacity: string;
 }
 
+/** Intervalo sugerido numa janela nova. */
+export const DEFAULT_SLOT_INTERVAL = 15;
+/** Seg–Sex: dias sugeridos numa janela semanal nova. */
+export const DEFAULT_WEEKDAYS: readonly number[] = [1, 2, 3, 4, 5];
+
 const numToStr = (n: number | null | undefined) => (n == null ? "" : String(n));
 
-export function regraToRow(r: AgendaRegra): RuleRow {
-  return {
-    kind: r.kind,
-    weekday: r.weekday ?? 1,
-    date: r.date ?? "",
-    startTime: r.startTime,
-    endTime: r.endTime,
-    slotIntervalMinutes: numToStr(r.slotIntervalMinutes),
-    slotCapacity: numToStr(r.slotCapacity),
-    dailyCapacity: numToStr(r.dailyCapacity),
-  };
-}
-
-export const emptyRuleRow = (kind: RuleRow["kind"] = "WEEKLY", weekday = 1): RuleRow => ({
-  kind, weekday, date: "", startTime: "08:00", endTime: "12:00", slotIntervalMinutes: "", slotCapacity: "", dailyCapacity: "",
+export const emptyRuleRow = (kind: RuleRow["kind"] = "WEEKLY", weekdays: readonly number[] = DEFAULT_WEEKDAYS): RuleRow => ({
+  kind, weekdays: kind === "WEEKLY" ? [...weekdays] : [], date: "", startTime: "08:00", endTime: "12:00",
+  slotIntervalMinutes: String(DEFAULT_SLOT_INTERVAL), slotCapacity: "", dailyCapacity: "",
 });
 
-const sameDay = (a: RuleRow, b: RuleRow) =>
-  a.kind === b.kind && (a.kind === "WEEKLY" ? a.weekday === b.weekday : a.date !== "" && a.date === b.date);
+/** Chave de agrupamento: regras semanais com tudo igual (exceto o dia) viram uma só janela. */
+const groupKey = (r: AgendaRegra) =>
+  [r.startTime, r.endTime, r.slotIntervalMinutes, r.slotCapacity ?? "", r.dailyCapacity ?? ""].join("|");
+
+/**
+ * Regras do back (1 por dia) -> janelas do editor. Regras WEEKLY com mesmo início/fim/intervalo/vagas viram uma
+ * janela com vários dias (na ordem da 1ª ocorrência); regras DATE continuam uma janela por data.
+ */
+export function groupRegras(regras: readonly AgendaRegra[]): RuleRow[] {
+  const rows: RuleRow[] = [];
+  const weeklyByKey = new Map<string, RuleRow>();
+  for (const r of regras) {
+    const base = {
+      startTime: r.startTime,
+      endTime: r.endTime,
+      slotIntervalMinutes: numToStr(r.slotIntervalMinutes),
+      slotCapacity: numToStr(r.slotCapacity),
+      dailyCapacity: numToStr(r.dailyCapacity),
+    };
+    if (r.kind === "DATE") {
+      rows.push({ kind: "DATE", weekdays: [], date: r.date ?? "", ...base });
+      continue;
+    }
+    const day = r.weekday ?? 1;
+    const key = groupKey(r);
+    const existing = weeklyByKey.get(key);
+    if (existing) {
+      if (!existing.weekdays.includes(day)) existing.weekdays = [...existing.weekdays, day].sort((a, b) => a - b);
+    } else {
+      const row: RuleRow = { kind: "WEEKLY", weekdays: [day], date: "", ...base };
+      weeklyByKey.set(key, row);
+      rows.push(row);
+    }
+  }
+  return rows;
+}
+
+/** Dias que a janela cobre, como chaves comparáveis ("W1" = segunda; "D2026-11-02" = a data). */
+const dayKeys = (r: RuleRow): string[] =>
+  r.kind === "WEEKLY" ? r.weekdays.map((d) => `W${d}`) : r.date !== "" ? [`D${r.date}`] : [];
+
+/** Quantas regras (1 por dia) as janelas geram: é o que conta no teto de LIMITS.agendaRulesMax. */
+export const expandedCount = (rows: readonly RuleRow[]): number => rows.reduce((n, r) => n + (r.kind === "WEEKLY" ? r.weekdays.length : 1), 0);
 
 const validRange = (r: { startTime: string; endTime: string }) =>
   TIME_RE.test(r.startTime) && TIME_RE.test(r.endTime) && r.startTime < r.endTime;
 
-/** Índices de janelas que se sobrepõem a outra do mesmo dia (mesma regra do back). */
+/**
+ * Índices de janelas que se sobrepõem a outra em algum DIA expandido (mesma regra do back: mesmo dia e
+ * horários que se cruzam; semanal nunca colide com data específica).
+ */
 export function findOverlaps(rows: RuleRow[]): Set<number> {
   const out = new Set<number>();
   rows.forEach((r, i) => {
     for (let j = 0; j < i; j++) {
       const o = rows[j];
-      if (validRange(r) && validRange(o) && sameDay(r, o) && r.startTime < o.endTime && o.startTime < r.endTime) {
+      if (!validRange(r) || !validRange(o) || !(r.startTime < o.endTime && o.startTime < r.endTime)) continue;
+      const days = new Set(dayKeys(o));
+      if (dayKeys(r).some((d) => days.has(d))) {
         out.add(i);
         out.add(j);
       }
@@ -87,12 +133,14 @@ export function findOverlaps(rows: RuleRow[]): Set<number> {
 /** Erros por linha (chave = campo), para exibir junto ao input. */
 export function validateRuleRow(r: RuleRow): Partial<Record<keyof RuleRow, string>> {
   const e: Partial<Record<keyof RuleRow, string>> = {};
+  if (r.kind === "WEEKLY" && r.weekdays.length === 0) e.weekdays = "Marque ao menos um dia";
   if (r.kind === "DATE" && !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) e.date = "Informe a data";
   if (!TIME_RE.test(r.startTime)) e.startTime = "Horário inválido";
   if (!TIME_RE.test(r.endTime)) e.endTime = "Horário inválido";
   else if (TIME_RE.test(r.startTime) && r.startTime >= r.endTime) e.endTime = "O fim deve ser depois do início";
   const interval = toIntOrNull(r.slotIntervalMinutes);
-  if (interval !== null && (!Number.isInteger(interval) || interval < LIMITS.slotIntervalMinutes.min || interval > LIMITS.slotIntervalMinutes.max)) {
+  if (interval === null) e.slotIntervalMinutes = "Informe o intervalo";
+  else if (!Number.isInteger(interval) || interval < LIMITS.slotIntervalMinutes.min || interval > LIMITS.slotIntervalMinutes.max) {
     e.slotIntervalMinutes = `Entre ${LIMITS.slotIntervalMinutes.min} e ${LIMITS.slotIntervalMinutes.max}`;
   }
   const cap = toIntOrNull(r.slotCapacity);
@@ -102,16 +150,28 @@ export function validateRuleRow(r: RuleRow): Partial<Record<keyof RuleRow, strin
   return e;
 }
 
-export function rowToRegraInput(r: RuleRow): AgendaRegraInput {
+/** Janela -> regras do back: uma por dia da semana (ordenadas) ou uma só para a data específica. */
+export function rowToRegraInputs(r: RuleRow): AgendaRegraInput[] {
   const common = {
     startTime: r.startTime,
     endTime: r.endTime,
-    slotIntervalMinutes: toIntOrNull(r.slotIntervalMinutes),
+    slotIntervalMinutes: Number(r.slotIntervalMinutes),
     slotCapacity: toIntOrNull(r.slotCapacity),
     dailyCapacity: toIntOrNull(r.dailyCapacity),
   };
-  return r.kind === "WEEKLY" ? { kind: "WEEKLY", weekday: r.weekday, ...common } : { kind: "DATE", date: r.date, ...common };
+  return r.kind === "WEEKLY"
+    ? [...new Set(r.weekdays)].sort((a, b) => a - b).map((weekday) => ({ kind: "WEEKLY" as const, weekday, ...common }))
+    : [{ kind: "DATE", date: r.date, ...common }];
 }
+
+/** Todas as janelas expandidas para o corpo do PUT /regras. */
+export const expandRows = (rows: readonly RuleRow[]): AgendaRegraInput[] => rows.flatMap(rowToRegraInputs);
+
+/** Rótulo da janela para leitores de tela ("semanal de Segunda-feira, Terça-feira" / "da data 2026-11-02"). */
+export const ruleRowLabel = (r: RuleRow): string =>
+  r.kind === "WEEKLY"
+    ? `semanal de ${r.weekdays.length ? r.weekdays.map((d) => WEEKDAYS_LONG[d]).join(", ") : "nenhum dia"}`
+    : `da data ${r.date || "sem data"}`;
 
 // ─── Bloqueios ──────────────────────────────────────────────────────────────
 
@@ -418,28 +478,16 @@ export interface FormState {
   serviceId: string;
   status: AgendaStatus;
   timezone: string;
-  slotIntervalMinutes: string;
   slotCapacity: string;
   dailyCapacity: string;
   minAdvanceMinutes: string;
   maxAdvanceDays: string;
   instructions: string;
-  privacyNotice: string;
-  consentVersion: string;
   requiredFields: Record<ConfigurableDonorField, FieldChoice>;
   minAge: string;
   maxAge: string;
   acceptsMinors: boolean;
-  healthConsentText: string;
-  guardianConsentText: string;
 }
-
-/** Textos sob a mesma `consentVersion`: mudar qualquer um faz o back subir a versão sozinho. */
-export const CONSENT_TEXTS = [
-  ["privacyNotice", "aviso de privacidade"],
-  ["healthConsentText", "consentimento de dados de saúde"],
-  ["guardianConsentText", "autorização do responsável"],
-] as const;
 
 export const agePolicyOf = (f: FormState): AgePolicy => ({
   minAge: toIntOrNull(f.minAge),
@@ -463,14 +511,11 @@ export const toForm = (a: Agenda | null, defaultUnitId?: number): FormState => (
   serviceId: a ? String(a.serviceId) : "",
   status: a?.status ?? "DRAFT",
   timezone: a?.timezone ?? "America/Sao_Paulo",
-  slotIntervalMinutes: String(a?.slotIntervalMinutes ?? 15),
   slotCapacity: String(a?.slotCapacity ?? 1),
   dailyCapacity: a?.dailyCapacity != null ? String(a.dailyCapacity) : "",
   minAdvanceMinutes: String(a?.minAdvanceMinutes ?? 60),
   maxAdvanceDays: String(a?.maxAdvanceDays ?? 30),
   instructions: a?.instructions ?? "",
-  privacyNotice: a?.privacyNotice ?? "",
-  consentVersion: a?.consentVersion ?? "1",
   // Em agenda existente, campo ausente = não pedido; numa nova, sugere só o telefone.
   requiredFields: {
     phone: fieldChoice(a, "phone", "REQUIRED"),
@@ -480,8 +525,6 @@ export const toForm = (a: Agenda | null, defaultUnitId?: number): FormState => (
   minAge: a?.minAge != null ? String(a.minAge) : "",
   maxAge: a?.maxAge != null ? String(a.maxAge) : "",
   acceptsMinors: a?.acceptsMinors ?? false,
-  healthConsentText: a?.healthConsentText ?? "",
-  guardianConsentText: a?.guardianConsentText ?? "",
 });
 
 /** Com política de idade o back grava a data de nascimento como REQUIRED; o form mostra e envia o mesmo. */
@@ -489,16 +532,12 @@ export const effectiveChoice = (f: FormState, field: ConfigurableDonorField): Fi
   field === "birthDate" && hasAgePolicy(agePolicyOf(f)) ? "REQUIRED" : f.requiredFields[field];
 
 /** Validação local (espelha o zod do back nos pontos que o usuário mais erra). Chaves = caminhos do back. */
-export function validateAgendaForm(f: FormState, publishedQuestionnaireId: number | null): Record<string, string> {
+export function validateAgendaForm(f: FormState): Record<string, string> {
   const e: Record<string, string> = {};
   if (f.name.trim().length < 2) e.name = "Informe o nome (mín. 2 caracteres)";
   if (f.slug.length < 2 || !SLUG_RE.test(f.slug)) e.slug = "Use letras minúsculas, números e hífens";
   if (!f.unitId) e.unitId = "Selecione a unidade";
   if (!f.serviceId) e.serviceId = "Selecione o serviço";
-  const interval = toIntOrNull(f.slotIntervalMinutes);
-  if (interval === null || !Number.isInteger(interval) || interval < LIMITS.slotIntervalMinutes.min || interval > LIMITS.slotIntervalMinutes.max) {
-    e.slotIntervalMinutes = `Entre ${LIMITS.slotIntervalMinutes.min} e ${LIMITS.slotIntervalMinutes.max} minutos`;
-  }
   if (!isPositiveInt(toIntOrNull(f.slotCapacity))) e.slotCapacity = "Inteiro maior ou igual a 1";
   const daily = toIntOrNull(f.dailyCapacity);
   if (daily !== null && !isPositiveInt(daily)) e.dailyCapacity = "Inteiro maior ou igual a 1 (ou vazio)";
@@ -509,7 +548,6 @@ export function validateAgendaForm(f: FormState, publishedQuestionnaireId: numbe
     e.maxAdvanceDays = `Entre ${LIMITS.maxAdvanceDays.min} e ${LIMITS.maxAdvanceDays.max} dias`;
   }
   if (!f.timezone.trim()) e.timezone = "Informe o fuso horário";
-  if (!f.consentVersion.trim()) e.consentVersion = "Informe a versão do consentimento";
   const policy = agePolicyOf(f);
   const ageMsg = `Entre ${LIMITS.age.min} e ${LIMITS.age.max} anos (ou vazio)`;
   if (!isAge(policy.minAge)) e.minAge = ageMsg;
@@ -517,18 +555,34 @@ export function validateAgendaForm(f: FormState, publishedQuestionnaireId: numbe
   else if (isAge(policy.minAge) && policy.minAge !== null && policy.maxAge !== null && policy.minAge > policy.maxAge) {
     e.maxAge = "Idade mínima deve ser menor ou igual à máxima";
   }
-  // Estado final exigido pelo back para ACTIVE (mesmas chaves/mensagens).
-  const notice = privacyNoticeError(f.status, f.privacyNotice);
-  if (notice) e.privacyNotice = notice;
-  Object.assign(e, consentTextErrors({
-    status: f.status,
-    publishedQuestionnaireId,
-    healthConsentText: f.healthConsentText,
-    guardianConsentText: f.guardianConsentText,
-    ...policy,
-  }));
   return e;
 }
+
+/**
+ * Mensagem clara para erros de consentimento do back (a agenda não guarda mais os textos: é o global). Cobre as
+ * recusas de ativação/publicação (400 com `fields.privacyNotice|healthConsentText|guardianConsentText`), o
+ * CONSENT_OUTDATED do agendamento e os códigos do PUT global. Devolve null se o erro não for de consentimento.
+ */
+export function consentErrorMessage(e: unknown): string | null {
+  if (!(e instanceof ApiError)) return null;
+  if (e.code === "CONSENT_OUTDATED") return "O texto de consentimento foi atualizado por um administrador depois que esta tela foi aberta. Recarregue para ver a versão vigente e tente de novo.";
+  if (e.code === "CONSENT_CONFIG_CONFLICT") return "O consentimento foi alterado por outra pessoa. Recarregue para ver a versão vigente; o seu rascunho local é mantido.";
+  if (e.code === "OPERATOR_NOT_IDENTIFIED") {
+    return "Não foi possível identificar o operador desta ação. Saia e entre novamente no sistema; se persistir, procure o administrador.";
+  }
+  if (e.code === "CONSENT_MIGRATION_PENDING") {
+    return "O consentimento global ainda está sendo migrado. Aguarde alguns minutos e tente de novo; se persistir, procure o administrador.";
+  }
+  const fields = apiFields(e);
+  const details = CONSENT_FIELDS.map((k) => fields[k]).filter(Boolean);
+  if (e.code === "CONSENT_REQUIRED_BY_ACTIVE_AGENDAS" || details.length > 0) {
+    return `${details.length ? details.join(". ") : e.message}. Configure o consentimento global em Admin > Configurações (somente administrador).`;
+  }
+  return null;
+}
+
+/** Rota (HashRouter) da aba Configurações do Admin, onde fica o consentimento global. */
+export const ADMIN_CONSENT_HREF = "#/admin?tab=settings";
 
 export const toPayload = (f: FormState): AgendaInput => ({
   name: f.name.trim(),
@@ -538,22 +592,17 @@ export const toPayload = (f: FormState): AgendaInput => ({
   serviceId: Number(f.serviceId),
   status: f.status,
   timezone: f.timezone.trim(),
-  slotIntervalMinutes: Number(f.slotIntervalMinutes),
   slotCapacity: Number(f.slotCapacity),
   dailyCapacity: toIntOrNull(f.dailyCapacity),
   minAdvanceMinutes: Number(f.minAdvanceMinutes),
   maxAdvanceDays: Number(f.maxAdvanceDays),
   instructions: f.instructions.trim() || null,
-  privacyNotice: f.privacyNotice.trim() || null,
-  consentVersion: f.consentVersion.trim(),
   requiredFields: Object.fromEntries(
     CONFIGURABLE_DONOR_FIELDS.map((k) => [k, effectiveChoice(f, k)] as const).filter(([, v]) => v !== "OFF"),
   ) as AgendaInput["requiredFields"],
   minAge: toIntOrNull(f.minAge),
   maxAge: toIntOrNull(f.maxAge),
   acceptsMinors: f.acceptsMinors,
-  healthConsentText: f.healthConsentText.trim() || null,
-  guardianConsentText: f.guardianConsentText.trim() || null,
 });
 
 /** Resumo legível da faixa etária que o back aplicará. */
@@ -571,20 +620,18 @@ export function ageSummary(p: AgePolicy): string {
 
 /** Campos do formulário, na ordem visual (para focar o primeiro com erro). */
 export const FIELD_ORDER = [
-  "name", "slug", "unitId", "serviceId", "status", "description", "slotIntervalMinutes", "slotCapacity", "dailyCapacity",
+  "name", "slug", "unitId", "serviceId", "status", "description", "instructions", "slotCapacity", "dailyCapacity",
   "minAdvanceMinutes", "maxAdvanceDays", "timezone", "minAge", "maxAge", "acceptsMinors",
   "requiredFields.phone", "requiredFields.cpf", "requiredFields.birthDate",
-  "instructions", "privacyNotice", "healthConsentText", "guardianConsentText", "consentVersion",
 ];
 export const fieldId = (path: string) => `agenda-${path.replace(/\./g, "-")}`;
 
-/** Campos de {@link FormState} que cada etapa (índice) do wizard edita; as etapas só de editor (2, 3, 6) não têm campos. */
+/** Campos de {@link FormState} que cada etapa (índice) do wizard edita; as etapas só de editor (2, 3, 5) não têm campos. */
 export const WIZARD_STEP_FIELDS: Record<number, readonly string[]> = {
-  0: ["name", "slug", "unitId", "serviceId", "timezone", "description"],
-  1: ["slotIntervalMinutes", "slotCapacity", "dailyCapacity", "minAdvanceMinutes", "maxAdvanceDays"],
+  0: ["name", "slug", "unitId", "serviceId", "timezone", "description", "instructions"],
+  1: ["slotCapacity", "dailyCapacity", "minAdvanceMinutes", "maxAdvanceDays"],
   4: ["minAge", "maxAge", "acceptsMinors", "requiredFields.phone", "requiredFields.cpf", "requiredFields.birthDate"],
-  5: ["instructions", "privacyNotice", "healthConsentText", "guardianConsentText", "consentVersion"],
-  7: ["status"],
+  6: ["status"],
 };
 
 /** Etapa (índice) que edita o campo, ou undefined se o campo não pertence a nenhuma. */

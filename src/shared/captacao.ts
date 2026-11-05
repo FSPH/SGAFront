@@ -54,10 +54,14 @@ export const LIMITS = {
   agendaRulesMax: 100,
   bloqueiosMax: 500,
   appointmentsPageMax: 100,
-  /** Mínimo de caracteres do aviso de privacidade para a agenda ficar ACTIVE. */
+  /** Mínimo de caracteres do aviso de privacidade GLOBAL para haver agenda ACTIVE. */
   privacyNoticeMin: 200,
-  /** Máximo dos textos de consentimento de saúde / autorização do responsável. */
-  consentTextMax: 5000,
+  /** Teto de cada texto de consentimento global (o back devolve o valor vigente em `limits.textMax`). */
+  consentTextMax: 20000,
+  /** Mínimo (após trim) dos consentimentos de saúde e do responsável quando preenchidos. */
+  consentSecondaryMin: 20,
+  /** Teto da referência da aprovação jurídica (ticket/data) enviada como `approvalRef`. */
+  approvalRefMax: 200,
   /** Máximo de agendamentos devolvidos na busca por titular. */
   personSearchMax: 100,
   /** Faixa etária configurável por agenda. */
@@ -159,7 +163,8 @@ export const AgendaRegraSchema = z.object({
   date: z.string().nullable().optional(),
   startTime: z.string(),
   endTime: z.string(),
-  slotIntervalMinutes: z.number().nullable().optional(),
+  /** Obrigatório em toda regra: o intervalo de bloco vive só nas janelas. */
+  slotIntervalMinutes: z.number(),
   slotCapacity: z.number().nullable().optional(),
   dailyCapacity: z.number().nullable().optional(),
 });
@@ -186,23 +191,16 @@ export const AgendaSchema = z.object({
   serviceId: z.number(),
   status: z.enum(AGENDA_STATUSES),
   timezone: z.string(),
-  slotIntervalMinutes: z.number(),
   slotCapacity: z.number(),
   dailyCapacity: z.number().nullable(),
   minAdvanceMinutes: z.number(),
   maxAdvanceDays: z.number(),
   instructions: z.string().nullable(),
   requiredFields: RequiredFieldsSchema.nullable().catch({}),
-  privacyNotice: z.string().nullable(),
-  consentVersion: z.string(),
   // Defaults: tolera um back anterior a estes campos durante o deploy (sem derrubar a tela inteira).
   minAge: z.number().nullable().default(null),
   maxAge: z.number().nullable().default(null),
   acceptsMinors: z.boolean().default(false),
-  healthConsentText: z.string().nullable().default(null),
-  guardianConsentText: z.string().nullable().default(null),
-  /** Opcional: por que o back tira a agenda ACTIVE do ar (códigos). Ausente = o front deriva. */
-  offlineReasons: z.array(z.string()).optional(),
   publishedQuestionnaireId: z.number().nullable(),
   createdAt: dateish.optional(),
   updatedAt: dateish.optional(),
@@ -369,6 +367,35 @@ export type PersonSearchItem = PersonSearchResult["items"][number];
 export const SameIpCancelSchema = z.object({ cancelled: z.number(), ids: z.array(z.number()) });
 export type SameIpCancelResult = z.infer<typeof SameIpCancelSchema>;
 
+// ─── Consentimento global (Admin > Configurações) ───────────────────────────
+
+/** Os três textos do consentimento global (também as chaves de erro que o back cita ao recusar a ativação de uma agenda). */
+export const CONSENT_FIELDS = ["privacyNotice", "healthConsentText", "guardianConsentText"] as const;
+
+export const ConsentConfigSchema = z.object({
+  /** "G-<n>" vigente; null = global ainda vazio (nenhuma agenda é oferecida). */
+  consentVersion: z.string().nullable(),
+  privacyNotice: z.string().nullable(),
+  healthConsentText: z.string().nullable(),
+  guardianConsentText: z.string().nullable(),
+  updatedAt: z.string().nullable(),
+  updatedBy: z.object({ id: z.number(), name: z.string() }).nullable(),
+  /** Quantas agendas ACTIVE dependem de cada texto. */
+  impact: z.object({ activeAgendas: z.number(), activeWithQuestionnaire: z.number(), activeAcceptingMinors: z.number() }),
+  limits: z.object({ privacyNoticeMin: z.number(), textMax: z.number() }),
+});
+export type ConsentConfig = z.infer<typeof ConsentConfigSchema>;
+
+/** Corpo do PUT: substituição completa dos três textos + versão que o admin viu (null se vazio). Nunca envia versão nova. */
+export interface ConsentConfigInput {
+  privacyNotice: string | null;
+  healthConsentText: string | null;
+  guardianConsentText: string | null;
+  ifVersion: string | null;
+  /** Referência da aprovação jurídica (ticket/data), opcional, até LIMITS.approvalRefMax; omitida quando vazia. */
+  approvalRef?: string;
+}
+
 // ─── Regras de agenda espelhadas do back (validação antecipada no formulário) ─
 
 export type AgePolicy = { minAge: number | null; maxAge: number | null; acceptsMinors: boolean };
@@ -387,17 +414,20 @@ export function effectiveAgeRange(a: AgePolicy): { min: number; max: number | nu
   return { min: allowsMinors(a) ? (a.minAge ?? 0) : (a.minAge ?? LIMITS.adultAge), max: a.maxAge };
 }
 
-/** Erro do aviso de privacidade no estado final (ACTIVE exige ao menos LIMITS.privacyNoticeMin caracteres). */
+/**
+ * Erro do aviso de privacidade GLOBAL no estado final (agenda ACTIVE exige ao menos LIMITS.privacyNoticeMin
+ * caracteres). Mesmas mensagens do back.
+ */
 export function privacyNoticeError(status: string, privacyNotice: string | null | undefined): string | null {
   if (status !== "ACTIVE") return null;
   const length = privacyNotice?.trim().length ?? 0;
   if (length >= LIMITS.privacyNoticeMin) return null;
   return length === 0
-    ? "Agenda ativa exige aviso de privacidade"
+    ? "Agenda ativa exige o aviso de privacidade global (Admin > Configurações)"
     : `Aviso de privacidade deve ter ao menos ${LIMITS.privacyNoticeMin} caracteres`;
 }
 
-/** Textos de consentimento exigidos de uma agenda ACTIVE (mesmas chaves/mensagens do back). */
+/** Textos de consentimento GLOBAIS exigidos de uma agenda ACTIVE (mesmas chaves/mensagens do back). */
 export function consentTextErrors(
   a: {
     status: string;
@@ -409,52 +439,35 @@ export function consentTextErrors(
   const errors: Record<string, string> = {};
   if (a.status !== "ACTIVE") return errors;
   if (a.publishedQuestionnaireId != null && !hasText(a.healthConsentText)) {
-    errors.healthConsentText = "Agenda ativa com questionário exige o texto do consentimento de dados de saúde";
+    errors.healthConsentText = "Agenda ativa com questionário exige o consentimento de dados de saúde global (Admin > Configurações)";
   }
   if (allowsMinors(a) && !hasText(a.guardianConsentText)) {
-    errors.guardianConsentText = "Agenda que aceita menores exige o texto de autorização do responsável";
+    errors.guardianConsentText = "Agenda que aceita menores exige a autorização do responsável global (Admin > Configurações)";
   }
   return errors;
 }
 
-/** Onde o admin corrige cada pendência: dados gerais (Dialog) ou a aba Horários. */
-export type OfflineFix = "general" | "rules";
-export interface OfflineIssue {
-  code: string;
-  label: string;
-  fix: OfflineFix;
+/**
+ * Pendências para a agenda ficar ACTIVE segundo o consentimento global (lista vazia = ok). O aviso pesa
+ * em toda agenda; saúde só com questionário publicado; responsável só se aceita menores.
+ */
+export function globalConsentIssues(
+  consent: Pick<ConsentConfig, "privacyNotice" | "healthConsentText" | "guardianConsentText">,
+  agenda: { publishedQuestionnaireId: number | null } & AgePolicy,
+): string[] {
+  const notice = privacyNoticeError("ACTIVE", consent.privacyNotice);
+  const texts = consentTextErrors({ status: "ACTIVE", ...agenda, healthConsentText: consent.healthConsentText, guardianConsentText: consent.guardianConsentText });
+  return [...(notice ? [notice] : []), ...Object.values(texts)];
 }
-
-/** Códigos de pendência (os do back, quando ele mandar `offlineReasons`, e os derivados aqui). */
-const OFFLINE_ISSUES: Record<string, Omit<OfflineIssue, "code">> = {
-  PRIVACY_NOTICE: { label: "aviso de privacidade", fix: "general" },
-  HEALTH_CONSENT_TEXT: { label: "texto do consentimento de dados de saúde", fix: "general" },
-  GUARDIAN_CONSENT_TEXT: { label: "texto de autorização do responsável", fix: "general" },
-  NO_RULES: { label: "horários de atendimento", fix: "rules" },
-};
-
-const offlineIssue = (code: string): OfflineIssue =>
-  ({ code, ...(OFFLINE_ISSUES[code] ?? { label: `requisito pendente (${code})`, fix: "general" }) });
 
 /**
- * O que falta para uma agenda ACTIVE ser oferecida no site. Usa `offlineReasons` do back quando vier;
- * senão deriva aqui. "Sem horários" só é derivado quando as regras vieram na resposta (o detalhe traz;
- * a listagem não). Lista vazia = no ar (ou agenda não ativa).
+ * Motivos de uma agenda ACTIVE não ser oferecida que o front sabe pela própria agenda. Consentimento global
+ * ausente não entra aqui (a agenda não carrega mais esses textos). "Sem horários" só é derivado quando as
+ * regras vieram na resposta (o detalhe traz; a listagem não).
  */
-export function agendaOfflineIssues(a: Agenda): OfflineIssue[] {
-  if (a.status !== "ACTIVE") return [];
-  if (a.offlineReasons) return a.offlineReasons.map(offlineIssue);
-  const codes: string[] = [];
-  if (!hasText(a.privacyNotice)) codes.push("PRIVACY_NOTICE");
-  const missing = consentTextErrors(a);
-  if (missing.healthConsentText) codes.push("HEALTH_CONSENT_TEXT");
-  if (missing.guardianConsentText) codes.push("GUARDIAN_CONSENT_TEXT");
-  if (a.regras && a.regras.length === 0) codes.push("NO_RULES");
-  return codes.map(offlineIssue);
+export function agendaOfflineReasons(a: Agenda): string[] {
+  return a.status === "ACTIVE" && a.regras && a.regras.length === 0 ? ["horários de atendimento"] : [];
 }
-
-/** Rótulos de {@link agendaOfflineIssues}. */
-export const agendaOfflineReasons = (a: Agenda): string[] => agendaOfflineIssues(a).map((i) => i.label);
 
 /** CPF com dígitos verificadores válidos (mesma regra do back). */
 export function isValidCpf(value: string): boolean {
@@ -479,20 +492,15 @@ export interface AgendaInput {
   serviceId: number;
   status: AgendaStatus;
   timezone: string;
-  slotIntervalMinutes: number;
   slotCapacity: number;
   dailyCapacity: number | null;
   minAdvanceMinutes: number;
   maxAdvanceDays: number;
   instructions: string | null;
   requiredFields: RequiredFields;
-  privacyNotice: string | null;
-  consentVersion: string;
   minAge: number | null;
   maxAge: number | null;
   acceptsMinors: boolean;
-  healthConsentText: string | null;
-  guardianConsentText: string | null;
 }
 
 /** Corpo de POST /agendamentos/busca: exatamente um dos dois (no corpo, nunca na URL). */
@@ -504,7 +512,8 @@ export type AgendaRegraInput =
 interface RegraTimes {
   startTime: string;
   endTime: string;
-  slotIntervalMinutes: number | null;
+  /** Obrigatório (5..720). */
+  slotIntervalMinutes: number;
   slotCapacity: number | null;
   dailyCapacity: number | null;
 }

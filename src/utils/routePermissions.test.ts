@@ -4,7 +4,7 @@ const store = vi.hoisted(() => ({ value: undefined as unknown }));
 vi.mock("./storage", () => ({ readKey: vi.fn(() => store.value) }));
 
 import {
-  captacaoAccess, hasRoutePermission, normalizePermissionList, normalizeRoute, readPermissions, routeMatchesPermission,
+  captacaoAccess, hasRoutePermission, isAdminUser, normalizePermissionList, normalizeRoute, readPermissions, routeMatchesPermission,
 } from "./routePermissions";
 
 describe("routePermissions", () => {
@@ -49,6 +49,17 @@ describe("routePermissions", () => {
       expect(captacaoAccess(["/operator"])).toEqual({ management: false, attendance: false });
       expect(hasRoutePermission("/captacao/atendimento", ["/operator"])).toBe(false);
       expect(hasRoutePermission("/captacao", [])).toBe(false);
+    });
+
+    it("isAdminUser: só /admin ou /administrador exatos (nem Captação nem sub-rotas como /admin/totems)", () => {
+      expect(isAdminUser(["/admin"])).toBe(true);
+      expect(isAdminUser(["/administrador"])).toBe(true);
+      expect(isAdminUser(["/captacao"])).toBe(false);
+      expect(isAdminUser(["/captacao/atendimento"])).toBe(false);
+      expect(isAdminUser(["/admin/totems"])).toBe(false);
+      expect(isAdminUser([])).toBe(false);
+      store.value = ["/administrador"];
+      expect(isAdminUser()).toBe(true);
     });
 
     it("lê da sessão por padrão", () => {

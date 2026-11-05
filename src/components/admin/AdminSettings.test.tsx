@@ -4,9 +4,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 vi.mock("@/services/adminService", () => ({
   adminService: { updateSettings: vi.fn() },
 }));
+vi.mock("@/services/captacaoService", () => ({
+  captacaoService: { getConsentConfig: vi.fn(), updateConsentConfig: vi.fn() },
+}));
 
 import { adminService } from "@/services/adminService";
 import { ApiError } from "@/lib/apiClient";
+import { captacaoService } from "@/services/captacaoService";
+import { makeConsent } from "@/components/captacao/testFixtures";
 import { AdminSettings } from "./AdminSettings";
 
 const settings = {
@@ -21,6 +26,7 @@ const settings = {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  sessionStorage.clear();
 });
 
 describe("AdminSettings", () => {
@@ -52,6 +58,38 @@ describe("AdminSettings", () => {
     fireEvent.change(screen.getByLabelText(/Timeout de ocupação/), { target: { value: "120" } });
     fireEvent.click(screen.getByRole("button", { name: /Salvar/ }));
     expect(await screen.findByText("Valor não permitido pelo servidor")).toBeInTheDocument();
+  });
+
+  it("administrador vê a seção Consentimento (LGPD) com os textos globais", async () => {
+    sessionStorage.setItem("_nav_m", JSON.stringify(["/admin"]));
+    vi.mocked(captacaoService.getConsentConfig).mockResolvedValue(makeConsent());
+    render(<AdminSettings settings={settings} onSaved={vi.fn()} />);
+    expect(await screen.findByRole("heading", { name: /Consentimento \(LGPD\)/ })).toBeInTheDocument();
+    expect(screen.getByLabelText("Aviso de privacidade")).toBeInTheDocument();
+    expect(screen.getByLabelText("Consentimento de dados de saúde")).toBeInTheDocument();
+    expect(screen.getByLabelText("Consentimento do responsável legal")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Operadores por sala/)).toBeInTheDocument();
+  });
+
+  it("administrador (/administrador no barramento) também vê a seção", async () => {
+    sessionStorage.setItem("_nav_m", JSON.stringify(["/administrador"]));
+    vi.mocked(captacaoService.getConsentConfig).mockResolvedValue(makeConsent());
+    render(<AdminSettings settings={settings} onSaved={vi.fn()} />);
+    expect(await screen.findByRole("heading", { name: /Consentimento \(LGPD\)/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["só Captação (gestão)", ["/captacao"]],
+    ["só Captação (atendimento)", ["/captacao/atendimento"]],
+    ["sub-rota de admin sem ser administrador", ["/admin/totems"]],
+    ["sem permissões", []],
+  ])("%s: não vê a seção de consentimento e nada é chamado (a rota do back é só-admin)", async (_nome, perms) => {
+    sessionStorage.setItem("_nav_m", JSON.stringify(perms));
+    render(<AdminSettings settings={settings} onSaved={vi.fn()} />);
+    expect(screen.getByLabelText(/Operadores por sala/)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Consentimento/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Carregando consentimento/)).not.toBeInTheDocument();
+    expect(captacaoService.getConsentConfig).not.toHaveBeenCalled();
   });
 
   it("mostra carregando enquanto as configurações não chegam", () => {

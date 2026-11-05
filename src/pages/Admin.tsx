@@ -18,6 +18,14 @@ import AdminWorkflows from '@/components/admin/AdminWorkflows';
 import { AdminTickets } from '@/components/admin/AdminTickets';
 import AdminTotems from '@/pages/AdminTotems'
 
+const ADMIN_TABS = ['stats', 'analytics', 'history', 'units', 'services', 'workflows', 'rooms', 'priorities', 'display', 'totem', 'settings'];
+
+/** Aba pedida na URL (HashRouter: "#/admin?tab=settings"), ex.: atalhos do wizard da Captação para o consentimento global. */
+function tabFromHash(): string {
+  const tab = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab');
+  return tab && ADMIN_TABS.includes(tab) ? tab : 'stats';
+}
+
 export default function Admin() {
   const [units, setUnits] = useState<Unit[]>([]);
   const [services, setServices] = useState<Service[]>([]);
@@ -29,7 +37,7 @@ export default function Admin() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [priorities, setPriorities] = useState<PriorityType[]>([]);
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
-  const [activeTab, setActiveTab] = useState('stats');
+  const [activeTab, setActiveTab] = useState(tabFromHash);
 
   // Filter states
   const [selectedUnit, setSelectedUnit] = useState<number | undefined>();

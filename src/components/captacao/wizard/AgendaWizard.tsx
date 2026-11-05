@@ -4,14 +4,15 @@ import { Button } from "@/components/ui/button";
 import type { Service, Unit } from "@/services/adminService";
 import { useAlert } from "@/hooks/useAlert";
 import { captacaoService } from "@/services/captacaoService";
-import { hasText, type Agenda, type AgendaStatus } from "@/shared/captacao";
+import { globalConsentIssues, hasText, type Agenda, type AgendaStatus } from "@/shared/captacao";
 import { AgendaRulesEditor } from "../AgendaRulesEditor";
 import { BlockedDatesEditor } from "../BlockedDatesEditor";
 import { QuestionnaireEditor } from "../QuestionnaireEditor";
 import {
-  FIELD_ORDER, apiFields, errorMessage, fieldId, pickStepErrors, stepOfField, toForm, toPayload, validateAgendaForm, type FormState,
+  FIELD_ORDER, agePolicyOf, apiFields, consentErrorMessage, errorMessage, fieldId, pickStepErrors, stepOfField, toForm, toPayload, validateAgendaForm, type FormState,
 } from "../captacaoLogic";
-import { AudienceStep, CapacityStep, GeneralStep, TextsStep } from "./FormSteps";
+import { useGlobalConsent } from "../useGlobalConsent";
+import { AudienceStep, CapacityStep, GeneralStep } from "./FormSteps";
 import { ReviewStep } from "./ReviewStep";
 import { Stepper, type StepperStep } from "./Stepper";
 
@@ -21,15 +22,14 @@ const WIZARD_STEPS: readonly StepperStep[] = [
   { id: "rules", label: "Horários" },
   { id: "blocks", label: "Bloqueios" },
   { id: "audience", label: "Público e dados" },
-  { id: "texts", label: "Textos e consentimento" },
   { id: "questionnaire", label: "Questionário" },
   { id: "review", label: "Revisão" },
 ];
 
-const STEP = { general: 0, capacity: 1, rules: 2, blocks: 3, audience: 4, texts: 5, questionnaire: 6, review: 7 } as const;
+const STEP = { general: 0, capacity: 1, rules: 2, blocks: 3, audience: 4, questionnaire: 5, review: 6 } as const;
 const LAST = WIZARD_STEPS.length - 1;
 /** Etapas cujos campos são gravados na própria agenda ao avançar. */
-const FORM_STEPS: readonly number[] = [STEP.general, STEP.capacity, STEP.audience, STEP.texts];
+const FORM_STEPS: readonly number[] = [STEP.general, STEP.capacity, STEP.audience];
 
 interface AgendaWizardProps {
   units: Unit[];
@@ -66,6 +66,7 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
   const [revision, setRevision] = useState(0);
   const [dirty, setDirty] = useState<Record<EditorKey, boolean>>({ rules: false, blocks: false, questionnaire: false });
   const { confirm, alertModal } = useAlert();
+  const globalConsent = useGlobalConsent();
   // Callbacks estáveis: os editores desfazem o "sujo" ao desmontar quando a identidade muda.
   const onRulesDirty = useCallback((d: boolean) => setDirty((cur) => (cur.rules === d ? cur : { ...cur, rules: d })), []);
   const onBlocksDirty = useCallback((d: boolean) => setDirty((cur) => (cur.blocks === d ? cur : { ...cur, blocks: d })), []);
@@ -108,10 +109,13 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
   const interimStatus: AgendaStatus = agenda?.status ?? "DRAFT";
   const publishedId = agenda?.publishedQuestionnaireId ?? null;
 
-  const activationIssues = useMemo(
-    () => Object.values(validateAgendaForm({ ...form, status: "ACTIVE" }, publishedId)),
-    [form, publishedId],
+  const activationIssues = useMemo(() => Object.values(validateAgendaForm({ ...form, status: "ACTIVE" })), [form]);
+  /** Consentimento GLOBAL insuficiente para ativar (só administrador consegue ler o global; os demais veem a recusa do back). */
+  const consentIssues = useMemo(
+    () => (globalConsent.consent ? globalConsentIssues(globalConsent.consent, { publishedQuestionnaireId: publishedId, ...agePolicyOf(form) }) : []),
+    [globalConsent.consent, publishedId, form],
   );
+  const consentBlocksActivation = consentIssues.length > 0 || globalConsent.loading;
 
   const goTo = (target: number, errs: Record<string, string> = {}) => {
     setStep(target);
@@ -128,6 +132,12 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
 
   /** Erros do servidor: campos conhecidos levam à etapa do primeiro; o resto vai ao resumo. */
   const handleServerError = (err: unknown) => {
+    const consentMessage = consentErrorMessage(err);
+    if (consentMessage) {
+      setGeneralError(consentMessage);
+      void globalConsent.reload();
+      return;
+    }
     const fields = apiFields(err);
     const known = Object.fromEntries(Object.entries(fields).filter(([k]) => stepOfField(k) !== undefined));
     const unknown = Object.entries(fields).filter(([k]) => stepOfField(k) === undefined).map(([, v]) => v);
@@ -143,14 +153,14 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
     const payload = toPayload(interimForm());
     const saved = agenda ? await captacaoService.updateAgenda(agenda.id, payload) : await captacaoService.createAgenda(payload);
     mergeAgenda(saved);
-    setForm((f) => ({ ...f, consentVersion: saved.consentVersion, status: saved.status }));
+    setForm((f) => ({ ...f, status: saved.status }));
     return saved;
   };
 
   const doNext = async () => {
     setGeneralError(null);
     // Valida o formulário inteiro com a situação intermediária e fica com os erros das etapas até a atual.
-    const all = validateAgendaForm(interimForm(), publishedId);
+    const all = validateAgendaForm(interimForm());
     const upTo = Object.fromEntries(Object.entries(all).filter(([k]) => (stepOfField(k) ?? Infinity) <= step));
     if (Object.keys(upTo).length > 0) {
       const earliest = Math.min(...Object.keys(upTo).map((k) => stepOfField(k) as number));
@@ -177,7 +187,11 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
   const finish = async () => {
     if (!agenda) return;
     setGeneralError(null);
-    const all = validateAgendaForm(form, publishedId);
+    if (form.status === "ACTIVE" && consentBlocksActivation) {
+      setGeneralError("O consentimento global está incompleto: configure-o em Admin > Configurações ou mantenha a agenda como rascunho.");
+      return;
+    }
+    const all = validateAgendaForm(form);
     if (Object.keys(all).length > 0 && form.status === "ACTIVE") {
       const steps = Object.keys(all).map((k) => stepOfField(k)).filter((s): s is number => s !== undefined);
       goTo(steps.length ? Math.min(...steps) : STEP.review, all);
@@ -243,16 +257,20 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
             <div hidden={step !== STEP.questionnaire}>
               <h3 className="text-base font-black text-slate-800 mb-3">Questionário de triagem (opcional)</h3>
               <QuestionnaireEditor agendaId={agenda.id}
-                healthConsentMissing={agenda.status === "ACTIVE" && !hasText(agenda.healthConsentText)}
-                onEditAgenda={() => guard(() => goTo(STEP.texts))} onPublished={() => void reloadAgenda()} onDirtyChange={onQuestionnaireDirty} />
+                healthConsentMissing={agenda.status === "ACTIVE" && !!globalConsent.consent && !hasText(globalConsent.consent.healthConsentText)}
+                onPublished={() => void reloadAgenda()} onDirtyChange={onQuestionnaireDirty} />
             </div>
           </>
         )}
         {step === STEP.audience && <AudienceStep form={form} errors={errors} patch={patch} />}
-        {step === STEP.texts && <TextsStep form={form} errors={errors} patch={patch} agenda={agenda} />}
         {step === STEP.review && agenda && (
           <ReviewStep form={form} agenda={agenda} units={units} services={services} statuses={statuses}
             activationIssues={form.status === "ACTIVE" ? activationIssues : []} statusError={errors.status}
+            consent={{
+              issues: consentIssues, loading: globalConsent.loading,
+              unverifiable: !globalConsent.canRead || (!!globalConsent.error && !globalConsent.consent),
+              onRecheck: () => void globalConsent.reload(),
+            }}
             previewVersion={revision} onStatus={(status) => patch({ status })} />
         )}
       </div>
@@ -266,7 +284,7 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
             <ArrowLeft aria-hidden="true" /> Voltar
           </Button>
           {isFinal ? (
-            <Button type="button" className={primaryBtn} disabled={saving || (form.status === "ACTIVE" && activationIssues.length > 0)} onClick={() => void finish()}>
+            <Button type="button" className={primaryBtn} disabled={saving || (form.status === "ACTIVE" && (activationIssues.length > 0 || consentBlocksActivation))} onClick={() => void finish()}>
               <Check aria-hidden="true" /> {saving ? "Salvando…" : form.status === "ACTIVE" ? "Publicar agenda" : "Salvar agenda"}
             </Button>
           ) : (

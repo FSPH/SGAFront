@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useDirtyReport } from "./useDirtyReport";
-import { AlertTriangle, ArrowDown, ArrowUp, Ban, CheckCircle2, FileEdit, Pencil, Plus, Save, Send, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Ban, CheckCircle2, ExternalLink, FileEdit, Plus, Save, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ChartCard } from "@/components/analytics/ChartCard";
@@ -13,7 +13,7 @@ import {
   type QuestionnaireState, type QuestionType, type RuleOperator,
 } from "@/shared/captacao";
 import {
-  apiFields, draftToInput, emptyQuestion, errorMessage, keyFromText, moveItem, nextUid, questionnaireToDraft, validateQuestionnaire,
+  ADMIN_CONSENT_HREF, apiFields, consentErrorMessage, draftToInput, emptyQuestion, errorMessage, keyFromText, moveItem, nextUid, questionnaireToDraft, validateQuestionnaire,
   type QuestionDraft, type QuestionnaireDraft, type RuleDraft,
 } from "./captacaoLogic";
 import { errorCls, fieldCls, hintCls, smallLabelCls } from "./fieldStyles";
@@ -21,12 +21,10 @@ import { errorCls, fieldCls, hintCls, smallLabelCls } from "./fieldStyles";
 interface QuestionnaireEditorProps {
   agendaId: number;
   /**
-   * Agenda ACTIVE sem texto de consentimento de dados de saúde: o back recusa publicar
-   * (400 fields.healthConsentText). O botão fica desabilitado com a explicação.
+   * Agenda ACTIVE e consentimento de saúde GLOBAL vazio: o back recusa publicar
+   * (400 fields.healthConsentText). O botão fica desabilitado com a explicação e o atalho para Admin > Configurações.
    */
   healthConsentMissing?: boolean;
-  /** Abre a edição dos dados gerais (onde fica o texto do consentimento). */
-  onEditAgenda?: () => void;
   /** Depois de publicar (a agenda passa a ter questionário publicado). */
   onPublished?: () => void;
   /** Avisa o pai quando o rascunho local tem alterações não salvas. */
@@ -37,7 +35,7 @@ interface QuestionnaireEditorProps {
  * Triagem versionada: edita-se o rascunho; "Publicar" o transforma em nova versão imutável usada pelos
  * novos agendamentos. As regras de inelegibilidade nunca são expostas ao público.
  */
-export const QuestionnaireEditor: React.FC<QuestionnaireEditorProps> = ({ agendaId, healthConsentMissing = false, onEditAgenda, onPublished, onDirtyChange }) => {
+export const QuestionnaireEditor: React.FC<QuestionnaireEditorProps> = ({ agendaId, healthConsentMissing = false, onPublished, onDirtyChange }) => {
   const [state, setState] = useState<QuestionnaireState | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -149,10 +147,9 @@ export const QuestionnaireEditor: React.FC<QuestionnaireEditorProps> = ({ agenda
           showAlert({ title: "Questionário publicado", description: "A nova versão já está valendo.", type: "success" });
           onPublished?.();
         } catch (e) {
-          const health = apiFields(e).healthConsentText;
           showAlert({
             title: "Não foi possível publicar",
-            description: health ? `${health}. Preencha o texto em "Editar dados gerais" e tente de novo.` : errorMessage(e),
+            description: consentErrorMessage(e) ?? errorMessage(e),
             type: "error",
           });
         } finally {
@@ -251,7 +248,7 @@ export const QuestionnaireEditor: React.FC<QuestionnaireEditorProps> = ({ agenda
               : !savedDraft
                 ? "Não há rascunho pendente para publicar."
                 : healthConsentMissing
-                  ? "Publicação bloqueada: falta o texto do consentimento de dados de saúde."
+                  ? "Publicação bloqueada: falta o consentimento de dados de saúde global (Admin > Configurações)."
                   : "O rascunho salvo está pronto para publicação."}
           </p>
         </div>
@@ -260,15 +257,14 @@ export const QuestionnaireEditor: React.FC<QuestionnaireEditorProps> = ({ agenda
             <p className="flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
               <span>
-                Esta agenda está ativa e ainda não tem o <strong>texto do consentimento de dados de saúde</strong>. O doador precisa aceitá-lo
-                para responder à triagem, por isso a publicação fica bloqueada até o texto ser preenchido. Você pode salvar o rascunho normalmente.
+                O <strong>consentimento de dados de saúde global</strong> ainda não foi preenchido. O doador precisa aceitá-lo para responder à
+                triagem, por isso a publicação fica bloqueada até um administrador preencher o texto em Admin &gt; Configurações. Você pode salvar o rascunho normalmente.
               </span>
             </p>
-            {onEditAgenda && (
-              <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9 shrink-0 bg-white" onClick={onEditAgenda}>
-                <Pencil aria-hidden="true" /> Editar dados gerais
-              </Button>
-            )}
+            <a href={ADMIN_CONSENT_HREF} target="_blank" rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-9 shrink-0 rounded-lg border border-amber-400 bg-white px-3 text-sm font-bold text-amber-900 hover:bg-amber-100">
+              <ExternalLink className="w-4 h-4" aria-hidden="true" /> Abrir Configurações (nova aba)
+            </a>
           </div>
         )}
         {alertModal}

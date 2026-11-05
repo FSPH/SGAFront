@@ -51,7 +51,7 @@ describe("páginas da Captação", () => {
 
   it("/captacao/agendas/nova abre o wizard na etapa 1", async () => {
     setup("/captacao/agendas/nova");
-    expect(await screen.findByText(/Etapa 1 de 8: Dados gerais/)).toBeInTheDocument();
+    expect(await screen.findByText(/Etapa 1 de 7: Dados gerais/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Nova agenda" })).toBeInTheDocument();
   });
 

@@ -9,8 +9,6 @@ interface WeekdayPickerProps {
   onChange: (value: number[]) => void;
   /** Rótulo acessível do grupo. */
   label: string;
-  /** Seleção única: clicar troca o dia em vez de acumular. */
-  single?: boolean;
   disabled?: boolean;
   invalid?: boolean;
   describedBy?: string;
@@ -20,14 +18,10 @@ interface WeekdayPickerProps {
  * Botões alternáveis (aria-pressed) com o nome completo do dia no rótulo acessível.
  * Teclado: Tab entra no grupo; setas esquerda/direita movem o foco entre os dias; Espaço/Enter alterna.
  */
-export const WeekdayPicker: React.FC<WeekdayPickerProps> = ({ value, onChange, label, single, disabled, invalid, describedBy }) => {
+export const WeekdayPicker: React.FC<WeekdayPickerProps> = ({ value, onChange, label, disabled, invalid, describedBy }) => {
   const refs = React.useRef<(HTMLButtonElement | null)[]>([]);
 
   const toggle = (day: number) => {
-    if (single) {
-      onChange([day]);
-      return;
-    }
     onChange(value.includes(day) ? value.filter((d) => d !== day) : [...value, day].sort((a, b) => a - b));
   };
 

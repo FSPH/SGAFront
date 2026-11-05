@@ -1,4 +1,4 @@
-import type { Agenda } from "@/shared/captacao";
+import type { Agenda, ConsentConfig } from "@/shared/captacao";
 
 // jsdom não implementa ResizeObserver, usado por Checkbox/RadioGroup do Radix.
 if (!("ResizeObserver" in globalThis)) {
@@ -9,7 +9,7 @@ if (!("ResizeObserver" in globalThis)) {
   };
 }
 
-/** Aviso com o mínimo exigido para agenda ACTIVE (LIMITS.privacyNoticeMin = 200). */
+/** Aviso com o mínimo exigido para haver agenda ACTIVE (LIMITS.privacyNoticeMin = 200). */
 export const PRIVACY_NOTICE =
   "Seus dados (nome, e-mail e telefone) são usados só para agendar e confirmar a doação, pela instituição, " +
   "com base no seu consentimento. Ficam guardados pelo tempo necessário ao atendimento e depois são apagados. " +
@@ -25,23 +25,31 @@ export const makeAgenda = (p: Partial<Agenda> = {}): Agenda => ({
   serviceId: 10,
   status: "ACTIVE",
   timezone: "America/Sao_Paulo",
-  slotIntervalMinutes: 15,
   slotCapacity: 2,
   dailyCapacity: null,
   minAdvanceMinutes: 60,
   maxAdvanceDays: 30,
   instructions: null,
   requiredFields: { phone: "REQUIRED" },
-  privacyNotice: PRIVACY_NOTICE,
-  consentVersion: "1",
   minAge: null,
   maxAge: null,
   acceptsMinors: false,
-  healthConsentText: null,
-  guardianConsentText: null,
   publishedQuestionnaireId: null,
   regras: [],
   bloqueios: [],
+  ...p,
+});
+
+/** Consentimento global vigente (G-3) com os três textos; `p` sobrescreve. */
+export const makeConsent = (p: Partial<ConsentConfig> = {}): ConsentConfig => ({
+  consentVersion: "G-3",
+  privacyNotice: PRIVACY_NOTICE,
+  healthConsentText: "Autorizo o uso dos meus dados de saúde para a triagem.",
+  guardianConsentText: "Sou o responsável legal e autorizo a doação.",
+  updatedAt: "2026-11-01T12:00:00.000Z",
+  updatedBy: { id: 7, name: "Maria Admin" },
+  impact: { activeAgendas: 2, activeWithQuestionnaire: 1, activeAcceptingMinors: 1 },
+  limits: { privacyNoticeMin: 200, textMax: 20000 },
   ...p,
 });
 

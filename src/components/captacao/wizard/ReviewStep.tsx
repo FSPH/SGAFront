@@ -1,12 +1,24 @@
 import React from "react";
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ExternalLink, Info, RotateCw, ShieldAlert } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import type { Service, Unit } from "@/services/adminService";
 import { AGENDA_STATUS_LABEL, DONOR_FIELD_LABEL, type Agenda, type AgendaStatus } from "@/shared/captacao";
 import { AgendaPreview } from "../AgendaPreview";
-import { agePolicyOf, ageSummary, fieldId, type FormState } from "../captacaoLogic";
+import { ADMIN_CONSENT_HREF, agePolicyOf, ageSummary, fieldId, groupRegras, type FormState } from "../captacaoLogic";
 import { errorCls, hintCls } from "../fieldStyles";
+
+/** Estado do consentimento global visto pelo wizard (ver useGlobalConsent). */
+export interface ConsentCheck {
+  /** Pendências do global para ativar esta agenda (vazio = suficiente ou ainda não verificado). */
+  issues: string[];
+  /** Verificação em andamento (admin): "Ativar" fica bloqueado até terminar. */
+  loading: boolean;
+  /** Quem não é administrador não lê o global: o back confere ao ativar e recusa com mensagem clara. */
+  unverifiable: boolean;
+  onRecheck: () => void;
+}
 
 interface ReviewStepProps {
   form: FormState;
@@ -17,6 +29,7 @@ interface ReviewStepProps {
   statuses: readonly AgendaStatus[];
   /** Impedimentos para ATIVA (mensagens de validação); vazio = pode ativar. */
   activationIssues: string[];
+  consent: ConsentCheck;
   statusError?: string;
   previewVersion: unknown;
   onStatus: (status: AgendaStatus) => void;
@@ -36,15 +49,18 @@ const Item: React.FC<{ label: string; children: React.ReactNode }> = ({ label, c
 );
 
 /** Etapa final: resumo do que foi configurado, pré-visualização dos horários e escolha da situação. */
-export const ReviewStep: React.FC<ReviewStepProps> = ({ form, agenda, units, services, statuses, activationIssues, statusError, previewVersion, onStatus }) => {
+export const ReviewStep: React.FC<ReviewStepProps> = ({ form, agenda, units, services, statuses, activationIssues, consent, statusError, previewVersion, onStatus }) => {
   const unit = units.find((u) => String(u.id) === form.unitId)?.name ?? `Unidade #${form.unitId}`;
   const service = services.find((s) => String(s.id) === form.serviceId)?.name ?? `Serviço #${form.serviceId}`;
   const asked = (Object.entries(form.requiredFields) as [keyof FormState["requiredFields"], string][])
     .filter(([, v]) => v !== "OFF")
     .map(([k, v]) => `${DONOR_FIELD_LABEL[k]} (${v === "REQUIRED" ? "obrigatório" : "opcional"})`);
-  const rules = agenda.regras?.length ?? 0;
+  const windows = groupRegras(agenda.regras ?? []);
+  const rules = windows.length;
   const blocks = agenda.bloqueios?.length ?? 0;
-  const canActivate = activationIssues.length === 0;
+  const intervals = [...new Set(windows.map((w) => Number(w.slotIntervalMinutes)))].sort((a, b) => a - b);
+  const consentBlocked = consent.issues.length > 0 || consent.loading;
+  const canActivate = activationIssues.length === 0 && !consentBlocked;
 
   return (
     <div className="space-y-6">
@@ -54,9 +70,11 @@ export const ReviewStep: React.FC<ReviewStepProps> = ({ form, agenda, units, ser
           <Item label="Agenda">{form.name} <span className="font-mono text-xs text-slate-600">/{form.slug}</span></Item>
           <Item label="Unidade e serviço">{unit} · {service}</Item>
           <Item label="Capacidade">
-            {form.slotIntervalMinutes} min · {form.slotCapacity} vaga(s)/horário{form.dailyCapacity ? ` · ${form.dailyCapacity}/dia` : ""} · até {form.maxAdvanceDays} dia(s) de antecedência
+            {form.slotCapacity} vaga(s)/horário{form.dailyCapacity ? ` · ${form.dailyCapacity}/dia` : ""} · até {form.maxAdvanceDays} dia(s) de antecedência
           </Item>
-          <Item label="Horários">{rules > 0 ? `${rules} janela(s) de atendimento` : "Nenhuma janela cadastrada"} · {blocks} bloqueio(s)</Item>
+          <Item label="Horários">
+            {rules > 0 ? `${rules} janela(s) de atendimento, intervalo de ${intervals.join(" / ")} min` : "Nenhuma janela cadastrada"} · {blocks} bloqueio(s)
+          </Item>
           <Item label="Público">{ageSummary(agePolicyOf(form))}</Item>
           <Item label="Dados do doador">Nome e e-mail{asked.length ? `, ${asked.join(", ")}` : ""}</Item>
           <Item label="Triagem">{agenda.publishedQuestionnaireId ? "Questionário publicado" : "Sem questionário publicado"}</Item>
@@ -67,6 +85,32 @@ export const ReviewStep: React.FC<ReviewStepProps> = ({ form, agenda, units, ser
         <h3 id="rv-prev-h" className="text-base font-black text-slate-800 mb-2">Pré-visualização dos horários</h3>
         <AgendaPreview agendaId={agenda.id} version={previewVersion} />
       </section>
+
+      {consent.issues.length > 0 && (
+        <section aria-labelledby="rv-consent-h" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+          <h3 id="rv-consent-h" className="flex items-center gap-2 text-base font-black">
+            <ShieldAlert className="w-4 h-4" aria-hidden="true" /> Consentimento (LGPD) incompleto
+          </h3>
+          <p className="mt-1">O consentimento é global, não por agenda. Enquanto faltar texto, a agenda só pode ficar como rascunho:</p>
+          <ul className="list-disc pl-5 mt-1">{consent.issues.map((m) => <li key={m}>{m}</li>)}</ul>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a href={ADMIN_CONSENT_HREF} target="_blank" rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-9 rounded-lg border border-amber-400 bg-white px-3 text-sm font-bold text-amber-900 hover:bg-amber-100">
+              <ExternalLink className="w-4 h-4" aria-hidden="true" /> Abrir Admin &gt; Configurações (nova aba)
+            </a>
+            <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9 bg-white" onClick={consent.onRecheck}>
+              <RotateCw aria-hidden="true" /> Verificar novamente
+            </Button>
+          </div>
+        </section>
+      )}
+      {consent.unverifiable && (
+        <p role="note" className="flex items-start gap-2 text-sm text-slate-700">
+          <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+          O consentimento (LGPD) é global e só um administrador consegue consultá-lo. Se a ativação for recusada por falta de texto,
+          peça a um administrador para preenchê-lo em Admin &gt; Configurações.
+        </p>
+      )}
 
       <fieldset className="space-y-2">
         <legend className="text-base font-black text-slate-800 mb-1">Situação da agenda</legend>
@@ -88,7 +132,10 @@ export const ReviewStep: React.FC<ReviewStepProps> = ({ form, agenda, units, ser
             <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
             <div>
               <p className="font-bold">Para publicar, ajuste antes:</p>
-              <ul className="list-disc pl-5">{activationIssues.map((m) => <li key={m}>{m}</li>)}</ul>
+              <ul className="list-disc pl-5">
+                {[...activationIssues, ...consent.issues].map((m) => <li key={m}>{m}</li>)}
+                {consent.loading && <li>Verificando o consentimento global…</li>}
+              </ul>
             </div>
           </div>
         )}

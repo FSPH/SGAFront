@@ -43,7 +43,8 @@ const ROUTE_ALIASES: Record<string, string[]> = {
 };
 
 /** Captação, nível GESTÃO: criar/configurar agendas e ver o detalhe dos agendamentos. Administradores mantêm acesso. */
-export const CAPTACAO_MANAGEMENT_ROUTES = ["/captacao", "/capitacao", "/admin", "/administrador"] as const;
+export const ADMIN_ROUTES = ["/admin", "/administrador"] as const;
+export const CAPTACAO_MANAGEMENT_ROUTES = ["/captacao", "/capitacao", ...ADMIN_ROUTES] as const;
 /** Captação, nível ATENDIMENTO: só lista do dia, busca do dia e check-in. */
 export const CAPTACAO_ATTENDANCE_ROUTES = ["/captacao/atendimento", "/capitacao/atendimento"] as const;
 
@@ -52,6 +53,12 @@ export const CAPTACAO_ATTENDANCE_PATH = "/captacao/atendimento";
 
 const hasAny = (permissions: string[], routes: readonly string[]) =>
   permissions.some((p) => routes.includes(normalizeRoute(p)));
+
+/**
+ * Administrador de fato (rota "/admin" ou "/administrador" exata). Diferente de `hasRoutePermission("/admin")`,
+ * que também libera por sub-rotas como "/admin/totems": o back só aceita as duas rotas exatas em /consent-config.
+ */
+export const isAdminUser = (permissions: string[] = readPermissions()): boolean => hasAny(permissions, ADMIN_ROUTES);
 
 export interface CaptacaoAccess {
   management: boolean;

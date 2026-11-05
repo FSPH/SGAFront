@@ -4,7 +4,7 @@ import {
   type Agenda, type AgendaInput, type AgendaPreview, type AgendaRegraInput, type BloqueioInput, type QuestionnaireState,
   type Questionario, type QuestionarioInput, type AppointmentPage, type AdminDayAppointmentPage, type AppointmentDetail, type AppointmentStatus,
   type AttendanceStatus, type AgendaStatus, type PersonSearchInput, type PersonSearchResult, type SameIpCancelResult,
-  PersonSearchResultSchema, SameIpCancelSchema,
+  PersonSearchResultSchema, SameIpCancelSchema, ConsentConfigSchema, type ConsentConfig, type ConsentConfigInput,
 } from "@/shared/captacao";
 import { z } from "zod";
 
@@ -101,4 +101,10 @@ export const captacaoService = {
     request(`/agendamentos/${id}/status`, AttendanceSchema, json("PATCH", { status })),
   anonymizeAppointment: (id: number) => request(`/agendamentos/${id}`, AnonymizeSchema, json("DELETE")),
   resendEmail: (emailId: number) => request(`/emails/${emailId}/reenviar`, ResendSchema, json("POST")),
+
+  /** Consentimento GLOBAL (aviso de privacidade, saúde, responsável). Só administrador: gestão/atendimento recebem 403. */
+  getConsentConfig: (): Promise<ConsentConfig> => request("/consent-config", ConsentConfigSchema),
+  /** Substitui os três textos; `ifVersion` = versão vista (409 CONSENT_CONFIG_CONFLICT se divergir). A versão nova é do servidor. */
+  updateConsentConfig: (input: ConsentConfigInput): Promise<ConsentConfig> =>
+    request("/consent-config", ConsentConfigSchema, json("PUT", input)),
 };

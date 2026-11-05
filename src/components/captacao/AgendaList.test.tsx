@@ -88,11 +88,12 @@ describe("AgendaList", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Excluir agenda Doação Centro" })).not.toBeInTheDocument());
   });
 
-  it("sinaliza agenda ativa fora do ar no site e abre a busca por titular", async () => {
-    vi.mocked(captacaoService.listAgendas).mockResolvedValue([makeAgenda({ publishedQuestionnaireId: 3, healthConsentText: null })]);
+  it("o card mostra só vagas e antecedência (o intervalo vive nas janelas) e abre a busca por titular", async () => {
+    vi.mocked(captacaoService.listAgendas).mockResolvedValue([makeAgenda({ slotCapacity: 2, maxAdvanceDays: 30 })]);
     render(<AgendaList units={units} services={services} />);
     const card = within(await screen.findByRole("list", { name: "Agendas" })).getByRole("listitem");
-    expect(within(card).getByText(/Fora do ar no site/)).toHaveTextContent("falta texto do consentimento de dados de saúde");
+    expect(card).toHaveTextContent("2 vaga(s)/horário · até 30 dia(s)");
+    expect(card).not.toHaveTextContent(/\d+ min ·/);
     fireEvent.click(screen.getByRole("button", { name: /Buscar titular/ }));
     expect(await screen.findByRole("dialog", { name: "Buscar agendamentos de um titular" })).toBeInTheDocument();
   });

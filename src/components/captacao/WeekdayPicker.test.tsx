@@ -5,9 +5,9 @@ import { WeekdayPicker } from "./WeekdayPicker";
 
 afterEach(cleanup);
 
-function Harness({ initial = [] as number[], single = false, onChange = vi.fn() }) {
+function Harness({ initial = [] as number[], onChange = vi.fn() }) {
   const [value, setValue] = useState<number[]>(initial);
-  return <WeekdayPicker label="Dias" single={single} value={value} onChange={(v) => { setValue(v); onChange(v); }} />;
+  return <WeekdayPicker label="Dias" value={value} onChange={(v) => { setValue(v); onChange(v); }} />;
 }
 
 describe("WeekdayPicker", () => {
@@ -30,14 +30,6 @@ describe("WeekdayPicker", () => {
     fireEvent.click(screen.getByRole("button", { name: "Quarta-feira" }));
     expect(onChange).toHaveBeenLastCalledWith([1]);
     expect(screen.getByRole("button", { name: "Quarta-feira" })).toHaveAttribute("aria-pressed", "false");
-  });
-
-  it("no modo único troca o dia em vez de acumular", () => {
-    const onChange = vi.fn();
-    render(<Harness single initial={[1]} onChange={onChange} />);
-    fireEvent.click(screen.getByRole("button", { name: "Sexta-feira" }));
-    expect(onChange).toHaveBeenLastCalledWith([5]);
-    expect(screen.getByRole("button", { name: "Segunda-feira" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("setas movem o foco entre os dias, com volta circular", () => {

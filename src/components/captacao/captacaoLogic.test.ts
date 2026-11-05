@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
+import { ApiError } from "@/lib/apiClient";
 import { makeAgenda } from "./testFixtures";
 import {
-  FIELD_ORDER, WIZARD_STEP_FIELDS, ageSummary, agePolicyOf, appointmentActions, draftToInput, formatTime, pickStepErrors, stepOfField, toForm, toPayload, todayKey, validateAgendaForm,
-  emptyRuleRow, findOverlaps, keyFromText, maskCpf, moveItem, parseRuleValue, personSearchError,
+  FIELD_ORDER, WIZARD_STEP_FIELDS, ageSummary, agePolicyOf, appointmentActions, consentErrorMessage, draftToInput, formatTime, pickStepErrors, stepOfField, toForm, toPayload, todayKey, validateAgendaForm,
+  emptyRuleRow, expandRows, expandedCount, findOverlaps, groupRegras, keyFromText, ruleRowLabel, rowToRegraInputs, maskCpf, moveItem, parseRuleValue, personSearchError,
   questionnaireToDraft, slugify, toPersonSearchInput, validateBlockRow, validateQuestionnaire, validateRuleRow, type QuestionDraft, type RuleDraft,
 } from "./captacaoLogic";
 
@@ -16,20 +17,103 @@ describe("captacaoLogic", () => {
     expect(keyFromText("18 anos?")).toBe("p_18_anos");
   });
 
-  it("findOverlaps acusa só janelas do mesmo dia que se cruzam", () => {
-    const rows = [
-      { ...emptyRuleRow("WEEKLY", 1), startTime: "08:00", endTime: "12:00" },
-      { ...emptyRuleRow("WEEKLY", 1), startTime: "11:00", endTime: "13:00" },
-      { ...emptyRuleRow("WEEKLY", 2), startTime: "08:00", endTime: "12:00" },
-      { ...emptyRuleRow("WEEKLY", 1), startTime: "12:00", endTime: "14:00" },
-      { ...emptyRuleRow("DATE"), date: "2026-11-02", startTime: "08:00", endTime: "12:00" },
-    ];
-    expect([...findOverlaps(rows)].sort()).toEqual([0, 1, 3]);
+  describe("janelas de atendimento (um conjunto de dias por janela)", () => {
+    type Regra = Parameters<typeof groupRegras>[0][number];
+    const rule = (weekday: number, p: Partial<Regra> = {}): Regra =>
+      ({ kind: "WEEKLY", weekday, date: null, startTime: "08:00", endTime: "12:00", slotIntervalMinutes: 15, slotCapacity: null, dailyCapacity: null, ...p });
+
+    it("emptyRuleRow: semanal nasce Seg–Sex com intervalo 15; data específica não tem dias", () => {
+      expect(emptyRuleRow()).toMatchObject({ kind: "WEEKLY", weekdays: [1, 2, 3, 4, 5], slotIntervalMinutes: "15" });
+      expect(emptyRuleRow("WEEKLY", [6])).toMatchObject({ weekdays: [6] });
+      expect(emptyRuleRow("DATE")).toMatchObject({ kind: "DATE", weekdays: [], slotIntervalMinutes: "15" });
+    });
+
+    it("groupRegras junta regras semanais iguais (exceto o dia) numa janela e mantém as diferentes separadas", () => {
+      const rows = groupRegras([
+        rule(1), rule(3), rule(5),
+        rule(2, { startTime: "13:00", endTime: "17:00" }),
+        rule(4, { slotIntervalMinutes: 30 }),
+        rule(0, { slotCapacity: 3 }),
+      ]);
+      expect(rows.map((r) => r.weekdays)).toEqual([[1, 3, 5], [2], [4], [0]]);
+      expect(rows[0]).toMatchObject({ kind: "WEEKLY", startTime: "08:00", endTime: "12:00", slotIntervalMinutes: "15", slotCapacity: "", dailyCapacity: "" });
+      expect(rows[3].slotCapacity).toBe("3");
+    });
+
+    it("groupRegras ordena os dias da janela e não repete dia; datas específicas ficam uma por janela", () => {
+      const rows = groupRegras([
+        rule(5), rule(1), rule(1),
+        rule(0, { kind: "DATE", weekday: null, date: "2026-11-02" }),
+        rule(0, { kind: "DATE", weekday: null, date: "2026-11-03" }),
+      ]);
+      expect(rows).toHaveLength(3);
+      expect(rows[0].weekdays).toEqual([1, 5]);
+      expect(rows.slice(1).map((r) => [r.kind, r.date, r.weekdays])).toEqual([["DATE", "2026-11-02", []], ["DATE", "2026-11-03", []]]);
+    });
+
+    it("rowToRegraInputs/expandRows geram 1 regra por dia (ordenadas) com os mesmos horários, intervalo e vagas", () => {
+      const row = { ...emptyRuleRow("WEEKLY", [5, 1, 3]), slotIntervalMinutes: "20", slotCapacity: "4" };
+      expect(rowToRegraInputs(row)).toEqual([1, 3, 5].map((weekday) => (
+        { kind: "WEEKLY", weekday, startTime: "08:00", endTime: "12:00", slotIntervalMinutes: 20, slotCapacity: 4, dailyCapacity: null }
+      )));
+      const date = { ...emptyRuleRow("DATE"), date: "2026-11-02" };
+      expect(expandRows([row, date])).toHaveLength(4);
+      expect(rowToRegraInputs(date)).toEqual([
+        { kind: "DATE", date: "2026-11-02", startTime: "08:00", endTime: "12:00", slotIntervalMinutes: 15, slotCapacity: null, dailyCapacity: null },
+      ]);
+      expect(expandedCount([row, date])).toBe(4);
+    });
+
+    it("carregar e salvar é uma ida e volta estável (mesmas regras, mesma janela)", () => {
+      const regras = [rule(1), rule(2), rule(3, { startTime: "14:00", endTime: "18:00", slotIntervalMinutes: 10 })];
+      const back = expandRows(groupRegras(regras));
+      expect(back).toEqual(regras.map((r) => ({
+        kind: "WEEKLY", weekday: r.weekday, startTime: r.startTime, endTime: r.endTime,
+        slotIntervalMinutes: r.slotIntervalMinutes, slotCapacity: null, dailyCapacity: null,
+      })));
+    });
+
+    it("findOverlaps avalia por dia expandido: janelas de vários dias colidem se compartilham algum dia e se cruzam", () => {
+      const rows = [
+        { ...emptyRuleRow("WEEKLY", [1, 2, 3]), startTime: "08:00", endTime: "12:00" },
+        { ...emptyRuleRow("WEEKLY", [3, 4]), startTime: "11:00", endTime: "13:00" },
+        { ...emptyRuleRow("WEEKLY", [4, 5]), startTime: "08:00", endTime: "12:00" },
+        { ...emptyRuleRow("WEEKLY", [1]), startTime: "12:00", endTime: "14:00" },
+        { ...emptyRuleRow("DATE"), date: "2026-11-02", startTime: "08:00", endTime: "12:00" },
+        { ...emptyRuleRow("DATE"), date: "2026-11-02", startTime: "09:00", endTime: "10:00" },
+      ];
+      // 0 x 1 compartilham a quarta e se cruzam (11–12); 1 x 2 compartilham a quinta e se cruzam (11–12);
+      // 0 x 3 (segunda) só encostam em 12:00; semanal nunca colide com data; datas iguais colidem (4 x 5).
+      expect([...findOverlaps(rows)].sort()).toEqual([0, 1, 2, 4, 5]);
+    });
+
+    it("findOverlaps ignora janela sem dias, sem data ou com horário inválido", () => {
+      const rows = [
+        { ...emptyRuleRow("WEEKLY", []), startTime: "08:00", endTime: "12:00" },
+        { ...emptyRuleRow("WEEKLY", [1]), startTime: "08:00", endTime: "12:00" },
+        { ...emptyRuleRow("DATE"), date: "", startTime: "08:00", endTime: "12:00" },
+        { ...emptyRuleRow("DATE"), date: "", startTime: "08:00", endTime: "12:00" },
+        { ...emptyRuleRow("WEEKLY", [1]), startTime: "10:00", endTime: "09:00" },
+      ];
+      expect(findOverlaps(rows).size).toBe(0);
+    });
+
+    it("ruleRowLabel descreve os dias da janela ou a data", () => {
+      expect(ruleRowLabel(emptyRuleRow("WEEKLY", [1, 3]))).toBe("semanal de Segunda-feira, Quarta-feira");
+      expect(ruleRowLabel(emptyRuleRow("WEEKLY", []))).toBe("semanal de nenhum dia");
+      expect(ruleRowLabel({ ...emptyRuleRow("DATE"), date: "2026-11-02" })).toBe("da data 2026-11-02");
+      expect(ruleRowLabel(emptyRuleRow("DATE"))).toBe("da data sem data");
+    });
   });
 
-  it("validateRuleRow e validateBlockRow checam horários e limites", () => {
+  it("validateRuleRow e validateBlockRow checam dias, horários e o intervalo obrigatório", () => {
     expect(validateRuleRow({ ...emptyRuleRow(), startTime: "10:00", endTime: "09:00" }).endTime).toMatch(/depois do início/);
     expect(validateRuleRow({ ...emptyRuleRow(), slotIntervalMinutes: "2" }).slotIntervalMinutes).toBeDefined();
+    expect(validateRuleRow({ ...emptyRuleRow(), slotIntervalMinutes: "721" }).slotIntervalMinutes).toBe("Entre 5 e 720");
+    expect(validateRuleRow({ ...emptyRuleRow(), slotIntervalMinutes: "" }).slotIntervalMinutes).toBe("Informe o intervalo");
+    expect(validateRuleRow({ ...emptyRuleRow(), slotIntervalMinutes: "5" }).slotIntervalMinutes).toBeUndefined();
+    expect(validateRuleRow({ ...emptyRuleRow("WEEKLY", []) }).weekdays).toBe("Marque ao menos um dia");
+    expect(validateRuleRow(emptyRuleRow())).toEqual({});
     expect(validateRuleRow({ ...emptyRuleRow("DATE") }).date).toBeDefined();
     expect(validateBlockRow({ date: "2026-12-25", allDay: true, startTime: "", endTime: "", reason: "" })).toEqual({});
     expect(validateBlockRow({ date: "2026-12-25", allDay: false, startTime: "", endTime: "10:00", reason: "" }).startTime).toBeDefined();
@@ -144,22 +228,64 @@ describe("captacaoLogic", () => {
       expect(ageSummary(agePolicyOf(toForm(agenda)))).toBe("Sem checagem de idade.");
     });
 
-    it("valida campos e as regras de ACTIVE", () => {
-      const f = { ...toForm(agenda), name: "", slotIntervalMinutes: "2", minAge: "30", maxAge: "20" };
-      expect(Object.keys(validateAgendaForm(f, null))).toEqual(expect.arrayContaining(["name", "slotIntervalMinutes", "maxAge"]));
-      const active = validateAgendaForm({ ...toForm(makeAgenda({ privacyNotice: "curto" })), status: "ACTIVE" }, 5);
-      expect(active).toHaveProperty("privacyNotice");
-      expect(active).toHaveProperty("healthConsentText");
+    it("valida os campos da agenda (sem intervalo nem textos de consentimento: não são mais da agenda)", () => {
+      const f = { ...toForm(agenda), name: "", slotCapacity: "0", minAge: "30", maxAge: "20" };
+      expect(Object.keys(validateAgendaForm(f))).toEqual(expect.arrayContaining(["name", "slotCapacity", "maxAge"]));
+      expect(validateAgendaForm({ ...toForm(agenda), status: "ACTIVE" })).toEqual({});
+    });
+
+    it("formulário e payload não têm mais intervalo geral nem campos de consentimento", () => {
+      const form = toForm(agenda);
+      const payload = toPayload(form);
+      for (const k of ["slotIntervalMinutes", "privacyNotice", "consentVersion", "healthConsentText", "guardianConsentText"]) {
+        expect(form).not.toHaveProperty(k);
+        expect(payload).not.toHaveProperty(k);
+        expect(FIELD_ORDER).not.toContain(k);
+        expect(stepOfField(k)).toBeUndefined();
+      }
+      expect(Object.keys(payload).sort()).toEqual([
+        "acceptsMinors", "dailyCapacity", "description", "instructions", "maxAdvanceDays", "maxAge", "minAdvanceMinutes", "minAge",
+        "name", "requiredFields", "serviceId", "slotCapacity", "slug", "status", "timezone", "unitId",
+      ]);
     });
 
     it("mapeia campo -> etapa e filtra erros da etapa; todo campo de etapa está em FIELD_ORDER", () => {
       expect(stepOfField("slug")).toBe(0);
+      expect(stepOfField("instructions")).toBe(0);
       expect(stepOfField("maxAdvanceDays")).toBe(1);
       expect(stepOfField("requiredFields.cpf")).toBe(4);
-      expect(stepOfField("privacyNotice")).toBe(5);
+      expect(stepOfField("status")).toBe(6);
       expect(stepOfField("nada")).toBeUndefined();
       expect(pickStepErrors({ name: "x", slotCapacity: "y" }, 0)).toEqual({ name: "x" });
       for (const fields of Object.values(WIZARD_STEP_FIELDS)) for (const k of fields) expect(FIELD_ORDER).toContain(k);
+    });
+  });
+
+  describe("consentErrorMessage", () => {
+    it("ativação recusada por consentimento global: junta as mensagens dos campos e manda para Admin > Configurações", () => {
+      const e = new ApiError("Dados inválidos", 400, "VALIDATION_ERROR", {
+        privacyNotice: "Agenda ativa exige o aviso de privacidade global (Admin > Configurações)",
+        healthConsentText: "Agenda ativa com questionário exige o consentimento de dados de saúde global (Admin > Configurações)",
+      });
+      const msg = consentErrorMessage(e);
+      expect(msg).toMatch(/aviso de privacidade global/);
+      expect(msg).toMatch(/consentimento de dados de saúde global/);
+      expect(msg).toMatch(/somente administrador/);
+    });
+
+    it("CONSENT_OUTDATED, 409 e 422 do PUT global têm mensagem própria; outros erros devolvem null", () => {
+      expect(consentErrorMessage(new ApiError("x", 409, "CONSENT_OUTDATED"))).toMatch(/atualizado por um administrador/);
+      expect(consentErrorMessage(new ApiError("x", 409, "CONSENT_CONFIG_CONFLICT"))).toMatch(/rascunho local é mantido/);
+      expect(consentErrorMessage(new ApiError("Há agendas ativas que dependem destes textos", 422, "CONSENT_REQUIRED_BY_ACTIVE_AGENDAS")))
+        .toMatch(/Há agendas ativas que dependem destes textos\. Configure/);
+      expect(consentErrorMessage(new ApiError("Já existe", 409, "SLUG_TAKEN", { slug: "Em uso" }))).toBeNull();
+      expect(consentErrorMessage(new Error("rede"))).toBeNull();
+    });
+
+    it("403 OPERATOR_NOT_IDENTIFIED e 503 CONSENT_MIGRATION_PENDING têm mensagem clara; 503 genérico não", () => {
+      expect(consentErrorMessage(new ApiError("x", 403, "OPERATOR_NOT_IDENTIFIED"))).toMatch(/identificar o operador.*entre novamente/);
+      expect(consentErrorMessage(new ApiError("x", 503, "CONSENT_MIGRATION_PENDING"))).toMatch(/sendo migrado/);
+      expect(consentErrorMessage(new ApiError("x", 503))).toBeNull();
     });
   });
 

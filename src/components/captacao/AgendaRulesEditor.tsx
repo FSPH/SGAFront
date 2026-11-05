@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from "react";
 import { useDirtyReport } from "./useDirtyReport";
-import { AlertTriangle, CalendarDays, Plus, Repeat, Save, Trash2 } from "lucide-react";
+import { AlertTriangle, CalendarDays, Repeat, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChartCard } from "@/components/analytics/ChartCard";
 import { useAlert } from "@/hooks/useAlert";
 import { captacaoService } from "@/services/captacaoService";
 import { LIMITS, type Agenda } from "@/shared/captacao";
 import {
-  apiFields, emptyRuleRow, errorMessage, findOverlaps, regraToRow, rowToRegraInput, validateRuleRow, WEEKDAYS_LONG, type RuleRow,
+  apiFields, emptyRuleRow, errorMessage, expandRows, expandedCount, findOverlaps, groupRegras, ruleRowLabel, validateRuleRow, type RuleRow,
 } from "./captacaoLogic";
 import { errorCls, fieldCls, smallLabelCls } from "./fieldStyles";
 import { WeekdayPicker } from "./WeekdayPicker";
@@ -19,42 +19,45 @@ interface AgendaRulesEditorProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-/** Janelas de atendimento (semanais ou em datas específicas) com sobrescritas de vagas/intervalo. */
+/**
+ * Janelas de atendimento. Uma janela semanal vale para vários dias da semana de uma vez (mesmo horário,
+ * intervalo e vagas); ao salvar vira uma regra por dia, e ao carregar regras iguais se juntam numa janela.
+ * Para um dia com horário diferente, crie outra janela marcando só aquele dia (ou use "Data específica").
+ */
 export const AgendaRulesEditor: React.FC<AgendaRulesEditorProps> = ({ agenda, onSaved, onDirtyChange }) => {
-  const [rows, setRows] = useState<RuleRow[]>(() => (agenda.regras ?? []).map(regraToRow));
-  const [baseline, setBaseline] = useState(() => JSON.stringify((agenda.regras ?? []).map(regraToRow)));
+  const [rows, setRows] = useState<RuleRow[]>(() => groupRegras(agenda.regras ?? []));
+  const [baseline, setBaseline] = useState(() => JSON.stringify(groupRegras(agenda.regras ?? [])));
   useDirtyReport(JSON.stringify(rows) !== baseline, onDirtyChange);
-  const [bulkDays, setBulkDays] = useState<number[]>([1, 2, 3, 4, 5]);
-  const [bulkStart, setBulkStart] = useState("08:00");
-  const [bulkEnd, setBulkEnd] = useState("12:00");
   const [saving, setSaving] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const { showAlert, alertModal } = useAlert();
 
   const rowErrors = useMemo(() => rows.map(validateRuleRow), [rows]);
   const overlaps = useMemo(() => findOverlaps(rows), [rows]);
+  const total = useMemo(() => expandedCount(rows), [rows]);
   const hasErrors = rowErrors.some((e) => Object.keys(e).length > 0);
-  const bulkValid = bulkDays.length > 0 && bulkStart < bulkEnd;
-  const full = rows.length >= LIMITS.agendaRulesMax;
+  const tooMany = total > LIMITS.agendaRulesMax;
+  const full = total >= LIMITS.agendaRulesMax;
 
   const patch = (i: number, p: Partial<RuleRow>) => {
     setServerErrors({});
     setRows((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...p } : r)));
   };
-  const add = (newRows: RuleRow[]) => {
+  const add = (row: RuleRow) => {
     setServerErrors({});
-    setRows((rs) => [...rs, ...newRows].slice(0, LIMITS.agendaRulesMax));
+    setRows((rs) => [...rs, row]);
   };
 
-  const errorFor = (i: number, field: keyof RuleRow) => rowErrors[i][field] ?? serverErrors[`regras.${i}.${field}`];
+  // Os erros do back usam o índice da regra expandida (uma por dia), que não é o da janela: vão para o resumo.
+  const errorFor = (i: number, field: keyof RuleRow) => rowErrors[i][field];
 
   const save = async () => {
-    if (hasErrors || overlaps.size > 0) return;
+    if (hasErrors || overlaps.size > 0 || tooMany) return;
     setSaving(true);
     setServerErrors({});
     try {
-      const updated = await captacaoService.replaceRegras(agenda.id, rows.map(rowToRegraInput));
-      const saved = (updated.regras ?? []).map(regraToRow);
+      const updated = await captacaoService.replaceRegras(agenda.id, expandRows(rows));
+      const saved = groupRegras(updated.regras ?? []);
       setRows(saved);
       setBaseline(JSON.stringify(saved));
       onSaved(updated);
@@ -67,40 +70,20 @@ export const AgendaRulesEditor: React.FC<AgendaRulesEditorProps> = ({ agenda, on
     }
   };
 
-  const defaults = `${agenda.slotIntervalMinutes} min, ${agenda.slotCapacity} vaga(s) por horário${agenda.dailyCapacity ? `, ${agenda.dailyCapacity} por dia` : ""}`;
+  const defaults = `${agenda.slotCapacity} vaga(s) por horário${agenda.dailyCapacity ? `, ${agenda.dailyCapacity} por dia` : ""}`;
+  const serverGeneral = Object.values(serverErrors);
 
   return (
     <div className="space-y-4">
-      <ChartCard title="Adicionar em vários dias" description="Cria uma janela semanal para cada dia marcado.">
-        <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <span className={smallLabelCls}>Dias da semana</span>
-            <WeekdayPicker label="Dias da semana para adicionar" value={bulkDays} onChange={setBulkDays} />
-          </div>
-          <div className="w-28">
-            <label htmlFor="bulk-start" className={smallLabelCls}>Início</label>
-            <input id="bulk-start" type="time" className={fieldCls} value={bulkStart} onChange={(e) => setBulkStart(e.target.value)} />
-          </div>
-          <div className="w-28">
-            <label htmlFor="bulk-end" className={smallLabelCls}>Fim</label>
-            <input id="bulk-end" type="time" className={fieldCls} value={bulkEnd} onChange={(e) => setBulkEnd(e.target.value)} />
-          </div>
-          <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" disabled={!bulkValid || full}
-            onClick={() => add(bulkDays.map((d) => ({ ...emptyRuleRow("WEEKLY", d), startTime: bulkStart, endTime: bulkEnd })))}>
-            <Plus aria-hidden="true" /> Adicionar aos dias
-          </Button>
-        </div>
-      </ChartCard>
-
       <ChartCard
         title="Janelas de atendimento"
-        description={`Campos de intervalo e vagas em branco usam o padrão da agenda (${defaults}). Até ${LIMITS.agendaRulesMax} janelas.`}
+        description={`Cada janela vale para os dias marcados e tem o seu intervalo entre horários. Vagas em branco usam o padrão da agenda (${defaults}). Até ${LIMITS.agendaRulesMax} regras (uma por dia).`}
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={full} onClick={() => add([emptyRuleRow("WEEKLY")])}>
+            <Button type="button" variant="outline" size="sm" disabled={full} onClick={() => add(emptyRuleRow("WEEKLY"))}>
               <Repeat aria-hidden="true" /> Janela semanal
             </Button>
-            <Button type="button" variant="outline" size="sm" disabled={full} onClick={() => add([emptyRuleRow("DATE")])}>
+            <Button type="button" variant="outline" size="sm" disabled={full} onClick={() => add(emptyRuleRow("DATE"))}>
               <CalendarDays aria-hidden="true" /> Data específica
             </Button>
           </div>
@@ -112,17 +95,20 @@ export const AgendaRulesEditor: React.FC<AgendaRulesEditorProps> = ({ agenda, on
           <ul className="space-y-2" aria-label="Janelas de atendimento">
             {rows.map((r, i) => {
               const overlap = overlaps.has(i);
-              const rowLabel = r.kind === "WEEKLY" ? `semanal de ${WEEKDAYS_LONG[r.weekday]}` : `da data ${r.date || "sem data"}`;
-              const rowServerError = serverErrors[`regras.${i}`];
+              const rowLabel = ruleRowLabel(r);
               return (
-                <li key={i} className={`rounded-xl border bg-white p-3 space-y-2 ${overlap || rowServerError ? "border-amber-400 bg-amber-50/40" : "border-slate-200"}`}>
+                <li key={i} className={`rounded-xl border bg-white p-3 space-y-2 ${overlap ? "border-amber-400 bg-amber-50/40" : "border-slate-200"}`}>
                   <div className="flex flex-wrap items-end gap-3">
                     <div>
                       <span className="block text-[11px] font-bold text-slate-600 mb-1">
-                        {r.kind === "WEEKLY" ? "Toda semana" : "Data específica"}
+                        {r.kind === "WEEKLY" ? "Toda semana, nos dias" : "Data específica"}
                       </span>
                       {r.kind === "WEEKLY" ? (
-                        <WeekdayPicker single label={`Dia da janela ${i + 1}`} value={[r.weekday]} onChange={([d]) => patch(i, { weekday: d })} />
+                        <>
+                          <WeekdayPicker label={`Dias da janela ${i + 1}`} value={r.weekdays} onChange={(weekdays) => patch(i, { weekdays })}
+                            invalid={!!errorFor(i, "weekdays")} describedBy={errorFor(i, "weekdays") ? `rule-weekdays-${i}-err` : undefined} />
+                          {errorFor(i, "weekdays") && <p id={`rule-weekdays-${i}-err`} className={errorCls}>{errorFor(i, "weekdays")}</p>}
+                        </>
                       ) : (
                         <>
                           <label htmlFor={`rule-date-${i}`} className="sr-only">Data da janela {i + 1}</label>
@@ -142,8 +128,7 @@ export const AgendaRulesEditor: React.FC<AgendaRulesEditorProps> = ({ agenda, on
                     ] as const).map(([field, label, kind]) => {
                       const id = `rule-${field}-${i}`;
                       const err = errorFor(i, field);
-                      const placeholder = field === "slotIntervalMinutes" ? String(agenda.slotIntervalMinutes)
-                        : field === "slotCapacity" ? String(agenda.slotCapacity)
+                      const placeholder = field === "slotCapacity" ? String(agenda.slotCapacity)
                         : field === "dailyCapacity" ? (agenda.dailyCapacity ? String(agenda.dailyCapacity) : "Sem limite") : undefined;
                       return (
                         <div key={field} className={kind === "time" ? "w-28" : "w-32"}>
@@ -162,10 +147,10 @@ export const AgendaRulesEditor: React.FC<AgendaRulesEditorProps> = ({ agenda, on
                       <Trash2 aria-hidden="true" /> Remover
                     </Button>
                   </div>
-                  {(overlap || rowServerError) && (
+                  {overlap && (
                     <p className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
                       <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
-                      {rowServerError ?? "Sobrepõe outra janela do mesmo dia. Ajuste os horários ou remova uma delas."}
+                      Sobrepõe outra janela em algum dia. Ajuste os dias, os horários ou remova uma delas.
                     </p>
                   )}
                 </li>
@@ -181,7 +166,18 @@ export const AgendaRulesEditor: React.FC<AgendaRulesEditorProps> = ({ agenda, on
           Há janelas sobrepostas no mesmo dia. Corrija antes de salvar.
         </p>
       )}
-      <Button type="button" onClick={save} disabled={saving || hasErrors || overlaps.size > 0} className="min-h-[44px] sm:min-h-9">
+      {tooMany && (
+        <p role="alert" className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+          As janelas geram {total} regras (uma por dia); o máximo é {LIMITS.agendaRulesMax}. Remova dias ou janelas.
+        </p>
+      )}
+      {serverGeneral.length > 0 && (
+        <ul role="alert" className="rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-800 list-disc pl-6">
+          {serverGeneral.map((m, i) => <li key={i}>{m}</li>)}
+        </ul>
+      )}
+      <Button type="button" onClick={save} disabled={saving || hasErrors || overlaps.size > 0 || tooMany} className="min-h-[44px] sm:min-h-9">
         <Save aria-hidden="true" /> {saving ? "Salvando…" : "Salvar horários"}
       </Button>
       {alertModal}

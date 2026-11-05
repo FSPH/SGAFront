@@ -24,7 +24,10 @@ vi.mock("@/pages/AdminTotems", () => ({ default: () => null }));
 
 import Admin from "./Admin";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.location.hash = "";
+});
 
 describe("Admin", () => {
   it("não tem mais a aba Captação (agora é módulo próprio em /captacao)", async () => {
@@ -32,5 +35,19 @@ describe("Admin", () => {
     expect(await screen.findByRole("tab", { name: /Estatísticas/ })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Configurações/ })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Captação/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Estatísticas/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("abre direto na aba Configurações com #/admin?tab=settings (atalho do wizard da Captação)", async () => {
+    window.location.hash = "#/admin?tab=settings";
+    render(<Admin />);
+    expect(await screen.findByRole("tab", { name: /Configurações/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /Estatísticas/ })).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("aba desconhecida na URL cai nas Estatísticas", async () => {
+    window.location.hash = "#/admin?tab=inexistente";
+    render(<Admin />);
+    expect(await screen.findByRole("tab", { name: /Estatísticas/ })).toHaveAttribute("aria-selected", "true");
   });
 });

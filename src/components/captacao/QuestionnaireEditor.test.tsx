@@ -99,31 +99,32 @@ describe("QuestionnaireEditor", () => {
     expect(await screen.findByText("Questionário publicado")).toBeInTheDocument();
   });
 
-  it("agenda ativa sem consentimento de saúde: publicação bloqueada com explicação e atalho para editar", async () => {
+  it("agenda ativa sem consentimento de saúde global: publicação bloqueada com explicação e atalho para Admin > Configurações", async () => {
     const draft = { ...published, id: 2, version: 2, status: "DRAFT" as const, publishedAt: null };
     vi.mocked(captacaoService.getQuestionnaire).mockResolvedValue(state({ draft }));
-    const onEditAgenda = vi.fn();
-    render(<QuestionnaireEditor agendaId={7} healthConsentMissing onEditAgenda={onEditAgenda} />);
+    render(<QuestionnaireEditor agendaId={7} healthConsentMissing />);
     await screen.findByText(/Rascunho v2 não publicado/);
     expect(screen.getByRole("button", { name: /Publicar/ })).toBeDisabled();
-    expect(screen.getByText(/Publicação bloqueada: falta o texto do consentimento/)).toBeInTheDocument();
-    expect(screen.getByRole("note")).toHaveTextContent(/ainda não tem o texto do consentimento de dados de saúde/);
-    fireEvent.click(screen.getByRole("button", { name: /Editar dados gerais/ }));
-    expect(onEditAgenda).toHaveBeenCalled();
+    expect(screen.getByText(/Publicação bloqueada: falta o consentimento de dados de saúde global/)).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent(/consentimento de dados de saúde global/);
+    const link = screen.getByRole("link", { name: /Abrir Configurações/ });
+    expect(link).toHaveAttribute("href", "#/admin?tab=settings");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
   });
 
   it("erro fields.healthConsentText do back ao publicar vira mensagem acionável", async () => {
     const draft = { ...published, id: 2, version: 2, status: "DRAFT" as const, publishedAt: null };
     vi.mocked(captacaoService.getQuestionnaire).mockResolvedValue(state({ draft }));
     vi.mocked(captacaoService.publishQuestionnaire).mockRejectedValue(new ApiError("Dados inválidos", 400, "VALIDATION_ERROR", {
-      healthConsentText: "Agenda ativa com questionário exige o texto do consentimento de dados de saúde",
+      healthConsentText: "Agenda ativa com questionário exige o consentimento de dados de saúde global (Admin > Configurações)",
     }));
     const onPublished = vi.fn();
     render(<QuestionnaireEditor agendaId={7} onPublished={onPublished} />);
     await screen.findByText(/Rascunho v2 não publicado/);
     fireEvent.click(screen.getByRole("button", { name: /Publicar/ }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Publicar" }));
-    expect(await screen.findByText(/exige o texto do consentimento de dados de saúde\. Preencha o texto em "Editar dados gerais"/)).toBeInTheDocument();
+    expect(await screen.findByText(/exige o consentimento de dados de saúde global.*Configure o consentimento global em Admin > Configurações/)).toBeInTheDocument();
     expect(onPublished).not.toHaveBeenCalled();
   });
 });

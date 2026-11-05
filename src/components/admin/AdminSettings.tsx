@@ -6,6 +6,8 @@ import { Settings, Save } from 'lucide-react';
 import { adminService, type SystemSettings } from '@/services/adminService';
 import { ApiError } from '@/lib/apiClient';
 import { useAlert } from '@/hooks/useAlert';
+import { isAdminUser } from '@/utils/routePermissions';
+import { AdminConsentSettings } from './AdminConsentSettings';
 import {
   validateSettings,
   toNumbers,
@@ -59,6 +61,8 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({ settings, onSaved 
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const { showAlert, alertModal } = useAlert();
+  // O consentimento global da Captação é só-administrador no back (/consent-config): os demais perfis nem veem a seção.
+  const [canEditConsent] = useState(() => isAdminUser());
 
   // Sincroniza com o servidor (carga inicial e settings_updated) sem sobrescrever edição em andamento.
   useEffect(() => {
@@ -183,6 +187,11 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({ settings, onSaved 
           </Button>
         </div>
       </form>
+      {canEditConsent && (
+        <div className="pt-6 border-t border-slate-200/70">
+          <AdminConsentSettings />
+        </div>
+      )}
       {alertModal}
     </div>
   );

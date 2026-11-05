@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import {
-  ArrowRight, CalendarCheck, CheckCircle2, Clock, FileQuestion, Pencil, Plus, Search, Settings2, Trash2, WifiOff,
+  ArrowRight, CalendarCheck, CheckCircle2, Clock, FileQuestion, Pencil, Plus, Search, Settings2, Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AsyncBlock } from "@/components/analytics/AsyncBlock";
 import { useAlert } from "@/hooks/useAlert";
 import type { Service, Unit } from "@/services/adminService";
 import { captacaoService } from "@/services/captacaoService";
-import { AGENDA_STATUS_LABEL, AGENDA_STATUSES, agendaOfflineReasons, type Agenda, type AgendaStatus } from "@/shared/captacao";
+import { AGENDA_STATUS_LABEL, AGENDA_STATUSES, type Agenda, type AgendaStatus } from "@/shared/captacao";
 import { AgendaStatusBadge, badge } from "./AgendaStatusBadge";
 import { PersonSearchDialog } from "./PersonSearchDialog";
 import { errorMessage } from "./captacaoLogic";
@@ -153,16 +153,10 @@ export const AgendaList: React.FC<AgendaListProps> = ({ units, services }) => {
                     {a.publishedQuestionnaireId
                       ? <span className={`${badge} bg-emerald-50 text-emerald-800 border-emerald-200`}><CheckCircle2 className="w-3 h-3" aria-hidden="true" /> Triagem publicada</span>
                       : <span className={`${badge} bg-slate-50 text-slate-700 border-slate-200`}><FileQuestion className="w-3 h-3" aria-hidden="true" /> Sem triagem publicada</span>}
-                    {agendaOfflineReasons(a).length > 0 && (
-                      <span className={`${badge} bg-red-50 text-red-800 border-red-200`} title={`Falta: ${agendaOfflineReasons(a).join(", ")}`}>
-                        <WifiOff className="w-3 h-3" aria-hidden="true" /> Fora do ar no site
-                        <span className="sr-only">: falta {agendaOfflineReasons(a).join(", ")}</span>
-                      </span>
-                    )}
                   </div>
                   <p className="flex items-center gap-1.5 text-xs text-slate-600">
                     <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                    {a.slotIntervalMinutes} min · {a.slotCapacity} vaga(s)/horário{a.dailyCapacity ? ` · ${a.dailyCapacity}/dia` : ""} · até {a.maxAdvanceDays} dia(s)
+                    {a.slotCapacity} vaga(s)/horário{a.dailyCapacity ? ` · ${a.dailyCapacity}/dia` : ""} · até {a.maxAdvanceDays} dia(s)
                   </p>
                 </div>
                 <div className="flex items-center justify-end gap-1.5 pt-3 border-t border-slate-100/80 flex-wrap">

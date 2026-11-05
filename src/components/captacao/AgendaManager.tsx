@@ -12,6 +12,7 @@ import { AppointmentsPanel } from "./AppointmentsPanel";
 import { BlockedDatesEditor } from "./BlockedDatesEditor";
 import { QuestionnaireEditor } from "./QuestionnaireEditor";
 import { errorMessage } from "./captacaoLogic";
+import { useGlobalConsent } from "./useGlobalConsent";
 
 interface AgendaManagerProps {
   agendaId: number;
@@ -30,6 +31,7 @@ export const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, unitName
   const [loading, setLoading] = useState(true);
   /** Incrementa a cada salvamento, para a pré-visualização recarregar. */
   const [revision, setRevision] = useState(0);
+  const globalConsent = useGlobalConsent();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -77,7 +79,7 @@ export const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, unitName
             <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
             <span>
               Esta agenda está ativa, mas <strong>fora do ar no site</strong>: falta {agendaOfflineReasons(agenda).join(", ")}.
-              Preencha em &quot;Editar agenda&quot;.
+              Cadastre pelo menos uma janela na aba Horários.
             </span>
           </p>
           <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9 shrink-0 bg-white" onClick={() => onEdit(agenda)}>
@@ -100,8 +102,8 @@ export const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, unitName
             <TabsContent value="rules" forceMount className="data-[state=inactive]:hidden"><AgendaRulesEditor key={agenda.id} agenda={agenda} onSaved={onSaved} /></TabsContent>
             <TabsContent value="blocks" forceMount className="data-[state=inactive]:hidden"><BlockedDatesEditor key={agenda.id} agenda={agenda} onSaved={onSaved} /></TabsContent>
             <TabsContent value="questionnaire" forceMount className="data-[state=inactive]:hidden"><QuestionnaireEditor agendaId={agenda.id}
-              healthConsentMissing={agenda.status === "ACTIVE" && !hasText(agenda.healthConsentText)}
-              onEditAgenda={() => onEdit(agenda)} onPublished={() => void load()} /></TabsContent>
+              healthConsentMissing={agenda.status === "ACTIVE" && !!globalConsent.consent && !hasText(globalConsent.consent.healthConsentText)}
+              onPublished={() => void load()} /></TabsContent>
             <TabsContent value="preview"><AgendaPreview agendaId={agenda.id} version={revision} /></TabsContent>
             <TabsContent value="appointments"><AppointmentsPanel agendaId={agenda.id} timezone={agenda.timezone} /></TabsContent>
           </Tabs>

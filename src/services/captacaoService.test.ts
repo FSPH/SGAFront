@@ -9,8 +9,14 @@ afterEach(() => vi.clearAllMocks());
 
 const agenda = {
   id: 7, slug: "a", name: "A", description: null, unitId: 1, serviceId: 2, status: "ACTIVE", timezone: "America/Sao_Paulo",
-  slotIntervalMinutes: 15, slotCapacity: 1, dailyCapacity: null, minAdvanceMinutes: 0, maxAdvanceDays: 30, instructions: null,
-  requiredFields: {}, privacyNotice: null, consentVersion: "1", publishedQuestionnaireId: null,
+  slotCapacity: 1, dailyCapacity: null, minAdvanceMinutes: 0, maxAdvanceDays: 30, instructions: null,
+  requiredFields: {}, publishedQuestionnaireId: null,
+};
+
+const consentConfig = {
+  consentVersion: "G-3", privacyNotice: "x".repeat(200), healthConsentText: "Saúde", guardianConsentText: "Responsável",
+  updatedAt: "2026-11-01T12:00:00.000Z", updatedBy: { id: 7, name: "Maria" },
+  impact: { activeAgendas: 2, activeWithQuestionnaire: 1, activeAcceptingMinors: 0 }, limits: { privacyNoticeMin: 200, textMax: 20000 },
 };
 
 describe("captacaoService", () => {
@@ -67,11 +73,47 @@ describe("captacaoService", () => {
     expect(apiClient).toHaveBeenLastCalledWith("/api/admin/captacao/agendamentos/5/cancelar-mesmo-ip", { method: "POST" });
   });
 
-  it("aceita os campos novos da agenda e tolera back sem eles (defaults)", async () => {
-    vi.mocked(apiClient).mockResolvedValue({ ...agenda, minAge: 16, maxAge: 69, acceptsMinors: true, healthConsentText: "S", guardianConsentText: "R" });
-    await expect(captacaoService.getAgenda(7)).resolves.toMatchObject({ minAge: 16, maxAge: 69, acceptsMinors: true, healthConsentText: "S", guardianConsentText: "R" });
+  it("aceita os campos de idade da agenda e tolera back sem eles (defaults); a agenda não traz mais intervalo nem consentimento", async () => {
+    vi.mocked(apiClient).mockResolvedValue({ ...agenda, minAge: 16, maxAge: 69, acceptsMinors: true });
+    await expect(captacaoService.getAgenda(7)).resolves.toMatchObject({ minAge: 16, maxAge: 69, acceptsMinors: true });
     vi.mocked(apiClient).mockResolvedValue(agenda);
-    await expect(captacaoService.getAgenda(7)).resolves.toMatchObject({ minAge: null, maxAge: null, acceptsMinors: false, healthConsentText: null });
+    const parsed = await captacaoService.getAgenda(7);
+    expect(parsed).toMatchObject({ minAge: null, maxAge: null, acceptsMinors: false });
+    expect(parsed).not.toHaveProperty("slotIntervalMinutes");
+    expect(parsed).not.toHaveProperty("privacyNotice");
+  });
+
+  it("replaceRegras envia uma regra por dia, cada uma com o seu intervalo", async () => {
+    vi.mocked(apiClient).mockResolvedValue({ ...agenda, regras: [{ kind: "WEEKLY", weekday: 1, startTime: "08:00", endTime: "12:00", slotIntervalMinutes: 20 }] });
+    const regras = [1, 2].map((weekday) => ({ kind: "WEEKLY" as const, weekday, startTime: "08:00", endTime: "12:00", slotIntervalMinutes: 20, slotCapacity: null, dailyCapacity: null }));
+    const saved = await captacaoService.replaceRegras(7, regras);
+    expect(apiClient).toHaveBeenLastCalledWith("/api/admin/captacao/agendas/7/regras", { method: "PUT", body: JSON.stringify({ regras }) });
+    expect(saved.regras?.[0].slotIntervalMinutes).toBe(20);
+  });
+
+  it("consentimento global: GET e PUT em /consent-config, com ifVersion e sem versão nova", async () => {
+    vi.mocked(apiClient).mockResolvedValue(consentConfig);
+    await expect(captacaoService.getConsentConfig()).resolves.toMatchObject({ consentVersion: "G-3", impact: { activeAgendas: 2 }, updatedBy: { name: "Maria" } });
+    expect(apiClient).toHaveBeenLastCalledWith("/api/admin/captacao/consent-config", undefined);
+
+    const input = { privacyNotice: "novo", healthConsentText: null, guardianConsentText: null, ifVersion: "G-3" };
+    vi.mocked(apiClient).mockResolvedValue({ ...consentConfig, consentVersion: "G-4" });
+    await expect(captacaoService.updateConsentConfig(input)).resolves.toMatchObject({ consentVersion: "G-4" });
+    expect(apiClient).toHaveBeenLastCalledWith("/api/admin/captacao/consent-config", { method: "PUT", body: JSON.stringify(input) });
+    expect(JSON.parse(vi.mocked(apiClient).mock.calls.at(-1)![1]!.body as string)).not.toHaveProperty("consentVersion");
+  });
+
+  it("updateConsentConfig envia approvalRef quando informado", async () => {
+    const input = { privacyNotice: "novo", healthConsentText: null, guardianConsentText: null, ifVersion: "G-3", approvalRef: "JUR-1" };
+    vi.mocked(apiClient).mockResolvedValue(consentConfig);
+    await captacaoService.updateConsentConfig(input);
+    expect(apiClient).toHaveBeenLastCalledWith("/api/admin/captacao/consent-config", { method: "PUT", body: JSON.stringify(input) });
+  });
+
+  it("consent-config fora do contrato vira erro explícito", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(apiClient).mockResolvedValue({ consentVersion: 3 });
+    await expect(captacaoService.getConsentConfig()).rejects.toThrow(/formato esperado/);
   });
 
   it("detalhe com consentimentos, sha e sameIpActive", async () => {
