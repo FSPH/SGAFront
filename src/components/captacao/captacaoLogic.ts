@@ -2,8 +2,8 @@
 import { ApiError } from "@/lib/apiClient";
 import {
   CHOICE_TYPES, CONFIGURABLE_DONOR_FIELDS, EMAIL_ERROR_LABEL, EMAIL_NOT_RESENDABLE_ERRORS, EMAIL_SKIP_REASON_LABEL, EMAIL_STATUS_LABEL, KEY_RE, LIMITS,
-  OPERATORS_BY_TYPE, CONSENT_FIELDS, SLUG_RE, TIME_RE, allowsMinors, effectiveAgeRange, hasAgePolicy, isValidCpf,
-  type AgePolicy, type Agenda, type AgendaInput, type AgendaStatus, type ConfigurableDonorField, type FieldMode, type AppointmentEmail, type PersonSearchInput, type AgendaRegra, type AgendaRegraInput, type AppointmentListItem, type Bloqueio, type BloqueioInput, type Opcao, type Questionario,
+  OPERATORS_BY_TYPE, CONSENT_FIELDS, cpfRequiredByEmailMode, deliveryPolicyErrors, SLUG_RE, TIME_RE, allowsMinors, effectiveAgeRange, hasAgePolicy, isValidCpf,
+  type AgePolicy, type Agenda, type AgendaInput, type AgendaStatus, type ConfigurableDonorField, type FieldMode, type DeliveryPolicy, type DonorEmailMode, type ConfirmationMode, type AppointmentEmail, type PersonSearchInput, type AgendaRegra, type AgendaRegraInput, type AppointmentListItem, type Bloqueio, type BloqueioInput, type Opcao, type Questionario,
   type QuestionarioInput, type QuestionType, type RuleOperator, type RuleValue,
 } from "@/shared/captacao";
 
@@ -487,6 +487,8 @@ export interface FormState {
   minAge: string;
   maxAge: string;
   acceptsMinors: boolean;
+  donorEmailMode: DonorEmailMode;
+  confirmationMode: ConfirmationMode;
 }
 
 export const agePolicyOf = (f: FormState): AgePolicy => ({
@@ -525,11 +527,28 @@ export const toForm = (a: Agenda | null, defaultUnitId?: number): FormState => (
   minAge: a?.minAge != null ? String(a.minAge) : "",
   maxAge: a?.maxAge != null ? String(a.maxAge) : "",
   acceptsMinors: a?.acceptsMinors ?? false,
+  donorEmailMode: a?.donorEmailMode ?? "REQUIRED",
+  confirmationMode: a?.confirmationMode ?? "EMAIL_CONFIRM",
 });
 
-/** Com política de idade o back grava a data de nascimento como REQUIRED; o form mostra e envia o mesmo. */
-export const effectiveChoice = (f: FormState, field: ConfigurableDonorField): FieldChoice =>
-  field === "birthDate" && hasAgePolicy(agePolicyOf(f)) ? "REQUIRED" : f.requiredFields[field];
+/**
+ * Política de e-mail efetiva: sem e-mail obrigatório não há o que confirmar por e-mail (vira NOTIFY_ONLY), como o
+ * back normaliza. O formulário mostra e envia o mesmo.
+ */
+export const effectivePolicy = (f: Pick<FormState, "donorEmailMode" | "confirmationMode">): DeliveryPolicy => ({
+  donorEmailMode: f.donorEmailMode,
+  confirmationMode: f.donorEmailMode === "REQUIRED" ? f.confirmationMode : "NOTIFY_ONLY",
+});
+
+/**
+ * Com política de idade o back grava a data de nascimento como REQUIRED; sem e-mail obrigatório, o CPF também.
+ * O form mostra e envia o mesmo.
+ */
+export const effectiveChoice = (f: FormState, field: ConfigurableDonorField): FieldChoice => {
+  if (field === "birthDate" && hasAgePolicy(agePolicyOf(f))) return "REQUIRED";
+  if (field === "cpf" && cpfRequiredByEmailMode(f.donorEmailMode)) return "REQUIRED";
+  return f.requiredFields[field];
+};
 
 /** Validação local (espelha o zod do back nos pontos que o usuário mais erra). Chaves = caminhos do back. */
 export function validateAgendaForm(f: FormState): Record<string, string> {
@@ -555,6 +574,9 @@ export function validateAgendaForm(f: FormState): Record<string, string> {
   else if (isAge(policy.minAge) && policy.minAge !== null && policy.maxAge !== null && policy.minAge > policy.maxAge) {
     e.maxAge = "Idade mínima deve ser menor ou igual à máxima";
   }
+  // Política de e-mail: confirmar por e-mail só com e-mail obrigatório (a UI força; isto acusa estado inconsistente).
+  // O CPF é conferido já na forma efetiva (a UI o força obrigatório sem e-mail obrigatório).
+  Object.assign(e, deliveryPolicyErrors(f, effectiveChoice(f, "cpf")));
   return e;
 }
 
@@ -603,6 +625,7 @@ export const toPayload = (f: FormState): AgendaInput => ({
   minAge: toIntOrNull(f.minAge),
   maxAge: toIntOrNull(f.maxAge),
   acceptsMinors: f.acceptsMinors,
+  ...effectivePolicy(f),
 });
 
 /** Resumo legível da faixa etária que o back aplicará. */
@@ -622,7 +645,7 @@ export function ageSummary(p: AgePolicy): string {
 export const FIELD_ORDER = [
   "name", "slug", "unitId", "serviceId", "status", "description", "instructions", "slotCapacity", "dailyCapacity",
   "minAdvanceMinutes", "maxAdvanceDays", "timezone", "minAge", "maxAge", "acceptsMinors",
-  "requiredFields.phone", "requiredFields.cpf", "requiredFields.birthDate",
+  "donorEmailMode", "confirmationMode", "requiredFields.phone", "requiredFields.cpf", "requiredFields.birthDate",
 ];
 export const fieldId = (path: string) => `agenda-${path.replace(/\./g, "-")}`;
 
@@ -630,7 +653,7 @@ export const fieldId = (path: string) => `agenda-${path.replace(/\./g, "-")}`;
 export const WIZARD_STEP_FIELDS: Record<number, readonly string[]> = {
   0: ["name", "slug", "unitId", "serviceId", "timezone", "description", "instructions"],
   1: ["slotCapacity", "dailyCapacity", "minAdvanceMinutes", "maxAdvanceDays"],
-  4: ["minAge", "maxAge", "acceptsMinors", "requiredFields.phone", "requiredFields.cpf", "requiredFields.birthDate"],
+  4: ["minAge", "maxAge", "acceptsMinors", "donorEmailMode", "confirmationMode", "requiredFields.phone", "requiredFields.cpf", "requiredFields.birthDate"],
   6: ["status"],
 };
 

@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import type { Service, Unit } from "@/services/adminService";
-import { AGENDA_STATUS_LABEL, DONOR_FIELD_LABEL, type Agenda, type AgendaStatus } from "@/shared/captacao";
+import { AGENDA_STATUS_LABEL, CONFIGURABLE_DONOR_FIELDS, CONFIRMATION_MODE_LABEL, DONOR_EMAIL_MODE_LABEL, DONOR_FIELD_LABEL, type Agenda, type AgendaStatus } from "@/shared/captacao";
 import { AgendaPreview } from "../AgendaPreview";
-import { ADMIN_CONSENT_HREF, agePolicyOf, ageSummary, fieldId, groupRegras, type FormState } from "../captacaoLogic";
+import { ADMIN_CONSENT_HREF, agePolicyOf, ageSummary, effectiveChoice, effectivePolicy, fieldId, groupRegras, type FormState } from "../captacaoLogic";
 import { errorCls, hintCls } from "../fieldStyles";
 
 /** Estado do consentimento global visto pelo wizard (ver useGlobalConsent). */
@@ -52,9 +52,12 @@ const Item: React.FC<{ label: string; children: React.ReactNode }> = ({ label, c
 export const ReviewStep: React.FC<ReviewStepProps> = ({ form, agenda, units, services, statuses, activationIssues, consent, statusError, previewVersion, onStatus }) => {
   const unit = units.find((u) => String(u.id) === form.unitId)?.name ?? `Unidade #${form.unitId}`;
   const service = services.find((s) => String(s.id) === form.serviceId)?.name ?? `Serviço #${form.serviceId}`;
-  const asked = (Object.entries(form.requiredFields) as [keyof FormState["requiredFields"], string][])
+  const policy = effectivePolicy(form);
+  const asked = CONFIGURABLE_DONOR_FIELDS
+    .map((k) => [k, effectiveChoice(form, k)] as const)
     .filter(([, v]) => v !== "OFF")
     .map(([k, v]) => `${DONOR_FIELD_LABEL[k]} (${v === "REQUIRED" ? "obrigatório" : "opcional"})`);
+  const notifyOnly = policy.confirmationMode === "NOTIFY_ONLY";
   const windows = groupRegras(agenda.regras ?? []);
   const rules = windows.length;
   const blocks = agenda.bloqueios?.length ?? 0;
@@ -76,10 +79,23 @@ export const ReviewStep: React.FC<ReviewStepProps> = ({ form, agenda, units, ser
             {rules > 0 ? `${rules} janela(s) de atendimento, intervalo de ${intervals.join(" / ")} min` : "Nenhuma janela cadastrada"} · {blocks} bloqueio(s)
           </Item>
           <Item label="Público">{ageSummary(agePolicyOf(form))}</Item>
-          <Item label="Dados do doador">Nome e e-mail{asked.length ? `, ${asked.join(", ")}` : ""}</Item>
+          <Item label="Dados do doador">Nome{asked.length ? `, ${asked.join(", ")}` : ""}</Item>
+          <Item label="E-mail e confirmação">
+            E-mail: {DONOR_EMAIL_MODE_LABEL[policy.donorEmailMode].toLowerCase()} · {CONFIRMATION_MODE_LABEL[policy.confirmationMode]}
+          </Item>
           <Item label="Triagem">{agenda.publishedQuestionnaireId ? "Questionário publicado" : "Sem questionário publicado"}</Item>
         </dl>
       </section>
+
+      {notifyOnly && (
+        <div role="note" className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+          <p>
+            <strong>Sem confirmação por e-mail:</strong> a vaga é definitiva ao agendar, e o site público precisa enviar captchaToken e exibir o manageToken
+            (código de gestão) ao doador. O e-mail, quando houver, é enviado em melhor esforço.
+          </p>
+        </div>
+      )}
 
       <section aria-labelledby="rv-prev-h">
         <h3 id="rv-prev-h" className="text-base font-black text-slate-800 mb-2">Pré-visualização dos horários</h3>

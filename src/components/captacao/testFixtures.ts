@@ -34,6 +34,8 @@ export const makeAgenda = (p: Partial<Agenda> = {}): Agenda => ({
   minAge: null,
   maxAge: null,
   acceptsMinors: false,
+  donorEmailMode: "REQUIRED",
+  confirmationMode: "EMAIL_CONFIRM",
   publishedQuestionnaireId: null,
   regras: [],
   bloqueios: [],

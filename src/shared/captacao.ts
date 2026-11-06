@@ -17,9 +17,15 @@ export const RULE_OPERATORS = ["EQ", "NEQ", "IN", "GT", "GTE", "LT", "LTE"] as c
 export const APPOINTMENT_STATUSES = ["PENDENTE_CONFIRMACAO", "AGENDADO", "CANCELADO", "COMPARECEU", "FALTOU", "EXPIRADO"] as const;
 export const ATTENDANCE_STATUSES = ["COMPARECEU", "FALTOU"] as const;
 export const EMAIL_STATUSES = ["PENDING", "SENDING", "SENT", "FAILED", "SKIPPED"] as const;
-/** Nome e e-mail são sempre obrigatórios (confirmação por e-mail); estes são configuráveis por agenda. */
+/**
+ * Campos do doador configuráveis por agenda. O nome é sempre obrigatório; o e-mail segue a política de e-mail
+ * da agenda (donorEmailMode) e por isso não entra em requiredFields.
+ */
 export const CONFIGURABLE_DONOR_FIELDS = ["phone", "cpf", "birthDate"] as const;
 export const FIELD_MODES = ["REQUIRED", "OPTIONAL"] as const;
+/** Política de e-mail do doador por agenda (espelho de SGABack/src/shared/captacaoDelivery.ts). */
+export const DONOR_EMAIL_MODES = ["REQUIRED", "OPTIONAL", "OFF"] as const;
+export const CONFIRMATION_MODES = ["EMAIL_CONFIRM", "NOTIFY_ONLY"] as const;
 
 export type AgendaStatus = (typeof AGENDA_STATUSES)[number];
 export type RuleKind = (typeof RULE_KINDS)[number];
@@ -31,6 +37,12 @@ export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
 export type EmailStatus = (typeof EMAIL_STATUSES)[number];
 export type ConfigurableDonorField = (typeof CONFIGURABLE_DONOR_FIELDS)[number];
 export type FieldMode = (typeof FIELD_MODES)[number];
+export type DonorEmailMode = (typeof DONOR_EMAIL_MODES)[number];
+export type ConfirmationMode = (typeof CONFIRMATION_MODES)[number];
+export type DeliveryPolicy = { donorEmailMode: DonorEmailMode; confirmationMode: ConfirmationMode };
+
+/** Comportamento histórico (agendas existentes): e-mail obrigatório + confirmação por e-mail. */
+export const DEFAULT_DELIVERY_POLICY: DeliveryPolicy = { donorEmailMode: "REQUIRED", confirmationMode: "EMAIL_CONFIRM" };
 
 /** Operadores aceitos por tipo de pergunta (mesma tabela do back). */
 export const OPERATORS_BY_TYPE: Record<QuestionType, readonly RuleOperator[]> = {
@@ -152,6 +164,17 @@ export const DONOR_FIELD_LABEL: Record<ConfigurableDonorField, string> = {
   birthDate: "Data de nascimento",
 };
 
+export const DONOR_EMAIL_MODE_LABEL: Record<DonorEmailMode, string> = {
+  REQUIRED: "Obrigatório",
+  OPTIONAL: "Opcional",
+  OFF: "Não coletar",
+};
+
+export const CONFIRMATION_MODE_LABEL: Record<ConfirmationMode, string> = {
+  EMAIL_CONFIRM: "Confirmar por e-mail",
+  NOTIFY_ONLY: "Só enviar instruções",
+};
+
 // ─── Respostas (validadas) ──────────────────────────────────────────────────
 
 const dateish = z.string();
@@ -201,6 +224,14 @@ export const AgendaSchema = z.object({
   minAge: z.number().nullable().default(null),
   maxAge: z.number().nullable().default(null),
   acceptsMinors: z.boolean().default(false),
+  donorEmailMode: z.enum(DONOR_EMAIL_MODES).default("REQUIRED"),
+  confirmationMode: z.enum(CONFIRMATION_MODES).default("EMAIL_CONFIRM"),
+  /** Só no PUT, quando a política mudou: pedidos pendentes seguem válidos, a mudança vale para os novos. */
+  deliveryPolicyChange: z.object({
+    from: z.object({ donorEmailMode: z.enum(DONOR_EMAIL_MODES), confirmationMode: z.enum(CONFIRMATION_MODES) }),
+    to: z.object({ donorEmailMode: z.enum(DONOR_EMAIL_MODES), confirmationMode: z.enum(CONFIRMATION_MODES) }),
+    pendingConfirmations: z.number(),
+  }).optional(),
   publishedQuestionnaireId: z.number().nullable(),
   createdAt: dateish.optional(),
   updatedAt: dateish.optional(),
@@ -469,6 +500,22 @@ export function agendaOfflineReasons(a: Agenda): string[] {
   return a.status === "ACTIVE" && a.regras && a.regras.length === 0 ? ["horários de atendimento"] : [];
 }
 
+/** Combinação permitida: confirmar por e-mail exige e-mail obrigatório (o que também exclui OFF + EMAIL_CONFIRM). */
+export const isValidDeliveryCombination = (p: DeliveryPolicy) => p.confirmationMode !== "EMAIL_CONFIRM" || p.donorEmailMode === "REQUIRED";
+
+/** Sem e-mail obrigatório o CPF identifica o doador e precisa ser obrigatório. */
+export const cpfRequiredByEmailMode = (mode: DonorEmailMode) => mode !== "REQUIRED";
+
+/** Erros por campo da política no estado final (mesmas chaves do back: confirmationMode, requiredFields.cpf). */
+export function deliveryPolicyErrors(p: DeliveryPolicy, cpfMode: string | undefined): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!isValidDeliveryCombination(p)) errors.confirmationMode = "Confirmação por e-mail exige o e-mail do doador obrigatório";
+  if (cpfRequiredByEmailMode(p.donorEmailMode) && cpfMode !== "REQUIRED") {
+    errors["requiredFields.cpf"] = "Sem e-mail obrigatório, o CPF do doador precisa ser obrigatório (identificação)";
+  }
+  return errors;
+}
+
 /** CPF com dígitos verificadores válidos (mesma regra do back). */
 export function isValidCpf(value: string): boolean {
   const cpf = value.replace(/\D/g, "");
@@ -501,6 +548,8 @@ export interface AgendaInput {
   minAge: number | null;
   maxAge: number | null;
   acceptsMinors: boolean;
+  donorEmailMode: DonorEmailMode;
+  confirmationMode: ConfirmationMode;
 }
 
 /** Corpo de POST /agendamentos/busca: exatamente um dos dois (no corpo, nunca na URL). */

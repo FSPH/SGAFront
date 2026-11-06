@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { Service, Unit } from "@/services/adminService";
 import { useAlert } from "@/hooks/useAlert";
 import { captacaoService } from "@/services/captacaoService";
-import { globalConsentIssues, hasText, type Agenda, type AgendaStatus } from "@/shared/captacao";
+import { CONFIGURABLE_DONOR_FIELDS, globalConsentIssues, hasText, type Agenda, type AgendaStatus } from "@/shared/captacao";
 import { AgendaRulesEditor } from "../AgendaRulesEditor";
 import { BlockedDatesEditor } from "../BlockedDatesEditor";
 import { QuestionnaireEditor } from "../QuestionnaireEditor";
@@ -65,7 +65,7 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
   /** Muda a cada gravação, para a pré-visualização recarregar. */
   const [revision, setRevision] = useState(0);
   const [dirty, setDirty] = useState<Record<EditorKey, boolean>>({ rules: false, blocks: false, questionnaire: false });
-  const { confirm, alertModal } = useAlert();
+  const { confirm, showAlert, alertModal } = useAlert();
   const globalConsent = useGlobalConsent();
   // Callbacks estáveis: os editores desfazem o "sujo" ao desmontar quando a identidade muda.
   const onRulesDirty = useCallback((d: boolean) => setDirty((cur) => (cur.rules === d ? cur : { ...cur, rules: d })), []);
@@ -99,7 +99,8 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
       const next = { ...prev };
       for (const k of Object.keys(changes)) {
         delete next[k];
-        if (k === "requiredFields") for (const f of ["phone", "cpf", "birthDate"]) delete next[`requiredFields.${f}`];
+        if (k === "donorEmailMode") delete next["requiredFields.cpf"];
+        if (k === "requiredFields") for (const f of CONFIGURABLE_DONOR_FIELDS) delete next[`requiredFields.${f}`];
       }
       return next;
     });
@@ -146,6 +147,18 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
     setGeneralError(unknown.length ? unknown.join(" ") : steps.length ? "Revise os campos destacados." : errorMessage(err));
   };
 
+  /** Aviso pós-salvar: pedidos pendentes seguem valendo pela política antiga; a nova vale só para os novos. */
+  const warnPolicyChange = (saved: Agenda, then?: () => void) => {
+    const pending = saved.deliveryPolicyChange?.pendingConfirmations ?? 0;
+    if (pending <= 0) return false;
+    showAlert({
+      title: "Política de e-mail alterada",
+      description: `${pending} ${pending === 1 ? "pedido pendente continua valendo" : "pedidos pendentes continuam valendo"}; a mudança vale para os novos agendamentos.`,
+      type: "warning", confirmLabel: "Entendido", onConfirm: then,
+    });
+    return true;
+  };
+
   const interimForm = (): FormState => ({ ...form, status: interimStatus });
 
   /** Grava os dados da agenda (cria o rascunho na 1ª vez). */
@@ -154,6 +167,7 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
     const saved = agenda ? await captacaoService.updateAgenda(agenda.id, payload) : await captacaoService.createAgenda(payload);
     mergeAgenda(saved);
     setForm((f) => ({ ...f, status: saved.status }));
+    warnPolicyChange(saved);
     return saved;
   };
 
@@ -201,7 +215,8 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
     setSaving(true);
     try {
       const saved = await captacaoService.updateAgenda(agenda.id, toPayload(form));
-      onDone({ ...agenda, ...saved });
+      const done = { ...agenda, ...saved };
+      if (!warnPolicyChange(saved, () => onDone(done))) onDone(done);
     } catch (e) {
       handleServerError(e);
     } finally {

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   agendaOfflineReasons, allowsMinors, consentTextErrors, effectiveAgeRange, globalConsentIssues, hasAgePolicy, isValidCpf, privacyNoticeError,
+  CONFIRMATION_MODES, CONFIRMATION_MODE_LABEL, DEFAULT_DELIVERY_POLICY, DONOR_EMAIL_MODES, DONOR_EMAIL_MODE_LABEL, cpfRequiredByEmailMode, deliveryPolicyErrors, isValidDeliveryCombination,
   AgendaRegraSchema, AgendaSchema, ConsentConfigSchema, type Agenda,
 } from "./captacao";
 
@@ -103,6 +104,55 @@ describe("shared/captacao (espelho das regras do back)", () => {
       updatedAt: "2026-11-01T12:00:00.000Z", updatedBy: { id: 7, name: "Maria" }, impact, limits,
     }).success).toBe(true);
     expect(ConsentConfigSchema.safeParse({ consentVersion: "G-2" }).success).toBe(false);
+  });
+
+  describe("política de e-mail", () => {
+    const base = {
+      id: 1, slug: "a", name: "A", description: null, unitId: 1, serviceId: 1, status: "DRAFT", timezone: "America/Sao_Paulo",
+      slotCapacity: 1, dailyCapacity: null, minAdvanceMinutes: 0, maxAdvanceDays: 30, instructions: null, requiredFields: {},
+      publishedQuestionnaireId: null,
+    };
+
+    it("AgendaSchema assume REQUIRED + EMAIL_CONFIRM quando o back não envia os campos", () => {
+      const a = AgendaSchema.parse(base);
+      expect(a.donorEmailMode).toBe("REQUIRED");
+      expect(a.confirmationMode).toBe("EMAIL_CONFIRM");
+      expect(a.deliveryPolicyChange).toBeUndefined();
+    });
+
+    it("AgendaSchema lê a política e o deliveryPolicyChange do PUT; rejeita valor desconhecido", () => {
+      const from = { donorEmailMode: "REQUIRED", confirmationMode: "EMAIL_CONFIRM" };
+      const to = { donorEmailMode: "OFF", confirmationMode: "NOTIFY_ONLY" };
+      const a = AgendaSchema.parse({ ...base, ...to, deliveryPolicyChange: { from, to, pendingConfirmations: 3 } });
+      expect(a).toMatchObject({ donorEmailMode: "OFF", confirmationMode: "NOTIFY_ONLY" });
+      expect(a.deliveryPolicyChange?.pendingConfirmations).toBe(3);
+      expect(AgendaSchema.safeParse({ ...base, donorEmailMode: "MAYBE" }).success).toBe(false);
+    });
+
+    it("combinações: EMAIL_CONFIRM só com e-mail obrigatório", () => {
+      expect(isValidDeliveryCombination({ donorEmailMode: "REQUIRED", confirmationMode: "EMAIL_CONFIRM" })).toBe(true);
+      expect(isValidDeliveryCombination({ donorEmailMode: "REQUIRED", confirmationMode: "NOTIFY_ONLY" })).toBe(true);
+      expect(isValidDeliveryCombination({ donorEmailMode: "OPTIONAL", confirmationMode: "NOTIFY_ONLY" })).toBe(true);
+      expect(isValidDeliveryCombination({ donorEmailMode: "OFF", confirmationMode: "NOTIFY_ONLY" })).toBe(true);
+      expect(isValidDeliveryCombination({ donorEmailMode: "OPTIONAL", confirmationMode: "EMAIL_CONFIRM" })).toBe(false);
+      expect(isValidDeliveryCombination({ donorEmailMode: "OFF", confirmationMode: "EMAIL_CONFIRM" })).toBe(false);
+    });
+
+    it("deliveryPolicyErrors usa as chaves do back (confirmationMode, requiredFields.cpf)", () => {
+      expect(deliveryPolicyErrors(DEFAULT_DELIVERY_POLICY, undefined)).toEqual({});
+      expect(deliveryPolicyErrors({ donorEmailMode: "OFF", confirmationMode: "NOTIFY_ONLY" }, "REQUIRED")).toEqual({});
+      expect(Object.keys(deliveryPolicyErrors({ donorEmailMode: "OPTIONAL", confirmationMode: "NOTIFY_ONLY" }, "OPTIONAL"))).toEqual(["requiredFields.cpf"]);
+      expect(Object.keys(deliveryPolicyErrors({ donorEmailMode: "OFF", confirmationMode: "EMAIL_CONFIRM" }, undefined)).sort())
+        .toEqual(["confirmationMode", "requiredFields.cpf"]);
+      expect(cpfRequiredByEmailMode("REQUIRED")).toBe(false);
+      expect(cpfRequiredByEmailMode("OPTIONAL")).toBe(true);
+      expect(cpfRequiredByEmailMode("OFF")).toBe(true);
+    });
+
+    it("todo modo tem rótulo pt-BR", () => {
+      for (const m of DONOR_EMAIL_MODES) expect(DONOR_EMAIL_MODE_LABEL[m]).toBeTruthy();
+      for (const m of CONFIRMATION_MODES) expect(CONFIRMATION_MODE_LABEL[m]).toBeTruthy();
+    });
   });
 
   it("isValidCpf confere dígitos verificadores", () => {

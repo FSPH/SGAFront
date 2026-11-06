@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { ApiError } from "@/lib/apiClient";
 import { makeAgenda } from "./testFixtures";
 import {
-  FIELD_ORDER, WIZARD_STEP_FIELDS, ageSummary, agePolicyOf, appointmentActions, consentErrorMessage, draftToInput, formatTime, pickStepErrors, stepOfField, toForm, toPayload, todayKey, validateAgendaForm,
+  FIELD_ORDER, WIZARD_STEP_FIELDS, ageSummary, agePolicyOf, appointmentActions, effectiveChoice, effectivePolicy, consentErrorMessage, draftToInput, formatTime, pickStepErrors, stepOfField, toForm, toPayload, todayKey, validateAgendaForm,
   emptyRuleRow, expandRows, expandedCount, findOverlaps, groupRegras, keyFromText, ruleRowLabel, rowToRegraInputs, maskCpf, moveItem, parseRuleValue, personSearchError,
   questionnaireToDraft, slugify, toPersonSearchInput, validateBlockRow, validateQuestionnaire, validateRuleRow, type QuestionDraft, type RuleDraft,
 } from "./captacaoLogic";
@@ -228,6 +228,43 @@ describe("captacaoLogic", () => {
       expect(ageSummary(agePolicyOf(toForm(agenda)))).toBe("Sem checagem de idade.");
     });
 
+    it("política de e-mail: default histórico, round-trip e payload com os dois campos", () => {
+      const f = toForm(agenda);
+      expect(f).toMatchObject({ donorEmailMode: "REQUIRED", confirmationMode: "EMAIL_CONFIRM" });
+      expect(toForm(null)).toMatchObject({ donorEmailMode: "REQUIRED", confirmationMode: "EMAIL_CONFIRM" });
+      expect(toPayload(f)).toMatchObject({ donorEmailMode: "REQUIRED", confirmationMode: "EMAIL_CONFIRM" });
+      const off = toForm(makeAgenda({ donorEmailMode: "OFF", confirmationMode: "NOTIFY_ONLY", requiredFields: { cpf: "REQUIRED" } }));
+      expect(toPayload(off)).toMatchObject({ donorEmailMode: "OFF", confirmationMode: "NOTIFY_ONLY", requiredFields: { cpf: "REQUIRED" } });
+    });
+
+    it.each([
+      ["REQUIRED", "EMAIL_CONFIRM", "EMAIL_CONFIRM", false],
+      ["REQUIRED", "NOTIFY_ONLY", "NOTIFY_ONLY", false],
+      ["OPTIONAL", "NOTIFY_ONLY", "NOTIFY_ONLY", true],
+      ["OPTIONAL", "EMAIL_CONFIRM", "NOTIFY_ONLY", true],
+      ["OFF", "NOTIFY_ONLY", "NOTIFY_ONLY", true],
+      ["OFF", "EMAIL_CONFIRM", "NOTIFY_ONLY", true],
+    ] as const)("e-mail %s + %s => confirmação efetiva %s; CPF forçado obrigatório: %s", (email, confirm, effective, cpfForced) => {
+      const f = { ...toForm(agenda), donorEmailMode: email, confirmationMode: confirm, requiredFields: { ...toForm(agenda).requiredFields, cpf: "OFF" as const } };
+      expect(effectivePolicy(f)).toEqual({ donorEmailMode: email, confirmationMode: effective });
+      const payload = toPayload(f);
+      expect(payload.confirmationMode).toBe(effective);
+      expect(payload.requiredFields.cpf).toBe(cpfForced ? "REQUIRED" : undefined);
+      expect(effectiveChoice(f, "cpf")).toBe(cpfForced ? "REQUIRED" : "OFF");
+    });
+
+    it("sem e-mail obrigatório o CPF não fica opcional nem some do payload, mesmo marcado como opcional", () => {
+      const f = { ...toForm(agenda), donorEmailMode: "OPTIONAL" as const, confirmationMode: "NOTIFY_ONLY" as const, requiredFields: { ...toForm(agenda).requiredFields, cpf: "OPTIONAL" as const } };
+      expect(toPayload(f).requiredFields.cpf).toBe("REQUIRED");
+      expect(validateAgendaForm({ ...f, status: "ACTIVE" })).toEqual({});
+    });
+
+    it("validateAgendaForm acusa EMAIL_CONFIRM sem e-mail obrigatório (estado inconsistente) em confirmationMode", () => {
+      const bad = { ...toForm(agenda), donorEmailMode: "OPTIONAL" as const, confirmationMode: "EMAIL_CONFIRM" as const };
+      expect(validateAgendaForm(bad).confirmationMode).toMatch(/exige o e-mail/);
+      expect(validateAgendaForm({ ...bad, donorEmailMode: "REQUIRED" })).not.toHaveProperty("confirmationMode");
+    });
+
     it("valida os campos da agenda (sem intervalo nem textos de consentimento: não são mais da agenda)", () => {
       const f = { ...toForm(agenda), name: "", slotCapacity: "0", minAge: "30", maxAge: "20" };
       expect(Object.keys(validateAgendaForm(f))).toEqual(expect.arrayContaining(["name", "slotCapacity", "maxAge"]));
@@ -244,7 +281,7 @@ describe("captacaoLogic", () => {
         expect(stepOfField(k)).toBeUndefined();
       }
       expect(Object.keys(payload).sort()).toEqual([
-        "acceptsMinors", "dailyCapacity", "description", "instructions", "maxAdvanceDays", "maxAge", "minAdvanceMinutes", "minAge",
+        "acceptsMinors", "confirmationMode", "dailyCapacity", "description", "donorEmailMode", "instructions", "maxAdvanceDays", "maxAge", "minAdvanceMinutes", "minAge",
         "name", "requiredFields", "serviceId", "slotCapacity", "slug", "status", "timezone", "unitId",
       ]);
     });
@@ -254,6 +291,8 @@ describe("captacaoLogic", () => {
       expect(stepOfField("instructions")).toBe(0);
       expect(stepOfField("maxAdvanceDays")).toBe(1);
       expect(stepOfField("requiredFields.cpf")).toBe(4);
+      expect(stepOfField("donorEmailMode")).toBe(4);
+      expect(stepOfField("confirmationMode")).toBe(4);
       expect(stepOfField("status")).toBe(6);
       expect(stepOfField("nada")).toBeUndefined();
       expect(pickStepErrors({ name: "x", slotCapacity: "y" }, 0)).toEqual({ name: "x" });

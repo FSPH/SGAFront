@@ -7,8 +7,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Service, Unit } from "@/services/adminService";
-import { CONFIGURABLE_DONOR_FIELDS, DONOR_FIELD_LABEL, LIMITS, hasAgePolicy } from "@/shared/captacao";
-import { agePolicyOf, ageSummary, effectiveChoice, fieldId, slugify, type FieldChoice, type FormState } from "../captacaoLogic";
+import {
+  CONFIGURABLE_DONOR_FIELDS, CONFIRMATION_MODES, CONFIRMATION_MODE_LABEL, DONOR_EMAIL_MODES, DONOR_EMAIL_MODE_LABEL, DONOR_FIELD_LABEL, LIMITS,
+  cpfRequiredByEmailMode, hasAgePolicy, type ConfirmationMode, type DonorEmailMode,
+} from "@/shared/captacao";
+import { agePolicyOf, ageSummary, effectiveChoice, effectivePolicy, fieldId, slugify, type FieldChoice, type FormState } from "../captacaoLogic";
 import { errorCls, formLabelCls, hintCls } from "../fieldStyles";
 
 /** Contrato comum das etapas de formulário: estado único no wizard, `patch` limpa o erro dos campos alterados. */
@@ -143,6 +146,81 @@ export const CapacityStep: React.FC<StepProps> = ({ form, errors, patch }) => {
 
 // ─── Etapa 5: público e dados do doador ─────────────────────────────────────
 
+const EMAIL_MODE_HELP: Record<DonorEmailMode, string> = {
+  REQUIRED: "O doador informa o e-mail ao agendar. É o único modo que permite confirmar o agendamento por e-mail.",
+  OPTIONAL: "O doador pode informar o e-mail; se informar, recebe as instruções por ele. Sem e-mail, o CPF identifica o doador.",
+  OFF: "O e-mail nem é pedido ao doador. Sem e-mail, o CPF identifica o doador.",
+};
+
+const CONFIRMATION_HELP: Record<ConfirmationMode, string> = {
+  EMAIL_CONFIRM: "O agendamento fica pendente e segura a vaga até o doador clicar no link enviado por e-mail (ou o prazo vencer). Exige SMTP configurado.",
+  NOTIFY_ONLY: "A vaga é definitiva assim que o doador agenda, sem confirmar nada. O doador recebe o código de gestão na tela (para consultar ou cancelar). "
+    + "O site público passa a exigir CAPTCHA. O e-mail com as instruções, quando houver, é enviado em melhor esforço (SMTP): se falhar, o agendamento vale mesmo assim.",
+};
+
+/** Seção "E-mail e confirmação": a combinação válida é forçada pela UI (OFF/OPCIONAL só com "Só enviar instruções"). */
+const DeliveryPolicySection: React.FC<StepProps> = ({ form, errors, patch }) => {
+  const { errProps, renderErr } = useFieldKit(form, errors, patch);
+  const policy = effectivePolicy(form);
+  const confirmLocked = policy.donorEmailMode !== "REQUIRED";
+  const emailHelpId = `${fieldId("donorEmailMode")}-help`;
+  const confirmHelpId = `${fieldId("confirmationMode")}-help`;
+  const emailProps = errProps("donorEmailMode");
+  const confirmProps = errProps("confirmationMode");
+
+  return (
+    <fieldset className="space-y-4 border-t border-slate-100 pt-4">
+      <legend className="text-base font-black text-slate-800 mb-1">E-mail e confirmação</legend>
+
+      <div className="space-y-1.5">
+        <span id={`${fieldId("donorEmailMode")}-label`} className="block text-sm font-bold text-slate-700">E-mail do doador</span>
+        <RadioGroup aria-labelledby={`${fieldId("donorEmailMode")}-label`} value={policy.donorEmailMode} className="flex flex-wrap gap-4 w-auto"
+          {...emailProps} aria-describedby={[emailProps["aria-describedby"], emailHelpId].filter(Boolean).join(" ")}
+          onValueChange={(v) => {
+            const mode = v as DonorEmailMode;
+            patch({ donorEmailMode: mode, ...(mode !== "REQUIRED" ? { confirmationMode: "NOTIFY_ONLY" as const } : {}) });
+          }}>
+          {DONOR_EMAIL_MODES.map((mode) => (
+            <span key={mode} className="flex items-center gap-2 min-h-[44px] sm:min-h-0">
+              <RadioGroupItem value={mode} id={`${fieldId("donorEmailMode")}-${mode}`} />
+              <Label htmlFor={`${fieldId("donorEmailMode")}-${mode}`} className="text-sm font-medium text-slate-700">{DONOR_EMAIL_MODE_LABEL[mode]}</Label>
+            </span>
+          ))}
+        </RadioGroup>
+        <p id={emailHelpId} className={hintCls}>{EMAIL_MODE_HELP[policy.donorEmailMode]}</p>
+        {renderErr("donorEmailMode")}
+      </div>
+
+      <div className="space-y-1.5">
+        <span id={`${fieldId("confirmationMode")}-label`} className="block text-sm font-bold text-slate-700">Confirmação do agendamento</span>
+        <RadioGroup aria-labelledby={`${fieldId("confirmationMode")}-label`} value={policy.confirmationMode} className="flex flex-wrap gap-4 w-auto"
+          {...confirmProps} aria-describedby={[confirmProps["aria-describedby"], confirmHelpId].filter(Boolean).join(" ")}
+          onValueChange={(v) => patch({ confirmationMode: v as ConfirmationMode })}>
+          {CONFIRMATION_MODES.map((mode) => {
+            const disabled = mode === "EMAIL_CONFIRM" && confirmLocked;
+            return (
+              <span key={mode} className="flex items-center gap-2 min-h-[44px] sm:min-h-0">
+                <RadioGroupItem value={mode} id={`${fieldId("confirmationMode")}-${mode}`} disabled={disabled} />
+                <Label htmlFor={`${fieldId("confirmationMode")}-${mode}`} className={`text-sm font-medium ${disabled ? "text-slate-500" : "text-slate-700"}`}>
+                  {CONFIRMATION_MODE_LABEL[mode]}
+                </Label>
+              </span>
+            );
+          })}
+        </RadioGroup>
+        {confirmLocked && (
+          <p className="flex items-start gap-1.5 text-[11px] font-bold text-slate-700">
+            <Lock className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden="true" />
+            Confirmar por e-mail exige o e-mail obrigatório.
+          </p>
+        )}
+        <p id={confirmHelpId} className={hintCls}>{CONFIRMATION_HELP[policy.confirmationMode]}</p>
+        {renderErr("confirmationMode")}
+      </div>
+    </fieldset>
+  );
+};
+
 export const AudienceStep: React.FC<StepProps> = ({ form, errors, patch }) => {
   const { errProps, renderErr, numberField } = useFieldKit(form, errors, patch);
   const policy = agePolicyOf(form);
@@ -169,13 +247,16 @@ export const AudienceStep: React.FC<StepProps> = ({ form, errors, patch }) => {
         <p className="md:col-span-3 text-xs font-bold text-slate-700" aria-live="polite">{ageSummary(policy)}</p>
       </fieldset>
 
+      <DeliveryPolicySection form={form} errors={errors} patch={patch} />
+
       <fieldset className="space-y-3 border-t border-slate-100 pt-4">
         <legend className="text-base font-black text-slate-800 mb-1">Dados pedidos ao doador</legend>
-        <p className={hintCls}>Nome e e-mail são sempre obrigatórios. Peça só o necessário (LGPD): o que não for pedido não é aceito pela API.</p>
+        <p className={hintCls}>O nome é sempre obrigatório; o e-mail segue a seção acima. Peça só o necessário (LGPD): o que não for pedido não é aceito pela API.</p>
         {CONFIGURABLE_DONOR_FIELDS.map((field) => {
           const path = `requiredFields.${field}`;
           const labelId = `${fieldId(path)}-label`;
-          const locked = field === "birthDate" && birthDateLocked;
+          const cpfLocked = field === "cpf" && cpfRequiredByEmailMode(form.donorEmailMode);
+          const locked = (field === "birthDate" && birthDateLocked) || cpfLocked;
           const lockHintId = `${fieldId(path)}-lock`;
           const ep = errProps(path);
           return (
@@ -195,7 +276,9 @@ export const AudienceStep: React.FC<StepProps> = ({ form, errors, patch }) => {
               {locked && (
                 <p id={lockHintId} className="basis-full flex items-start gap-1.5 text-[11px] font-bold text-slate-700">
                   <Lock className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden="true" />
-                  Sempre obrigatória enquanto houver idade mínima, idade máxima ou aceite de menores: a idade é conferida no dia do horário.
+                  {cpfLocked
+                    ? "Sempre obrigatório sem e-mail obrigatório: sem e-mail, o CPF identifica o doador."
+                    : "Sempre obrigatória enquanto houver idade mínima, idade máxima ou aceite de menores: a idade é conferida no dia do horário."}
                 </p>
               )}
               {renderErr(path)}

@@ -244,6 +244,100 @@ describe("AgendaWizard", () => {
     expect(document.querySelector("[aria-invalid='true']")).not.toBeNull();
   });
 
+  describe("política de e-mail e confirmação (etapa 5)", () => {
+    const draft = () => makeAgenda({ status: "DRAFT", regras: [], bloqueios: [] });
+    const emailMode = (mode: string) => document.getElementById(`agenda-donorEmailMode-${mode}`) as HTMLElement;
+    const openAudience = async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Público e dados/ }));
+      await screen.findByText(/Etapa 5 de 7/);
+    };
+
+    it("padrão: e-mail obrigatório + confirmar por e-mail, sem trava no CPF", async () => {
+      renderWizard(draft());
+      await openAudience();
+      expect(screen.getByRole("group", { name: /E-mail e confirmação/ })).toBeInTheDocument();
+      expect(screen.getByLabelText("Confirmar por e-mail")).toBeChecked();
+      expect(screen.getByLabelText("Confirmar por e-mail")).toBeEnabled();
+      expect(screen.queryByText(/o CPF identifica o doador\.$/)).not.toBeInTheDocument();
+    });
+
+    it.each([["OPTIONAL", "Opcional"], ["OFF", "Não coletar"]])("e-mail %s (%s): força 'Só enviar instruções', desabilita a confirmação por e-mail e trava o CPF", async (mode) => {
+      renderWizard(draft());
+      await openAudience();
+      fireEvent.click(emailMode(mode));
+      expect(screen.getByLabelText("Só enviar instruções")).toBeChecked();
+      expect(screen.getByLabelText("Confirmar por e-mail")).toBeDisabled();
+      expect(screen.getByText(/Confirmar por e-mail exige o e-mail obrigatório/)).toBeInTheDocument();
+      expect(screen.getByText(/Sempre obrigatório sem e-mail obrigatório/)).toBeInTheDocument();
+      expect(screen.getByRole("radiogroup", { name: "CPF" })).toHaveAttribute("data-disabled");
+      expect(screen.getByText(/código de gestão na tela/)).toBeInTheDocument();
+    });
+
+    it("Opcional/Não coletar gravam CPF obrigatório + NOTIFY_ONLY no payload", async () => {
+      vi.mocked(captacaoService.updateAgenda).mockResolvedValue(draft());
+      renderWizard(draft());
+      await openAudience();
+      fireEvent.click(emailMode("OFF"));
+      advance();
+      await waitFor(() => expect(captacaoService.updateAgenda).toHaveBeenCalled());
+      expect(vi.mocked(captacaoService.updateAgenda).mock.calls[0][1]).toMatchObject({
+        donorEmailMode: "OFF", confirmationMode: "NOTIFY_ONLY", requiredFields: { cpf: "REQUIRED" },
+      });
+    });
+
+    it("erros 400 por campo (confirmationMode, requiredFields.cpf) voltam à etapa 5 e aparecem nos campos", async () => {
+      vi.mocked(captacaoService.updateAgenda).mockRejectedValueOnce(new ApiError("Dados inválidos", 400, "VALIDATION_ERROR", {
+        confirmationMode: "Confirmação por e-mail exige o e-mail do doador obrigatório",
+        "requiredFields.cpf": "Sem e-mail obrigatório, o CPF do doador precisa ser obrigatório (identificação)",
+      }));
+      renderWizard(draft());
+      await openAudience();
+      advance();
+      expect(await screen.findByText(/Confirmação por e-mail exige o e-mail do doador obrigatório/)).toBeInTheDocument();
+      expect(screen.getByText(/CPF do doador precisa ser obrigatório/)).toBeInTheDocument();
+      expect(screen.getByText(/Etapa 5 de 7/)).toBeInTheDocument();
+    });
+
+    it("avisa após salvar quando há pedidos pendentes (deliveryPolicyChange) e não avisa sem pendentes", async () => {
+      const change = (pendingConfirmations: number) => ({
+        from: { donorEmailMode: "REQUIRED", confirmationMode: "EMAIL_CONFIRM" } as const,
+        to: { donorEmailMode: "OFF", confirmationMode: "NOTIFY_ONLY" } as const,
+        pendingConfirmations,
+      });
+      vi.mocked(captacaoService.updateAgenda).mockResolvedValueOnce({ ...draft(), deliveryPolicyChange: change(0) });
+      renderWizard(draft());
+      await openAudience();
+      advance();
+      await screen.findByText(/Etapa 6 de 7/);
+      expect(screen.queryByText(/Política de e-mail alterada/)).not.toBeInTheDocument();
+
+      cleanup();
+      vi.mocked(captacaoService.updateAgenda).mockResolvedValueOnce({ ...draft(), deliveryPolicyChange: change(3) });
+      renderWizard(draft());
+      await openAudience();
+      advance();
+      expect(await screen.findByText(/Política de e-mail alterada/)).toBeInTheDocument();
+      expect(screen.getByText(/3 pedidos pendentes continuam valendo; a mudança vale para os novos agendamentos/)).toBeInTheDocument();
+    });
+
+    it("na revisão, mostra a política e, sem confirmação, o aviso de captchaToken/manageToken; com confirmação, sem aviso", async () => {
+      vi.mocked(captacaoService.preview).mockResolvedValue({ from: "2026-11-03", to: "2026-11-10", timezone: "America/Sao_Paulo", days: [] } as never);
+      renderWizard(makeAgenda({ status: "DRAFT", regras: [], bloqueios: [], donorEmailMode: "OPTIONAL", confirmationMode: "NOTIFY_ONLY" }));
+      fireEvent.click(screen.getByRole("button", { name: /Revisão/ }));
+      await screen.findByText(/Etapa 7 de 7/);
+      expect(screen.getByText(/E-mail: opcional · Só enviar instruções/)).toBeInTheDocument();
+      expect(screen.getByText(/captchaToken e exibir o manageToken/)).toBeInTheDocument();
+      expect(screen.getByText(/CPF \(obrigatório\)/)).toBeInTheDocument();
+
+      cleanup();
+      renderWizard(draft());
+      fireEvent.click(screen.getByRole("button", { name: /Revisão/ }));
+      await screen.findByText(/Etapa 7 de 7/);
+      expect(screen.getByText(/E-mail: obrigatório · Confirmar por e-mail/)).toBeInTheDocument();
+      expect(screen.queryByText(/captchaToken/)).not.toBeInTheDocument();
+    });
+  });
+
   it("não há mais etapa de textos de consentimento nem intervalo geral: o stepper tem 7 etapas e a capacidade só pede vagas e antecedência", async () => {
     const draft = makeAgenda({ status: "DRAFT", regras: [], bloqueios: [] });
     renderWizard(draft);
