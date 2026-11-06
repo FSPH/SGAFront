@@ -34,3 +34,6 @@ jobs:
           context: .
           push: true
           tags: alltechsistemas/sga-front:latest
+          # Chave pública do Turnstile (variável de repositório, não secret): é embutida no bundle no build.
+          build-args: |
+            VITE_TURNSTILE_SITEKEY=${{ vars.VITE_TURNSTILE_SITEKEY }}

@@ -6,6 +6,16 @@ services:
       - "5173:80"
     restart: always
 
+    # ─── Cabeçalhos de segurança do SPA (gerados no start; ver README "Página pública de agendamento") ───
+    environment:
+      # Quem pode embutir o SGA em <iframe> (domínios do portal). Padrão: só o próprio SGA.
+      # Ex.: FRAME_ANCESTORS="'self' https://portal.exemplo.gov.br"
+      FRAME_ANCESTORS: "${FRAME_ANCESTORS:-'self'}"
+      # CSP de recursos: report-only (só registra no console) | enforce (bloqueia). Valide no navegador antes de enforce.
+      CSP_MODE: "${CSP_MODE:-report-only}"
+      # Origens extras em connect-src, se a API ficar em outra origem. Ex.: "https://api.exemplo.gov.br wss://api.exemplo.gov.br"
+      CSP_CONNECT_EXTRA: "${CSP_CONNECT_EXTRA:-}"
+
     # ─── Limite de recursos para evitar consumo descontrolado ────────────────
     deploy:
       resources:

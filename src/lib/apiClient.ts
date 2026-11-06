@@ -22,14 +22,30 @@ export class ApiError extends Error {
   status: number;
   code?: string;
   fields?: Record<string, string>;
+  /** Cabeçalho `Retry-After` (segundos) das respostas 429; ausente nas demais. */
+  retryAfterSeconds?: number;
 
-  constructor(message: string, status: number, code?: string, fields?: Record<string, string>) {
+  constructor(message: string, status: number, code?: string, fields?: Record<string, string>, retryAfterSeconds?: number) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.fields = fields;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
+}
+
+/**
+ * Tira de uma URL/path o que é segredo antes de mensagens de erro e logs: nas rotas /api/public/ o token do
+ * agendamento vai no path (`/agendamentos/<token>[/acao]`), então segmentos longos viram `[token]`. Query some.
+ */
+export function redactUrlForLog(url: string): string {
+  const [pathPart] = url.split(/[?#]/);
+  if (!pathPart.includes('/api/public/')) return pathPart;
+  return pathPart
+    .split('/')
+    .map((seg) => (seg.length >= 20 && /^[A-Za-z0-9_-]+$/.test(seg) ? '[token]' : seg))
+    .join('/');
 }
 
 export async function apiClient<T>(
@@ -38,13 +54,21 @@ export async function apiClient<T>(
 ): Promise<T> {
   const { skipAuthRedirect = false, ...requestOptions } = options;
 
-  const defaultHeaders = {
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
-    'Cache-Control': 'no-cache, no-store, must-revalidate',
-    Pragma: 'no-cache',
-    Expires: '0',
-  };
+  // Rotas públicas (/api/public/) têm CORS próprio que só libera `Content-Type`: não mande Cache-Control/Pragma/Expires
+  // (o `cache: 'no-store'` do fetch já cobre) e só envie Content-Type quando há corpo (GET sem ele nem faz preflight).
+  const isPublic = url.includes('/api/public/');
+  const defaultHeaders: Record<string, string> = isPublic
+    ? {
+        Accept: 'application/json',
+        ...(requestOptions.body != null ? { 'Content-Type': 'application/json' } : {}),
+      }
+    : {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        Pragma: 'no-cache',
+        Expires: '0',
+      };
 
   const config: RequestInit = {
     credentials: 'include',
@@ -88,12 +112,12 @@ export async function apiClient<T>(
       try {
         data = await response.json();
       } catch {
-        throw new Error(`Servidor retornou JSON inválido para ${url}`);
+        throw new Error(`Servidor retornou JSON inválido para ${redactUrlForLog(url)}`);
       }
     } else {
       // Falha ao retornar JSON - Exibe o conteúdo de texto para debug
       const text = await response.text();
-      console.error(`Resposta não-JSON da API (${url}):`, text.substring(0, 200));
+      console.error(`Resposta não-JSON da API (${redactUrlForLog(url)}):`, text.substring(0, 200));
       throw new Error(
         `A API não retornou dados no formato esperado (status: ${response.status})`
       );
@@ -113,7 +137,14 @@ export async function apiClient<T>(
       }
 
       const errorMessage = data?.error || `Erro de API ${response.status}: ${response.statusText}`;
-      throw new ApiError(errorMessage, response.status, data?.code, data?.fields);
+      const retryAfter = Number(response.headers.get('retry-after'));
+      throw new ApiError(
+        errorMessage,
+        response.status,
+        data?.code,
+        data?.fields,
+        Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
+      );
     }
 
     return data as T;

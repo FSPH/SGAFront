@@ -16,76 +16,35 @@
     />
     <meta
       property="og:image"
-      content="https://static.getmocha.com/og.png"
+      content="./logo-sga.png"
       type="image/png"
     />
-    <meta property="og:url" content="https://getmocha.com" />
-    <meta property="og:type" content="website" />
-    <meta property="og:author" content="Mocha" />
-    <meta property="og:site_name" content="Mocha" />
+        <meta property="og:type" content="website" />
+    <meta property="og:author" content="SGA" />
+    <meta property="og:site_name" content="SGA" />
     <meta property="twitter:card" content="summary_large_image" />
-    <meta property="twitter:site" content="@get_mocha" />
-    <meta property="twitter:title" content="My new app" />
+    <meta property="twitter:title" content="SGA - Sistema de Gestão de Atendimento" />
     <meta property="twitter:description" content="" />
     <meta
       property="twitter:image"
-      content="https://static.getmocha.com/og.png"
+      content="./logo-sga.png"
       type="image/png"
     />
     <link
       rel="shortcut icon"
-      href="https://static.getmocha.com/favicon.ico"
-      type="image/x-icon"
+      href="./logo-sga.png"
+      type="image/png"
     />
     <link
       rel="apple-touch-icon"
       sizes="180x180"
-      href="https://static.getmocha.com/apple-touch-icon.png"
+      href="./logo-sga.png"
       type="image/png"
     />
+    <meta name="description" content="SGA - Sistema de Gestão de Atendimento. Agende sua doação em /#/agendar." />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <title>SGA - Sistema de Gestão de Atendimento</title>
-    <script>
-      window.addEventListener('error', function(e) {
-        var errorDiv = document.getElementById('sga-global-error') || document.createElement('div');
-        errorDiv.id = 'sga-global-error';
-        errorDiv.style.position = 'fixed';
-        errorDiv.style.top = '0';
-        errorDiv.style.left = '0';
-        errorDiv.style.width = '100%';
-        errorDiv.style.backgroundColor = '#ef4444';
-        errorDiv.style.color = '#ffffff';
-        errorDiv.style.padding = '24px';
-        errorDiv.style.zIndex = '999999';
-        errorDiv.style.fontFamily = 'monospace';
-        errorDiv.style.fontSize = '18px';
-        errorDiv.style.fontWeight = 'bold';
-        errorDiv.style.whiteSpace = 'pre-wrap';
-        errorDiv.innerText = '⚠️ JS ERROR:\n' + e.message + '\n\nSource: ' + e.filename + '\nLine: ' + e.lineno + ':' + e.colno;
-        if (!errorDiv.parentElement) {
-          document.body.appendChild(errorDiv);
-        }
-      });
-      window.addEventListener('unhandledrejection', function(e) {
-        var errorDiv = document.getElementById('sga-global-error') || document.createElement('div');
-        errorDiv.id = 'sga-global-error';
-        errorDiv.style.position = 'fixed';
-        errorDiv.style.top = '0';
-        errorDiv.style.left = '0';
-        errorDiv.style.width = '100%';
-        errorDiv.style.backgroundColor = '#f97316';
-        errorDiv.style.color = '#ffffff';
-        errorDiv.style.padding = '24px';
-        errorDiv.style.zIndex = '999999';
-        errorDiv.style.fontFamily = 'monospace';
-        errorDiv.style.fontSize = '18px';
-        errorDiv.style.fontWeight = 'bold';
-        errorDiv.style.whiteSpace = 'pre-wrap';
-        errorDiv.innerText = '⚠️ UNHANDLED REJECTION:\n' + (e.reason && (e.reason.message || e.reason));
-        if (!errorDiv.parentElement) {
-          document.body.appendChild(errorDiv);
-        }
-      });
-    </script>
+    <script src="./sga-error-overlay.js"></script>
   </head>
   <body>
     <div id="root"></div>

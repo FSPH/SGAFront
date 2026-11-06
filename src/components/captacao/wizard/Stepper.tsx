@@ -14,19 +14,27 @@ interface StepperProps {
   /** Maior etapa já liberada: as até ela podem ser reabertas pelo clique. */
   maxReached: number;
   onSelect: (index: number) => void;
+  /** `aria-label` da navegação (padrão: wizard de agenda do admin). */
+  navLabel?: string;
+  /** `aria-label` da barra de progresso. */
+  progressLabel?: string;
 }
 
 /** Barra de passos do wizard: etapa atual com `aria-current="step"`; só as já liberadas são clicáveis. */
-export const Stepper: React.FC<StepperProps> = ({ steps, current, maxReached, onSelect }) => {
+export const Stepper: React.FC<StepperProps> = ({
+  steps, current, maxReached, onSelect,
+  navLabel = "Etapas da agenda",
+  progressLabel = "Progresso do cadastro da agenda",
+}) => {
   const percent = Math.round(((current + 1) / steps.length) * 100);
   return (
-    <nav aria-label="Etapas da agenda" className="space-y-3">
+    <nav aria-label={navLabel} className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs font-black uppercase tracking-wider text-slate-700" aria-live="polite">
           Etapa {current + 1} de {steps.length}: {steps[current]?.label}
         </p>
       </div>
-      <Progress value={percent} aria-label="Progresso do cadastro da agenda" className="h-2 bg-emerald-100 [&>div]:bg-gradient-to-r [&>div]:from-emerald-600 [&>div]:to-teal-700" />
+      <Progress value={percent} aria-label={progressLabel} className="h-2 bg-emerald-100 [&>div]:bg-gradient-to-r [&>div]:from-emerald-600 [&>div]:to-teal-700" />
       <ol className="flex gap-1 overflow-x-auto pb-1 custom-scrollbar">
         {steps.map((step, i) => {
           const done = i < current;

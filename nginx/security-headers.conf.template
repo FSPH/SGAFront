@@ -1,0 +1,14 @@
+# GERADO no start do container por docker-entrypoint.d/40-sga-security-headers.sh (envsubst). Não edite o arquivo gerado.
+# Repetido em cada `location` com add_header: no nginx, add_header num location ANULA os herdados do server.
+
+add_header X-Content-Type-Options "nosniff" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+# Quem pode embutir o SGA em <iframe>. O mesmo index.html serve admin e /#/agendar (a rota vive no hash, que o
+# servidor não vê), então a lista vale para o SPA inteiro: mantenha só os domínios do portal. Ver README.
+add_header Content-Security-Policy "frame-ancestors ${FRAME_ANCESTORS};" always;
+${X_FRAME_OPTIONS_LINE}
+
+# CSP de recursos (enforce ou report-only conforme CSP_MODE). frame-ancestors fica no cabeçalho acima porque é
+# ignorado em Report-Only.
+add_header ${CSP_HEADER_NAME} "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' ${CSP_CONNECT_EXTRA}; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'" always;

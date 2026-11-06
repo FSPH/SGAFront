@@ -11,6 +11,9 @@ import TotemsListPage from "@/pages/TotemsList";
 import QuickAccessPage from "@/pages/QuickAccess";
 import TotemSelectionPage from "@/pages/TotemSelection";
 import ForbiddenPage from "@/pages/Forbidden";
+import AgendarPage from "@/pages/Agendar";
+import AgendarAgendaPage from "@/pages/AgendarAgenda";
+import AgendarAgendamentoPage from "@/pages/AgendarAgendamento";
 
 import { ErrorBoundary } from "@/core/ErrorBoundary";
 import { useEffect, useState } from 'react';
@@ -19,6 +22,7 @@ import { restoreSession, getSaLoginUrl } from '@/utils/authHelpers';
 import { syncPermissions } from '@/utils/authPermissions';
 import { useSessionManager } from '@/shared/composables/useSessionManager';
 import { readKey } from '@/utils/storage';
+import { isPublicPath } from '@/utils/publicRoutes';
 import { CAPTACAO_ATTENDANCE_PATH, CAPTACAO_MANAGEMENT_PATH, captacaoAccess, hasRoutePermission } from '@/utils/routePermissions';
 import { Navigate, useLocation } from 'react-router';
 import CaptacaoAgendasPage from "@/pages/CaptacaoAgendas";
@@ -79,21 +83,20 @@ export default function App() {
 
   useEffect(() => {
     (async () => {
-      const publicPrefixes = ['/display', '/totem', '/admin/totems', '/ticket'];
       const rawPath = window.location.pathname || '/';
       const rawHash = window.location.hash ? window.location.hash.replace(/^#\/?/, '/') : '';
 
       // If user navigated directly to a path like /display/1 without hash, redirect to /#/display/1
       if (rawPath !== '/' && !window.location.hash) {
-        const isPublicPath = publicPrefixes.some(p => rawPath === p || rawPath.startsWith(p + '/'));
-        if (isPublicPath) {
+        const isPublicRawPath = isPublicPath(rawPath);
+        if (isPublicRawPath) {
           window.location.replace(`${window.location.origin}/#${rawPath}${window.location.search}`);
           return;
         }
       }
 
       const path = rawHash ? (rawHash.startsWith('/') ? rawHash : '/' + rawHash) : rawPath;
-      const isPublic = publicPrefixes.some(p => path === p || path.startsWith(p + '/'));
+      const isPublic = isPublicPath(path);
 
       if (isPublic) {
         // allow rendering public routes immediately and try restoring session in background
@@ -144,6 +147,9 @@ export default function App() {
           <Route path="/captacao/atendimento" element={<ProtectedRoute requiredPath={CAPTACAO_ATTENDANCE_PATH}><CaptacaoHojePage /></ProtectedRoute>} />
           <Route path="/captacao/hoje" element={<Navigate to={CAPTACAO_ATTENDANCE_PATH} replace />} />
           <Route path="/ticket/:ticketId" element={<TicketViewPage />} />
+          <Route path="/agendar" element={<AgendarPage />} />
+          <Route path="/agendar/agendamento/:token" element={<AgendarAgendamentoPage />} />
+          <Route path="/agendar/:slug" element={<AgendarAgendaPage />} />
         </Routes>
 
       </Router>

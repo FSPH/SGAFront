@@ -60,6 +60,10 @@ export const LIMITS = {
   maxAdvanceDays: { min: 1, max: 365 },
   minAdvanceMinutesMax: 60 * 24 * 60,
   availabilityRangeDays: 62,
+  /** Máximo de dias por consulta de disponibilidade pública. */
+  publicAvailabilityRangeDays: 31,
+  /** Tamanho máximo de uma resposta de texto do questionário. */
+  textAnswerMax: 500,
   questionsMax: 50,
   optionsMax: 30,
   rulesMax: 100,
@@ -579,3 +583,135 @@ export interface QuestionarioInput {
   perguntas: { key: string; text: string; helpText: string | null; type: QuestionType; required: boolean; opcoes: Opcao[] }[];
   regras: { perguntaKey: string; operator: RuleOperator; value: RuleValue; description: string | null }[];
 }
+
+// ─── Público (página /#/agendar, sem login) ─────────────────────────────────
+// Espelho dos contratos de SGABack/src/services/captacaoBooking.ts (toPublicAgenda, toPublicAppointment, bookingResponse).
+
+/** Tamanho máximo de um token do Turnstile (limite do provedor; espelha o back). */
+export const CAPTCHA_TOKEN_MAX = 2048;
+/** Token de consulta (`manageToken`): 43 caracteres base64url. */
+export const MANAGE_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
+/** Nome do doador: letras Unicode, espaço, apóstrofo, ponto e hífen (mesma regra do back). */
+export const DONOR_NAME_RE = /^[\p{L}\p{M}' .\-’]+$/u;
+/** Vagas restantes a partir das quais a página só diz "últimas vagas" (não expõe a capacidade). */
+export const LAST_SLOTS_THRESHOLD = 3;
+
+export const PublicIdNameSchema = z.object({ id: z.number(), name: z.string() });
+
+export const PublicAgendaListItemSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  unit: PublicIdNameSchema.nullable(),
+  service: PublicIdNameSchema.nullable(),
+});
+export type PublicAgendaListItem = z.infer<typeof PublicAgendaListItemSchema>;
+
+export const PublicAgendaListSchema = z.object({
+  agendas: z.array(PublicAgendaListItemSchema),
+  nextCursor: z.string().nullable(),
+});
+export type PublicAgendaList = z.infer<typeof PublicAgendaListSchema>;
+
+export const PublicFiltersSchema = z.object({
+  services: z.array(PublicIdNameSchema),
+  units: z.array(PublicIdNameSchema),
+});
+export type PublicFilters = z.infer<typeof PublicFiltersSchema>;
+
+export const PublicQuestionSchema = z.object({
+  key: z.string(),
+  text: z.string(),
+  helpText: z.string().nullable().optional(),
+  type: z.enum(QUESTION_TYPES),
+  required: z.boolean(),
+  opcoes: z.array(OpcaoSchema),
+});
+export type PublicQuestion = z.infer<typeof PublicQuestionSchema>;
+
+export const PublicAgendaSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  timezone: z.string(),
+  instructions: z.string().nullable(),
+  privacyNotice: z.string().nullable(),
+  consentVersion: z.string().nullable(),
+  slotIntervalMinutes: z.number().nullable(),
+  minAdvanceMinutes: z.number(),
+  maxAdvanceDays: z.number(),
+  confirmTtlMinutes: z.number().nullable(),
+  /** `name` sempre obrigatório; `email` = modo da agenda (OFF = não pedir); demais conforme requiredFields. */
+  fields: z.record(z.string(), z.enum(DONOR_EMAIL_MODES)),
+  confirmation: z.enum(CONFIRMATION_MODES),
+  requiresCaptcha: z.boolean(),
+  minAge: z.number().nullable(),
+  maxAge: z.number().nullable(),
+  acceptsMinors: z.boolean(),
+  guardianConsentText: z.string().nullable(),
+  requiresHealthConsent: z.boolean(),
+  healthConsentText: z.string().nullable(),
+  questionario: z.object({ version: z.number(), title: z.string().nullable(), perguntas: z.array(PublicQuestionSchema) }).nullable(),
+});
+export type PublicAgenda = z.infer<typeof PublicAgendaSchema>;
+
+export const PublicSlotSchema = z.object({ start: z.string(), end: z.string(), time: z.string(), remaining: z.number() });
+export type PublicSlot = z.infer<typeof PublicSlotSchema>;
+export const PublicAvailabilitySchema = z.object({
+  timezone: z.string(),
+  from: z.string(),
+  to: z.string(),
+  days: z.array(z.object({ date: z.string(), slots: z.array(PublicSlotSchema) })),
+});
+export type PublicAvailability = z.infer<typeof PublicAvailabilitySchema>;
+
+export const PublicAppointmentSchema = z.object({
+  status: z.enum(APPOINTMENT_STATUSES),
+  slotStart: z.string(),
+  slotDate: z.string(),
+  confirmExpiresAt: z.string().nullable(),
+  confirmable: z.boolean(),
+  cancelable: z.boolean(),
+  agenda: z.object({ slug: z.string(), name: z.string(), timezone: z.string(), instructions: z.string().nullable() }),
+});
+export type PublicAppointment = z.infer<typeof PublicAppointmentSchema>;
+
+export const BOOKING_NEXT_STEPS = ["CHECK_EMAIL", "BOOKED"] as const;
+export const PublicBookingResponseSchema = z.object({
+  appointment: PublicAppointmentSchema,
+  emailStatus: z.enum(["PENDING", "SKIPPED", "NONE"]),
+  nextStep: z.enum(BOOKING_NEXT_STEPS),
+  /** Só nos modos sem confirmação e UMA vez: guardado apenas em memória. */
+  manageToken: z.string().optional(),
+});
+export type PublicBookingResponse = z.infer<typeof PublicBookingResponseSchema>;
+
+export const PublicConfirmResponseSchema = z.object({
+  appointment: PublicAppointmentSchema,
+  alreadyConfirmed: z.boolean(),
+  emailStatus: z.enum(["PENDING", "SKIPPED"]).nullable(),
+});
+export type PublicConfirmResponse = z.infer<typeof PublicConfirmResponseSchema>;
+export const PublicEraseResponseSchema = z.object({ deleted: z.literal(true) });
+
+export type PublicAnswerValue = string | number | boolean | string[] | null;
+
+/** Corpo do POST /agendas/:slug/agendamentos (chaves não pedidas pela agenda NÃO são enviadas: o back é strict). */
+export interface PublicBookingInput {
+  slotStart: string;
+  donor: { name: string; email?: string; phone?: string; cpf?: string; birthDate?: string };
+  answers: Record<string, PublicAnswerValue>;
+  consent: true;
+  consentVersion: string;
+  healthConsent?: boolean;
+  guardianConsent?: boolean;
+  captchaToken?: string;
+  /** Honeypot: só é enviado se um robô o preencher. */
+  /** Honeypot (nome não óbvio); sempre vazio para pessoas. */
+  contact_ref?: string;
+}
+
+export const PUBLIC_STATUS_LABEL: Record<AppointmentStatus, string> = {
+  ...APPOINTMENT_STATUS_LABEL,
+  PENDENTE_CONFIRMACAO: "Aguardando sua confirmação",
+};

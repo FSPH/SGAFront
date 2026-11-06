@@ -1,0 +1,83 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+vi.mock("@/lib/apiClient", () => ({ apiClient: vi.fn(), ApiError: class extends Error {} }));
+
+import { apiClient } from "@/lib/apiClient";
+import { captacaoPublicService, InvalidTokenError } from "./captacaoPublicService";
+import { makeAppointment, makeBooking, makePublicAgenda, TOKEN } from "@/components/agendar/testFixtures";
+
+const api = vi.mocked(apiClient);
+beforeEach(() => api.mockReset());
+afterEach(() => vi.restoreAllMocks());
+
+const lastCall = () => api.mock.calls[api.mock.calls.length - 1] as unknown as [string, Record<string, unknown>];
+
+describe("captacaoPublicService", () => {
+  it("toda chamada vai com skipAuthRedirect e sem cookies", async () => {
+    api.mockResolvedValue({ agendas: [], nextCursor: null });
+    await captacaoPublicService.listAgendas();
+    api.mockResolvedValue({ services: [], units: [] });
+    await captacaoPublicService.getFilters();
+    api.mockResolvedValue(makePublicAgenda());
+    await captacaoPublicService.getAgenda("doacao-centro");
+    api.mockResolvedValue({ timezone: "America/Sao_Paulo", from: "2026-11-10", to: "2026-11-12", days: [] });
+    await captacaoPublicService.getAvailability("doacao-centro", "2026-11-10", "2026-11-12");
+    api.mockResolvedValue(makeBooking());
+    await captacaoPublicService.book("doacao-centro", { slotStart: "x", donor: { name: "Ana" }, answers: {}, consent: true, consentVersion: "G-3" });
+    api.mockResolvedValue(makeAppointment());
+    await captacaoPublicService.getAppointment(TOKEN);
+    await captacaoPublicService.cancel(TOKEN);
+    api.mockResolvedValue({ deleted: true });
+    await captacaoPublicService.erase(TOKEN);
+    api.mockResolvedValue({ appointment: makeAppointment(), alreadyConfirmed: false, emailStatus: "PENDING" });
+    await captacaoPublicService.confirm(TOKEN);
+
+    expect(api).toHaveBeenCalledTimes(9);
+    for (const [url, init] of api.mock.calls as unknown as [string, Record<string, unknown>][]) {
+      expect(url.startsWith("/api/public/captacao/")).toBe(true);
+      expect(init.skipAuthRedirect).toBe(true);
+      expect(init.credentials).toBe("omit");
+    }
+  });
+
+  it("lista monta a query só com os filtros informados e o cursor", async () => {
+    api.mockResolvedValue({ agendas: [], nextCursor: null });
+    await captacaoPublicService.listAgendas({ serviceId: 3, unitId: undefined, limit: 12, cursor: "abc" });
+    expect(lastCall()[0]).toBe("/api/public/captacao/agendas?serviceId=3&limit=12&cursor=abc");
+    await captacaoPublicService.listAgendas();
+    expect(lastCall()[0]).toBe("/api/public/captacao/agendas");
+  });
+
+  it("valida o contrato: resposta fora do formato vira erro sem vazar valores no log", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    api.mockResolvedValue({ agendas: [{ slug: 1, name: "Nome Secreto" }], nextCursor: null });
+    await expect(captacaoPublicService.listAgendas()).rejects.toThrow(/formato esperado/);
+    const logged = JSON.stringify(spy.mock.calls);
+    expect(logged).not.toContain("Nome Secreto");
+    expect(logged).toContain("agendas.0.slug");
+  });
+
+  it("o token fica só no caminho; nunca em query, e o log de erro não o contém", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    api.mockResolvedValue({ lixo: true });
+    await expect(captacaoPublicService.getAppointment(TOKEN)).rejects.toThrow();
+    const [url, init] = lastCall();
+    expect(url).toBe(`/api/public/captacao/agendamentos/${TOKEN}`);
+    expect(url).not.toContain("?");
+    expect(JSON.stringify(init)).not.toContain(TOKEN);
+    expect(JSON.stringify(spy.mock.calls)).not.toContain(TOKEN);
+  });
+
+  it("recusa token malformado antes de ir à rede", () => {
+    expect(() => captacaoPublicService.getAppointment("curto")).toThrow(InvalidTokenError);
+    expect(() => captacaoPublicService.cancel("../../admin")).toThrow(InvalidTokenError);
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it("POST envia a ação certa por token", async () => {
+    api.mockResolvedValue(makeAppointment({ status: "CANCELADO", cancelable: false }));
+    await captacaoPublicService.cancel(TOKEN);
+    expect(lastCall()[0]).toBe(`/api/public/captacao/agendamentos/${TOKEN}/cancelar`);
+    expect(lastCall()[1].method).toBe("POST");
+  });
+});

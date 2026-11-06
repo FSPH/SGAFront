@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { apiClient } from '@/lib/apiClient';
 import { logoutRedirect } from '@/utils/authHelpers';
+import { isPublicPath } from '@/utils/publicRoutes';
 
 interface Options {
   timeoutMs?: number;
@@ -12,11 +13,10 @@ export function useSessionManager(opts: Options = {}) {
   const intervalRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const publicPrefixes = ['/display', '/totem', '/admin/totems'];
     const rawPath = window.location.pathname || '/';
     const rawHash = window.location.hash ? window.location.hash.replace(/^#\/?/, '/') : '';
     const path = rawHash ? (rawHash.startsWith('/') ? rawHash : '/' + rawHash) : rawPath;
-    const isPublic = publicPrefixes.some(p => path === p || path.startsWith(p + '/'));
+    const isPublic = isPublicPath(path);
 
     if (isPublic) return; // Do not boot session manager for these routes
 

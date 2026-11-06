@@ -1,0 +1,78 @@
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+
+const restoreSession = vi.fn();
+const getSaLoginUrl = vi.fn(() => "http://login.exemplo");
+vi.mock("@/utils/authHelpers", () => ({
+  restoreSession: (...a: unknown[]) => restoreSession(...a),
+  getSaLoginUrl: () => getSaLoginUrl(),
+  logoutRedirect: vi.fn(),
+  registerBeforeLogout: vi.fn(() => () => {}),
+}));
+vi.mock("@/utils/authPermissions", () => ({ syncPermissions: vi.fn() }));
+vi.mock("@/services/captacaoPublicService", () => ({
+  captacaoPublicService: {
+    listAgendas: vi.fn().mockResolvedValue({ agendas: [], nextCursor: null }),
+    getFilters: vi.fn().mockResolvedValue({ services: [], units: [] }),
+    getAgenda: vi.fn(),
+    getAvailability: vi.fn(),
+    getAppointment: vi.fn(),
+  },
+}));
+// As páginas administrativas não fazem parte desta verificação.
+vi.mock("@/pages/Admin", () => ({ default: () => null }));
+vi.mock("@/pages/Totem", () => ({ default: () => null }));
+vi.mock("@/pages/Display", () => ({ default: () => null }));
+vi.mock("@/pages/Operator", () => ({ default: () => null }));
+vi.mock("@/pages/WorkflowManager", () => ({ default: () => null }));
+
+import { captacaoPublicService } from "@/services/captacaoPublicService";
+import { ApiError } from "@/lib/apiClient";
+import App from "@/core/App";
+import { TOKEN } from "@/components/agendar/testFixtures";
+
+beforeEach(() => {
+  sessionStorage.clear();
+  vi.mocked(captacaoPublicService.getAgenda).mockRejectedValue(new ApiError("x", 404, "NOT_FOUND"));
+  vi.mocked(captacaoPublicService.getAppointment).mockRejectedValue(new ApiError("x", 404, "NOT_FOUND"));
+});
+afterEach(() => { cleanup(); vi.clearAllMocks(); window.location.hash = ""; });
+
+describe("rotas públicas /agendar: sem sessão e sem redirecionar ao login", () => {
+  it("/#/agendar renderiza a lista pública sem restaurar sessão nem ir ao login", async () => {
+    window.location.hash = "#/agendar";
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Agende sua doação" })).toBeInTheDocument();
+    expect(restoreSession).not.toHaveBeenCalled();
+    expect(getSaLoginUrl).not.toHaveBeenCalled();
+    // sem a Navbar do admin
+    expect(screen.queryByRole("navigation", { name: /principal|menu/i })).not.toBeInTheDocument();
+  });
+
+  it("/#/agendar/:slug abre o fluxo da agenda sem login", async () => {
+    window.location.hash = "#/agendar/doacao-centro";
+    render(<App />);
+    expect(await screen.findByText("Agenda não encontrada")).toBeInTheDocument();
+    expect(captacaoPublicService.getAgenda).toHaveBeenCalledWith("doacao-centro");
+    expect(restoreSession).not.toHaveBeenCalled();
+    expect(getSaLoginUrl).not.toHaveBeenCalled();
+  });
+
+  it("/#/agendar/agendamento/:token abre a consulta (não confunde com um slug) sem login", async () => {
+    window.location.hash = `#/agendar/agendamento/${TOKEN}`;
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Seu agendamento" })).toBeInTheDocument();
+    expect(captacaoPublicService.getAppointment).toHaveBeenCalledWith(TOKEN);
+    expect(captacaoPublicService.getAgenda).not.toHaveBeenCalled();
+    expect(restoreSession).not.toHaveBeenCalled();
+    expect(getSaLoginUrl).not.toHaveBeenCalled();
+  });
+
+  it("uma rota protegida ainda tenta restaurar a sessão (contraprova)", async () => {
+    restoreSession.mockResolvedValue(false);
+    window.location.hash = "#/admin";
+    render(<App />);
+    await vi.waitFor(() => expect(restoreSession).toHaveBeenCalled());
+    expect(getSaLoginUrl).toHaveBeenCalled();
+  });
+});

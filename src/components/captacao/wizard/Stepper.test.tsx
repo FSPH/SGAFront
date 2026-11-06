@@ -25,4 +25,13 @@ describe("Stepper", () => {
     expect(screen.queryByRole("button", { name: /Terceira/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Segunda/ })).not.toBeInTheDocument();
   });
+
+  it("mantém os rótulos de acessibilidade do wizard admin por padrão e aceita outros por props", () => {
+    const { rerender } = render(<Stepper steps={steps} current={0} maxReached={0} onSelect={vi.fn()} />);
+    expect(screen.getByRole("navigation", { name: "Etapas da agenda" })).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Progresso do cadastro da agenda" })).toBeInTheDocument();
+    rerender(<Stepper steps={steps} current={0} maxReached={0} onSelect={vi.fn()} navLabel="Etapas do agendamento" progressLabel="Progresso do agendamento" />);
+    expect(screen.getByRole("navigation", { name: "Etapas do agendamento" })).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Progresso do agendamento" })).toBeInTheDocument();
+  });
 });

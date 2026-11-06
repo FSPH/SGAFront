@@ -1,0 +1,75 @@
+import { z } from "zod";
+import { apiClient } from "@/lib/apiClient";
+import {
+  MANAGE_TOKEN_RE,
+  PublicAgendaListSchema, PublicAgendaSchema, PublicAppointmentSchema, PublicAvailabilitySchema, PublicBookingResponseSchema,
+  PublicConfirmResponseSchema, PublicEraseResponseSchema, PublicFiltersSchema,
+  type PublicAgenda, type PublicAgendaList, type PublicAppointment, type PublicAvailability, type PublicBookingInput,
+  type PublicBookingResponse, type PublicConfirmResponse, type PublicFilters,
+} from "@/shared/captacao";
+
+/**
+ * API pública da Captação (`/api/public/captacao`): doador anônimo, sem login.
+ * - SEMPRE `skipAuthRedirect: true` (um 401/503 nunca pode mandar o cidadão ao login do SGA) e sem cookies.
+ * - O token de consulta vai só no caminho e nunca em log, query string ou storage; o log traz apenas
+ *   caminho do campo e código do zod.
+ */
+const BASE = "/api/public/captacao";
+
+export class InvalidTokenError extends Error {
+  constructor() {
+    super("Código de agendamento inválido.");
+    this.name = "InvalidTokenError";
+  }
+}
+
+async function request<S extends z.ZodTypeAny>(path: string, schema: S, init?: RequestInit): Promise<z.infer<S>> {
+  const raw = await apiClient<unknown>(`${BASE}${path}`, { ...init, credentials: "omit", skipAuthRedirect: true });
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    // Nunca a URL (pode conter o token) nem `received`/mensagens (podem carregar dado pessoal).
+    console.error("Resposta pública da Captação fora do contrato:", parsed.error.issues.map((i) => ({ path: i.path.join("."), code: i.code })));
+    throw new Error("A resposta do servidor não corresponde ao formato esperado.");
+  }
+  return parsed.data;
+}
+
+const post = (body?: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body ?? {}) });
+
+const query = (params: Record<string, string | number | undefined | null>) => {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== "") q.set(k, String(v));
+  const s = q.toString();
+  return s ? `?${s}` : "";
+};
+
+const slugPath = (slug: string) => `/agendas/${encodeURIComponent(slug)}`;
+
+/** Valida o formato antes de ir à rede (evita requisição com lixo e a URL com conteúdo inesperado). */
+function tokenPath(token: string, action = ""): string {
+  if (!MANAGE_TOKEN_RE.test(token)) throw new InvalidTokenError();
+  return `/agendamentos/${token}${action}`;
+}
+
+export interface PublicAgendaFilters {
+  serviceId?: number;
+  unitId?: number;
+  limit?: number;
+  cursor?: string | null;
+}
+
+export const captacaoPublicService = {
+  listAgendas: (f: PublicAgendaFilters = {}): Promise<PublicAgendaList> =>
+    request(`/agendas${query({ serviceId: f.serviceId, unitId: f.unitId, limit: f.limit, cursor: f.cursor })}`, PublicAgendaListSchema),
+  getFilters: (): Promise<PublicFilters> => request("/filtros", PublicFiltersSchema),
+  getAgenda: (slug: string): Promise<PublicAgenda> => request(slugPath(slug), PublicAgendaSchema),
+  getAvailability: (slug: string, from: string, to: string): Promise<PublicAvailability> =>
+    request(`${slugPath(slug)}/disponibilidade${query({ from, to })}`, PublicAvailabilitySchema),
+  book: (slug: string, input: PublicBookingInput): Promise<PublicBookingResponse> =>
+    request(`${slugPath(slug)}/agendamentos`, PublicBookingResponseSchema, post(input)),
+
+  getAppointment: (token: string): Promise<PublicAppointment> => request(tokenPath(token), PublicAppointmentSchema),
+  confirm: (token: string): Promise<PublicConfirmResponse> => request(tokenPath(token, "/confirmar"), PublicConfirmResponseSchema, post()),
+  cancel: (token: string): Promise<PublicAppointment> => request(tokenPath(token, "/cancelar"), PublicAppointmentSchema, post()),
+  erase: (token: string): Promise<{ deleted: true }> => request(tokenPath(token, "/excluir"), PublicEraseResponseSchema, post()),
+};
