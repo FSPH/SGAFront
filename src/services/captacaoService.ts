@@ -37,7 +37,21 @@ const query = (params: Record<string, string | number | undefined | null>) => {
 
 const SuccessSchema = z.object({ success: z.boolean() });
 const CancelSchema = z.object({ id: z.number(), status: z.literal("CANCELADO"), alreadyCancelled: z.boolean() });
-const AttendanceSchema = z.object({ id: z.number(), status: z.enum(["COMPARECEU", "FALTOU"]) });
+/** Senha emitida (ou reaproveitada) no check-in; só vem em COMPARECEU. */
+export const AttendanceTicketSchema = z.object({
+  id: z.number(),
+  ticketNumber: z.string(),
+  isPriority: z.boolean(),
+  priorityType: z.string().nullable(),
+  serviceName: z.string(),
+});
+export const AttendanceSchema = z.object({
+  id: z.number(),
+  status: z.enum(["COMPARECEU", "FALTOU"]),
+  ticket: AttendanceTicketSchema.optional(),
+});
+export type AttendanceTicket = z.infer<typeof AttendanceTicketSchema>;
+export type AttendanceResult = z.infer<typeof AttendanceSchema>;
 const AnonymizeSchema = z.object({ id: z.number(), anonymized: z.literal(true), alreadyAnonymized: z.boolean() });
 const ResendSchema = z.object({ id: z.number(), status: z.literal("PENDING") });
 
@@ -97,7 +111,7 @@ export const captacaoService = {
   /** Busca por titular em todas as agendas. CPF/e-mail vão no CORPO (nunca na URL, que cai em log). */
   searchByPerson: (input: PersonSearchInput): Promise<PersonSearchResult> =>
     request("/agendamentos/busca", PersonSearchResultSchema, json("POST", input)),
-  setAttendance: (id: number, status: AttendanceStatus) =>
+  setAttendance: (id: number, status: AttendanceStatus): Promise<AttendanceResult> =>
     request(`/agendamentos/${id}/status`, AttendanceSchema, json("PATCH", { status })),
   anonymizeAppointment: (id: number) => request(`/agendamentos/${id}`, AnonymizeSchema, json("DELETE")),
   resendEmail: (emailId: number) => request(`/emails/${emailId}/reenviar`, ResendSchema, json("POST")),

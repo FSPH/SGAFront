@@ -115,6 +115,18 @@ describe("AppointmentsPanel", () => {
     await waitFor(() => expect(captacaoService.cancelAppointment).toHaveBeenCalledWith(55));
   });
 
+  it("Compareceu com senha emitida abre o modal da senha", async () => {
+    vi.mocked(captacaoService.setAttendance).mockResolvedValue({
+      id: 55, status: "COMPARECEU", ticket: { id: 31, ticketNumber: "D007P", isPriority: true, priorityType: "scheduled", serviceName: "Doação" },
+    });
+    const dialog = await openDetail(detail);
+    fireEvent.click(within(dialog).getByRole("button", { name: /Compareceu/ }));
+    const ticketDialog = await screen.findByRole("dialog", { name: /Senha gerada/ });
+    expect(within(ticketDialog).getByLabelText("Senha D007P")).toBeInTheDocument();
+    expect(within(ticketDialog).getByText("Maria Silva")).toBeInTheDocument();
+    expect(screen.queryByText(/Presença registrada/)).not.toBeInTheDocument();
+  });
+
   it("agendado futuro: anonimizar fica desabilitado com a explicação (o back daria CANCEL_FIRST)", async () => {
     const dialog = await openDetail(detail);
     const anon = within(dialog).getByRole("button", { name: /Anonimizar/ });

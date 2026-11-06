@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 vi.mock("@/lib/apiClient", () => ({ apiClient: vi.fn() }));
 
 import { apiClient } from "@/lib/apiClient";
-import { captacaoService } from "./captacaoService";
+import { captacaoService, AttendanceSchema } from "./captacaoService";
 
 afterEach(() => vi.clearAllMocks());
 
@@ -151,5 +151,19 @@ describe("captacaoService", () => {
     expect(apiClient).toHaveBeenLastCalledWith("/api/admin/captacao/agendamentos/dia/busca", {
       method: "POST", body: JSON.stringify({ date: "2026-11-03", q: "52998224725" }),
     });
+  });
+
+  it("AttendanceSchema aceita senha opcional no check-in e rejeita senha malformada", () => {
+    expect(AttendanceSchema.parse({ id: 5, status: "FALTOU" })).toEqual({ id: 5, status: "FALTOU" });
+    const ticket = { id: 31, ticketNumber: "D007P", isPriority: true, priorityType: "scheduled", serviceName: "Doação" };
+    expect(AttendanceSchema.parse({ id: 5, status: "COMPARECEU", ticket }).ticket).toEqual(ticket);
+    expect(AttendanceSchema.parse({ id: 5, status: "COMPARECEU", ticket: { ...ticket, priorityType: null } }).ticket?.priorityType).toBeNull();
+    expect(AttendanceSchema.safeParse({ id: 5, status: "COMPARECEU", ticket: { id: 1 } }).success).toBe(false);
+  });
+
+  it("setAttendance devolve a senha emitida", async () => {
+    const ticket = { id: 31, ticketNumber: "D007P", isPriority: true, priorityType: "scheduled", serviceName: "Doação" };
+    vi.mocked(apiClient).mockResolvedValue({ id: 5, status: "COMPARECEU", ticket });
+    expect((await captacaoService.setAttendance(5, "COMPARECEU")).ticket).toEqual(ticket);
   });
 });

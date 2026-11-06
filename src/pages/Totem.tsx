@@ -13,6 +13,8 @@ import { useAlert } from '@/hooks/useAlert';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { useTVNavigation } from '@/hooks/useTVNavigation';
 import { readKey } from '@/utils/storage';
+import { buildThermalHTML, ticketTrackingUrl } from '@/utils/thermalTicket';
+import { offerablePriorities } from '@/utils/priorityTypes';
 
 const iconMap: Record<string, React.ElementType> = {
   'Financeiro': DollarSign,
@@ -45,82 +47,6 @@ interface Totem {
   name: string;
   unit_id: number;
   services?: number[];
-}
-
-declare global {
-  interface Window {
-    electronAPI?: {
-      printTicket: (html: string) => Promise<{ success: boolean; error?: string }>;
-    };
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────
-//  Helper: monta o HTML completo da bobina para o Electron imprimir
-// ─────────────────────────────────────────────────────────────────
-function buildThermalHTML(params: {
-  ticketNumber: string;
-  serviceName: string;
-  isPriority: boolean;
-  priorityName?: string;
-  ticketUrl: string;
-  qrSvgHTML: string;
-  customerName?: string;
-}): string {
-  const { ticketNumber, serviceName, isPriority, priorityName, qrSvgHTML, customerName } = params;
-  const now = new Date();
-  const date = now.toLocaleDateString('pt-BR');
-  const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-
-  return `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="utf-8" />
-  <style>
-    @page { size: 70mm auto; margin: 0; }
-    *, *::before, *::after {
-      box-sizing: border-box; margin: 0; padding: 0;
-      color: #000 !important; background: transparent !important;
-      -webkit-print-color-adjust: exact; print-color-adjust: exact;
-    }
-    html, body { width: 70mm; background: #fff !important; font-family: Arial, Helvetica, sans-serif; }
-    .box {
-      width: 66mm; margin: 0 auto; padding: 5mm 0 6mm;
-      display: flex; flex-direction: column; align-items: center; text-align: center;
-    }
-    .service { font-size: 13pt; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 2mm; }
-    .priority-badge {
-      display: inline-block; border: 1.5pt solid #000; border-radius: 2mm;
-      padding: 0.5mm 2mm; font-size: 7pt; font-weight: bold;
-      text-transform: uppercase; margin-bottom: 2mm;
-    }
-    .number { font-size: 42pt; font-weight: 900; line-height: 1; margin-bottom: 3mm; }
-    .customer-name { font-size: 11pt; font-weight: bold; text-transform: uppercase; margin-bottom: 3mm; word-break: break-word; max-width: 100%; }
-    .qr-container { margin-bottom: 2mm; }
-    .qr-container svg { width: 35mm !important; height: 35mm !important; }
-    .track-text { font-size: 9pt; font-weight: 900; text-transform: uppercase; margin-bottom: 4mm; }
-    .divider { width: 100%; border-top: 1.5pt dashed #000; margin-bottom: 3mm; }
-    .footer-msg { font-size: 10pt; font-weight: bold; margin-bottom: 2mm; }
-    .footer-date { font-size: 8pt; }
-  </style>
-</head>
-<body>
-  <div class="box">
-    <div class="service">${serviceName}</div>
-    ${isPriority ? `<div class="priority-badge">${priorityName ?? 'Prioritário'}</div>` : ''}
-    <div class="number">${ticketNumber}</div>
-    ${customerName ? `<div class="customer-name">${customerName}</div>` : ''}
-    
-    <div class="qr-container">${qrSvgHTML}</div>
-    <div class="track-text">ACOMPANHE PELO CELULAR</div>
-    
-    <div class="divider"></div>
-    
-    <div class="footer-msg">Aguarde a sua chamada no painel!</div>
-    <div class="footer-date">${date} - ${time}</div>
-  </div>
-</body>
-</html>`;
 }
 
 export default function Totem() {
@@ -183,7 +109,7 @@ export default function Totem() {
   const { showAlert, alertModal } = useAlert();
   const { isConnected: isWSConnected, send: sendWS } = useWebSocket();
   // Aponta o QR Code diretamente para o domínio público acessível externamente
-  const ticketUrl = ticketId ? `https://sga.fsph.se.gov.br/#/ticket/${ticketId}` : '';
+  const ticketUrl = ticketId ? ticketTrackingUrl(ticketId) : '';
 
   useEffect(() => {
     if (isWSConnected && totemId) {
@@ -222,7 +148,7 @@ export default function Totem() {
   const fetchPriorityTypes = async () => {
     try {
       const data = await apiClient<PriorityType[]>('/api/admin/priority-types', { skipAuthRedirect: true });
-      setPriorityTypes(data);
+      setPriorityTypes(offerablePriorities(data));
     } catch (error) {
       console.error('Error fetching priority types:', error);
     }

@@ -9,15 +9,16 @@ import { AsyncBlock } from "@/components/analytics/AsyncBlock";
 import { ChartCard } from "@/components/analytics/ChartCard";
 import { useAlert } from "@/hooks/useAlert";
 import { formatDateISO, formatDateTime } from "@/lib/format";
-import { captacaoService } from "@/services/captacaoService";
+import { captacaoService, type AttendanceTicket } from "@/services/captacaoService";
 import {
   APPOINTMENT_STATUS_LABEL, APPOINTMENT_STATUSES, EMAIL_KIND_LABEL,
   type AppointmentDetail, type AppointmentListItem, type AppointmentPage, type AppointmentStatus, type AttendanceStatus, type EmailStatus,
 } from "@/shared/captacao";
 import {
-  appointmentActions, canResendEmail, emailErrorText, emailStatusLabel, errorMessage, formatAnswer, formatCpf, maskCpf,
+  appointmentActions, attendanceErrorMessage, canResendEmail, emailErrorText, emailStatusLabel, errorMessage, formatAnswer, formatCpf, maskCpf,
 } from "./captacaoLogic";
 import { fieldCls, smallLabelCls } from "./fieldStyles";
+import { TicketIssuedDialog } from "./TicketIssuedDialog";
 
 interface AppointmentsPanelProps {
   agendaId: number;
@@ -231,6 +232,7 @@ export const AppointmentDetailDialog: React.FC<DetailProps> = ({ id, timezone, o
   const [error, setError] = useState<string | null>(null);
   const [showCpf, setShowCpf] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [issued, setIssued] = useState<{ ticket: AttendanceTicket; donorName: string | null } | null>(null);
   const { showAlert, confirm, alertModal } = useAlert();
   /** Cada carga ganha um número; resposta de carga antiga (outro id ou diálogo fechado) é descartada. */
   const reqId = useRef(0);
@@ -259,22 +261,30 @@ export const AppointmentDetailDialog: React.FC<DetailProps> = ({ id, timezone, o
     void load();
   }, [load]);
 
-  const run = async <T,>(key: string, fn: () => Promise<T>, success: string | ((result: T) => string)) => {
+  const run = async <T,>(key: string, fn: () => Promise<T>, success: string | ((result: T) => string | null)) => {
     setBusy(key);
     try {
       const result = await fn();
-      showAlert({ title: "Pronto", description: typeof success === "function" ? success(result) : success, type: "success" });
+      const description = typeof success === "function" ? success(result) : success;
+      if (description !== null) showAlert({ title: "Pronto", description, type: "success" });
       onChanged();
       await load();
     } catch (e) {
-      showAlert({ title: "Não foi possível concluir", description: errorMessage(e), type: "error" });
+      showAlert({ title: "Não foi possível concluir", description: attendanceErrorMessage(e), type: "error" });
     } finally {
       setBusy(null);
     }
   };
 
-  const attendance = (s: AttendanceStatus) =>
-    detail && run(s, () => captacaoService.setAttendance(detail.id, s), `Presença registrada: ${APPOINTMENT_STATUS_LABEL[s]}.`);
+  const attendance = (s: AttendanceStatus) => {
+    if (!detail) return;
+    return run(s, async () => {
+      const result = await captacaoService.setAttendance(detail.id, s);
+      // Com senha emitida, o modal da senha substitui o alerta simples de sucesso.
+      if (s === "COMPARECEU" && result.ticket) setIssued({ ticket: result.ticket, donorName: detail.donorName });
+      return result;
+    }, (r) => (r.ticket ? null : `Presença registrada: ${APPOINTMENT_STATUS_LABEL[s]}.`));
+  };
 
   const cancel = () => {
     if (!detail) return;
@@ -319,6 +329,7 @@ export const AppointmentDetailDialog: React.FC<DetailProps> = ({ id, timezone, o
     : [];
 
   return (
+    <>
     <Dialog open={id != null} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="w-[94vw] sm:w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto p-4 sm:p-6 gap-4 custom-scrollbar">
         <DialogHeader>
@@ -493,5 +504,7 @@ export const AppointmentDetailDialog: React.FC<DetailProps> = ({ id, timezone, o
         {alertModal}
       </DialogContent>
     </Dialog>
+    <TicketIssuedDialog ticket={issued?.ticket ?? null} donorName={issued?.donorName ?? null} onClose={() => setIssued(null)} />
+    </>
   );
 };

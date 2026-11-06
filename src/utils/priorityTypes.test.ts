@@ -1,0 +1,16 @@
+import { describe, it, expect } from "vitest";
+import { SCHEDULED_PRIORITY_CODE, isSystemPriority, offerablePriorities } from "./priorityTypes";
+
+describe("priorityTypes", () => {
+  it("o totem não oferece o tipo 'scheduled' ao cidadão", () => {
+    const types = [{ code: "IDOSO" }, { code: SCHEDULED_PRIORITY_CODE }, { code: "GESTANTE" }];
+    expect(offerablePriorities(types).map((t) => t.code)).toEqual(["IDOSO", "GESTANTE"]);
+  });
+
+  it("identifica tipos do sistema", () => {
+    expect(isSystemPriority("scheduled")).toBe(true);
+    expect(isSystemPriority("SCHEDULED")).toBe(true);
+    expect(isSystemPriority("IDOSO")).toBe(false);
+    expect(isSystemPriority(undefined)).toBe(false);
+  });
+});

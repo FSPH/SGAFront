@@ -684,6 +684,7 @@ export const pickStepErrors = (errors: Record<string, string>, step: number): Re
 const ATTENDANCE_ERROR_TEXT: Record<string, string> = {
   ATTENDANCE_DAY_ONLY: "O atendimento só enxerga os agendamentos de hoje. Volte para a data de hoje.",
   OUTSIDE_ATTENDANCE_DAY: "O check-in só pode ser feito no dia do agendamento.",
+  TICKET_SERVICE_UNAVAILABLE: "Não foi possível emitir a senha: o serviço desta agenda está inativo ou não existe. O check-in não foi registrado. Peça à gestão para verificar o serviço da agenda.",
   INVALID_TRANSITION: "Este agendamento não aceita essa ação agora (ainda não foi confirmado pelo doador ou já teve a presença registrada).",
 };
 

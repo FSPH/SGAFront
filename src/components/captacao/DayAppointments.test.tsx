@@ -44,6 +44,32 @@ describe("DayAppointments", () => {
     expect(captacaoService.listDayAppointments).toHaveBeenCalledTimes(2);
   });
 
+  it("check-in com senha abre o modal da senha (sem o alerta simples) e fechar mantém a lista", async () => {
+    vi.mocked(captacaoService.listDayAppointments).mockResolvedValue(page([item()]));
+    vi.mocked(captacaoService.setAttendance).mockResolvedValue({
+      id: 1, status: "COMPARECEU", ticket: { id: 31, ticketNumber: "D007P", isPriority: true, priorityType: "scheduled", serviceName: "Doação" },
+    });
+    render(<DayAppointments units={units} canManage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Fazer check-in de Maria Souza" }));
+    const dialog = await screen.findByRole("dialog", { name: /Senha gerada/ });
+    expect(within(dialog).getByLabelText("Senha D007P")).toBeInTheDocument();
+    expect(within(dialog).getByText("Maria Souza")).toBeInTheDocument();
+    expect(screen.queryByText("Check-in feito")).not.toBeInTheDocument();
+    await waitFor(() => expect(captacaoService.listDayAppointments).toHaveBeenCalledTimes(2));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Fechar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Senha gerada/ })).not.toBeInTheDocument());
+  });
+
+  it("check-in com serviço da agenda indisponível (409) mostra mensagem clara e não abre o modal", async () => {
+    vi.mocked(captacaoService.listDayAppointments).mockResolvedValue(page([item()]));
+    vi.mocked(captacaoService.setAttendance).mockRejectedValue(new ApiError("x", 409, "TICKET_SERVICE_UNAVAILABLE"));
+    render(<DayAppointments units={units} canManage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Fazer check-in de Maria Souza" }));
+    expect(await screen.findByText(/serviço desta agenda está inativo ou não existe/)).toBeInTheDocument();
+    expect(screen.getByText(/gestão para verificar o serviço/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /Senha gerada/ })).not.toBeInTheDocument();
+  });
+
   it("registra falta e informa erro do back", async () => {
     vi.mocked(captacaoService.listDayAppointments).mockResolvedValue(page([item()]));
     vi.mocked(captacaoService.setAttendance).mockRejectedValue(new ApiError("Transição inválida", 409, "INVALID_TRANSITION"));

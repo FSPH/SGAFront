@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { AsyncBlock } from "@/components/analytics/AsyncBlock";
 import { useAlert } from "@/hooks/useAlert";
 import type { Unit } from "@/services/adminService";
-import { captacaoService } from "@/services/captacaoService";
+import { captacaoService, type AttendanceTicket } from "@/services/captacaoService";
 import {
   APPOINTMENT_STATUS_LABEL, APPOINTMENT_STATUSES, type AdminDayAppointmentItem, type AdminDayAppointmentPage, type AppointmentStatus,
   type AttendanceStatus,
@@ -12,6 +12,7 @@ import {
 import { AppointmentDetailDialog, CpfText, DonorCell, StatusPill } from "./AppointmentsPanel";
 import { attendanceErrorMessage, formatTime, todayKey } from "./captacaoLogic";
 import { fieldCls, smallLabelCls } from "./fieldStyles";
+import { TicketIssuedDialog } from "./TicketIssuedDialog";
 
 const PAGE_SIZE = 20;
 
@@ -42,6 +43,7 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
   const [detailId, setDetailId] = useState<number | null>(null);
   const detailTz = data?.items.find((a) => a.id === detailId)?.agendaTimezone ?? "America/Sao_Paulo";
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [issued, setIssued] = useState<{ ticket: AttendanceTicket; donorName: string | null } | null>(null);
   const { showAlert, alertModal } = useAlert();
 
   const load = useCallback(async () => {
@@ -68,8 +70,13 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
   const mark = async (a: AdminDayAppointmentItem, s: AttendanceStatus) => {
     setBusyId(a.id);
     try {
-      await captacaoService.setAttendance(a.id, s);
-      showAlert({ title: s === "COMPARECEU" ? "Check-in feito" : "Falta registrada", description: `${a.donorName ?? "Doador"}: ${APPOINTMENT_STATUS_LABEL[s]}.`, type: "success" });
+      const result = await captacaoService.setAttendance(a.id, s);
+      if (s === "COMPARECEU" && result.ticket) {
+        // A senha é o resultado principal do check-in: o modal substitui o alerta simples.
+        setIssued({ ticket: result.ticket, donorName: a.donorName });
+      } else {
+        showAlert({ title: s === "COMPARECEU" ? "Check-in feito" : "Falta registrada", description: `${a.donorName ?? "Doador"}: ${APPOINTMENT_STATUS_LABEL[s]}.`, type: "success" });
+      }
       await load();
     } catch (e) {
       showAlert({ title: "Não foi possível registrar", description: attendanceErrorMessage(e), type: "error" });
@@ -193,6 +200,7 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
       </AsyncBlock>
 
       {canManage && <AppointmentDetailDialog id={detailId} timezone={detailTz} onClose={() => setDetailId(null)} onChanged={() => void load()} />}
+      <TicketIssuedDialog ticket={issued?.ticket ?? null} donorName={issued?.donorName ?? null} onClose={() => setIssued(null)} />
       {alertModal}
     </div>
   );
