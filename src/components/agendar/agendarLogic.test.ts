@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { ApiError } from "@/lib/apiClient";
 import {
-  addDays, ageOn, buildBookingInput, dayWindow, describeBookingError, emptyForm, hasNextWindow, needsGuardian, slotAvailabilityLabel, isLowAvailability,
+  addDays, ageOn, buildBookingInput, dayWindow, describeBookingError, emptyForm, hasNextWindow, needsGuardian, profileSaveStatus, slotAvailabilityLabel, isLowAvailability,
   todayInTz, validateForm, type FormState,
 } from "./agendarLogic";
 import { makePublicAgenda } from "./testFixtures";
@@ -189,4 +189,28 @@ describe("describeBookingError", () => {
   it("não vaza a mensagem crua do servidor em erros desconhecidos", () => {
     expect(describeBookingError(api(500, "BOOM")).message).not.toContain("msg do servidor");
   });
+});
+
+describe("buildBookingInput: saveProfile", () => {
+  const fields = { name: "REQUIRED", email: "REQUIRED", cpf: "OPTIONAL", birthDate: "OPTIONAL" } as const;
+  const ag = makePublicAgenda({ donorProfileEnabled: true, fields });
+  const f = { ...emptyForm(), name: "Ana Souza", email: "a@b.com", cpf: "529.982.247-25", birthDate: "1990-05-20", saveProfile: true };
+  const build = (agenda: typeof ag, form: typeof f) => buildBookingInput(agenda, form, "2026-11-12T12:00:00Z", "2026-11-12", null);
+  it("só envia quando elegível: flag, CPF, e-mail, nascimento e maior de 18", () => {
+    expect(build(ag, f).saveProfile).toBe(true);
+    expect("saveProfile" in build(ag, { ...f, saveProfile: false })).toBe(false);
+    expect("saveProfile" in build(makePublicAgenda({ fields }), f)).toBe(false);
+  });
+  it.each([
+    ["agenda sem nascimento", makePublicAgenda({ donorProfileEnabled: true, fields: { name: "REQUIRED", email: "REQUIRED", cpf: "OPTIONAL" } }), f, "no-birth-field"],
+    ["sem data informada", ag, { ...f, birthDate: "" }, "need-birth"],
+    ["menor de 18", ag, { ...f, birthDate: "2015-01-01" }, "minor"],
+    ["sem CPF", ag, { ...f, cpf: "" }, "need-identity"],
+    ["sem e-mail", ag, { ...f, email: "" }, "need-identity"],
+    ["elegível", ag, f, "ok"],
+  ])("profileSaveStatus: %s", (_n, agenda, form, status) => {
+    expect(profileSaveStatus(agenda, form, "2026-11-12")).toBe(status);
+    if (status !== "ok") expect("saveProfile" in build(agenda, form)).toBe(false);
+  });
+  it("emptyForm começa desmarcado", () => expect(emptyForm().saveProfile).toBe(false));
 });

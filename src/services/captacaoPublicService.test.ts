@@ -81,3 +81,32 @@ describe("captacaoPublicService", () => {
     expect(lastCall()[1].method).toBe("POST");
   });
 });
+
+describe("captacaoPublicService: cadastro de doador", () => {
+  it("requestCode/verifyCode/eraseProfile fazem POST no corpo, sem PII na URL", async () => {
+    api.mockResolvedValue({ ok: true });
+    await captacaoPublicService.requestCode({ cpf: "52998224725", email: "a@b.com", purpose: "PREFILL", captchaToken: "t" });
+    let [path, init] = lastCall();
+    expect(path).toBe("/api/public/captacao/doadores/codigo");
+    expect(path).not.toContain("52998224725");
+    expect(init).toMatchObject({ method: "POST", credentials: "omit", skipAuthRedirect: true });
+    expect(JSON.parse(init.body as string)).toEqual({ cpf: "52998224725", email: "a@b.com", purpose: "PREFILL", captchaToken: "t" });
+
+    api.mockResolvedValue({ donor: { name: "Ana", phone: null, birthDate: "1990-01-02" } });
+    await expect(captacaoPublicService.verifyCode({ cpf: "52998224725", email: "a@b.com", code: "123456" }))
+      .resolves.toEqual({ name: "Ana", phone: null, birthDate: "1990-01-02" });
+    [path, init] = lastCall();
+    expect(path).toBe("/api/public/captacao/doadores/verificar");
+    expect(init.skipAuthRedirect).toBe(true);
+
+    api.mockResolvedValue({ erased: true });
+    await captacaoPublicService.eraseProfile({ cpf: "52998224725", email: "a@b.com", code: "123456" });
+    expect(lastCall()[0]).toBe("/api/public/captacao/doadores/excluir");
+  });
+
+  it("resposta fora do contrato é rejeitada sem vazar dado", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    api.mockResolvedValue({ donor: { name: 1 } });
+    await expect(captacaoPublicService.verifyCode({ cpf: "52998224725", email: "a@b.com", code: "123456" })).rejects.toThrow();
+  });
+});

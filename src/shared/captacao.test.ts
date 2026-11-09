@@ -191,3 +191,17 @@ describe("shared/captacao (espelho das regras do back)", () => {
     expect(isValidCpf("00000000000")).toBe(false);
   });
 });
+
+describe("cadastro de doador (schemas)", () => {
+  it("pedido de código é strict e exige CPF com 11 dígitos", async () => {
+    const { DonorCodeRequestSchema, DonorCodeVerifySchema, DonorVerifyResponseSchema } = await import("./captacao");
+    expect(DonorCodeRequestSchema.safeParse({ cpf: "52998224725", email: "a@b.com", purpose: "ERASE" }).success).toBe(true);
+    expect(DonorCodeRequestSchema.safeParse({ cpf: "529.982.247-25", email: "a@b.com", purpose: "ERASE" }).success).toBe(false);
+    expect(DonorCodeRequestSchema.safeParse({ cpf: "52998224725", email: "a@b.com", purpose: "X" }).success).toBe(false);
+    expect(DonorCodeRequestSchema.safeParse({ cpf: "52998224725", email: "a@b.com", purpose: "PREFILL", extra: 1 }).success).toBe(false);
+    expect(DonorCodeRequestSchema.safeParse({ cpf: "52998224725", email: "a@b.com", purpose: "ERASE", captchaToken: "x".repeat(2048) }).success).toBe(true);
+    expect(DonorCodeRequestSchema.safeParse({ cpf: "52998224725", email: "a@b.com", purpose: "ERASE", captchaToken: "x".repeat(2049) }).success).toBe(false);
+    expect(DonorCodeVerifySchema.safeParse({ cpf: "52998224725", email: "a@b.com", code: "12345" }).success).toBe(false);
+    expect(DonorVerifyResponseSchema.safeParse({ donor: { name: "A", phone: null, birthDate: null } }).success).toBe(true);
+  });
+});

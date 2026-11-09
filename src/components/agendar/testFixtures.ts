@@ -28,6 +28,7 @@ export const makePublicAgenda = (p: Partial<PublicAgenda> = {}): PublicAgenda =>
   fields: { name: "REQUIRED", email: "REQUIRED" },
   confirmation: "EMAIL_CONFIRM",
   requiresCaptcha: false,
+  donorProfileEnabled: false,
   minAge: null,
   maxAge: null,
   acceptsMinors: false,

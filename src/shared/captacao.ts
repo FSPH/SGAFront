@@ -717,6 +717,8 @@ export const PublicAgendaSchema = z.object({
   fields: z.record(z.string(), z.enum(DONOR_EMAIL_MODES)),
   confirmation: z.enum(CONFIRMATION_MODES),
   requiresCaptcha: z.boolean(),
+  /** Cadastro de doador reutilizável ligado (recuperação por código + opção "guardar meus dados"). */
+  donorProfileEnabled: z.boolean(),
   minAge: z.number().nullable(),
   maxAge: z.number().nullable(),
   acceptsMinors: z.boolean(),
@@ -766,6 +768,41 @@ export const PublicConfirmResponseSchema = z.object({
 export type PublicConfirmResponse = z.infer<typeof PublicConfirmResponseSchema>;
 export const PublicEraseResponseSchema = z.object({ deleted: z.literal(true) });
 
+// ─── Cadastro de doador (recuperação por código enviado ao e-mail) ──────────
+
+export const DONOR_CODE_PURPOSES = ["PREFILL", "ERASE"] as const;
+export type DonorCodePurpose = (typeof DONOR_CODE_PURPOSES)[number];
+export const DONOR_CODE_LENGTH = 6;
+export const DONOR_CODE_RE = /^\d{6}$/;
+
+/** POST /doadores/codigo: sempre 202 {ok:true}, exista ou não o cadastro (anti-enumeração). */
+export const DonorCodeRequestSchema = z.object({
+  cpf: z.string().regex(/^\d{11}$/),
+  email: z.string().trim().max(254),
+  purpose: z.enum(DONOR_CODE_PURPOSES),
+  captchaToken: z.string().min(1).max(2048).optional(),
+}).strict();
+export type DonorCodeRequest = z.infer<typeof DonorCodeRequestSchema>;
+export const DonorCodeResponseSchema = z.object({ ok: z.literal(true) });
+
+/** POST /doadores/verificar e /doadores/excluir. */
+export const DonorCodeVerifySchema = z.object({
+  cpf: z.string().regex(/^\d{11}$/),
+  email: z.string().trim().max(254),
+  code: z.string().regex(DONOR_CODE_RE),
+}).strict();
+export type DonorCodeVerifyInput = z.infer<typeof DonorCodeVerifySchema>;
+
+export const DonorProfileSchema = z.object({
+  name: z.string(),
+  phone: z.string().nullable(),
+  /** "YYYY-MM-DD". */
+  birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+});
+export type DonorProfile = z.infer<typeof DonorProfileSchema>;
+export const DonorVerifyResponseSchema = z.object({ donor: DonorProfileSchema });
+export const DonorEraseProfileResponseSchema = z.object({ erased: z.literal(true) });
+
 export type PublicAnswerValue = string | number | boolean | string[] | null;
 
 /** Corpo do POST /agendas/:slug/agendamentos (chaves não pedidas pela agenda NÃO são enviadas: o back é strict). */
@@ -778,6 +815,8 @@ export interface PublicBookingInput {
   healthConsent?: boolean;
   guardianConsent?: boolean;
   captchaToken?: string;
+  /** Consentimento opcional para guardar o cadastro do doador; só é enviado quando marcado. */
+  saveProfile?: boolean;
   /** Honeypot: só é enviado se um robô o preencher. */
   /** Honeypot (nome não óbvio); sempre vazio para pessoas. */
   contact_ref?: string;

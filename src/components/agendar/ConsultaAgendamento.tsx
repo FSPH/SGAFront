@@ -6,7 +6,8 @@ import { useAlert } from "@/hooks/useAlert";
 import { ApiError } from "@/lib/apiClient";
 import { captacaoPublicService } from "@/services/captacaoPublicService";
 import { MANAGE_TOKEN_RE, PUBLIC_STATUS_LABEL, type PublicAppointment } from "@/shared/captacao";
-import { describeReadError, formatSlotLong } from "./agendarLogic";
+import { DonorRecovery } from "./DonorRecovery";
+import { describeReadError, donorRecoveryAvailable, formatSlotLong } from "./agendarLogic";
 import { cardCls, dangerBtn, primaryBtn, secondaryBtn } from "./styles";
 
 const ACTION_ERRORS: Record<string, string> = {
@@ -43,6 +44,7 @@ export const ConsultaAgendamento: React.FC<{ token: string }> = ({ token }) => {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<"confirm" | "cancel" | "erase" | null>(null);
   const [erased, setErased] = useState(false);
+  const [profileOffered, setProfileOffered] = useState(false);
 
   const load = useCallback(async () => {
     if (!MANAGE_TOKEN_RE.test(token)) return;
@@ -60,6 +62,20 @@ export const ConsultaAgendamento: React.FC<{ token: string }> = ({ token }) => {
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, [load]);
+
+  // Opção de apagar o cadastro de doador: só se a agenda do agendamento tem o cadastro ligado (melhor esforço).
+  const agendaSlug = appointment?.agenda.slug;
+  useEffect(() => {
+    if (!agendaSlug) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const a = await captacaoPublicService.getAgenda(agendaSlug);
+        if (!cancelled) setProfileOffered(donorRecoveryAvailable(a));
+      } catch { if (!cancelled) setProfileOffered(false); }
+    })();
+    return () => { cancelled = true; };
+  }, [agendaSlug]);
 
   const run = async (kind: "confirm" | "cancel" | "erase", fn: () => Promise<void>) => {
     if (busy) return;
@@ -200,6 +216,13 @@ export const ConsultaAgendamento: React.FC<{ token: string }> = ({ token }) => {
           Excluir meus dados
         </button>
       </section>
+      {profileOffered && (
+        <DonorRecovery
+          purposes={["ERASE"]}
+          title="Seu cadastro de doador"
+          description="Se você escolheu guardar seus dados para agilizar agendamentos, pode apagar esse cadastro a qualquer momento. Pedimos o CPF e o e-mail do cadastro e enviamos um código para confirmar."
+        />
+      )}
       {alertModal}
     </div>
   );

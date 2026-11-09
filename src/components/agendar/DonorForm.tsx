@@ -3,7 +3,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { maskCPF, maskPhone } from "@/lib/masks";
 import { LIMITS, type PublicAgenda, type PublicQuestion } from "@/shared/captacao";
 import {
-  emailMode, fieldMode, needsGuardian, questionErrorKey, todayInTz, type FormErrors, type FormState,
+  emailMode, fieldMode, needsGuardian, profileSaveStatus, questionErrorKey, todayInTz, type FormErrors, type FormState,
 } from "./agendarLogic";
 import { cardCls, focusRing, inputCls, labelCls } from "./styles";
 
@@ -17,6 +17,22 @@ interface DonorFormProps {
   /** Widget de CAPTCHA (só quando a agenda exige). */
   captcha?: React.ReactNode;
 }
+
+/** Texto do cadastro (a redação jurídica final será aprovada depois: troque só aqui). */
+const PROFILE_TEXT = {
+  title: "Cadastro para próximos agendamentos",
+  label: "Guardar meus dados para agilizar próximos agendamentos",
+  body: "Se você marcar, guardamos nome, e-mail, CPF, telefone e data de nascimento até você pedir a exclusão (sem prazo definido). "
+    + "O cadastro só é salvo depois que você confirmar o agendamento pelo link enviado ao seu e-mail, e vale apenas para maiores de 18 anos. "
+    + "Para preencher o formulário nas próximas vezes, pedimos um código enviado ao seu e-mail. Nunca guardamos suas respostas de triagem. "
+    + "Você pode apagar o cadastro quando quiser, em \"Já agendou antes?\" nesta página ou na consulta do agendamento.",
+  notes: {
+    "no-birth-field": "Esta agenda não pede data de nascimento, por isso seu cadastro não será guardado.",
+    "need-identity": "Informe CPF e e-mail para que o cadastro possa ser guardado; sem eles ele não será guardado.",
+    "need-birth": "Informe sua data de nascimento (maior de 18 anos) para que o cadastro possa ser guardado.",
+    minor: "O cadastro só é guardado para maiores de 18 anos; com a data informada ele não será guardado.",
+  },
+} as const;
 
 const err = (id: string, msg?: string) =>
   msg ? <p id={`${id}-err`} role="alert" className="text-red-700 text-xs font-bold mt-1">{msg}</p> : null;
@@ -39,7 +55,7 @@ interface TextFieldProps {
   onChange: (v: string) => void;
 }
 
-const TextField: React.FC<TextFieldProps> = ({ id, label, required, value, error, hint, type = "text", inputMode, autoComplete, maxLength, max, onChange }) => (
+export const TextField: React.FC<TextFieldProps> = ({ id, label, required, value, error, hint, type = "text", inputMode, autoComplete, maxLength, max, onChange }) => (
   <div>
     <label htmlFor={id} className={labelCls}>
       {label}{required ? <span aria-hidden="true" className="text-red-700"> *</span> : <span className="font-normal text-slate-600"> (opcional)</span>}
@@ -182,6 +198,8 @@ export const DonorForm: React.FC<DonorFormProps> = ({ agenda, form, errors, slot
   const cpf = fieldMode(agenda, "cpf");
   const birth = fieldMode(agenda, "birthDate");
   const guardian = needsGuardian(agenda, form.birthDate, slotDate);
+  const profileStatus = profileSaveStatus(agenda, form, slotDate);
+  const profileNote = profileStatus === "ok" ? "" : PROFILE_TEXT.notes[profileStatus];
 
   return (
     <div className="space-y-5">
@@ -254,6 +272,25 @@ export const DonorForm: React.FC<DonorFormProps> = ({ agenda, form, errors, slot
             title="Autorização do responsável" text={agenda.guardianConsentText}
             label="Declaro ser o responsável legal e autorizo este agendamento de menor de 18 anos."
           />
+        )}
+        {agenda.donorProfileEnabled && (
+          <div className="space-y-1 border-t border-slate-200 pt-4">
+            <p className="text-sm font-black text-slate-700">{PROFILE_TEXT.title}</p>
+            <label htmlFor="save-profile" className="flex items-start gap-3 min-h-[44px] cursor-pointer text-sm text-slate-800">
+              <Checkbox
+                id="save-profile"
+                checked={form.saveProfile}
+                onCheckedChange={(v) => onChange({ saveProfile: v === true })}
+                aria-describedby="save-profile-hint save-profile-status"
+                className="mt-0.5 size-5 border-slate-400"
+              />
+              <span>{PROFILE_TEXT.label} <span className="font-normal text-slate-600">(opcional)</span></span>
+            </label>
+            <p id="save-profile-hint" className="text-xs leading-relaxed text-slate-600">{PROFILE_TEXT.body}</p>
+            <p id="save-profile-status" aria-live="polite" className={`text-xs font-bold ${profileNote ? "text-amber-900" : ""}`}>
+              {profileNote}
+            </p>
+          </div>
         )}
       </section>
 

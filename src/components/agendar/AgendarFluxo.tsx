@@ -4,15 +4,17 @@ import { AlertTriangle, ArrowLeft, ArrowRight, CalendarX2, Info, Loader2, Send }
 import { Stepper } from "@/components/captacao/wizard/Stepper";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/apiClient";
+import { maskCPF, maskPhone } from "@/lib/masks";
 import { captacaoPublicService } from "@/services/captacaoPublicService";
-import type { PublicAgenda, PublicAvailability, PublicBookingResponse, PublicSlot } from "@/shared/captacao";
+import type { DonorProfile, PublicAgenda, PublicAvailability, PublicBookingResponse, PublicSlot } from "@/shared/captacao";
 import { Comprovante } from "./Comprovante";
 import { DonorForm } from "./DonorForm";
+import { DonorRecovery } from "./DonorRecovery";
 import { SlotPicker } from "./SlotPicker";
 import { TurnstileWidget } from "./TurnstileWidget";
 import { turnstileSiteKey } from "./turnstileConfig";
 import {
-  buildBookingInput, dayWindow, describeBookingError, describeReadError, emptyForm, formatSlotLong, hasNextWindow, todayInTz,
+  buildBookingInput, dayWindow, describeBookingError, describeReadError, donorRecoveryAvailable, emptyForm, fieldMode, formatSlotLong, hasNextWindow, todayInTz,
   validateForm, type FormErrors, type FormState,
 } from "./agendarLogic";
 import { cardCls, primaryBtn, secondaryBtn } from "./styles";
@@ -116,6 +118,18 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
       return next;
     });
   }, []);
+
+  /** Preenche o formulário com o cadastro recuperado (tudo continua editável); só campos que a agenda pede. */
+  const applyRecovered = useCallback((donor: DonorProfile, identity: { cpf: string; email: string }) => {
+    if (!agenda) return;
+    const patch: Partial<FormState> = { name: donor.name, cpf: maskCPF(identity.cpf), email: identity.email };
+    if (donor.phone && fieldMode(agenda, "phone")) {
+      const d = donor.phone.replace(/\D/g, "");
+      patch.phone = maskPhone(d.length > 11 && d.startsWith("55") ? d.slice(2) : d);
+    }
+    if (donor.birthDate && fieldMode(agenda, "birthDate")) patch.birthDate = donor.birthDate;
+    patchForm(patch);
+  }, [agenda, patchForm]);
 
   const refreshCaptcha = () => { setCaptchaToken(null); setCaptchaReset((n) => n + 1); };
 
@@ -282,6 +296,10 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
             </div>
             <button type="button" className={secondaryBtn} onClick={() => goToStep(0)}>Alterar</button>
           </div>
+
+          {donorRecoveryAvailable(agenda) && (
+            <DonorRecovery purposes={["PREFILL", "ERASE"]} onRecovered={applyRecovered} />
+          )}
 
           <DonorForm
             agenda={agenda}

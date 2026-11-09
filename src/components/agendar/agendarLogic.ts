@@ -107,19 +107,21 @@ export interface FormState {
   consent: boolean;
   healthConsent: boolean;
   guardianConsent: boolean;
+  /** Consentimento opcional (sempre começa desmarcado) para guardar o cadastro do doador. */
+  saveProfile: boolean;
   /** Honeypot: humanos nunca preenchem. */
   contact_ref: string;
 }
 
 export const emptyForm = (): FormState => ({
   name: "", email: "", phone: "", cpf: "", birthDate: "", answers: {},
-  consent: false, healthConsent: false, guardianConsent: false, contact_ref: "",
+  consent: false, healthConsent: false, guardianConsent: false, saveProfile: false, contact_ref: "",
 });
 
 export type FormErrors = Record<string, string>;
 export const questionErrorKey = (key: string) => `q:${key}`;
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Modo de um campo configurável; ausente (ou OFF) = a agenda não pede o campo. */
 export const fieldMode = (agenda: PublicAgenda, field: "phone" | "cpf" | "birthDate"): "REQUIRED" | "OPTIONAL" | undefined => {
@@ -128,6 +130,25 @@ export const fieldMode = (agenda: PublicAgenda, field: "phone" | "cpf" | "birthD
 };
 /** Política de e-mail; ausente = REQUIRED (default seguro, igual ao back). */
 export const emailMode = (agenda: PublicAgenda) => agenda.fields.email ?? "REQUIRED";
+
+/** Recuperação de dados: cadastro ligado na agenda, que pede CPF e e-mail (a chave do cadastro é o par). */
+export const donorRecoveryAvailable = (agenda: PublicAgenda): boolean =>
+  agenda.donorProfileEnabled && Boolean(fieldMode(agenda, "cpf")) && emailMode(agenda) !== "OFF";
+
+export type ProfileSaveStatus = "ok" | "no-birth-field" | "need-birth" | "minor" | "need-identity";
+
+/**
+ * Elegibilidade real do "Guardar meus dados": o back só grava o cadastro de maior de 18 anos, com CPF, e-mail e
+ * data de nascimento informados (e depois que o e-mail é confirmado). Só enviamos `saveProfile` quando "ok".
+ */
+export function profileSaveStatus(agenda: PublicAgenda, form: FormState, slotDate: string): ProfileSaveStatus {
+  if (!fieldMode(agenda, "birthDate")) return "no-birth-field";
+  if (!fieldMode(agenda, "cpf") || emailMode(agenda) === "OFF" || !form.cpf.trim() || !form.email.trim()) return "need-identity";
+  if (!form.birthDate) return "need-birth";
+  const age = ageOn(form.birthDate, slotDate);
+  if (age === null) return "need-birth";
+  return age < LIMITS.adultAge ? "minor" : "ok";
+}
 
 /** O responsável precisa autorizar: agenda aceita menores e a idade no dia do horário é < 18. */
 export function needsGuardian(agenda: PublicAgenda, birthDate: string, slotDate: string): boolean {
@@ -234,6 +255,7 @@ export function buildBookingInput(
   if (agenda.requiresHealthConsent) input.healthConsent = form.healthConsent;
   if (needsGuardian(agenda, form.birthDate, slotDate)) input.guardianConsent = form.guardianConsent;
   if (agenda.requiresCaptcha && captchaToken) input.captchaToken = captchaToken;
+  if (agenda.donorProfileEnabled && form.saveProfile && profileSaveStatus(agenda, form, slotDate) === "ok") input.saveProfile = true;
   if (form.contact_ref.trim()) input.contact_ref = form.contact_ref;
   return input;
 }
@@ -295,6 +317,19 @@ export function describeBookingError(e: unknown): BookingErrorInfo {
     return { kind: "unavailable", message: "O agendamento está indisponível no momento. Tente novamente em alguns minutos.", fields: {} };
   }
   return { kind: "other", message: "Não foi possível concluir o agendamento. Tente novamente.", fields: {} };
+}
+
+/**
+ * Erros do cadastro de doador. Falha de código é SEMPRE a mesma mensagem (não revela se o cadastro existe,
+ * se o código expirou ou se errou).
+ */
+export function describeDonorCodeError(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) {
+    if (e.code === "INVALID_CODE") return "Código inválido ou expirado.";
+    if (e.status === 429) return `Muitas tentativas. Aguarde ${formatRetry(e.retryAfterSeconds)} e tente novamente.`;
+    if (e.status === 503) return "A recuperação de dados está indisponível no momento. Você ainda pode preencher o formulário manualmente.";
+  }
+  return describeReadError(e, fallback);
 }
 
 /** Mensagem curta e amigável para erros de leitura/consulta (sem vazar detalhe técnico). */

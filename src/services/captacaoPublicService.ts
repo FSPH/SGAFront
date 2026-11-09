@@ -4,6 +4,8 @@ import {
   MANAGE_TOKEN_RE,
   PublicAgendaListSchema, PublicAgendaSchema, PublicAppointmentSchema, PublicAvailabilitySchema, PublicBookingResponseSchema,
   PublicConfirmResponseSchema, PublicEraseResponseSchema, PublicFiltersSchema,
+  DonorCodeResponseSchema, DonorEraseProfileResponseSchema, DonorVerifyResponseSchema,
+  type DonorCodeRequest, type DonorCodeVerifyInput, type DonorProfile,
   type PublicAgenda, type PublicAgendaList, type PublicAppointment, type PublicAvailability, type PublicBookingInput,
   type PublicBookingResponse, type PublicConfirmResponse, type PublicFilters,
 } from "@/shared/captacao";
@@ -72,4 +74,15 @@ export const captacaoPublicService = {
   confirm: (token: string): Promise<PublicConfirmResponse> => request(tokenPath(token, "/confirmar"), PublicConfirmResponseSchema, post()),
   cancel: (token: string): Promise<PublicAppointment> => request(tokenPath(token, "/cancelar"), PublicAppointmentSchema, post()),
   erase: (token: string): Promise<{ deleted: true }> => request(tokenPath(token, "/excluir"), PublicEraseResponseSchema, post()),
+
+  // Cadastro de doador: CPF, e-mail e código só trafegam no corpo do POST (nunca em URL, storage ou log).
+  /** Pede o código ao e-mail cadastrado. Resposta sempre igual (202), exista ou não o cadastro. */
+  requestCode: (input: DonorCodeRequest): Promise<{ ok: true }> =>
+    request("/doadores/codigo", DonorCodeResponseSchema, post(input)),
+  /** Valida o código e devolve os dados guardados (nome, telefone, nascimento). Falha: 400 INVALID_CODE. */
+  verifyCode: async (input: DonorCodeVerifyInput): Promise<DonorProfile> =>
+    (await request("/doadores/verificar", DonorVerifyResponseSchema, post(input))).donor,
+  /** Apaga o cadastro com o código (purpose ERASE). Falha: 400 INVALID_CODE. */
+  eraseProfile: (input: DonorCodeVerifyInput): Promise<{ erased: true }> =>
+    request("/doadores/excluir", DonorEraseProfileResponseSchema, post(input)),
 };
