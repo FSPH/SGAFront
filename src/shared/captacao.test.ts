@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   agendaOfflineReasons, allowsMinors, consentTextErrors, effectiveAgeRange, globalConsentIssues, hasAgePolicy, isValidCpf, privacyNoticeError,
   CONFIRMATION_MODES, CONFIRMATION_MODE_LABEL, DEFAULT_DELIVERY_POLICY, DONOR_EMAIL_MODES, DONOR_EMAIL_MODE_LABEL, cpfRequiredByEmailMode, deliveryPolicyErrors, isValidDeliveryCombination,
-  AgendaRegraSchema, AgendaSchema, ConsentConfigSchema, type Agenda,
+  EMAIL_HIDDEN_CHARS_RE, EMAIL_LITERAL_URL_RE, EMAIL_TEMPLATE_LIMITS, EMAIL_TEMPLATE_VARS, unknownVars, AgendaRegraSchema, AgendaSchema, ConsentConfigSchema, type Agenda,
 } from "./captacao";
 
 const policy = (p: Partial<{ minAge: number | null; maxAge: number | null; acceptsMinors: boolean }> = {}) => ({
@@ -147,6 +147,36 @@ describe("shared/captacao (espelho das regras do back)", () => {
       expect(cpfRequiredByEmailMode("REQUIRED")).toBe(false);
       expect(cpfRequiredByEmailMode("OPTIONAL")).toBe(true);
       expect(cpfRequiredByEmailMode("OFF")).toBe(true);
+    });
+
+    it("AgendaSchema lê os 4 textos de e-mail (null quando o back não envia)", () => {
+      expect(AgendaSchema.parse(base)).toMatchObject({ confirmRequestSubject: null, confirmRequestBody: null, confirmedSubject: null, confirmedBody: null });
+      const a = AgendaSchema.parse({ ...base, confirmRequestSubject: "Confirme {agenda}", confirmedBody: "Olá {nome}" });
+      expect(a).toMatchObject({ confirmRequestSubject: "Confirme {agenda}", confirmRequestBody: null, confirmedBody: "Olá {nome}" });
+    });
+
+    it("EMAIL_TEMPLATE_VARS separa assunto e corpo; {nome} não existe no pedido; {link} só no corpo", () => {
+      expect(EMAIL_TEMPLATE_VARS.confirmRequest.subject).toEqual(["agenda", "data_hora", "prazo"]);
+      expect(EMAIL_TEMPLATE_VARS.confirmRequest.body).toEqual(["agenda", "data_hora", "prazo", "link"]);
+      expect(EMAIL_TEMPLATE_VARS.confirmed.subject).toEqual(["nome", "agenda", "data_hora"]);
+      expect(EMAIL_TEMPLATE_VARS.confirmed.body).toEqual(["nome", "agenda", "data_hora", "link"]);
+      expect(EMAIL_TEMPLATE_LIMITS).toEqual({ subjectMax: 150, bodyMax: 5000, confirmRequestBodyMax: 1000 });
+    });
+
+    it("unknownVars: só {identificador} é variável; {} e {{x}} são literais; devolve únicas na ordem", () => {
+      const body = EMAIL_TEMPLATE_VARS.confirmRequest.body;
+      expect(unknownVars("Olá {agenda} {data_hora} {prazo} {link}", body)).toEqual([]);
+      expect(unknownVars("Oi {nome} {nome} {Agenda} {} {{x}}", body)).toEqual(["{nome}", "{Agenda}"]);
+      expect(unknownVars("Oi {nome}, {prazo}", EMAIL_TEMPLATE_VARS.confirmed.body)).toEqual(["{prazo}"]);
+      expect(unknownVars("{link}", EMAIL_TEMPLATE_VARS.confirmed.subject)).toEqual(["{link}"]);
+      expect(unknownVars("sem variáveis", body)).toEqual([]);
+    });
+
+    it("regex de URL literal e de caracteres ocultos", () => {
+      for (const t of ["http://a", "https://a", "WWW.a.com", "mailto:x", "tel:1"]) expect(EMAIL_LITERAL_URL_RE.test(t)).toBe(true);
+      for (const t of ["http", "www", "telefone: 1", "{link}"]) expect(EMAIL_LITERAL_URL_RE.test(t)).toBe(false);
+      for (const t of ["\u200B", "\u200F", "\u202A", "\u202E", "\u2060", "\u2066", "\u2069", "\uFEFF"]) expect(EMAIL_HIDDEN_CHARS_RE.test(t)).toBe(true);
+      expect(EMAIL_HIDDEN_CHARS_RE.test("texto normal áé")).toBe(false);
     });
 
     it("todo modo tem rótulo pt-BR", () => {

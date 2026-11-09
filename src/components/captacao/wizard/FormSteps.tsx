@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
-import { Lock } from "lucide-react";
+import { AlertTriangle, Lock, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,9 +10,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { Service, Unit } from "@/services/adminService";
 import {
   CONFIGURABLE_DONOR_FIELDS, CONFIRMATION_MODES, CONFIRMATION_MODE_LABEL, DONOR_EMAIL_MODES, DONOR_EMAIL_MODE_LABEL, DONOR_FIELD_LABEL, LIMITS,
-  cpfRequiredByEmailMode, hasAgePolicy, type ConfirmationMode, type DonorEmailMode,
+  cpfRequiredByEmailMode, hasAgePolicy, type ConfirmationMode, type DonorEmailMode, type EmailTemplateKind,
 } from "@/shared/captacao";
-import { agePolicyOf, ageSummary, effectiveChoice, effectivePolicy, fieldId, slugify, type FieldChoice, type FormState } from "../captacaoLogic";
+import {
+  agePolicyOf, ageSummary, effectiveChoice, effectivePolicy, emailTemplatesShown, emailTextMax, emailTextVars, fieldId, slugify, type EmailTextField, type FieldChoice, type FormState,
+} from "../captacaoLogic";
 import { errorCls, formLabelCls, hintCls } from "../fieldStyles";
 
 /** Contrato comum das etapas de formulário: estado único no wizard, `patch` limpa o erro dos campos alterados. */
@@ -135,7 +138,7 @@ export const CapacityStep: React.FC<StepProps> = ({ form, errors, patch }) => {
   return (
     <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4">
       <legend className="text-base font-black text-slate-800 mb-2">Capacidade e antecedência</legend>
-      <p className={`md:col-span-2 ${hintCls}`}>O intervalo entre horários é definido em cada janela, na etapa Horários.</p>
+      <p className={`md:col-span-2 ${hintCls}`}>O intervalo entre horários é definido em cada janela de atendimento (Horários).</p>
       {numberField("slotCapacity", "Vagas por horário *", "Padrão da agenda; cada janela pode ter o seu valor.")}
       {numberField("dailyCapacity", "Vagas por dia", "Vazio = sem limite diário.", "Sem limite")}
       {numberField("minAdvanceMinutes", "Antecedência mínima (min) *", "Ex.: 120 = agendar até 2 h antes.")}
@@ -221,6 +224,129 @@ const DeliveryPolicySection: React.FC<StepProps> = ({ form, errors, patch }) => 
   );
 };
 
+// ─── Textos dos e-mails (por agenda) ────────────────────────────────────────
+
+interface EmailTemplateCopy {
+  title: string;
+  subjectField: EmailTextField;
+  bodyField: EmailTextField;
+  defaultSubject: string;
+  defaultBody: string;
+  /** Avisos fixos (o que o sistema sempre acrescenta / restrições do destinatário). */
+  notes: string[];
+  warning?: string;
+}
+
+/** Texto padrão mostrado como placeholder: espelha os e-mails do sistema (variáveis no lugar dos dados reais). */
+const EMAIL_TEMPLATE_COPY: Record<EmailTemplateKind, EmailTemplateCopy> = {
+  confirmRequest: {
+    title: "E-mail 1: pedido de confirmação",
+    subjectField: "confirmRequestSubject",
+    bodyField: "confirmRequestBody",
+    defaultSubject: "Confirme seu agendamento - {agenda}",
+    defaultBody: "Olá!\n\nRecebemos um pedido de agendamento em \"{agenda}\" para {data_hora}.\nPara confirmar, acesse o link abaixo até {prazo}:\n{link}",
+    notes: [
+      "O aviso \"se você não fez este pedido, ignore\" e o rodapé automático são fixos e sempre incluídos.",
+      "Sem {link} no texto, o sistema anexa o link de confirmação ao final.",
+      "Endereços escritos à mão (http://, www., mailto:, tel:) não são aceitos: o link é sempre o do sistema, via {link}.",
+    ],
+    warning: "Este e-mail vai para um endereço ainda não verificado: não use dados do doador nem informação sensível (instruções, orientações de saúde).",
+  },
+  confirmed: {
+    title: "E-mail 2: agendamento confirmado",
+    subjectField: "confirmedSubject",
+    bodyField: "confirmedBody",
+    defaultSubject: "Agendamento confirmado - {agenda}",
+    defaultBody: "Olá, {nome}!\n\nSeu agendamento em \"{agenda}\" está confirmado para {data_hora}.\n\nPara consultar ou cancelar o agendamento, acesse:\n{link}",
+    notes: [
+      "As \"Instruções\" da etapa Dados gerais são sempre anexadas ao final e o rodapé automático é fixo.",
+      "Sem {link} no texto, o sistema anexa o link de consulta/cancelamento ao final (quando houver).",
+      "Endereços escritos à mão (http://, www., mailto:, tel:) não são aceitos: o link é sempre o do sistema, via {link}.",
+    ],
+  },
+};
+
+const EmailTemplateBlock: React.FC<StepProps & { kind: EmailTemplateKind }> = ({ form, errors, patch, kind }) => {
+  const { errProps, renderErr, inputCls } = useFieldKit(form, errors, patch);
+  const copy = EMAIL_TEMPLATE_COPY[kind];
+  const subjectId = fieldId(copy.subjectField);
+  const bodyId = fieldId(copy.bodyField);
+  const subject = form[copy.subjectField];
+  const body = form[copy.bodyField];
+  const counter = (len: number, max: number) => (
+    <span className={`text-[11px] tabular-nums ${len > max ? "font-bold text-red-700" : "text-slate-600"}`}>{len}/{max}</span>
+  );
+  const describe = (path: string) => [`${fieldId(path)}-count`, `${fieldId(path)}-vars`, errors[path] ? `${fieldId(path)}-err` : ""].filter(Boolean).join(" ");
+  const varList = (field: EmailTextField) => (
+    <p id={`${fieldId(field)}-vars`} className={hintCls}>
+      Variáveis permitidas (escreva exatamente assim):{" "}
+      {emailTextVars(field).map((v) => <code key={v} className="mr-1 rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px] text-slate-800">{`{${v}}`}</code>)}
+    </p>
+  );
+  const subjectMax = emailTextMax(copy.subjectField);
+  const bodyMax = emailTextMax(copy.bodyField);
+
+  return (
+    <section aria-labelledby={`${bodyId}-title`} className="space-y-3 rounded-xl border border-slate-200 bg-white/70 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 id={`${bodyId}-title`} className="text-sm font-black text-slate-800">{copy.title}</h4>
+        <Button type="button" variant="outline" size="sm" className="min-h-[44px] sm:min-h-8" disabled={!subject && !body}
+          aria-label={`Restaurar texto padrão: ${copy.title}`}
+          onClick={() => patch({ [copy.subjectField]: "", [copy.bodyField]: "" })}>
+          <RotateCcw aria-hidden="true" /> Restaurar padrão
+        </Button>
+      </div>
+      {copy.warning && (
+        <p role="note" className="flex items-start gap-1.5 rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs font-medium text-amber-900">
+          <AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden="true" />
+          {copy.warning}
+        </p>
+      )}
+      <div className="space-y-1.5">
+        <div className="flex items-end justify-between gap-2">
+          <Label htmlFor={subjectId} className={formLabelCls}>Assunto</Label>
+          <span id={`${subjectId}-count`}>{counter(subject.length, subjectMax)}</span>
+        </div>
+        <Input {...errProps(copy.subjectField)} aria-describedby={describe(copy.subjectField)} value={subject} maxLength={subjectMax}
+          placeholder={copy.defaultSubject} className={inputCls(copy.subjectField)} onChange={(e) => patch({ [copy.subjectField]: e.target.value })} />
+        {varList(copy.subjectField)}
+        {renderErr(copy.subjectField)}
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="flex items-end justify-between gap-2">
+          <Label htmlFor={bodyId} className={formLabelCls}>Texto do e-mail</Label>
+          <span id={`${bodyId}-count`}>{counter(body.length, bodyMax)}</span>
+        </div>
+        <Textarea {...errProps(copy.bodyField)} aria-describedby={describe(copy.bodyField)} value={body} maxLength={bodyMax} rows={7}
+          placeholder={copy.defaultBody} className="rounded-xl border-slate-200 bg-slate-50" onChange={(e) => patch({ [copy.bodyField]: e.target.value })} />
+        {varList(copy.bodyField)}
+        {renderErr(copy.bodyField)}
+      </div>
+
+      <ul className="list-disc space-y-0.5 pl-5 text-[11px] text-slate-600">
+        {copy.notes.map((n) => <li key={n}>{n}</li>)}
+      </ul>
+    </section>
+  );
+};
+
+/** Seção "Textos dos e-mails": cada bloco só aparece se a política efetiva envia aquele e-mail. */
+const EmailTemplatesSection: React.FC<StepProps> = (props) => {
+  const shown = emailTemplatesShown(props.form);
+  if (!shown.confirmRequest && !shown.confirmed) return null;
+  return (
+    <fieldset className="space-y-4 border-t border-slate-100 pt-4">
+      <legend className="text-base font-black text-slate-800 mb-1">Textos dos e-mails</legend>
+      <p className={hintCls}>
+        Opcional. Campo vazio = texto padrão do sistema (mostrado em cinza). As mudanças valem só para e-mails novos; os já enviados ou na fila não mudam.
+      </p>
+      {shown.confirmRequest && <EmailTemplateBlock {...props} kind="confirmRequest" />}
+      {shown.confirmed && <EmailTemplateBlock {...props} kind="confirmed" />}
+    </fieldset>
+  );
+};
+
 export const AudienceStep: React.FC<StepProps> = ({ form, errors, patch }) => {
   const { errProps, renderErr, numberField } = useFieldKit(form, errors, patch);
   const policy = agePolicyOf(form);
@@ -248,6 +374,8 @@ export const AudienceStep: React.FC<StepProps> = ({ form, errors, patch }) => {
       </fieldset>
 
       <DeliveryPolicySection form={form} errors={errors} patch={patch} />
+
+      <EmailTemplatesSection form={form} errors={errors} patch={patch} />
 
       <fieldset className="space-y-3 border-t border-slate-100 pt-4">
         <legend className="text-base font-black text-slate-800 mb-1">Dados pedidos ao doador</legend>

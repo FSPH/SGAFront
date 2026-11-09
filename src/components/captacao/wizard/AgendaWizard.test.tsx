@@ -320,6 +320,114 @@ describe("AgendaWizard", () => {
       expect(screen.getByText(/3 pedidos pendentes continuam valendo; a mudança vale para os novos agendamentos/)).toBeInTheDocument();
     });
 
+    describe("textos dos e-mails", () => {
+      it("padrão (obrigatório + confirmar): mostra os dois blocos com variáveis permitidas, avisos e placeholder do texto padrão", async () => {
+        renderWizard(draft());
+        await openAudience();
+        expect(screen.getByRole("group", { name: /Textos dos e-mails/ })).toBeInTheDocument();
+        const a = screen.getByRole("region", { name: /E-mail 1: pedido de confirmação/ });
+        const b = screen.getByRole("region", { name: /E-mail 2: agendamento confirmado/ });
+        // Assunto e corpo têm listas próprias: {link} só existe no corpo.
+        expect(within(a).getAllByText("{prazo}")).toHaveLength(2);
+        expect(within(a).getAllByText("{link}")).toHaveLength(1);
+        expect(within(a).queryByText("{nome}")).not.toBeInTheDocument();
+        expect(within(a).getByText(/endereço ainda não verificado/)).toBeInTheDocument();
+        expect(within(b).getAllByText("{nome}")).toHaveLength(2);
+        expect(within(b).getAllByText("{link}")).toHaveLength(1);
+        expect(within(b).getByText(/Instruções" da etapa Dados gerais/)).toBeInTheDocument();
+        expect(within(a).getByLabelText("Assunto")).toHaveAttribute("placeholder", "Confirme seu agendamento - {agenda}");
+        expect(within(a).getByText("0/150")).toBeInTheDocument();
+        expect(within(a).getByText("0/1000")).toBeInTheDocument();
+        expect(within(b).getByText("0/5000")).toBeInTheDocument();
+        expect(screen.getByText(/valem só para e-mails novos/)).toBeInTheDocument();
+      });
+
+      it("Opcional: só o bloco do e-mail confirmado; Não coletar: nenhum bloco", async () => {
+        renderWizard(draft());
+        await openAudience();
+        fireEvent.click(emailMode("OPTIONAL"));
+        expect(screen.queryByRole("region", { name: /E-mail 1/ })).not.toBeInTheDocument();
+        expect(screen.getByRole("region", { name: /E-mail 2/ })).toBeInTheDocument();
+        fireEvent.click(emailMode("OFF"));
+        expect(screen.queryByRole("group", { name: /Textos dos e-mails/ })).not.toBeInTheDocument();
+      });
+
+      it("envia os textos no payload (trim; vazio => null) e a revisão indica texto personalizado", async () => {
+        vi.mocked(captacaoService.updateAgenda).mockResolvedValue(draft());
+        renderWizard(draft());
+        await openAudience();
+        fireEvent.change(screen.getByLabelText("Assunto", { selector: "#agenda-confirmRequestSubject" }), { target: { value: " Confirme {agenda} " } });
+        fireEvent.change(document.getElementById("agenda-confirmedBody") as HTMLElement, { target: { value: "Olá {nome}, {link}" } });
+        expect(screen.getByText("18/5000")).toBeInTheDocument();
+        advance();
+        await waitFor(() => expect(captacaoService.updateAgenda).toHaveBeenCalled());
+        expect(vi.mocked(captacaoService.updateAgenda).mock.calls[0][1]).toMatchObject({
+          confirmRequestSubject: "Confirme {agenda}", confirmRequestBody: null, confirmedSubject: null, confirmedBody: "Olá {nome}, {link}",
+        });
+      });
+
+      it("variável desconhecida bloqueia o avanço, aponta o campo e liga o erro por aria-describedby", async () => {
+        renderWizard(draft());
+        await openAudience();
+        const body = document.getElementById("agenda-confirmRequestBody") as HTMLElement;
+        fireEvent.change(body, { target: { value: "Olá {nome}" } });
+        advance();
+        expect(await screen.findByText(/Variável não permitida neste campo: \{nome\}/)).toBeInTheDocument();
+        expect(captacaoService.updateAgenda).not.toHaveBeenCalled();
+        expect(body).toHaveAttribute("aria-invalid", "true");
+        expect(body.getAttribute("aria-describedby")).toContain("agenda-confirmRequestBody-err");
+      });
+
+      it("URL literal e variável só do corpo no assunto bloqueiam o avanço com mensagem no campo", async () => {
+        renderWizard(draft());
+        await openAudience();
+        fireEvent.change(document.getElementById("agenda-confirmRequestSubject") as HTMLElement, { target: { value: "Veja {link}" } });
+        fireEvent.change(document.getElementById("agenda-confirmedBody") as HTMLElement, { target: { value: "Acesse https://exemplo.com" } });
+        advance();
+        expect(await screen.findByText(/Variável não permitida neste campo: \{link\}/)).toBeInTheDocument();
+        expect(screen.getByText(/Não escreva endereços/)).toBeInTheDocument();
+        expect(captacaoService.updateAgenda).not.toHaveBeenCalled();
+      });
+
+      it("erro 400 do back em fields.<campo> aparece no campo", async () => {
+        vi.mocked(captacaoService.updateAgenda).mockRejectedValueOnce(new ApiError("Dados inválidos", 400, "VALIDATION_ERROR", {
+          confirmedSubject: "Variável desconhecida: {x}",
+        }));
+        renderWizard(draft());
+        await openAudience();
+        advance();
+        expect(await screen.findByText("Variável desconhecida: {x}")).toBeInTheDocument();
+        expect(screen.getByText(/Etapa 5 de 7/)).toBeInTheDocument();
+      });
+
+      it("Restaurar padrão limpa assunto e texto do bloco e fica desabilitado quando já está no padrão", async () => {
+        renderWizard(makeAgenda({ status: "DRAFT", regras: [], bloqueios: [], confirmedSubject: "Meu assunto", confirmedBody: "Meu corpo" }));
+        await openAudience();
+        const b = screen.getByRole("region", { name: /E-mail 2/ });
+        const restore = within(b).getByRole("button", { name: /Restaurar texto padrão/ });
+        expect(within(b).getByLabelText("Assunto")).toHaveValue("Meu assunto");
+        expect(restore).toBeEnabled();
+        fireEvent.click(restore);
+        expect(within(b).getByLabelText("Assunto")).toHaveValue("");
+        expect(within(b).getByLabelText("Texto do e-mail")).toHaveValue("");
+        expect(restore).toBeDisabled();
+      });
+
+      it("na revisão, indica 'texto personalizado' só quando há texto", async () => {
+        vi.mocked(captacaoService.preview).mockResolvedValue({ from: "2026-11-03", to: "2026-11-10", timezone: "America/Sao_Paulo", days: [] } as never);
+        renderWizard(makeAgenda({ status: "DRAFT", regras: [], bloqueios: [], confirmRequestBody: "Olá! {link}" }));
+        fireEvent.click(screen.getByRole("button", { name: /Revisão/ }));
+        await screen.findByText(/Etapa 7 de 7/);
+        expect(screen.getByText("Texto personalizado: pedido de confirmação")).toBeInTheDocument();
+
+        cleanup();
+        renderWizard(draft());
+        fireEvent.click(screen.getByRole("button", { name: /Revisão/ }));
+        await screen.findByText(/Etapa 7 de 7/);
+        expect(screen.getByText("Texto padrão do sistema")).toBeInTheDocument();
+      });
+    });
+
     it("na revisão, mostra a política e, sem confirmação, o aviso de captchaToken/manageToken; com confirmação, sem aviso", async () => {
       vi.mocked(captacaoService.preview).mockResolvedValue({ from: "2026-11-03", to: "2026-11-10", timezone: "America/Sao_Paulo", days: [] } as never);
       renderWizard(makeAgenda({ status: "DRAFT", regras: [], bloqueios: [], donorEmailMode: "OPTIONAL", confirmationMode: "NOTIFY_ONLY" }));

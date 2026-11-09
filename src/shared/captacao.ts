@@ -230,6 +230,11 @@ export const AgendaSchema = z.object({
   acceptsMinors: z.boolean().default(false),
   donorEmailMode: z.enum(DONOR_EMAIL_MODES).default("REQUIRED"),
   confirmationMode: z.enum(CONFIRMATION_MODES).default("EMAIL_CONFIRM"),
+  /** Textos de e-mail personalizados (null = texto padrão do sistema). Default null tolera um back anterior. */
+  confirmRequestSubject: z.string().nullable().default(null),
+  confirmRequestBody: z.string().nullable().default(null),
+  confirmedSubject: z.string().nullable().default(null),
+  confirmedBody: z.string().nullable().default(null),
   /** Só no PUT, quando a política mudou: pedidos pendentes seguem válidos, a mudança vale para os novos. */
   deliveryPolicyChange: z.object({
     from: z.object({ donorEmailMode: z.enum(DONOR_EMAIL_MODES), confirmationMode: z.enum(CONFIRMATION_MODES) }),
@@ -528,6 +533,44 @@ export function agendaOfflineReasons(a: Agenda): string[] {
   return a.status === "ACTIVE" && a.regras && a.regras.length === 0 ? ["horários de atendimento"] : [];
 }
 
+// ─── Textos de e-mail por agenda (espelho do back; manter em sincronia) ─────
+
+/**
+ * Limites dos textos de e-mail personalizados. O corpo do pedido de confirmação (A) é menor: vai a um endereço NÃO
+ * verificado, então fica curto.
+ */
+export const EMAIL_TEMPLATE_LIMITS = { subjectMax: 150, bodyMax: 5000, confirmRequestBodyMax: 1000 } as const;
+
+/**
+ * Variáveis aceitas em cada e-mail, separadas por assunto e corpo (minúsculas exatas, entre chaves). Espelho de
+ * SGABack. O pedido de confirmação (A) vai a um endereço NÃO verificado: não aceita {nome} nem dados do doador.
+ * {link} só existe no corpo (o assunto não leva link).
+ */
+export const EMAIL_TEMPLATE_VARS = {
+  confirmRequest: { subject: ["agenda", "data_hora", "prazo"], body: ["agenda", "data_hora", "prazo", "link"] },
+  confirmed: { subject: ["nome", "agenda", "data_hora"], body: ["nome", "agenda", "data_hora", "link"] },
+} as const;
+export type EmailTemplateKind = keyof typeof EMAIL_TEMPLATE_VARS;
+
+/** URL literal (http://, https://, www., mailto:, tel:): o link do e-mail é sempre o do sistema, via {link}. */
+export const EMAIL_LITERAL_URL_RE = /(?:https?:\/\/|www\.|mailto:|tel:)/i;
+/** Caracteres bidi e de largura zero (U+200B-200F, U+202A-202E, U+2060, U+2066-2069, U+FEFF): escondem/disfarçam conteúdo. */
+export const EMAIL_HIDDEN_CHARS_RE = /[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/;
+
+/**
+ * Variáveis `{x}` do texto que não estão na lista permitida (únicas, na ordem em que aparecem). Mesma tokenização do
+ * back (SGABack/src/shared/captacaoEmailTemplate.ts): só `{identificador}` é variável; `{}`, `{a b}` e pares duplos
+ * (`{{x}}`) são texto literal. Paridade garantida por SGABack/src/shared/captacaoEmailTemplate.parity.test.ts.
+ */
+export function unknownVars(text: string, allowed: readonly string[]): string[] {
+  const found: string[] = [];
+  for (const m of text.matchAll(/\{\{[^{}]*\}\}|\{([A-Za-z_][A-Za-z0-9_]*)\}/g)) {
+    const name = m[1];
+    if (name !== undefined && !allowed.includes(name) && !found.includes(`{${name}}`)) found.push(`{${name}}`);
+  }
+  return found;
+}
+
 /** Combinação permitida: confirmar por e-mail exige e-mail obrigatório (o que também exclui OFF + EMAIL_CONFIRM). */
 export const isValidDeliveryCombination = (p: DeliveryPolicy) => p.confirmationMode !== "EMAIL_CONFIRM" || p.donorEmailMode === "REQUIRED";
 
@@ -578,6 +621,11 @@ export interface AgendaInput {
   acceptsMinors: boolean;
   donorEmailMode: DonorEmailMode;
   confirmationMode: ConfirmationMode;
+  /** Vazio => null => texto padrão do sistema. */
+  confirmRequestSubject: string | null;
+  confirmRequestBody: string | null;
+  confirmedSubject: string | null;
+  confirmedBody: string | null;
 }
 
 /** Corpo de POST /agendamentos/busca: exatamente um dos dois (no corpo, nunca na URL). */

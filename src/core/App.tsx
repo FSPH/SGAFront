@@ -27,6 +27,7 @@ import { CAPTACAO_ATTENDANCE_PATH, CAPTACAO_MANAGEMENT_PATH, captacaoAccess, has
 import { Navigate, useLocation } from 'react-router';
 import CaptacaoAgendasPage from "@/pages/CaptacaoAgendas";
 import CaptacaoWizardPage from "@/pages/CaptacaoWizard";
+import { AgendaEditRedirect } from "@/components/captacao/AgendaEditRedirect";
 import CaptacaoHojePage from "@/pages/CaptacaoHoje";
 
 function ProtectedRoute({ children, requiredPath }: { children: ReactNode; requiredPath: string }) {
@@ -142,7 +143,7 @@ export default function App() {
           <Route path="/captacao" element={<ProtectedRoute requiredPath={CAPTACAO_ATTENDANCE_PATH}><CaptacaoIndexRedirect /></ProtectedRoute>} />
           <Route path="/captacao/agendas" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoAgendasPage /></ProtectedRoute>} />
           <Route path="/captacao/agendas/nova" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoWizardPage /></ProtectedRoute>} />
-          <Route path="/captacao/agendas/:id/editar" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoWizardPage /></ProtectedRoute>} />
+          <Route path="/captacao/agendas/:id/editar" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><AgendaEditRedirect /></ProtectedRoute>} />
           <Route path="/captacao/agendas/:id/configurar" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoAgendasPage /></ProtectedRoute>} />
           <Route path="/captacao/atendimento" element={<ProtectedRoute requiredPath={CAPTACAO_ATTENDANCE_PATH}><CaptacaoHojePage /></ProtectedRoute>} />
           <Route path="/captacao/hoje" element={<Navigate to={CAPTACAO_ATTENDANCE_PATH} replace />} />

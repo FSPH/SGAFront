@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, ArrowLeft, CalendarX, ClipboardList, Clock, Eye, Pencil, Users } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarX, ClipboardList, Clock, Eye, FileText, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AsyncBlock } from "@/components/analytics/AsyncBlock";
+import { useAlert } from "@/hooks/useAlert";
+import type { Service, Unit } from "@/services/adminService";
 import { captacaoService } from "@/services/captacaoService";
 import { agendaOfflineReasons, hasText, type Agenda } from "@/shared/captacao";
+import { AgendaDataForm } from "./AgendaDataForm";
 import { AgendaPreview } from "./AgendaPreview";
 import { AgendaRulesEditor } from "./AgendaRulesEditor";
 import { AgendaStatusBadge } from "./AgendaStatusBadge";
@@ -16,22 +19,59 @@ import { useGlobalConsent } from "./useGlobalConsent";
 
 interface AgendaManagerProps {
   agendaId: number;
-  unitName: (id: number) => string;
-  serviceName: (id: number) => string;
+  units: Unit[];
+  services: Service[];
   onBack: () => void;
-  onEdit: (agenda: Agenda) => void;
 }
+
+type TabKey = "data" | "rules" | "blocks" | "questionnaire" | "preview" | "appointments";
+/** Abas com rascunho local que pode ter alterações não salvas. */
+type EditableTab = "data" | "rules" | "blocks" | "questionnaire";
+const NO_DIRTY: Record<EditableTab, boolean> = { data: false, rules: false, blocks: false, questionnaire: false };
 
 const tabCls = "data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-4 py-2.5 rounded-lg flex-shrink-0 font-bold text-slate-600";
 
-/** Configuração de uma agenda: horários, bloqueios, questionário, pré-visualização e agendamentos. */
-export const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, unitName, serviceName, onBack, onEdit }) => {
+/** Configuração de uma agenda: dados, horários, bloqueios, questionário, pré-visualização e agendamentos. */
+export const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, units, services, onBack }) => {
   const [agenda, setAgenda] = useState<Agenda | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   /** Incrementa a cada salvamento, para a pré-visualização recarregar. */
   const [revision, setRevision] = useState(0);
   const globalConsent = useGlobalConsent();
+  const [tab, setTab] = useState<TabKey>("data");
+  const [dirty, setDirty] = useState<Record<EditableTab, boolean>>(NO_DIRTY);
+  const { confirm, alertModal } = useAlert();
+  const unitName = units.find((u) => u.id === agenda?.unitId)?.name ?? `Unidade #${agenda?.unitId}`;
+  const serviceName = services.find((s) => s.id === agenda?.serviceId)?.name ?? `Serviço #${agenda?.serviceId}`;
+  // Callbacks estáveis: os editores desfazem o "sujo" ao desmontar quando a identidade muda.
+  const onDataDirty = useCallback((d: boolean) => setDirty((cur) => (cur.data === d ? cur : { ...cur, data: d })), []);
+  const onRulesDirty = useCallback((d: boolean) => setDirty((cur) => (cur.rules === d ? cur : { ...cur, rules: d })), []);
+  const onBlocksDirty = useCallback((d: boolean) => setDirty((cur) => (cur.blocks === d ? cur : { ...cur, blocks: d })), []);
+  const onQuestionnaireDirty = useCallback((d: boolean) => setDirty((cur) => (cur.questionnaire === d ? cur : { ...cur, questionnaire: d })), []);
+  const anyDirty = Object.values(dirty).some(Boolean);
+
+  // Fechar/recarregar a aba do navegador com alterações não salvas.
+  useEffect(() => {
+    if (!anyDirty) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [anyDirty]);
+
+  /** Executa `action` direto ou, com alterações não salvas, pede confirmação (os editores ficam montados, só ocultos). */
+  const guard = (unsaved: boolean, action: () => void) => {
+    if (!unsaved) return action();
+    confirm(
+      "Alterações não salvas",
+      "Esta aba tem alterações que ainda não foram salvas (use o botão de salvar da aba). Se continuar, elas ficam apenas nesta tela e serão perdidas ao sair da configuração.",
+      action, "Continuar sem salvar", "Voltar e salvar",
+    );
+  };
+  const selectTab = (next: string) => {
+    if (next === tab) return;
+    guard(tab in dirty && dirty[tab as EditableTab], () => setTab(next as TabKey));
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -54,7 +94,7 @@ export const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, unitName
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" onClick={onBack}>
+          <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" onClick={() => guard(anyDirty, onBack)}>
             <ArrowLeft aria-hidden="true" /> Agendas
           </Button>
           {agenda && (
@@ -62,15 +102,10 @@ export const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, unitName
               <h3 className="text-lg font-black text-slate-800 tracking-tight flex flex-wrap items-center gap-2">
                 <span className="break-words">{agenda.name}</span> <AgendaStatusBadge status={agenda.status} />
               </h3>
-              <p className="text-xs text-slate-600">{unitName(agenda.unitId)} · {serviceName(agenda.serviceId)} · /{agenda.slug}</p>
+              <p className="text-xs text-slate-600">{unitName} · {serviceName} · /{agenda.slug}</p>
             </div>
           )}
         </div>
-        {agenda && (
-          <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" onClick={() => onEdit(agenda)}>
-            <Pencil aria-hidden="true" /> Editar agenda
-          </Button>
-        )}
       </div>
 
       {agenda && agendaOfflineReasons(agenda).length > 0 && (
@@ -82,16 +117,17 @@ export const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, unitName
               Cadastre pelo menos uma janela na aba Horários.
             </span>
           </p>
-          <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9 shrink-0 bg-white" onClick={() => onEdit(agenda)}>
-            <Pencil aria-hidden="true" /> Corrigir agora
+          <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9 shrink-0 bg-white" onClick={() => selectTab("rules")}>
+            <Clock aria-hidden="true" /> Ir para Horários
           </Button>
         </div>
       )}
 
       <AsyncBlock loading={loading && !agenda} error={error} onRetry={load} skeletonClassName="h-64">
         {agenda && (
-          <Tabs defaultValue="rules" className="space-y-4">
+          <Tabs value={tab} onValueChange={selectTab} className="space-y-4">
             <TabsList className="w-full bg-white/70 backdrop-blur-md border border-slate-200/50 rounded-xl p-1 h-auto flex flex-nowrap overflow-x-auto justify-start gap-1 custom-scrollbar">
+              <TabsTrigger value="data" className={tabCls}><FileText className="w-4 h-4 mr-1.5" aria-hidden="true" />Dados</TabsTrigger>
               <TabsTrigger value="rules" className={tabCls}><Clock className="w-4 h-4 mr-1.5" aria-hidden="true" />Horários</TabsTrigger>
               <TabsTrigger value="blocks" className={tabCls}><CalendarX className="w-4 h-4 mr-1.5" aria-hidden="true" />Bloqueios</TabsTrigger>
               <TabsTrigger value="questionnaire" className={tabCls}><ClipboardList className="w-4 h-4 mr-1.5" aria-hidden="true" />Questionário</TabsTrigger>
@@ -99,16 +135,20 @@ export const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, unitName
               <TabsTrigger value="appointments" className={tabCls}><Users className="w-4 h-4 mr-1.5" aria-hidden="true" />Agendamentos</TabsTrigger>
             </TabsList>
             {/* Editores com rascunho local ficam montados (só ocultos) para não perder alterações ao trocar de aba. */}
-            <TabsContent value="rules" forceMount className="data-[state=inactive]:hidden"><AgendaRulesEditor key={agenda.id} agenda={agenda} onSaved={onSaved} /></TabsContent>
-            <TabsContent value="blocks" forceMount className="data-[state=inactive]:hidden"><BlockedDatesEditor key={agenda.id} agenda={agenda} onSaved={onSaved} /></TabsContent>
+            <TabsContent value="data" forceMount className="data-[state=inactive]:hidden">
+              <AgendaDataForm key={agenda.id} agenda={agenda} units={units} services={services} globalConsent={globalConsent} onSaved={onSaved} onDirtyChange={onDataDirty} />
+            </TabsContent>
+            <TabsContent value="rules" forceMount className="data-[state=inactive]:hidden"><AgendaRulesEditor key={agenda.id} agenda={agenda} onSaved={onSaved} onDirtyChange={onRulesDirty} /></TabsContent>
+            <TabsContent value="blocks" forceMount className="data-[state=inactive]:hidden"><BlockedDatesEditor key={agenda.id} agenda={agenda} onSaved={onSaved} onDirtyChange={onBlocksDirty} /></TabsContent>
             <TabsContent value="questionnaire" forceMount className="data-[state=inactive]:hidden"><QuestionnaireEditor agendaId={agenda.id}
               healthConsentMissing={agenda.status === "ACTIVE" && !!globalConsent.consent && !hasText(globalConsent.consent.healthConsentText)}
-              onPublished={() => void load()} /></TabsContent>
+              onPublished={() => void load()} onDirtyChange={onQuestionnaireDirty} /></TabsContent>
             <TabsContent value="preview"><AgendaPreview agendaId={agenda.id} version={revision} /></TabsContent>
             <TabsContent value="appointments"><AppointmentsPanel agendaId={agenda.id} timezone={agenda.timezone} /></TabsContent>
           </Tabs>
         )}
       </AsyncBlock>
+      {alertModal}
     </div>
   );
 };

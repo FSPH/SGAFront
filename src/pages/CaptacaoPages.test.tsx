@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 
 vi.mock("@/components/layout/Navbar", () => ({ Navbar: () => <nav aria-label="menu" /> }));
 vi.mock("@/services/adminService", () => ({ adminService: { getUnits: vi.fn(), getServices: vi.fn() } }));
 vi.mock("@/services/captacaoService", () => ({
-  captacaoService: { listAgendas: vi.fn(), getAgenda: vi.fn(), updateAgenda: vi.fn(), preview: vi.fn(), getQuestionnaire: vi.fn(), listDayAppointments: vi.fn() },
+  captacaoService: { listAgendas: vi.fn(), getAgenda: vi.fn(), updateAgenda: vi.fn(), preview: vi.fn(), getConsentConfig: vi.fn(), getQuestionnaire: vi.fn(), listDayAppointments: vi.fn() },
 }));
 
 import { adminService } from "@/services/adminService";
@@ -13,6 +13,7 @@ import { captacaoService } from "@/services/captacaoService";
 import { makeAgenda, services, units } from "@/components/captacao/testFixtures";
 import CaptacaoAgendasPage from "./CaptacaoAgendas";
 import CaptacaoWizardPage from "./CaptacaoWizard";
+import { AgendaEditRedirect } from "@/components/captacao/AgendaEditRedirect";
 import CaptacaoHojePage from "./CaptacaoHoje";
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -26,7 +27,7 @@ const setup = (path: string) => {
         <Route path="/captacao/agendas" element={<CaptacaoAgendasPage />} />
         <Route path="/captacao/agendas/:id/configurar" element={<CaptacaoAgendasPage />} />
         <Route path="/captacao/agendas/nova" element={<CaptacaoWizardPage />} />
-        <Route path="/captacao/agendas/:id/editar" element={<CaptacaoWizardPage />} />
+        <Route path="/captacao/agendas/:id/editar" element={<AgendaEditRedirect />} />
         <Route path="/captacao/hoje" element={<CaptacaoHojePage />} />
       </Routes>
     </MemoryRouter>,
@@ -45,7 +46,8 @@ describe("páginas da Captação", () => {
     vi.mocked(captacaoService.getAgenda).mockResolvedValue(makeAgenda());
     vi.mocked(captacaoService.getQuestionnaire).mockResolvedValue({ draft: null, published: null, versions: [] });
     setup("/captacao/agendas/7/configurar");
-    expect(await screen.findByRole("tab", { name: /Horários/ })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: /Dados/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /Horários/ })).toBeInTheDocument();
     expect(captacaoService.getAgenda).toHaveBeenCalledWith(7);
   });
 
@@ -55,11 +57,14 @@ describe("páginas da Captação", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Nova agenda" })).toBeInTheDocument();
   });
 
-  it("/captacao/agendas/:id/editar retoma o rascunho carregado", async () => {
+  it("link antigo /captacao/agendas/:id/editar redireciona para a configuração (aba Dados)", async () => {
     vi.mocked(captacaoService.getAgenda).mockResolvedValue(makeAgenda({ status: "DRAFT", name: "Rascunho X" }));
+    vi.mocked(captacaoService.getQuestionnaire).mockResolvedValue({ draft: null, published: null, versions: [] });
     setup("/captacao/agendas/7/editar");
     expect(await screen.findByLabelText("Nome *")).toHaveValue("Rascunho X");
-    expect(screen.getByRole("heading", { level: 1, name: "Editar agenda" })).toBeInTheDocument();
+    expect(captacaoService.getAgenda).toHaveBeenCalledWith(7);
+    expect(screen.getByRole("tab", { name: /Dados/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText(/Etapa d de 7/)).not.toBeInTheDocument();
   });
 
   it("/captacao/hoje mostra Agendados do dia", async () => {
@@ -77,20 +82,5 @@ describe("páginas da Captação", () => {
     setup("/captacao/agendas/0/configurar");
     expect(await screen.findByRole("alert")).toHaveTextContent("Agenda não encontrada.");
     expect(captacaoService.getAgenda).not.toHaveBeenCalled();
-  });
-
-  it("publicar volta à lista depois do aviso, e sair da tela antes disso cancela o redirecionamento", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
-    vi.mocked(captacaoService.getAgenda).mockResolvedValue(makeAgenda({ status: "DRAFT", regras: [], bloqueios: [] }));
-    vi.mocked(captacaoService.updateAgenda).mockResolvedValue(makeAgenda({ status: "DRAFT" }));
-    vi.mocked(captacaoService.preview).mockResolvedValue({ from: "2026-11-03", to: "2026-11-10", timezone: "America/Sao_Paulo", days: [] } as never);
-    const { unmount } = setup("/captacao/agendas/7/editar");
-    fireEvent.click(await screen.findByRole("button", { name: /Revisão/ }));
-    fireEvent.click(await screen.findByRole("button", { name: /Salvar agenda/ }));
-    expect(await screen.findByText("Agenda salva")).toBeInTheDocument();
-    const clear = vi.spyOn(globalThis, "clearTimeout");
-    unmount();
-    expect(clear).toHaveBeenCalled();
-    vi.useRealTimers();
   });
 });

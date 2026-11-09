@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { ApiError } from "@/lib/apiClient";
 import { makeAgenda } from "./testFixtures";
 import {
-  FIELD_ORDER, WIZARD_STEP_FIELDS, ageSummary, agePolicyOf, appointmentActions, effectiveChoice, effectivePolicy, consentErrorMessage, draftToInput, formatTime, pickStepErrors, stepOfField, toForm, toPayload, todayKey, validateAgendaForm,
+  FIELD_ORDER, WIZARD_STEP_FIELDS, emailTemplateErrors, emailTemplatesShown, ageSummary, agePolicyOf, appointmentActions, effectiveChoice, effectivePolicy, consentErrorMessage, draftToInput, formatTime, pickStepErrors, stepOfField, toForm, toPayload, todayKey, validateAgendaForm,
   emptyRuleRow, expandRows, expandedCount, findOverlaps, groupRegras, keyFromText, ruleRowLabel, rowToRegraInputs, maskCpf, moveItem, parseRuleValue, personSearchError,
   questionnaireToDraft, slugify, toPersonSearchInput, validateBlockRow, validateQuestionnaire, validateRuleRow, type QuestionDraft, type RuleDraft,
 } from "./captacaoLogic";
@@ -281,9 +281,77 @@ describe("captacaoLogic", () => {
         expect(stepOfField(k)).toBeUndefined();
       }
       expect(Object.keys(payload).sort()).toEqual([
-        "acceptsMinors", "confirmationMode", "dailyCapacity", "description", "donorEmailMode", "instructions", "maxAdvanceDays", "maxAge", "minAdvanceMinutes", "minAge",
+        "acceptsMinors", "confirmRequestBody", "confirmRequestSubject", "confirmationMode", "confirmedBody", "confirmedSubject", "dailyCapacity", "description",
+        "donorEmailMode", "instructions", "maxAdvanceDays", "maxAge", "minAdvanceMinutes", "minAge",
         "name", "requiredFields", "serviceId", "slotCapacity", "slug", "status", "timezone", "unitId",
       ]);
+    });
+
+    describe("textos de e-mail por agenda", () => {
+      const NULLS = { confirmRequestSubject: null, confirmRequestBody: null, confirmedSubject: null, confirmedBody: null };
+
+      it("toForm: null vira vazio; payload: vazio/espaços vira null, texto vai com trim", () => {
+        expect(toForm(null)).toMatchObject({ confirmRequestSubject: "", confirmRequestBody: "", confirmedSubject: "", confirmedBody: "" });
+        expect(toPayload(toForm(agenda))).toMatchObject(NULLS);
+        const f = { ...toForm(agenda), confirmRequestSubject: "  Confirme {agenda}  ", confirmRequestBody: "   ", confirmedBody: "Olá {nome}" };
+        expect(toPayload(f)).toMatchObject({ confirmRequestSubject: "Confirme {agenda}", confirmRequestBody: null, confirmedSubject: null, confirmedBody: "Olá {nome}" });
+        const round = toForm(makeAgenda({ confirmedSubject: "Ok {agenda}" }));
+        expect(round.confirmedSubject).toBe("Ok {agenda}");
+      });
+
+      it("e-mail que a política não envia vai null e não é validado (A só com EMAIL_CONFIRM; B só se o e-mail é coletado)", () => {
+        const texts = { confirmRequestBody: "Oi {nome}", confirmedBody: "Oi {prazo}" };
+        const notify = { ...toForm(agenda), ...texts, donorEmailMode: "OPTIONAL" as const, confirmationMode: "NOTIFY_ONLY" as const };
+        expect(emailTemplatesShown(notify)).toEqual({ confirmRequest: false, confirmed: true });
+        expect(Object.keys(emailTemplateErrors(notify))).toEqual(["confirmedBody"]);
+        expect(toPayload(notify)).toMatchObject({ confirmRequestBody: null, confirmedBody: "Oi {prazo}" });
+        const off = { ...notify, donorEmailMode: "OFF" as const };
+        expect(emailTemplatesShown(off)).toEqual({ confirmRequest: false, confirmed: false });
+        expect(emailTemplateErrors(off)).toEqual({});
+        expect(toPayload(off)).toMatchObject(NULLS);
+      });
+
+      it("variável desconhecida e tamanho acusam erro no campo; {nome} é inválido no pedido; {link} é inválido no assunto", () => {
+        const f = { ...toForm(agenda), confirmRequestBody: "Olá {nome}, veja {link}", confirmedBody: "Olá {nome} {agenda} {data_hora} {link}" };
+        const errs = validateAgendaForm(f);
+        expect(errs.confirmRequestBody).toMatch(/\{nome\}/);
+        expect(errs).not.toHaveProperty("confirmedBody");
+        expect(validateAgendaForm({ ...f, confirmRequestBody: "Veja {prazo} {link}" })).toEqual({});
+        expect(validateAgendaForm({ ...f, confirmRequestBody: "", confirmRequestSubject: "Veja {link}" }).confirmRequestSubject).toMatch(/\{link\}/);
+        expect(validateAgendaForm({ ...f, confirmRequestBody: "", confirmedSubject: "Oi {nome} {agenda} {data_hora}" })).toEqual({});
+        // {} e {{x}} são literais (mesma tokenização do back).
+        expect(validateAgendaForm({ ...f, confirmRequestBody: "{} {{nome}}" })).toEqual({});
+        expect(validateAgendaForm({ ...f, confirmRequestBody: "", confirmedSubject: "x".repeat(151) }).confirmedSubject).toBe("Até 150 caracteres");
+        expect(validateAgendaForm({ ...f, confirmRequestBody: "x".repeat(1001) }).confirmRequestBody).toBe("Até 1000 caracteres");
+        expect(validateAgendaForm({ ...f, confirmRequestBody: "", confirmedBody: "x".repeat(5000) })).toEqual({});
+        expect(validateAgendaForm({ ...f, confirmRequestBody: "", confirmedBody: "x".repeat(5001) }).confirmedBody).toBe("Até 5000 caracteres");
+      });
+
+      it.each(["http://a.com", "HTTPS://a.com", "veja www.a.com", "mailto:a@b.c", "TEL:123"])("URL literal %j é recusada em assunto e corpo", (text) => {
+        const errs = validateAgendaForm({ ...toForm(agenda), confirmRequestSubject: text, confirmedBody: text });
+        expect(errs.confirmRequestSubject).toMatch(/Não escreva endereços/);
+        expect(errs.confirmedBody).toMatch(/use \{link\}/);
+        expect(validateAgendaForm({ ...toForm(agenda), confirmedBody: "Acesse {link} (www sem ponto, http sem barras)" })).toEqual({});
+      });
+
+      it.each(["\u200B", "\u200F", "\u202A", "\u202E", "\u2060", "\u2066", "\u2069", "\uFEFF"])("caractere invisível %j é recusado", (ch) => {
+        const errs = validateAgendaForm({ ...toForm(agenda), confirmRequestSubject: `Oi${ch}x`, confirmedBody: `a${ch}b` });
+        expect(errs.confirmRequestSubject).toMatch(/invisíveis/);
+        expect(errs.confirmedBody).toMatch(/invisíveis/);
+      });
+
+      it("quebra de linha no assunto é recusada; no corpo é permitida", () => {
+        const errs = validateAgendaForm({ ...toForm(agenda), confirmedSubject: "a\nb", confirmedBody: "a\nb" });
+        expect(errs.confirmedSubject).toMatch(/quebra de linha/);
+        expect(errs).not.toHaveProperty("confirmedBody");
+      });
+
+      it("os 4 campos pertencem à etapa 5 e estão em FIELD_ORDER", () => {
+        for (const k of ["confirmRequestSubject", "confirmRequestBody", "confirmedSubject", "confirmedBody"]) {
+          expect(stepOfField(k)).toBe(4);
+          expect(FIELD_ORDER).toContain(k);
+        }
+      });
     });
 
     it("mapeia campo -> etapa e filtra erros da etapa; todo campo de etapa está em FIELD_ORDER", () => {

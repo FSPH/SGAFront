@@ -50,15 +50,15 @@ describe("AgendaList", () => {
     expect(navigate).toHaveBeenCalledWith("/captacao/agendas/nova");
   });
 
-  it("Nova agenda, Configurar e Editar navegam pelas rotas", async () => {
+  it("Nova agenda e Configurar navegam pelas rotas", async () => {
     vi.mocked(captacaoService.listAgendas).mockResolvedValue(agendas);
     render(<AgendaList units={units} services={services} />);
     fireEvent.click(await screen.findByRole("button", { name: /Nova agenda/ }));
     expect(navigate).toHaveBeenLastCalledWith("/captacao/agendas/nova");
     fireEvent.click(screen.getByRole("button", { name: "Configurar agenda Doação Centro" }));
     expect(navigate).toHaveBeenLastCalledWith("/captacao/agendas/7/configurar");
-    fireEvent.click(screen.getByRole("button", { name: "Editar agenda Coleta Norte" }));
-    expect(navigate).toHaveBeenLastCalledWith("/captacao/agendas/8/editar");
+    fireEvent.click(screen.getByRole("button", { name: "Configurar agenda Coleta Norte" }));
+    expect(navigate).toHaveBeenLastCalledWith("/captacao/agendas/8/configurar");
   });
 
   it("mostra erro de carga com tentar novamente", async () => {
@@ -98,11 +98,13 @@ describe("AgendaList", () => {
     expect(await screen.findByRole("dialog", { name: "Buscar agendamentos de um titular" })).toBeInTheDocument();
   });
 
-  it("rascunhos ganham 'Continuar configuração' que retoma o wizard; ativas não", async () => {
+  it("só há Configurar e Excluir por agenda (sem Editar nem Continuar configuração, nem para rascunho)", async () => {
     vi.mocked(captacaoService.listAgendas).mockResolvedValue(agendas);
     render(<AgendaList units={units} services={services} />);
-    expect(await screen.findAllByRole("button", { name: /Continuar configuração/ })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Continuar configuração da agenda Coleta Norte" }));
-    expect(navigate).toHaveBeenLastCalledWith("/captacao/agendas/8/editar");
+    const cards = within(await screen.findByRole("list", { name: "Agendas" })).getAllByRole("listitem");
+    for (const card of cards) {
+      expect(within(card).getAllByRole("button").map((b) => b.textContent?.trim() || b.getAttribute("title"))).toEqual(["Configurar", "Excluir"]);
+    }
+    expect(screen.queryByRole("button", { name: /Editar agenda|Continuar configuração/ })).not.toBeInTheDocument();
   });
 });

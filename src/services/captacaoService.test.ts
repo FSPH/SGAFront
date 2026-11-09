@@ -11,6 +11,7 @@ const agenda = {
   id: 7, slug: "a", name: "A", description: null, unitId: 1, serviceId: 2, status: "ACTIVE", timezone: "America/Sao_Paulo",
   slotCapacity: 1, dailyCapacity: null, minAdvanceMinutes: 0, maxAdvanceDays: 30, instructions: null,
   requiredFields: {}, publishedQuestionnaireId: null,
+  confirmRequestSubject: null, confirmRequestBody: null, confirmedSubject: "Confirmado - {agenda}", confirmedBody: null,
 };
 
 const consentConfig = {
@@ -75,7 +76,7 @@ describe("captacaoService", () => {
 
   it("aceita os campos de idade da agenda e tolera back sem eles (defaults); a agenda não traz mais intervalo nem consentimento", async () => {
     vi.mocked(apiClient).mockResolvedValue({ ...agenda, minAge: 16, maxAge: 69, acceptsMinors: true });
-    await expect(captacaoService.getAgenda(7)).resolves.toMatchObject({ minAge: 16, maxAge: 69, acceptsMinors: true });
+    await expect(captacaoService.getAgenda(7)).resolves.toMatchObject({ minAge: 16, maxAge: 69, acceptsMinors: true, confirmedSubject: "Confirmado - {agenda}", confirmedBody: null });
     vi.mocked(apiClient).mockResolvedValue(agenda);
     const parsed = await captacaoService.getAgenda(7);
     expect(parsed).toMatchObject({ minAge: null, maxAge: null, acceptsMinors: false });

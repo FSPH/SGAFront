@@ -1,6 +1,7 @@
 /** Lógica pura do admin da Captação (sem React): conversões de formulário, validações e sobreposição. */
 import { ApiError } from "@/lib/apiClient";
 import {
+  EMAIL_HIDDEN_CHARS_RE, EMAIL_LITERAL_URL_RE, EMAIL_TEMPLATE_LIMITS, EMAIL_TEMPLATE_VARS, unknownVars, type EmailTemplateKind,
   CHOICE_TYPES, CONFIGURABLE_DONOR_FIELDS, EMAIL_ERROR_LABEL, EMAIL_NOT_RESENDABLE_ERRORS, EMAIL_SKIP_REASON_LABEL, EMAIL_STATUS_LABEL, KEY_RE, LIMITS,
   OPERATORS_BY_TYPE, CONSENT_FIELDS, cpfRequiredByEmailMode, deliveryPolicyErrors, SLUG_RE, TIME_RE, allowsMinors, effectiveAgeRange, hasAgePolicy, isValidCpf,
   type AgePolicy, type Agenda, type AgendaInput, type AgendaStatus, type ConfigurableDonorField, type FieldMode, type DeliveryPolicy, type DonorEmailMode, type ConfirmationMode, type AppointmentEmail, type PersonSearchInput, type AgendaRegra, type AgendaRegraInput, type AppointmentListItem, type Bloqueio, type BloqueioInput, type Opcao, type Questionario,
@@ -489,7 +490,27 @@ export interface FormState {
   acceptsMinors: boolean;
   donorEmailMode: DonorEmailMode;
   confirmationMode: ConfirmationMode;
+  /** Textos de e-mail personalizados ("" = texto padrão do sistema). */
+  confirmRequestSubject: string;
+  confirmRequestBody: string;
+  confirmedSubject: string;
+  confirmedBody: string;
 }
+
+/** Campos de texto de e-mail, com o e-mail a que pertencem e se são assunto ou corpo. */
+export const EMAIL_TEXT_FIELDS = {
+  confirmRequestSubject: { kind: "confirmRequest", part: "subject" },
+  confirmRequestBody: { kind: "confirmRequest", part: "body" },
+  confirmedSubject: { kind: "confirmed", part: "subject" },
+  confirmedBody: { kind: "confirmed", part: "body" },
+} as const satisfies Record<string, { kind: EmailTemplateKind; part: "subject" | "body" }>;
+export type EmailTextField = keyof typeof EMAIL_TEXT_FIELDS;
+
+/** Quais e-mails a política efetiva envia: A (pedido de confirmação) só com EMAIL_CONFIRM; B (confirmado) se o e-mail é coletado. */
+export const emailTemplatesShown = (f: Pick<FormState, "donorEmailMode" | "confirmationMode">) => {
+  const p = effectivePolicy(f);
+  return { confirmRequest: p.confirmationMode === "EMAIL_CONFIRM", confirmed: p.donorEmailMode !== "OFF" };
+};
 
 export const agePolicyOf = (f: FormState): AgePolicy => ({
   minAge: toIntOrNull(f.minAge),
@@ -529,6 +550,10 @@ export const toForm = (a: Agenda | null, defaultUnitId?: number): FormState => (
   acceptsMinors: a?.acceptsMinors ?? false,
   donorEmailMode: a?.donorEmailMode ?? "REQUIRED",
   confirmationMode: a?.confirmationMode ?? "EMAIL_CONFIRM",
+  confirmRequestSubject: a?.confirmRequestSubject ?? "",
+  confirmRequestBody: a?.confirmRequestBody ?? "",
+  confirmedSubject: a?.confirmedSubject ?? "",
+  confirmedBody: a?.confirmedBody ?? "",
 });
 
 /**
@@ -549,6 +574,45 @@ export const effectiveChoice = (f: FormState, field: ConfigurableDonorField): Fi
   if (field === "cpf" && cpfRequiredByEmailMode(f.donorEmailMode)) return "REQUIRED";
   return f.requiredFields[field];
 };
+
+/** Limite de caracteres do campo (o corpo do pedido de confirmação é menor que os demais). */
+export const emailTextMax = (field: EmailTextField): number =>
+  EMAIL_TEXT_FIELDS[field].part === "subject" ? EMAIL_TEMPLATE_LIMITS.subjectMax
+    : field === "confirmRequestBody" ? EMAIL_TEMPLATE_LIMITS.confirmRequestBodyMax : EMAIL_TEMPLATE_LIMITS.bodyMax;
+
+/** Variáveis permitidas no campo (o assunto não tem {link}). */
+export const emailTextVars = (field: EmailTextField): readonly string[] => {
+  const { kind, part } = EMAIL_TEXT_FIELDS[field];
+  return EMAIL_TEMPLATE_VARS[kind][part];
+};
+
+// eslint-disable-next-line no-control-regex -- detectar controles (quebra de linha) no assunto é justamente o objetivo
+const SUBJECT_CONTROL_RE = /[\x00-\x1f\x7f-\x9f\u2028\u2029]/;
+
+/**
+ * Erros dos textos de e-mail só dos e-mails que a política efetiva envia: tamanho, caracteres ocultos (bidi/largura
+ * zero), URL literal e variáveis fora da lista do campo. Um erro por campo (o primeiro encontrado).
+ */
+export function emailTemplateErrors(f: FormState): Record<string, string> {
+  const e: Record<string, string> = {};
+  const shown = emailTemplatesShown(f);
+  for (const [field, { kind, part }] of Object.entries(EMAIL_TEXT_FIELDS) as [EmailTextField, (typeof EMAIL_TEXT_FIELDS)[EmailTextField]][]) {
+    if (!shown[kind]) continue;
+    const text = f[field].trim();
+    const max = emailTextMax(field);
+    const allowed = emailTextVars(field);
+    const unknown = unknownVars(text, allowed);
+    if (text.length > max) e[field] = `Até ${max} caracteres`;
+    else if (part === "subject" && SUBJECT_CONTROL_RE.test(text)) e[field] = "O assunto não pode ter quebra de linha nem caracteres de controle";
+    else if (EMAIL_HIDDEN_CHARS_RE.test(text)) e[field] = "Remova os caracteres invisíveis ou de direção de texto (cole o texto como texto simples)";
+    else if (EMAIL_LITERAL_URL_RE.test(text)) {
+      e[field] = `Não escreva endereços (http://, https://, www., mailto:, tel:) no texto${part === "body" ? "; use {link} para o link do sistema" : ""}`;
+    } else if (unknown.length > 0) {
+      e[field] = `Variável não permitida neste campo: ${unknown.join(", ")}. Permitidas: ${allowed.map((v) => `{${v}}`).join(", ")}`;
+    }
+  }
+  return e;
+}
 
 /** Validação local (espelha o zod do back nos pontos que o usuário mais erra). Chaves = caminhos do back. */
 export function validateAgendaForm(f: FormState): Record<string, string> {
@@ -577,6 +641,7 @@ export function validateAgendaForm(f: FormState): Record<string, string> {
   // Política de e-mail: confirmar por e-mail só com e-mail obrigatório (a UI força; isto acusa estado inconsistente).
   // O CPF é conferido já na forma efetiva (a UI o força obrigatório sem e-mail obrigatório).
   Object.assign(e, deliveryPolicyErrors(f, effectiveChoice(f, "cpf")));
+  Object.assign(e, emailTemplateErrors(f));
   return e;
 }
 
@@ -626,6 +691,11 @@ export const toPayload = (f: FormState): AgendaInput => ({
   maxAge: toIntOrNull(f.maxAge),
   acceptsMinors: f.acceptsMinors,
   ...effectivePolicy(f),
+  // E-mail que a política não envia não carrega texto (o formulário o oculta e não o valida): vai null.
+  ...(Object.fromEntries(
+    (Object.entries(EMAIL_TEXT_FIELDS) as [EmailTextField, (typeof EMAIL_TEXT_FIELDS)[EmailTextField]][])
+      .map(([field, { kind }]) => [field, emailTemplatesShown(f)[kind] ? f[field].trim() || null : null]),
+  ) as Pick<AgendaInput, EmailTextField>),
 });
 
 /** Resumo legível da faixa etária que o back aplicará. */
@@ -645,7 +715,8 @@ export function ageSummary(p: AgePolicy): string {
 export const FIELD_ORDER = [
   "name", "slug", "unitId", "serviceId", "status", "description", "instructions", "slotCapacity", "dailyCapacity",
   "minAdvanceMinutes", "maxAdvanceDays", "timezone", "minAge", "maxAge", "acceptsMinors",
-  "donorEmailMode", "confirmationMode", "requiredFields.phone", "requiredFields.cpf", "requiredFields.birthDate",
+  "donorEmailMode", "confirmationMode", "confirmRequestSubject", "confirmRequestBody", "confirmedSubject", "confirmedBody",
+  "requiredFields.phone", "requiredFields.cpf", "requiredFields.birthDate",
 ];
 export const fieldId = (path: string) => `agenda-${path.replace(/\./g, "-")}`;
 
@@ -653,7 +724,7 @@ export const fieldId = (path: string) => `agenda-${path.replace(/\./g, "-")}`;
 export const WIZARD_STEP_FIELDS: Record<number, readonly string[]> = {
   0: ["name", "slug", "unitId", "serviceId", "timezone", "description", "instructions"],
   1: ["slotCapacity", "dailyCapacity", "minAdvanceMinutes", "maxAdvanceDays"],
-  4: ["minAge", "maxAge", "acceptsMinors", "donorEmailMode", "confirmationMode", "requiredFields.phone", "requiredFields.cpf", "requiredFields.birthDate"],
+  4: ["minAge", "maxAge", "acceptsMinors", "donorEmailMode", "confirmationMode", "confirmRequestSubject", "confirmRequestBody", "confirmedSubject", "confirmedBody", "requiredFields.phone", "requiredFields.cpf", "requiredFields.birthDate"],
   6: ["status"],
 };
 
@@ -661,6 +732,47 @@ export const WIZARD_STEP_FIELDS: Record<number, readonly string[]> = {
 export function stepOfField(path: string): number | undefined {
   const entry = Object.entries(WIZARD_STEP_FIELDS).find(([, fields]) => fields.includes(path));
   return entry ? Number(entry[0]) : undefined;
+}
+
+/** Remove dos erros os campos alterados (e os dependentes: CPF segue o modo de e-mail; "requiredFields" limpa cada campo). */
+export function clearedFieldErrors(prev: Record<string, string>, changes: Partial<FormState>): Record<string, string> {
+  const next = { ...prev };
+  for (const k of Object.keys(changes)) {
+    delete next[k];
+    if (k === "donorEmailMode") delete next["requiredFields.cpf"];
+    if (k === "requiredFields") for (const f of CONFIGURABLE_DONOR_FIELDS) delete next[`requiredFields.${f}`];
+  }
+  return next;
+}
+
+/** Erro de gravação da agenda: recusa de consentimento, ou campos (conhecidos do formulário / desconhecidos). */
+export interface ServerErrorSplit {
+  consentMessage: string | null;
+  /** Erros por campo que o formulário sabe exibir. */
+  known: Record<string, string>;
+  /** Mensagens de campos que o formulário não conhece (vão ao resumo). */
+  unknown: string[];
+}
+
+export function splitServerError(err: unknown): ServerErrorSplit {
+  const consentMessage = consentErrorMessage(err);
+  if (consentMessage) return { consentMessage, known: {}, unknown: [] };
+  const fields = Object.entries(apiFields(err));
+  return {
+    consentMessage: null,
+    known: Object.fromEntries(fields.filter(([k]) => stepOfField(k) !== undefined)),
+    unknown: fields.filter(([k]) => stepOfField(k) === undefined).map(([, v]) => v),
+  };
+}
+
+/** Aviso pós-salvar quando a política de e-mail mudou: pedidos pendentes seguem pela política antiga. Null = nada a avisar. */
+export function policyChangeNotice(saved: Agenda): { title: string; description: string } | null {
+  const pending = saved.deliveryPolicyChange?.pendingConfirmations ?? 0;
+  if (pending <= 0) return null;
+  return {
+    title: "Política de e-mail alterada",
+    description: `${pending} ${pending === 1 ? "pedido pendente continua valendo" : "pedidos pendentes continuam valendo"}; a mudança vale para os novos agendamentos.`,
+  };
 }
 
 // ─── Agendados do dia ───────────────────────────────────────────────────────

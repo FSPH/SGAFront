@@ -1,16 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Service, Unit } from "@/services/adminService";
 import { useAlert } from "@/hooks/useAlert";
 import { captacaoService } from "@/services/captacaoService";
-import { CONFIGURABLE_DONOR_FIELDS, globalConsentIssues, hasText, type Agenda, type AgendaStatus } from "@/shared/captacao";
+import { hasText, type Agenda, type AgendaStatus } from "@/shared/captacao";
 import { AgendaRulesEditor } from "../AgendaRulesEditor";
 import { BlockedDatesEditor } from "../BlockedDatesEditor";
 import { QuestionnaireEditor } from "../QuestionnaireEditor";
 import {
-  FIELD_ORDER, agePolicyOf, apiFields, consentErrorMessage, errorMessage, fieldId, pickStepErrors, stepOfField, toForm, toPayload, validateAgendaForm, type FormState,
+  errorMessage, pickStepErrors, policyChangeNotice, splitServerError, stepOfField, toPayload, validateAgendaForm, type FormState,
 } from "../captacaoLogic";
+import { focusFirstError, useAgendaForm } from "../useAgendaForm";
 import { useGlobalConsent } from "../useGlobalConsent";
 import { AudienceStep, CapacityStep, GeneralStep } from "./FormSteps";
 import { ReviewStep } from "./ReviewStep";
@@ -55,11 +56,9 @@ const primaryBtn = "bg-gradient-to-r from-emerald-600 to-teal-700 text-white fon
  */
 export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, initialAgenda, defaultUnitId, onDone, onCancel }) => {
   const [agenda, setAgenda] = useState<Agenda | null>(initialAgenda);
-  const [form, setForm] = useState<FormState>(() => toForm(initialAgenda, defaultUnitId));
   const [slugTouched, setSlugTouched] = useState(!!initialAgenda);
   const [step, setStep] = useState(0);
   const [maxReached, setMaxReached] = useState(initialAgenda ? LAST : 0);
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   /** Muda a cada gravação, para a pré-visualização recarregar. */
@@ -67,6 +66,8 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
   const [dirty, setDirty] = useState<Record<EditorKey, boolean>>({ rules: false, blocks: false, questionnaire: false });
   const { confirm, showAlert, alertModal } = useAlert();
   const globalConsent = useGlobalConsent();
+  const { form, setForm, errors, setErrors, patch, activationIssues, consentIssues, consentBlocksActivation } =
+    useAgendaForm(initialAgenda, agenda?.publishedQuestionnaireId ?? null, globalConsent, defaultUnitId);
   // Callbacks estáveis: os editores desfazem o "sujo" ao desmontar quando a identidade muda.
   const onRulesDirty = useCallback((d: boolean) => setDirty((cur) => (cur.rules === d ? cur : { ...cur, rules: d })), []);
   const onBlocksDirty = useCallback((d: boolean) => setDirty((cur) => (cur.blocks === d ? cur : { ...cur, blocks: d })), []);
@@ -93,37 +94,14 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
     );
   };
 
-  const patch = useCallback((changes: Partial<FormState>) => {
-    setForm((f) => ({ ...f, ...changes }));
-    setErrors((prev) => {
-      const next = { ...prev };
-      for (const k of Object.keys(changes)) {
-        delete next[k];
-        if (k === "donorEmailMode") delete next["requiredFields.cpf"];
-        if (k === "requiredFields") for (const f of CONFIGURABLE_DONOR_FIELDS) delete next[`requiredFields.${f}`];
-      }
-      return next;
-    });
-  }, []);
-
   /** Situação usada nas gravações intermediárias: a da agenda (nunca ativa sem passar pela revisão). */
   const interimStatus: AgendaStatus = agenda?.status ?? "DRAFT";
-  const publishedId = agenda?.publishedQuestionnaireId ?? null;
-
-  const activationIssues = useMemo(() => Object.values(validateAgendaForm({ ...form, status: "ACTIVE" })), [form]);
-  /** Consentimento GLOBAL insuficiente para ativar (só administrador consegue ler o global; os demais veem a recusa do back). */
-  const consentIssues = useMemo(
-    () => (globalConsent.consent ? globalConsentIssues(globalConsent.consent, { publishedQuestionnaireId: publishedId, ...agePolicyOf(form) }) : []),
-    [globalConsent.consent, publishedId, form],
-  );
-  const consentBlocksActivation = consentIssues.length > 0 || globalConsent.loading;
 
   const goTo = (target: number, errs: Record<string, string> = {}) => {
     setStep(target);
     setMaxReached((m) => Math.max(m, target));
     setErrors(errs);
-    const first = FIELD_ORDER.find((k) => errs[k]);
-    if (first) setTimeout(() => document.getElementById(fieldId(first))?.focus(), 0);
+    focusFirstError(errs);
   };
 
   const mergeAgenda = (saved: Agenda) => {
@@ -133,15 +111,12 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
 
   /** Erros do servidor: campos conhecidos levam à etapa do primeiro; o resto vai ao resumo. */
   const handleServerError = (err: unknown) => {
-    const consentMessage = consentErrorMessage(err);
+    const { consentMessage, known, unknown } = splitServerError(err);
     if (consentMessage) {
       setGeneralError(consentMessage);
       void globalConsent.reload();
       return;
     }
-    const fields = apiFields(err);
-    const known = Object.fromEntries(Object.entries(fields).filter(([k]) => stepOfField(k) !== undefined));
-    const unknown = Object.entries(fields).filter(([k]) => stepOfField(k) === undefined).map(([, v]) => v);
     const steps = Object.keys(known).map((k) => stepOfField(k) as number);
     if (steps.length) goTo(Math.min(...steps), known);
     setGeneralError(unknown.length ? unknown.join(" ") : steps.length ? "Revise os campos destacados." : errorMessage(err));
@@ -149,13 +124,9 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
 
   /** Aviso pós-salvar: pedidos pendentes seguem valendo pela política antiga; a nova vale só para os novos. */
   const warnPolicyChange = (saved: Agenda, then?: () => void) => {
-    const pending = saved.deliveryPolicyChange?.pendingConfirmations ?? 0;
-    if (pending <= 0) return false;
-    showAlert({
-      title: "Política de e-mail alterada",
-      description: `${pending} ${pending === 1 ? "pedido pendente continua valendo" : "pedidos pendentes continuam valendo"}; a mudança vale para os novos agendamentos.`,
-      type: "warning", confirmLabel: "Entendido", onConfirm: then,
-    });
+    const notice = policyChangeNotice(saved);
+    if (!notice) return false;
+    showAlert({ ...notice, type: "warning", confirmLabel: "Entendido", onConfirm: then });
     return true;
   };
 

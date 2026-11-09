@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import {
-  ArrowRight, CalendarCheck, CheckCircle2, Clock, FileQuestion, Pencil, Plus, Search, Settings2, Trash2,
+  CalendarCheck, CheckCircle2, Clock, FileQuestion, Plus, Search, Settings2, Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AsyncBlock } from "@/components/analytics/AsyncBlock";
@@ -19,7 +19,7 @@ interface AgendaListProps {
   services: Service[];
 }
 
-/** "Criar agendamento": agendas de agendamento de doadores; criar/retomar (wizard), configurar e excluir. */
+/** "Criar agendamento": agendas de agendamento de doadores; criar (wizard), configurar (tudo numa tela) e excluir. */
 export const AgendaList: React.FC<AgendaListProps> = ({ units, services }) => {
   const [agendas, setAgendas] = useState<Agenda[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,7 +56,6 @@ export const AgendaList: React.FC<AgendaListProps> = ({ units, services }) => {
   const hasFilters = !!(unitFilter || serviceFilter || statusFilter);
 
   const openCreate = () => navigate("/captacao/agendas/nova");
-  const openEdit = (a: Agenda) => navigate(`/captacao/agendas/${a.id}/editar`);
 
   const remove = (a: Agenda) =>
     confirm("Excluir agenda?", `A agenda "${a.name}" e sua configuração serão removidas. Agendas com agendamentos não podem ser excluídas; inative-as.`, async () => {
@@ -160,17 +159,8 @@ export const AgendaList: React.FC<AgendaListProps> = ({ units, services }) => {
                   </p>
                 </div>
                 <div className="flex items-center justify-end gap-1.5 pt-3 border-t border-slate-100/80 flex-wrap">
-                  {a.status === "DRAFT" && (
-                    <Button type="button" size="sm" variant="outline" className="border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
-                      onClick={() => openEdit(a)} aria-label={`Continuar configuração da agenda ${a.name}`}>
-                      <ArrowRight aria-hidden="true" /> Continuar configuração
-                    </Button>
-                  )}
                   <Button type="button" size="sm" onClick={() => navigate(`/captacao/agendas/${a.id}/configurar`)} aria-label={`Configurar agenda ${a.name}`}>
                     <Settings2 aria-hidden="true" /> Configurar
-                  </Button>
-                  <Button type="button" variant="outline" size="icon-sm" onClick={() => openEdit(a)} aria-label={`Editar agenda ${a.name}`} title="Editar">
-                    <Pencil aria-hidden="true" />
                   </Button>
                   <Button type="button" variant="outline" size="icon-sm" className="hover:text-red-700" onClick={() => remove(a)} aria-label={`Excluir agenda ${a.name}`} title="Excluir">
                     <Trash2 aria-hidden="true" />
