@@ -76,10 +76,14 @@ export function ageOn(birthDate: string, onDate: string): number | null {
   return age;
 }
 
-/** Texto de disponibilidade: nunca o número exato quando restam poucas vagas. */
-export function remainingLabel(remaining: number): string | null {
-  return remaining > 0 && remaining <= LAST_SLOTS_THRESHOLD ? "Últimas vagas" : null;
+/** Texto de disponibilidade do horário: "2 de 5 vagas" (restantes de total do bloco). */
+export function slotAvailabilityLabel(remaining: number, capacity: number): string {
+  const total = Math.max(capacity, remaining);
+  return `${remaining} de ${total} ${total === 1 ? "vaga" : "vagas"}`;
 }
+
+/** Poucas vagas: o horário ganha destaque (cor) na escolha. */
+export const isLowAvailability = (remaining: number): boolean => remaining > 0 && remaining <= LAST_SLOTS_THRESHOLD;
 
 export function formatRetry(seconds: number | undefined): string {
   if (!seconds || seconds <= 0) return "alguns instantes";

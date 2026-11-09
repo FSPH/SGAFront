@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { ApiError } from "@/lib/apiClient";
 import {
-  addDays, ageOn, buildBookingInput, dayWindow, describeBookingError, emptyForm, hasNextWindow, needsGuardian, remainingLabel,
+  addDays, ageOn, buildBookingInput, dayWindow, describeBookingError, emptyForm, hasNextWindow, needsGuardian, slotAvailabilityLabel, isLowAvailability,
   todayInTz, validateForm, type FormState,
 } from "./agendarLogic";
 import { makePublicAgenda } from "./testFixtures";
@@ -33,12 +33,16 @@ describe("datas", () => {
     expect(ageOn("lixo", "2026-11-20")).toBeNull();
   });
 
-  it("poucas vagas viram 'Últimas vagas' (nunca o número)", () => {
-    expect(remainingLabel(1)).toBe("Últimas vagas");
-    expect(remainingLabel(3)).toBe("Últimas vagas");
-    expect(remainingLabel(4)).toBeNull();
-    expect(remainingLabel(0)).toBeNull();
+  it("mostra 'restantes de total' com singular/plural e destaca poucas vagas", () => {
+    expect(slotAvailabilityLabel(2, 5)).toBe("2 de 5 vagas");
+    expect(slotAvailabilityLabel(1, 1)).toBe("1 de 1 vaga");
+    expect(slotAvailabilityLabel(4, 3)).toBe("4 de 4 vagas");
+    expect(isLowAvailability(1)).toBe(true);
+    expect(isLowAvailability(3)).toBe(true);
+    expect(isLowAvailability(4)).toBe(false);
+    expect(isLowAvailability(0)).toBe(false);
   });
+
 });
 
 describe("validateForm: formulário por política da agenda", () => {

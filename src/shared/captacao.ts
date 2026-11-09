@@ -360,6 +360,30 @@ export const AdminDayAppointmentPageSchema = z.object({
 });
 export type AdminDayAppointmentPage = z.infer<typeof AdminDayAppointmentPageSchema>;
 
+/** Resumo do calendário mensal (GET /agendamentos/calendario/resumo): totais por dia e situação; dias vazios são omitidos. */
+const StatusCount = z.number().optional();
+export const CalendarDaySummarySchema = z.object({
+  date: z.string(),
+  total: z.number(),
+  counts: z.object({
+    AGENDADO: StatusCount, COMPARECEU: StatusCount, FALTOU: StatusCount,
+    CANCELADO: StatusCount, PENDENTE_CONFIRMACAO: StatusCount, EXPIRADO: StatusCount,
+  }),
+});
+export type CalendarDaySummary = z.infer<typeof CalendarDaySummarySchema>;
+
+export const CalendarSummarySchema = z.object({ from: z.string(), to: z.string(), days: z.array(CalendarDaySummarySchema) });
+export type CalendarSummary = z.infer<typeof CalendarSummarySchema>;
+
+/** Itens do calendário semanal/diário (GET /agendamentos/calendario/itens); `truncated` = havia mais do que o limite. */
+export const CalendarItemsSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  items: z.array(AdminDayAppointmentItemSchema),
+  truncated: z.boolean(),
+});
+export type CalendarItems = z.infer<typeof CalendarItemsSchema>;
+
 export const AppointmentEmailSchema = z.object({
   id: z.number(),
   kind: z.string(),
@@ -593,7 +617,7 @@ export const CAPTCHA_TOKEN_MAX = 2048;
 export const MANAGE_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 /** Nome do doador: letras Unicode, espaço, apóstrofo, ponto e hífen (mesma regra do back). */
 export const DONOR_NAME_RE = /^[\p{L}\p{M}' .\-’]+$/u;
-/** Vagas restantes a partir das quais a página só diz "últimas vagas" (não expõe a capacidade). */
+/** Vagas restantes até as quais o horário é destacado ("poucas vagas") na escolha do doador. */
 export const LAST_SLOTS_THRESHOLD = 3;
 
 export const PublicIdNameSchema = z.object({ id: z.number(), name: z.string() });
@@ -655,7 +679,7 @@ export const PublicAgendaSchema = z.object({
 });
 export type PublicAgenda = z.infer<typeof PublicAgendaSchema>;
 
-export const PublicSlotSchema = z.object({ start: z.string(), end: z.string(), time: z.string(), remaining: z.number() });
+export const PublicSlotSchema = z.object({ start: z.string(), end: z.string(), time: z.string(), remaining: z.number(), capacity: z.number().int().min(1) });
 export type PublicSlot = z.infer<typeof PublicSlotSchema>;
 export const PublicAvailabilitySchema = z.object({
   timezone: z.string(),

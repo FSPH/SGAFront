@@ -30,9 +30,9 @@ const availability = {
     {
       date: "2026-11-12",
       slots: [
-        { start: "2026-11-12T12:00:00.000Z", end: "2026-11-12T12:30:00.000Z", time: "09:00", remaining: 2 },
-        { start: "2026-11-12T12:30:00.000Z", end: "2026-11-12T13:00:00.000Z", time: "09:30", remaining: 9 },
-        { start: "2026-11-12T13:00:00.000Z", end: "2026-11-12T13:30:00.000Z", time: "10:00", remaining: 0 },
+        { start: "2026-11-12T12:00:00.000Z", end: "2026-11-12T12:30:00.000Z", time: "09:00", remaining: 2, capacity: 5 },
+        { start: "2026-11-12T12:30:00.000Z", end: "2026-11-12T13:00:00.000Z", time: "09:30", remaining: 9, capacity: 10 },
+        { start: "2026-11-12T13:00:00.000Z", end: "2026-11-12T13:30:00.000Z", time: "10:00", remaining: 0, capacity: 10 },
       ],
     },
   ],
@@ -61,17 +61,16 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.useRealTimers(); });
 
 describe("AgendarFluxo: data e horário", () => {
-  it("só dias com vaga são clicáveis; poucas vagas viram 'Últimas vagas' e esgotados somem", async () => {
+  it("só dias com vaga são clicáveis; cada horário mostra 'N de M vagas' e esgotados somem", async () => {
     renderFlow();
     expect(await screen.findByRole("button", { name: /12 de novembro/ })).toBeEnabled();
     expect(screen.getByRole("button", { name: /11 de novembro.*sem horários/ })).toBeDisabled();
     expect(svc.getAvailability).toHaveBeenCalledWith("doacao-centro", "2026-11-10", "2026-12-10");
     fireEvent.click(screen.getByRole("button", { name: /12 de novembro/ }));
-    expect(await screen.findByRole("button", { name: "09:00, últimas vagas" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "09:30" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "09:00, 2 de 5 vagas" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "09:30, 9 de 10 vagas" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /10:00/ })).not.toBeInTheDocument();
-    // nunca o número exato de vagas restantes
-    expect(screen.queryByText(/\b(2|9) vagas?\b/)).not.toBeInTheDocument();
+    expect(screen.getByText("2 de 5 vagas")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Continuar/ })).toBeDisabled();
   });
 

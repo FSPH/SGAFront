@@ -1,6 +1,7 @@
 import { apiClient } from "@/lib/apiClient";
 import {
   AgendaSchema, AgendaPreviewSchema, QuestionnaireStateSchema, QuestionarioSchema, AppointmentPageSchema, AppointmentDetailSchema, AdminDayAppointmentPageSchema,
+  CalendarSummarySchema, CalendarItemsSchema, type CalendarSummary, type CalendarItems,
   type Agenda, type AgendaInput, type AgendaPreview, type AgendaRegraInput, type BloqueioInput, type QuestionnaireState,
   type Questionario, type QuestionarioInput, type AppointmentPage, type AdminDayAppointmentPage, type AppointmentDetail, type AppointmentStatus,
   type AttendanceStatus, type AgendaStatus, type PersonSearchInput, type PersonSearchResult, type SameIpCancelResult,
@@ -64,6 +65,15 @@ export interface AppointmentFilters {
 }
 
 /** Filtros de "Agendados do dia" (`date` omitido = hoje em America/Sao_Paulo, decidido pelo back). */
+/** Período do calendário (YYYY-MM-DD, no fuso da agenda). */
+export interface CalendarFilters {
+  from: string;
+  to: string;
+  unitId?: number;
+  serviceId?: number;
+  status?: AppointmentStatus;
+}
+
 export interface DayAppointmentFilters {
   date?: string;
   unitId?: number;
@@ -103,6 +113,12 @@ export const captacaoService = {
   /** Igual a `listDayAppointments` com busca por nome/CPF/e-mail em `q`, no CORPO (nunca na URL, que cai em log). */
   searchDayAppointments: (q: string, filters: DayAppointmentFilters = {}): Promise<AdminDayAppointmentPage> =>
     request("/agendamentos/dia/busca", AdminDayAppointmentPageSchema, json("POST", { ...filters, q })),
+  /** Totais por dia e situação (visão mensal; só Gestão; até 42 dias). */
+  getCalendarSummary: (f: Omit<CalendarFilters, "status">): Promise<CalendarSummary> =>
+    request(`/agendamentos/calendario/resumo${query({ ...f })}`, CalendarSummarySchema),
+  /** Agendamentos do período (visão semanal/diária; só Gestão; até 8 dias). */
+  listCalendarItems: (f: CalendarFilters): Promise<CalendarItems> =>
+    request(`/agendamentos/calendario/itens${query({ ...f })}`, CalendarItemsSchema),
   getAppointment: (id: number): Promise<AppointmentDetail> => request(`/agendamentos/${id}`, AppointmentDetailSchema),
   cancelAppointment: (id: number) => request(`/agendamentos/${id}/cancelar`, CancelSchema, json("POST")),
   /** Abuso: cancela os ativos futuros da mesma agenda vindos da mesma rede deste agendamento (inclusive ele). */

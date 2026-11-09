@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("@/services/captacaoService", () => ({
-  captacaoService: { listDayAppointments: vi.fn(), searchDayAppointments: vi.fn(), setAttendance: vi.fn(), getAppointment: vi.fn() },
+  captacaoService: { listDayAppointments: vi.fn(), searchDayAppointments: vi.fn(), setAttendance: vi.fn(), getAppointment: vi.fn(), getCalendarSummary: vi.fn(), listCalendarItems: vi.fn() },
 }));
 
 import { captacaoService } from "@/services/captacaoService";
@@ -12,7 +12,7 @@ import { units } from "./testFixtures";
 import type { AdminDayAppointmentItem } from "@/shared/captacao";
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-03T15:00:00Z") }); });
-afterEach(() => { vi.useRealTimers(); cleanup(); vi.resetAllMocks(); });
+afterEach(() => { vi.useRealTimers(); cleanup(); vi.resetAllMocks(); localStorage.clear(); });
 
 const item = (p: Partial<AdminDayAppointmentItem> = {}): AdminDayAppointmentItem => ({
   id: 1, agendaId: 7, slotStart: "2026-11-03T12:30:00.000Z", slotDate: "2026-11-03", status: "AGENDADO", donorName: "Maria Souza",

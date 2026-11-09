@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
-import { ArrowRight, Building2, CalendarCheck, HeartPulse, Loader2 } from "lucide-react";
+import { Link, useSearchParams } from "react-router";
+import { ArrowLeft, ArrowRight, Building2, CalendarCheck, HeartPulse, Loader2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AsyncBlock } from "@/components/analytics/AsyncBlock";
 import { captacaoPublicService } from "@/services/captacaoPublicService";
@@ -10,12 +10,22 @@ import { cardCls, inputCls, labelCls, primaryBtn, secondaryBtn } from "./styles"
 
 const PAGE_SIZE = 12;
 
-/** Lista pública de agendas com filtros por serviço/unidade, "carregar mais" por cursor e todos os estados. */
+/**
+ * Página pública em dois passos: 1) escolher o serviço; 2) ver as agendas daquele serviço (`?servico=<id>`, então o
+ * "voltar" do navegador funciona). Filtro de unidade no passo 2.
+ */
 export const AgendarLista: React.FC = () => {
+  const [searchParams] = useSearchParams();
   const [filters, setFilters] = useState<PublicFilters | null>(null);
   const [filtersError, setFiltersError] = useState(false);
-  const [serviceId, setServiceId] = useState("");
   const [unitId, setUnitId] = useState("");
+
+  const rawService = searchParams.get("servico") ?? "";
+  // Parâmetro que não é um serviço conhecido (link velho/forjado) volta para a escolha de serviços.
+  const knownService = filters?.services.find((s) => String(s.id) === rawService) ?? null;
+  const serviceId = knownService ? rawService : "";
+  const selectedService = filters?.services.find((s) => String(s.id) === serviceId) ?? null;
+  const choosingService = !filtersError && filters != null && !serviceId;
 
   const [agendas, setAgendas] = useState<PublicAgendaListItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -40,7 +50,10 @@ export const AgendarLista: React.FC = () => {
     limit: PAGE_SIZE,
   }), [serviceId, unitId]);
 
+  const ready = filtersError || (filters != null && Boolean(serviceId));
+
   const load = useCallback(async () => {
+    if (!ready) return;
     const id = ++requestId.current;
     setLoading(true);
     setError(null);
@@ -56,7 +69,7 @@ export const AgendarLista: React.FC = () => {
     } finally {
       if (id === requestId.current) setLoading(false);
     }
-  }, [params]);
+  }, [params, ready]);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, [load]);
@@ -78,32 +91,69 @@ export const AgendarLista: React.FC = () => {
     }
   };
 
-  const hasFilters = Boolean(serviceId || unitId);
-  const clearFilters = () => { setServiceId(""); setUnitId(""); };
-  const showFilters = !filtersError && filters && (filters.services.length > 1 || filters.units.length > 1 || hasFilters);
-
+  const hasFilters = Boolean(unitId);
+  const clearFilters = () => setUnitId("");
+  const showFilters = !filtersError && filters != null && (filters.units.length > 1 || hasFilters);
+  
   return (
     <div className="space-y-5">
-      {showFilters && (
-        <div role="search" aria-label="Filtrar agendas" className={`${cardCls} p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end`}>
-          <div>
-            <label htmlFor="agendar-f-service" className={labelCls}>Serviço</label>
-            <select id="agendar-f-service" className={inputCls} value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
-              <option value="">Todos os serviços</option>
-              {filters.services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="agendar-f-unit" className={labelCls}>Unidade</label>
-            <select id="agendar-f-unit" className={inputCls} value={unitId} onChange={(e) => setUnitId(e.target.value)}>
-              <option value="">Todas as unidades</option>
-              {filters.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </select>
-          </div>
-          {hasFilters && <button type="button" className={secondaryBtn} onClick={clearFilters}>Limpar filtros</button>}
-        </div>
+      {choosingService && (
+        <section aria-labelledby="agendar-servicos">
+          <h2 id="agendar-servicos" className="text-lg font-black text-slate-800 mb-3">Escolha o serviço</h2>
+          {filters.services.length === 0 ? (
+            <div className="rounded-2xl border-2 border-dashed border-emerald-200/70 bg-white/60 p-10 text-center">
+              <div className="w-16 h-16 mx-auto rounded-full bg-emerald-100 flex items-center justify-center mb-3">
+                <CalendarCheck className="w-8 h-8 text-emerald-700" aria-hidden="true" />
+              </div>
+              <h3 className="text-lg font-black text-slate-800">Nenhuma agenda aberta no momento</h3>
+              <p className="text-slate-600 text-sm mt-1">Novos horários são publicados com frequência. Volte em breve.</p>
+            </div>
+          ) : (
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4" aria-label="Serviços disponíveis">
+              {filters.services.map((sv) => (
+                <li key={sv.id}>
+                  <Link
+                    to={`/agendar?servico=${sv.id}`}
+                    className={`${cardCls} p-5 flex items-center justify-between gap-3 hover:shadow-md hover:border-emerald-300 transition-all min-h-[44px]`}
+                    aria-label={`Ver agendas de ${sv.name}`}
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <span className="w-11 h-11 shrink-0 rounded-full bg-sky-50 border border-sky-100 flex items-center justify-center">
+                        <HeartPulse className="w-5 h-5 text-sky-700" aria-hidden="true" />
+                      </span>
+                      <span className="font-black text-slate-800 break-words">{sv.name}</span>
+                    </span>
+                    <ArrowRight className="w-5 h-5 shrink-0 text-emerald-700" aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
 
+      {!choosingService && (
+        <>
+          {selectedService && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-black text-slate-800 break-words">{selectedService.name}</h2>
+              <Link to="/agendar" className={secondaryBtn}>
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Todos os serviços
+              </Link>
+            </div>
+          )}
+          {showFilters && (
+            <div role="search" aria-label="Filtrar agendas" className={`${cardCls} p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end`}>
+              <div>
+                <label htmlFor="agendar-f-unit" className={labelCls}>Unidade</label>
+                <select id="agendar-f-unit" className={inputCls} value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+                  <option value="">Todas as unidades</option>
+                  {filters.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select>
+              </div>
+              {hasFilters && <button type="button" className={secondaryBtn} onClick={clearFilters}>Limpar filtros</button>}
+            </div>
+          )}
       <p className="sr-only" role="status" aria-live="polite">
         {!loading && !error ? `${agendas.length} ${agendas.length === 1 ? "agenda encontrada" : "agendas encontradas"}` : ""}
       </p>
@@ -117,7 +167,7 @@ export const AgendarLista: React.FC = () => {
         {agendas.length === 0 ? (
           hasFilters ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white/60 p-8 text-center text-sm text-slate-700 space-y-3">
-              <p>Nenhuma agenda para os filtros selecionados.</p>
+              <p>Nenhuma agenda para a unidade selecionada.</p>
               <button type="button" className={secondaryBtn} onClick={clearFilters}>Limpar filtros</button>
             </div>
           ) : (
@@ -168,6 +218,8 @@ export const AgendarLista: React.FC = () => {
         </div>
       )}
       {loadingMore && <Skeleton className="h-24 w-full" aria-hidden="true" />}
+        </>
+      )}
     </div>
   );
 };

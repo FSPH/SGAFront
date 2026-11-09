@@ -28,7 +28,7 @@ interface AppointmentsPanelProps {
 const PAGE_SIZE = 20;
 
 /** Cores com texto -800 sobre fundo -50 (AA em 11px bold); EXPIRADO usa borda tracejada para não depender só da cor. */
-const STATUS_STYLE: Record<AppointmentStatus, string> = {
+export const STATUS_STYLE: Record<AppointmentStatus, string> = {
   PENDENTE_CONFIRMACAO: "bg-violet-50 text-violet-800 border-violet-200",
   AGENDADO: "bg-blue-50 text-blue-800 border-blue-200",
   CANCELADO: "bg-slate-100 text-slate-700 border-slate-200",

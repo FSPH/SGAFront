@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { ChevronLeft, ChevronRight, Clock } from "lucide-react";
 import type { PublicAvailability, PublicSlot } from "@/shared/captacao";
-import { addDays, dayParts, remainingLabel } from "./agendarLogic";
+import { addDays, dayParts, isLowAvailability, slotAvailabilityLabel } from "./agendarLogic";
 import { cardCls, focusRing, secondaryBtn } from "./styles";
 
 interface SlotPickerProps {
@@ -123,13 +123,14 @@ export const SlotPicker: React.FC<SlotPickerProps> = ({
             <div role="group" aria-label="Horários disponíveis" className="grid grid-cols-3 sm:grid-cols-4 gap-2">
               {slots.map((s) => {
                 const selected = selectedSlot?.start === s.start;
-                const last = remainingLabel(s.remaining);
+                const availability = slotAvailabilityLabel(s.remaining, s.capacity);
+                const low = isLowAvailability(s.remaining);
                 return (
                   <button
                     key={s.start}
                     type="button"
                     aria-pressed={selected}
-                    aria-label={last ? `${s.time}, ${last.toLowerCase()}` : s.time}
+                    aria-label={`${s.time}, ${availability}`}
                     onClick={() => onSelectSlot(s)}
                     className={`flex flex-col items-center justify-center min-h-[52px] rounded-xl border px-2 transition-all ${focusRing} ${
                       selected
@@ -138,9 +139,7 @@ export const SlotPicker: React.FC<SlotPickerProps> = ({
                     }`}
                   >
                     <span className="text-base font-black" aria-hidden="true">{s.time}</span>
-                    {last && (
-                      <span aria-hidden="true" className={`text-[10px] font-bold ${selected ? "text-emerald-50" : "text-amber-800"}`}>{last}</span>
-                    )}
+                    <span aria-hidden="true" className={`text-[10px] font-bold ${selected ? "text-emerald-50" : low ? "text-amber-800" : "text-slate-600"}`}>{availability}</span>
                   </button>
                 );
               })}
