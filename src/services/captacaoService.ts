@@ -7,6 +7,10 @@ import {
   type AttendanceStatus, type AgendaStatus, type PersonSearchInput, type PersonSearchResult, type SameIpCancelResult,
   PersonSearchResultSchema, SameIpCancelSchema, ConsentConfigSchema, type ConsentConfig, type ConsentConfigInput,
 } from "@/shared/captacao";
+import {
+  CampaignDetailSchema, CampaignGeneratedAgendaSchema, CampaignListResponseSchema,
+  type CampaignDetail, type CampaignGeneratedAgenda, type CampaignInput, type CampaignListFilters, type CampaignListResponse, type CampaignStatus, type CampaignUpdate,
+} from "@/shared/captacaoCampanha";
 import { z } from "zod";
 
 /** Admin da Captação (`/api/admin/captacao`, só administradores). */
@@ -83,6 +87,9 @@ export interface DayAppointmentFilters {
   limit?: number;
 }
 
+/** Corpo de POST /campanhas/:id/agenda: o de POST /agendas (sempre DRAFT) + janelas e bloqueios opcionais. */
+export type CampaignAgendaInput = AgendaInput & { regras?: AgendaRegraInput[]; bloqueios?: BloqueioInput[] };
+
 export const captacaoService = {
   listAgendas: (filters: { unitId?: number; status?: AgendaStatus } = {}): Promise<Agenda[]> =>
     request(`/agendas${query({ unitId: filters.unitId, status: filters.status })}`, z.array(AgendaSchema)),
@@ -137,4 +144,21 @@ export const captacaoService = {
   /** Substitui os três textos; `ifVersion` = versão vista (409 CONSENT_CONFIG_CONFLICT se divergir). A versão nova é do servidor. */
   updateConsentConfig: (input: ConsentConfigInput): Promise<ConsentConfig> =>
     request("/consent-config", ConsentConfigSchema, json("PUT", input)),
+
+  /** Campanhas (só Gestão). Lista paginada com indicadores agregados por item. */
+  listCampanhas: (filters: CampaignListFilters = {}): Promise<CampaignListResponse> =>
+    request(`/campanhas${query({ ...filters })}`, CampaignListResponseSchema),
+  getCampanha: (id: number): Promise<CampaignDetail> => request(`/campanhas/${id}`, CampaignDetailSchema),
+  /** Nasce sempre em rascunho. */
+  createCampanha: (data: CampaignInput): Promise<CampaignDetail> => request("/campanhas", CampaignDetailSchema, json("POST", data)),
+  /** Parcial: campo ausente = não muda; `null` limpa os opcionais. `status` não passa por aqui. */
+  updateCampanha: (id: number, data: CampaignUpdate): Promise<CampaignDetail> =>
+    request(`/campanhas/${id}`, CampaignDetailSchema, json("PUT", data)),
+  /** 409 HAS_AGENDAS se houver agenda vinculada. */
+  deleteCampanha: (id: number) => request(`/campanhas/${id}`, SuccessSchema, json("DELETE")),
+  setCampanhaStatus: (id: number, status: CampaignStatus): Promise<CampaignDetail> =>
+    request(`/campanhas/${id}/status`, CampaignDetailSchema, json("PATCH", { status })),
+  /** Cria a agenda (sempre DRAFT, unidade/serviço da campanha) já vinculada à campanha. */
+  createCampanhaAgenda: (id: number, data: CampaignAgendaInput): Promise<CampaignGeneratedAgenda> =>
+    request(`/campanhas/${id}/agenda`, CampaignGeneratedAgendaSchema, json("POST", data)),
 };

@@ -242,6 +242,8 @@ export const AgendaSchema = z.object({
     pendingConfirmations: z.number(),
   }).optional(),
   publishedQuestionnaireId: z.number().nullable(),
+  /** Campanha de origem (null/ausente = agenda avulsa). Opcional: tolera um back anterior às campanhas. */
+  campanhaId: z.number().nullable().optional(),
   createdAt: dateish.optional(),
   updatedAt: dateish.optional(),
   regras: z.array(AgendaRegraSchema).optional(),
@@ -726,6 +728,8 @@ export const PublicAgendaSchema = z.object({
   requiresHealthConsent: z.boolean(),
   healthConsentText: z.string().nullable(),
   questionario: z.object({ version: z.number(), title: z.string().nullable(), perguntas: z.array(PublicQuestionSchema) }).nullable(),
+  /** Campanha de origem (whitelist: só nome, texto público e período). Default null tolera um back anterior. */
+  campaign: z.object({ name: z.string(), publicText: z.string().nullable(), startsOn: z.string(), endsOn: z.string() }).nullable().default(null),
 });
 export type PublicAgenda = z.infer<typeof PublicAgendaSchema>;
 

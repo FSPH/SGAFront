@@ -60,6 +60,30 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.useRealTimers(); });
 
+describe("AgendarFluxo: campanha da agenda", () => {
+  it("mostra nome, período e texto público da campanha quando a agenda pertence a uma", async () => {
+    svc.getAgenda.mockResolvedValue(makePublicAgenda({
+      campaign: { name: "Mutirão de Verão", publicText: "Venha doar sangue!", startsOn: "2026-11-01", endsOn: "2026-11-30" },
+    }));
+    renderFlow();
+    const block = await screen.findByRole("region", { name: "Campanha" });
+    expect(block).toHaveTextContent("Mutirão de Verão");
+    expect(block).toHaveTextContent("Campanha de 01/11/2026 a 30/11/2026");
+    expect(block).toHaveTextContent("Venha doar sangue!");
+  });
+
+  it("campanha sem texto público mostra só nome e período; agenda avulsa não mostra bloco", async () => {
+    svc.getAgenda.mockResolvedValue(makePublicAgenda({ campaign: { name: "Coleta Norte", publicText: null, startsOn: "2026-11-01", endsOn: "2026-11-30" } }));
+    renderFlow();
+    expect(await screen.findByRole("region", { name: "Campanha" })).toHaveTextContent("Coleta Norte");
+    cleanup();
+    svc.getAgenda.mockResolvedValue(makePublicAgenda());
+    renderFlow();
+    await screen.findByRole("button", { name: /12 de novembro/ });
+    expect(screen.queryByRole("region", { name: "Campanha" })).not.toBeInTheDocument();
+  });
+});
+
 describe("AgendarFluxo: data e horário", () => {
   it("só dias com vaga são clicáveis; cada horário mostra 'N de M vagas' e esgotados somem", async () => {
     renderFlow();

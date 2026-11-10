@@ -9,7 +9,7 @@ import { errorMessage, groupRegras, policyChangeNotice, splitServerError, toForm
 import { focusFirstError, useAgendaForm } from "./useAgendaForm";
 import { useDirtyReport } from "./useDirtyReport";
 import type { GlobalConsentState } from "./useGlobalConsent";
-import { AudienceStep, CapacityStep, GeneralStep } from "./wizard/FormSteps";
+import { AudienceStep, CapacityStep, GeneralStep, type LockableAgendaField } from "./wizard/FormSteps";
 import { StatusSection } from "./wizard/StatusSection";
 
 interface AgendaDataFormProps {
@@ -24,6 +24,10 @@ interface AgendaDataFormProps {
 }
 
 const primaryBtn = "bg-gradient-to-r from-emerald-600 to-teal-700 text-white font-black min-h-[44px] rounded-xl hover:opacity-95";
+/** Agenda vinculada a campanha: unidade, serviço e fuso são os da campanha (o back recusa trocá-los: CAMPAIGN_LOCKED_FIELDS). */
+const CAMPAIGN_LOCKED: readonly LockableAgendaField[] = ["unitId", "serviceId", "timezone"];
+const CAMPAIGN_LOCKED_NOTE =
+  "Esta agenda pertence a uma campanha: unidade, serviço e fuso horário são os da campanha e não podem ser trocados aqui. O período e a janela de inscrição da campanha também limitam as vagas oferecidas.";
 const card = "bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-4 sm:p-6";
 
 /**
@@ -98,7 +102,8 @@ export const AgendaDataForm: React.FC<AgendaDataFormProps> = ({ agenda, units, s
 
       <div className={`${card} space-y-6`}>
         <GeneralStep form={form} errors={errors} patch={patch} units={units} services={services}
-          slugTouched={slugTouched} onSlugTouched={() => setSlugTouched(true)} />
+          slugTouched={slugTouched} onSlugTouched={() => setSlugTouched(true)}
+          lockedFields={agenda.campanhaId != null ? CAMPAIGN_LOCKED : undefined} lockedNote={CAMPAIGN_LOCKED_NOTE} />
         <div className="border-t border-slate-100 pt-6"><CapacityStep form={form} errors={errors} patch={patch} /></div>
         <div className="border-t border-slate-100 pt-6"><AudienceStep form={form} errors={errors} patch={patch} /></div>
       </div>

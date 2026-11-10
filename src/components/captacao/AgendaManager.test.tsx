@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
-vi.mock("@/services/captacaoService", () => ({ captacaoService: { getAgenda: vi.fn(), updateAgenda: vi.fn(), getQuestionnaire: vi.fn(), getConsentConfig: vi.fn(), preview: vi.fn() } }));
+vi.mock("@/services/captacaoService", () => ({ captacaoService: { getAgenda: vi.fn(), updateAgenda: vi.fn(), getQuestionnaire: vi.fn(), getConsentConfig: vi.fn(), preview: vi.fn(), getCampanha: vi.fn() } }));
 
 import { captacaoService } from "@/services/captacaoService";
 import { ApiError } from "@/lib/apiClient";
@@ -303,5 +303,52 @@ describe("AgendaManager", () => {
       window.dispatchEvent(dirty);
       expect(dirty.defaultPrevented).toBe(true);
     });
+  });
+});
+
+describe("AgendaManager: vínculo com a campanha", () => {
+  it("agenda de campanha mostra o selo com o NOME da campanha e link para ela", async () => {
+    load(makeAgenda({ campanhaId: 3 }));
+    vi.mocked(captacaoService.getCampanha).mockResolvedValue({ name: "Mutirão de Verão" } as never);
+    render(<AgendaManager {...props} onBack={vi.fn()} />);
+    const link = await screen.findByRole("link", { name: /Campanha Mutirão de Verão da agenda Doação Centro/ });
+    expect(link).toHaveAttribute("href", "#/captacao/campanhas/3");
+    expect(link).toHaveTextContent("Campanha: Mutirão de Verão");
+    expect(captacaoService.getCampanha).toHaveBeenCalledWith(3);
+  });
+
+  it("se o nome não carregar, mostra o selo genérico (o link continua funcionando)", async () => {
+    load(makeAgenda({ campanhaId: 3 }));
+    vi.mocked(captacaoService.getCampanha).mockRejectedValue(new Error("offline"));
+    render(<AgendaManager {...props} onBack={vi.fn()} />);
+    const link = await screen.findByRole("link", { name: /Campanha vinculada/ });
+    expect(link).toHaveTextContent("De campanha");
+  });
+
+  it("agenda de campanha trava unidade, serviço e fuso na aba Dados, com a explicação", async () => {
+    load(makeAgenda({ campanhaId: 3 }));
+    vi.mocked(captacaoService.getCampanha).mockResolvedValue({ name: "Mutirão de Verão" } as never);
+    render(<AgendaManager {...props} onBack={vi.fn()} />);
+    await screen.findByRole("tab", { name: /Dados/ });
+    expect(screen.getByRole("combobox", { name: "Unidade *" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "Serviço da unidade *" })).toBeDisabled();
+    expect(screen.getByLabelText("Fuso horário *")).toBeDisabled();
+    expect(screen.getByText(/pertence a uma campanha/)).toBeInTheDocument();
+  });
+
+  it("agenda avulsa mantém unidade, serviço e fuso editáveis", async () => {
+    load();
+    render(<AgendaManager {...props} onBack={vi.fn()} />);
+    await screen.findByRole("tab", { name: /Dados/ });
+    expect(screen.getByRole("combobox", { name: "Unidade *" })).toBeEnabled();
+    expect(screen.getByLabelText("Fuso horário *")).toBeEnabled();
+  });
+
+  it("agenda avulsa não consulta nem mostra campanha", async () => {
+    load();
+    render(<AgendaManager {...props} onBack={vi.fn()} />);
+    await screen.findByRole("tab", { name: /Dados/ });
+    expect(screen.queryByRole("link", { name: /Campanha/ })).not.toBeInTheDocument();
+    expect(captacaoService.getCampanha).not.toHaveBeenCalled();
   });
 });

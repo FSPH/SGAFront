@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { Service, Unit } from "@/services/adminService";
 import { useAlert } from "@/hooks/useAlert";
 import { captacaoService } from "@/services/captacaoService";
-import { hasText, type Agenda, type AgendaStatus } from "@/shared/captacao";
+import { hasText, type Agenda, type AgendaInput, type AgendaStatus } from "@/shared/captacao";
 import { AgendaRulesEditor } from "../AgendaRulesEditor";
 import { BlockedDatesEditor } from "../BlockedDatesEditor";
 import { QuestionnaireEditor } from "../QuestionnaireEditor";
@@ -13,7 +13,7 @@ import {
 } from "../captacaoLogic";
 import { focusFirstError, useAgendaForm } from "../useAgendaForm";
 import { useGlobalConsent } from "../useGlobalConsent";
-import { AudienceStep, CapacityStep, GeneralStep } from "./FormSteps";
+import { AudienceStep, CapacityStep, GeneralStep, type LockableAgendaField } from "./FormSteps";
 import { ReviewStep } from "./ReviewStep";
 import { Stepper, type StepperStep } from "./Stepper";
 
@@ -38,6 +38,12 @@ interface AgendaWizardProps {
   /** Agenda existente (rascunho a retomar ou edição); nula = nova agenda. */
   initialAgenda: Agenda | null;
   defaultUnitId?: number;
+  /** Valores iniciais de uma agenda NOVA (ex.: sugestão da campanha de origem); ignorados ao retomar/editar. */
+  prefill?: Partial<FormState>;
+  /** Campos de unidade/serviço que ficam travados (ex.: os da campanha de origem). */
+  lockedFields?: readonly LockableAgendaField[];
+  /** Cria o rascunho na etapa Capacidade (padrão: agenda avulsa). A campanha injeta a criação vinculada a ela. */
+  createAgenda?: (payload: AgendaInput) => Promise<Agenda>;
   /** Concluiu pela etapa de revisão (agenda já gravada com a situação escolhida). */
   onDone: (agenda: Agenda) => void;
   onCancel: () => void;
@@ -54,9 +60,12 @@ const primaryBtn = "bg-gradient-to-r from-emerald-600 to-teal-700 text-white fon
  * bloqueios e questionário exigem `agendaId`). Depois cada etapa grava via captacaoService e a revisão aplica a
  * situação final (só ATIVA se as regras de ativação passam). Serve também para retomar/editar uma agenda.
  */
-export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, initialAgenda, defaultUnitId, onDone, onCancel }) => {
+export const AgendaWizard: React.FC<AgendaWizardProps> = ({
+  units, services, initialAgenda, defaultUnitId, prefill, lockedFields, createAgenda = captacaoService.createAgenda, onDone, onCancel,
+}) => {
   const [agenda, setAgenda] = useState<Agenda | null>(initialAgenda);
-  const [slugTouched, setSlugTouched] = useState(!!initialAgenda);
+  // Slug sugerido (ex.: pela campanha) não acompanha mais o nome digitado.
+  const [slugTouched, setSlugTouched] = useState(!!initialAgenda || !!prefill?.slug);
   const [step, setStep] = useState(0);
   const [maxReached, setMaxReached] = useState(initialAgenda ? LAST : 0);
   const [generalError, setGeneralError] = useState<string | null>(null);
@@ -67,7 +76,7 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
   const { confirm, showAlert, alertModal } = useAlert();
   const globalConsent = useGlobalConsent();
   const { form, setForm, errors, setErrors, patch, activationIssues, consentIssues, consentBlocksActivation } =
-    useAgendaForm(initialAgenda, agenda?.publishedQuestionnaireId ?? null, globalConsent, defaultUnitId);
+    useAgendaForm(initialAgenda, agenda?.publishedQuestionnaireId ?? null, globalConsent, defaultUnitId, prefill);
   // Callbacks estáveis: os editores desfazem o "sujo" ao desmontar quando a identidade muda.
   const onRulesDirty = useCallback((d: boolean) => setDirty((cur) => (cur.rules === d ? cur : { ...cur, rules: d })), []);
   const onBlocksDirty = useCallback((d: boolean) => setDirty((cur) => (cur.blocks === d ? cur : { ...cur, blocks: d })), []);
@@ -135,7 +144,7 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
   /** Grava os dados da agenda (cria o rascunho na 1ª vez). */
   const persist = async (): Promise<Agenda> => {
     const payload = toPayload(interimForm());
-    const saved = agenda ? await captacaoService.updateAgenda(agenda.id, payload) : await captacaoService.createAgenda(payload);
+    const saved = agenda ? await captacaoService.updateAgenda(agenda.id, payload) : await createAgenda(payload);
     mergeAgenda(saved);
     setForm((f) => ({ ...f, status: saved.status }));
     warnPolicyChange(saved);
@@ -226,7 +235,7 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({ units, services, ini
       <div className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-4 sm:p-6 space-y-4">
         {step === STEP.general && (
           <GeneralStep form={form} errors={errors} patch={patch} units={units} services={services}
-            slugTouched={slugTouched} onSlugTouched={() => setSlugTouched(true)} />
+            slugTouched={slugTouched} onSlugTouched={() => setSlugTouched(true)} lockedFields={lockedFields} />
         )}
         {step === STEP.capacity && <CapacityStep form={form} errors={errors} patch={patch} />}
         {/* Editores com rascunho local ficam montados (só ocultos) para não perder linhas ao navegar entre etapas. */}

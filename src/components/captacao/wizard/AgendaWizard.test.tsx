@@ -576,3 +576,73 @@ describe("AgendaWizard", () => {
     });
   });
 });
+
+describe("AgendaWizard a partir de uma campanha (createAgenda, prefill e campos travados)", () => {
+  const prefill = {
+    name: "Mutirão de Verão", slug: "mutirao-de-verao", description: "Coleta em praça pública.", instructions: "Venha doar!",
+    unitId: "1", serviceId: "10", timezone: "America/Sao_Paulo", minAge: "18", maxAge: "69", acceptsMinors: false,
+  };
+  const renderFromCampaign = (createAgenda = vi.fn(), initial: ReturnType<typeof makeAgenda> | null = null) =>
+    render(
+      <AgendaWizard units={units} services={services} initialAgenda={initial} prefill={prefill} lockedFields={["unitId", "serviceId"]}
+        createAgenda={createAgenda} onDone={vi.fn()} onCancel={vi.fn()} />,
+    );
+
+  it("abre pré-preenchido com os dados da campanha e com unidade e serviço travados", () => {
+    renderFromCampaign();
+    expect(screen.getByLabelText("Nome *")).toHaveValue("Mutirão de Verão");
+    expect(screen.getByLabelText(/Endereço público/)).toHaveValue("mutirao-de-verao");
+    expect(screen.getByLabelText("Descrição")).toHaveValue("Coleta em praça pública.");
+    expect(screen.getByRole("combobox", { name: "Unidade *" })).toHaveTextContent("Hemocentro");
+    expect(screen.getByRole("combobox", { name: "Unidade *" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "Serviço da unidade *" })).toHaveTextContent("Coleta");
+    expect(screen.getByRole("combobox", { name: "Serviço da unidade *" })).toBeDisabled();
+    expect(screen.getAllByText(/Definid[oa] pela campanha de origem/).length).toBe(2);
+  });
+
+  it("o slug sugerido não acompanha mais o nome digitado", () => {
+    renderFromCampaign();
+    fireEvent.change(screen.getByLabelText("Nome *"), { target: { value: "Outro nome" } });
+    expect(screen.getByLabelText(/Endereço público/)).toHaveValue("mutirao-de-verao");
+  });
+
+  it("cria o rascunho pela função injetada (vinculada à campanha), nunca pelo serviço de agenda avulsa", async () => {
+    const draft = makeAgenda({ status: "DRAFT", regras: [], bloqueios: [] });
+    const createAgenda = vi.fn().mockResolvedValue(draft);
+    renderFromCampaign(createAgenda);
+    advance();
+    expect(await screen.findByText(/Etapa 2 de 7/)).toBeInTheDocument();
+    advance();
+    expect(await screen.findByText(/Etapa 3 de 7/)).toBeInTheDocument();
+    expect(createAgenda).toHaveBeenCalledTimes(1);
+    expect(createAgenda.mock.calls[0][0]).toMatchObject({
+      name: "Mutirão de Verão", slug: "mutirao-de-verao", unitId: 1, serviceId: 10, status: "DRAFT", timezone: "America/Sao_Paulo", minAge: 18, maxAge: 69, acceptsMinors: false,
+    });
+    expect(captacaoService.createAgenda).not.toHaveBeenCalled();
+    // Depois do primeiro passo é uma agenda comum: os editores usam a agenda criada.
+    expect(screen.getByRole("button", { name: /Salvar horários/ })).toBeInTheDocument();
+  });
+
+  it("erro do back na criação vinculada (ex.: unidade diferente da campanha) volta à etapa do campo", async () => {
+    const createAgenda = vi.fn().mockRejectedValue(new ApiError("Dados inválidos", 400, "VALIDATION_ERROR", { unitId: "Deve ser a unidade da campanha" }));
+    renderFromCampaign(createAgenda);
+    advance();
+    await screen.findByText(/Etapa 2 de 7/);
+    advance();
+    expect(await screen.findByText("Deve ser a unidade da campanha")).toBeInTheDocument();
+    expect(screen.getByText(/Etapa 1 de 7/)).toBeInTheDocument();
+  });
+
+  it("o prefill vale só para agenda NOVA: retomar uma agenda existente mantém os dados dela", () => {
+    renderFromCampaign(vi.fn(), makeAgenda({ status: "DRAFT", name: "Agenda já criada", slug: "ja-criada" }));
+    expect(screen.getByLabelText("Nome *")).toHaveValue("Agenda já criada");
+    expect(screen.getByLabelText(/Endereço público/)).toHaveValue("ja-criada");
+  });
+
+  it("sem as props novas o wizard segue avulso: unidade/serviço livres e criação pelo serviço padrão", () => {
+    renderWizard();
+    expect(screen.getByRole("combobox", { name: "Unidade *" })).toBeEnabled();
+    expect(screen.queryByText(/pela campanha de origem/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Nome *")).toHaveValue("");
+  });
+});

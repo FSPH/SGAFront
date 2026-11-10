@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { AlertTriangle, ArrowLeft, ArrowRight, CalendarX2, Info, Loader2, Send } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, CalendarX2, Info, Loader2, Megaphone, Send } from "lucide-react";
 import { Stepper } from "@/components/captacao/wizard/Stepper";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/apiClient";
+import { formatDateISO } from "@/lib/format";
 import { maskCPF, maskPhone } from "@/lib/masks";
 import { captacaoPublicService } from "@/services/captacaoPublicService";
 import type { DonorProfile, PublicAgenda, PublicAvailability, PublicBookingResponse, PublicSlot } from "@/shared/captacao";
@@ -253,6 +254,16 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
 
       {step === 0 && (
         <>
+          {agenda.campaign && (
+            <section aria-label="Campanha" className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950">
+              <Megaphone className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+              <div className="space-y-1">
+                <p className="font-black">{agenda.campaign.name}</p>
+                <p className="text-xs font-bold">Campanha de {formatDateISO(agenda.campaign.startsOn)} a {formatDateISO(agenda.campaign.endsOn)}</p>
+                {agenda.campaign.publicText && <p className="whitespace-pre-line">{agenda.campaign.publicText}</p>}
+              </div>
+            </section>
+          )}
           {agenda.instructions && (
             <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
               <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />

@@ -526,7 +526,11 @@ const fieldChoice = (a: Agenda | null, field: ConfigurableDonorField, createDefa
   return mode === "REQUIRED" || mode === "OPTIONAL" ? mode : "OFF";
 };
 
-export const toForm = (a: Agenda | null, defaultUnitId?: number): FormState => ({
+/**
+ * Agenda -> formulário. `prefill` só vale numa agenda NOVA (a === null): valores iniciais sugeridos (ex.: pela campanha);
+ * a agenda existente sempre vence.
+ */
+export const toForm = (a: Agenda | null, defaultUnitId?: number, prefill?: Partial<FormState>): FormState => ({
   name: a?.name ?? "",
   slug: a?.slug ?? "",
   description: a?.description ?? "",
@@ -554,6 +558,7 @@ export const toForm = (a: Agenda | null, defaultUnitId?: number): FormState => (
   confirmRequestBody: a?.confirmRequestBody ?? "",
   confirmedSubject: a?.confirmedSubject ?? "",
   confirmedBody: a?.confirmedBody ?? "",
+  ...(a ? {} : prefill),
 });
 
 /**

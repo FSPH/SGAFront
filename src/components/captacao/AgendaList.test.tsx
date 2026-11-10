@@ -43,6 +43,15 @@ describe("AgendaList", () => {
     expect(within(list).getAllByRole("listitem")).toHaveLength(1);
   });
 
+  it("agenda gerada por campanha ganha um selo com link para a campanha; avulsa não", async () => {
+    vi.mocked(captacaoService.listAgendas).mockResolvedValue([makeAgenda({ campanhaId: 3 }), makeAgenda({ id: 8, name: "Avulsa", slug: "avulsa", campanhaId: null })]);
+    render(<AgendaList units={units} services={services} />);
+    const cards = within(await screen.findByRole("list", { name: "Agendas" })).getAllByRole("listitem");
+    const link = within(cards[0]).getByRole("link", { name: /Campanha vinculada da agenda Doação Centro/ });
+    expect(link).toHaveAttribute("href", "#/captacao/campanhas/3");
+    expect(within(cards[1]).queryByRole("link")).not.toBeInTheDocument();
+  });
+
   it("estado vazio leva ao wizard de nova agenda", async () => {
     vi.mocked(captacaoService.listAgendas).mockResolvedValue([]);
     render(<AgendaList units={units} services={services} />);

@@ -33,6 +33,7 @@ const navLinks: NavLinkItem[] = [
     access: CAPTACAO_ATTENDANCE_PATH,
     children: [
       { to: '/captacao/agendas', label: 'Criar agendamento', access: CAPTACAO_MANAGEMENT_PATH },
+      { to: '/captacao/campanhas', label: 'Campanhas', access: CAPTACAO_MANAGEMENT_PATH },
       { to: CAPTACAO_ATTENDANCE_PATH, label: 'Agendados do dia', access: CAPTACAO_ATTENDANCE_PATH },
     ],
   },

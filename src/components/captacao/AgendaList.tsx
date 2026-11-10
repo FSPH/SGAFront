@@ -10,6 +10,7 @@ import type { Service, Unit } from "@/services/adminService";
 import { captacaoService } from "@/services/captacaoService";
 import { AGENDA_STATUS_LABEL, AGENDA_STATUSES, type Agenda, type AgendaStatus } from "@/shared/captacao";
 import { AgendaStatusBadge, badge } from "./AgendaStatusBadge";
+import { CampanhaLink } from "./campanha/CampanhaLink";
 import { PersonSearchDialog } from "./PersonSearchDialog";
 import { errorMessage } from "./captacaoLogic";
 import { fieldCls, smallLabelCls } from "./fieldStyles";
@@ -152,6 +153,7 @@ export const AgendaList: React.FC<AgendaListProps> = ({ units, services }) => {
                     {a.publishedQuestionnaireId
                       ? <span className={`${badge} bg-emerald-50 text-emerald-800 border-emerald-200`}><CheckCircle2 className="w-3 h-3" aria-hidden="true" /> Triagem publicada</span>
                       : <span className={`${badge} bg-slate-50 text-slate-700 border-slate-200`}><FileQuestion className="w-3 h-3" aria-hidden="true" /> Sem triagem publicada</span>}
+                    {a.campanhaId != null && <CampanhaLink campanhaId={a.campanhaId} agendaName={a.name} />}
                   </div>
                   <p className="flex items-center gap-1.5 text-xs text-slate-600">
                     <Clock className="w-3.5 h-3.5" aria-hidden="true" />

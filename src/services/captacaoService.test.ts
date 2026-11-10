@@ -4,6 +4,7 @@ vi.mock("@/lib/apiClient", () => ({ apiClient: vi.fn() }));
 
 import { apiClient } from "@/lib/apiClient";
 import { captacaoService, AttendanceSchema } from "./captacaoService";
+import { makeCampanha, makeListItem } from "@/components/captacao/campanha/testFixtures";
 
 afterEach(() => vi.clearAllMocks());
 
@@ -166,5 +167,54 @@ describe("captacaoService", () => {
     const ticket = { id: 31, ticketNumber: "D007P", isPriority: true, priorityType: "scheduled", serviceName: "Doação" };
     vi.mocked(apiClient).mockResolvedValue({ id: 5, status: "COMPARECEU", ticket });
     expect((await captacaoService.setAttendance(5, "COMPARECEU")).ticket).toEqual(ticket);
+  });
+});
+
+describe("captacaoService: campanhas", () => {
+  const detail = {
+    ...makeCampanha(),
+  };
+  const BASE = "/api/admin/captacao/campanhas";
+
+  it("lista monta a query só com os filtros preenchidos e valida a resposta", async () => {
+    vi.mocked(apiClient).mockResolvedValue({ items: [makeListItem()], total: 1, page: 2, limit: 12 });
+    const r = await captacaoService.listCampanhas({ status: "ACTIVE", unitId: 1, q: "mutirão", page: 2, limit: 12, serviceId: undefined });
+    expect(apiClient).toHaveBeenLastCalledWith(`${BASE}?status=ACTIVE&unitId=1&q=mutir%C3%A3o&page=2&limit=12`, undefined);
+    expect(r.total).toBe(1);
+    await captacaoService.listCampanhas();
+    expect(apiClient).toHaveBeenLastCalledWith(BASE, undefined);
+  });
+
+  it("detalhe, criação, atualização parcial, status e exclusão usam rota e método certos", async () => {
+    vi.mocked(apiClient).mockResolvedValue(detail);
+    await captacaoService.getCampanha(3);
+    expect(apiClient).toHaveBeenLastCalledWith(`${BASE}/3`, undefined);
+
+    await captacaoService.createCampanha({ name: "x" } as never);
+    expect(apiClient).toHaveBeenLastCalledWith(BASE, { method: "POST", body: JSON.stringify({ name: "x" }) });
+
+    await captacaoService.updateCampanha(3, { publicText: null });
+    expect(apiClient).toHaveBeenLastCalledWith(`${BASE}/3`, { method: "PUT", body: JSON.stringify({ publicText: null }) });
+
+    await captacaoService.setCampanhaStatus(3, "PAUSED");
+    expect(apiClient).toHaveBeenLastCalledWith(`${BASE}/3/status`, { method: "PATCH", body: JSON.stringify({ status: "PAUSED" }) });
+
+    vi.mocked(apiClient).mockResolvedValue({ success: true });
+    await captacaoService.deleteCampanha(3);
+    expect(apiClient).toHaveBeenLastCalledWith(`${BASE}/3`, { method: "DELETE" });
+  });
+
+  it("gerar agenda envia o corpo da agenda para a rota da campanha e devolve a agenda vinculada", async () => {
+    vi.mocked(apiClient).mockResolvedValue({ campaignId: 3, agenda: { ...agenda, status: "DRAFT", campanhaId: 3 } });
+    const r = await captacaoService.createCampanhaAgenda(3, { name: "A", status: "DRAFT" } as never);
+    expect(apiClient).toHaveBeenLastCalledWith(`${BASE}/3/agenda`, { method: "POST", body: JSON.stringify({ name: "A", status: "DRAFT" }) });
+    expect(r.agenda.campanhaId).toBe(3);
+  });
+
+  it("resposta fora do contrato vira erro explícito (sem vazar dados)", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(apiClient).mockResolvedValue({ ...detail, effectiveStatus: "???" });
+    await expect(captacaoService.getCampanha(3)).rejects.toThrow("não corresponde ao formato esperado");
+    spy.mockRestore();
   });
 });

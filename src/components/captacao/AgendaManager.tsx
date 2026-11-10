@@ -11,6 +11,7 @@ import { AgendaDataForm } from "./AgendaDataForm";
 import { AgendaPreview } from "./AgendaPreview";
 import { AgendaRulesEditor } from "./AgendaRulesEditor";
 import { AgendaStatusBadge } from "./AgendaStatusBadge";
+import { CampanhaNameLink } from "./campanha/CampanhaLink";
 import { AppointmentsPanel } from "./AppointmentsPanel";
 import { BlockedDatesEditor } from "./BlockedDatesEditor";
 import { QuestionnaireEditor } from "./QuestionnaireEditor";
@@ -103,6 +104,7 @@ export const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, units, s
                 <span className="break-words">{agenda.name}</span> <AgendaStatusBadge status={agenda.status} />
               </h3>
               <p className="text-xs text-slate-600">{unitName} · {serviceName} · /{agenda.slug}</p>
+              {agenda.campanhaId != null && <div className="mt-1"><CampanhaNameLink campanhaId={agenda.campanhaId} agendaName={agenda.name} /></div>}
             </div>
           )}
         </div>

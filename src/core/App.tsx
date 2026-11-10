@@ -27,6 +27,9 @@ import { CAPTACAO_ATTENDANCE_PATH, CAPTACAO_MANAGEMENT_PATH, captacaoAccess, has
 import { Navigate, useLocation } from 'react-router';
 import CaptacaoAgendasPage from "@/pages/CaptacaoAgendas";
 import CaptacaoWizardPage from "@/pages/CaptacaoWizard";
+import CaptacaoCampanhasPage from "@/pages/CaptacaoCampanhas";
+import CaptacaoCampanhaWizardPage from "@/pages/CaptacaoCampanhaWizard";
+import CaptacaoCampanhaAgendaPage from "@/pages/CaptacaoCampanhaAgenda";
 import { AgendaEditRedirect } from "@/components/captacao/AgendaEditRedirect";
 import CaptacaoHojePage from "@/pages/CaptacaoHoje";
 
@@ -145,6 +148,10 @@ export default function App() {
           <Route path="/captacao/agendas/nova" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoWizardPage /></ProtectedRoute>} />
           <Route path="/captacao/agendas/:id/editar" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><AgendaEditRedirect /></ProtectedRoute>} />
           <Route path="/captacao/agendas/:id/configurar" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoAgendasPage /></ProtectedRoute>} />
+          <Route path="/captacao/campanhas" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoCampanhasPage /></ProtectedRoute>} />
+          <Route path="/captacao/campanhas/nova" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoCampanhaWizardPage /></ProtectedRoute>} />
+          <Route path="/captacao/campanhas/:id" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoCampanhasPage /></ProtectedRoute>} />
+          <Route path="/captacao/campanhas/:id/agenda/nova" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoCampanhaAgendaPage /></ProtectedRoute>} />
           <Route path="/captacao/atendimento" element={<ProtectedRoute requiredPath={CAPTACAO_ATTENDANCE_PATH}><CaptacaoHojePage /></ProtectedRoute>} />
           <Route path="/captacao/hoje" element={<Navigate to={CAPTACAO_ATTENDANCE_PATH} replace />} />
           <Route path="/ticket/:ticketId" element={<TicketViewPage />} />

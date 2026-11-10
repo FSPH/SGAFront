@@ -13,8 +13,8 @@ export function focusFirstError(errors: Record<string, string>) {
  * Estado compartilhado do formulário da agenda (wizard e aba "Dados"): campos, erros por campo, `patch` que limpa o
  * erro do que foi alterado e as regras de ativação (validação com situação ACTIVE + consentimento global).
  */
-export function useAgendaForm(initialAgenda: Agenda | null, publishedQuestionnaireId: number | null, globalConsent: GlobalConsentState, defaultUnitId?: number) {
-  const [form, setForm] = useState<FormState>(() => toForm(initialAgenda, defaultUnitId));
+export function useAgendaForm(initialAgenda: Agenda | null, publishedQuestionnaireId: number | null, globalConsent: GlobalConsentState, defaultUnitId?: number, prefill?: Partial<FormState>) {
+  const [form, setForm] = useState<FormState>(() => toForm(initialAgenda, defaultUnitId, prefill));
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const patch = useCallback((changes: Partial<FormState>) => {

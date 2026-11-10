@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
 const nav = vi.hoisted(() => ({ perms: [] as unknown[], cached: true, sync: undefined as undefined | (() => Promise<unknown>) }));
@@ -28,6 +28,34 @@ describe("Navbar - Captação por nível", () => {
     expect(screen.getByRole("link", { name: "Criar agendamento" })).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("link", { name: "Agendados do dia" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("link", { name: "Administração" })).not.toBeInTheDocument();
+  });
+
+  it("gestão vê o subitem Campanhas (rota própria) e ele fica ativo em qualquer tela da campanha", () => {
+    renderAt("/captacao/campanhas/3/agenda/nova", ["/captacao"]);
+    const campanhas = screen.getByRole("link", { name: "Campanhas" });
+    expect(campanhas).toHaveAttribute("href", "/captacao/campanhas");
+    expect(campanhas).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Criar agendamento" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: "Agendados do dia" })).not.toHaveAttribute("aria-current");
+    expect(within(screen.getByRole("list", { name: "Subitens de Captação" })).getAllByRole("link").map((l) => l.textContent))
+      .toEqual(["Criar agendamento", "Campanhas", "Agendados do dia"]);
+  });
+
+  it("atendimento NÃO vê Campanhas (só gestão); aliases de gestão veem", () => {
+    renderAt("/captacao/atendimento", ["/captacao/atendimento"]);
+    expect(screen.queryByRole("link", { name: "Campanhas" })).not.toBeInTheDocument();
+    cleanup();
+    renderAt("/captacao/campanhas", ["/capitacao"]);
+    expect(screen.getByRole("link", { name: "Campanhas" })).toBeInTheDocument();
+    cleanup();
+    renderAt("/captacao/campanhas", ["/administrador"]);
+    expect(screen.getByRole("link", { name: "Campanhas" })).toBeInTheDocument();
+  });
+
+  it("menu mobile também lista Campanhas", () => {
+    renderAt("/captacao/campanhas", ["/captacao"]);
+    openDrawer();
+    expect(screen.getAllByRole("link", { name: "Campanhas" })).toHaveLength(2);
   });
 
   it("atendimento só vê Agendados do dia e o item aponta direto para o atendimento", () => {

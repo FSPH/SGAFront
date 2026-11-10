@@ -1,0 +1,174 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, Info, Pencil } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useAlert } from "@/hooks/useAlert";
+import type { Service, Unit } from "@/services/adminService";
+import { captacaoService } from "@/services/captacaoService";
+import type { CampaignDetail } from "@/shared/captacaoCampanha";
+import { Stepper } from "../wizard/Stepper";
+import {
+  AudienceStep, BudgetStep, CoordinationStep, GoalsStep, IdentificationStep, LocationStep, PeriodStep, PromotionStep,
+} from "./CampanhaSteps";
+import {
+  CAMPANHA_STEPS, CAMPANHA_STEP as STEP, errorsOfStep, errorsUpToStep, firstErrorStep, focusFirstError, reviewWarnings, splitServerError,
+  summarizeForm, toForm, toPayload, validateCampanhaForm,
+} from "./campanhaLogic";
+import { useCampanhaForm } from "./useCampanhaForm";
+
+interface CampanhaWizardProps {
+  units: Unit[];
+  services: Service[];
+  defaultUnitId?: number;
+  /** Campanha criada (sempre em rascunho). */
+  onDone: (campanha: CampaignDetail) => void;
+  onCancel: () => void;
+}
+
+const LAST = CAMPANHA_STEPS.length - 1;
+const primaryBtn = "bg-gradient-to-r from-emerald-600 to-teal-700 text-white font-black min-h-[44px] rounded-xl hover:opacity-95";
+
+/**
+ * Assistente de nova campanha. Diferente da agenda, nada é gravado antes do fim: as etapas acumulam estado local e a
+ * revisão cria a campanha (sempre em rascunho). Cada etapa valida seus campos (mesmas regras do back) antes de avançar.
+ */
+export const CampanhaWizard: React.FC<CampanhaWizardProps> = ({ units, services, defaultUnitId, onDone, onCancel }) => {
+  const { form, errors, setErrors, patch, setName, setSlug, setCode } = useCampanhaForm(null, { unitId: defaultUnitId });
+  const [step, setStep] = useState(0);
+  const [maxReached, setMaxReached] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [generalError, setGeneralError] = useState<string | null>(null);
+  const { confirm, alertModal } = useAlert();
+
+  const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(toForm(null, { unitId: defaultUnitId })), [form, defaultUnitId]);
+
+  // Fechar/recarregar a aba com dados digitados e não enviados.
+  useEffect(() => {
+    if (!dirty || saving) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, saving]);
+
+  const goTo = (target: number, errs: Record<string, string> = {}) => {
+    setStep(target);
+    setMaxReached((m) => Math.max(m, target));
+    setErrors(errs);
+    focusFirstError(errs);
+  };
+
+  const next = () => {
+    setGeneralError(null);
+    const upTo = errorsUpToStep(validateCampanhaForm(form), step);
+    const earliest = firstErrorStep(upTo);
+    if (earliest !== null) {
+      goTo(earliest, errorsOfStep(upTo, earliest));
+      return;
+    }
+    goTo(step + 1);
+  };
+
+  const submit = async () => {
+    setGeneralError(null);
+    const all = validateCampanhaForm(form);
+    const earliest = firstErrorStep(all);
+    if (earliest !== null) {
+      goTo(earliest, errorsOfStep(all, earliest));
+      setGeneralError("Revise os campos destacados antes de criar a campanha.");
+      return;
+    }
+    setSaving(true);
+    try {
+      onDone(await captacaoService.createCampanha(toPayload(form)));
+    } catch (e) {
+      const { known, summary } = splitServerError(e);
+      const target = firstErrorStep(known);
+      if (target !== null) goTo(target, errorsOfStep(known, target));
+      setGeneralError(summary);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const cancel = () => (dirty ? confirm("Descartar a campanha?", "Os dados digitados ainda não foram salvos e serão perdidos.", onCancel, "Descartar", "Continuar editando") : onCancel());
+
+  const isFinal = step === LAST;
+  const warnings = reviewWarnings(form);
+  const sections = useMemo(() => (isFinal ? summarizeForm(form, units, services) : []), [isFinal, form, units, services]);
+
+  return (
+    <div className="space-y-6">
+      <Stepper steps={CAMPANHA_STEPS} current={step} maxReached={maxReached} onSelect={(i) => goTo(i)}
+        navLabel="Etapas da campanha" progressLabel="Progresso do cadastro da campanha" />
+
+      {generalError && (
+        <p role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-800">
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" /> {generalError}
+        </p>
+      )}
+
+      <div className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-4 sm:p-6 space-y-4">
+        {step === STEP.identificacao && <IdentificationStep form={form} errors={errors} patch={patch} onName={setName} onSlug={setSlug} onCode={setCode} />}
+        {step === STEP.periodo && <PeriodStep form={form} errors={errors} patch={patch} />}
+        {step === STEP.local && <LocationStep form={form} errors={errors} patch={patch} units={units} services={services} />}
+        {step === STEP.metas && <GoalsStep form={form} errors={errors} patch={patch} />}
+        {step === STEP.publico && <AudienceStep form={form} errors={errors} patch={patch} />}
+        {step === STEP.coordenacao && <CoordinationStep form={form} errors={errors} patch={patch} />}
+        {step === STEP.divulgacao && <PromotionStep form={form} errors={errors} patch={patch} />}
+        {step === STEP.orcamento && <BudgetStep form={form} errors={errors} patch={patch} />}
+        {isFinal && (
+          <section aria-labelledby="campanha-review-h" className="space-y-4">
+            <h3 id="campanha-review-h" className="text-base font-black text-slate-800">Revisão</h3>
+            <p role="note" className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+              <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+              A campanha é criada como <strong className="mx-1">rascunho</strong>: as agendas vinculadas só vão ao ar depois que você a ativar, e apenas dentro do período.
+            </p>
+            {warnings.map((w) => (
+              <p key={w} role="alert" className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" /> {w}
+              </p>
+            ))}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {sections.map((s) => (
+                <section key={s.step} aria-label={s.title} className="rounded-xl border border-slate-200 bg-white/80 p-4">
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h4 className="text-sm font-black text-slate-800">{s.title}</h4>
+                    <Button type="button" variant="ghost" size="sm" className="min-h-[44px] sm:min-h-8" aria-label={`Editar ${s.title}`} onClick={() => goTo(s.step)}>
+                      <Pencil aria-hidden="true" /> Editar
+                    </Button>
+                  </div>
+                  <dl className="space-y-1 text-sm">
+                    {s.rows.map((r) => (
+                      <div key={r.label} className="grid grid-cols-[8.5rem_1fr] gap-2">
+                        <dt className="font-bold text-slate-600">{r.label}</dt>
+                        <dd className="text-slate-800 break-words whitespace-pre-line line-clamp-4">{r.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button type="button" variant="ghost" className="min-h-[44px]" onClick={cancel} disabled={saving}>Cancelar</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" className="min-h-[44px] rounded-xl" disabled={step === 0 || saving} onClick={() => goTo(step - 1)}>
+            <ArrowLeft aria-hidden="true" /> Voltar
+          </Button>
+          {isFinal ? (
+            <Button type="button" className={primaryBtn} disabled={saving} aria-busy={saving || undefined} onClick={() => void submit()}>
+              <Check aria-hidden="true" /> {saving ? "Criando…" : "Criar campanha"}
+            </Button>
+          ) : (
+            <Button type="button" className={primaryBtn} disabled={saving} onClick={next}>
+              Avançar <ArrowRight aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+      </div>
+      {alertModal}
+    </div>
+  );
+};

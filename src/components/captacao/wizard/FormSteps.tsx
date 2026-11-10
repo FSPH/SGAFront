@@ -54,10 +54,19 @@ interface GeneralStepProps extends StepProps {
   /** O endereço público deixou de acompanhar o nome (editado à mão ou agenda já criada). */
   slugTouched: boolean;
   onSlugTouched: () => void;
+  /** Campos que não podem ser trocados (ex.: unidade, serviço e fuso definidos pela campanha de origem). */
+  lockedFields?: readonly LockableAgendaField[];
+  /** Explicação exibida no topo quando há campos travados (ex.: por que a agenda de campanha não os troca). */
+  lockedNote?: string;
 }
 
-export const GeneralStep: React.FC<GeneralStepProps> = ({ form, errors, patch, units, services, slugTouched, onSlugTouched }) => {
+export type LockableAgendaField = "unitId" | "serviceId" | "timezone";
+
+export const GeneralStep: React.FC<GeneralStepProps> = ({ form, errors, patch, units, services, slugTouched, onSlugTouched, lockedFields = [], lockedNote }) => {
   const { errProps, renderErr, inputCls } = useFieldKit(form, errors, patch);
+  const unitLocked = lockedFields.includes("unitId");
+  const serviceLocked = lockedFields.includes("serviceId");
+  const timezoneLocked = lockedFields.includes("timezone");
   const unitServices = useMemo(
     () => services.filter((s) => s.unit_id === Number(form.unitId) && (s.is_active !== 0 || String(s.id) === form.serviceId)),
     [services, form.unitId, form.serviceId],
@@ -66,6 +75,9 @@ export const GeneralStep: React.FC<GeneralStepProps> = ({ form, errors, patch, u
   return (
     <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4">
       <legend className="text-base font-black text-slate-800 mb-2">Dados gerais</legend>
+      {lockedNote && lockedFields.length > 0 && (
+        <p role="note" className="md:col-span-2 flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">{lockedNote}</p>
+      )}
       <div className="space-y-1.5">
         <Label htmlFor={fieldId("name")} className={formLabelCls}>Nome *</Label>
         <Input {...errProps("name")} value={form.name} maxLength={120} className={inputCls("name")} placeholder="Ex.: Doação de sangue — Hemocentro"
@@ -81,7 +93,7 @@ export const GeneralStep: React.FC<GeneralStepProps> = ({ form, errors, patch, u
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={fieldId("unitId")} className={formLabelCls}>Unidade *</Label>
-        <Select value={form.unitId} onValueChange={(v) => patch({
+        <Select value={form.unitId} disabled={unitLocked} onValueChange={(v) => patch({
           unitId: v,
           serviceId: services.some((s) => String(s.id) === form.serviceId && s.unit_id === Number(v)) ? form.serviceId : "",
         })}>
@@ -92,11 +104,12 @@ export const GeneralStep: React.FC<GeneralStepProps> = ({ form, errors, patch, u
             {units.map((u) => <SelectItem key={u.id} value={String(u.id)}>{u.name}</SelectItem>)}
           </SelectContent>
         </Select>
+        {unitLocked && <p className={hintCls}>Definida pela campanha de origem.</p>}
         {renderErr("unitId")}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={fieldId("serviceId")} className={formLabelCls}>Serviço da unidade *</Label>
-        <Select value={form.serviceId} onValueChange={(v) => patch({ serviceId: v })} disabled={!form.unitId}>
+        <Select value={form.serviceId} onValueChange={(v) => patch({ serviceId: v })} disabled={!form.unitId || serviceLocked}>
           <SelectTrigger {...errProps("serviceId", true)} className={`w-full ${inputCls("serviceId")}`}>
             <SelectValue placeholder={form.unitId ? "Selecione o serviço…" : "Escolha a unidade primeiro"} />
           </SelectTrigger>
@@ -105,14 +118,15 @@ export const GeneralStep: React.FC<GeneralStepProps> = ({ form, errors, patch, u
           </SelectContent>
         </Select>
         <p id={`${fieldId("serviceId")}-hint`} className={hintCls}>
-          {form.unitId && unitServices.length === 0 ? "Esta unidade não tem serviços ativos." : "Só aparecem serviços ativos da unidade escolhida."}
+          {serviceLocked ? "Definido pela campanha de origem." : form.unitId && unitServices.length === 0 ? "Esta unidade não tem serviços ativos." : "Só aparecem serviços ativos da unidade escolhida."}
         </p>
         {renderErr("serviceId")}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={fieldId("timezone")} className={formLabelCls}>Fuso horário *</Label>
-        <Input {...errProps("timezone")} value={form.timezone} maxLength={64} className={`${inputCls("timezone")} font-mono`}
-          onChange={(e) => patch({ timezone: e.target.value })} />
+        <Input {...errProps("timezone", timezoneLocked)} value={form.timezone} maxLength={64} className={`${inputCls("timezone")} font-mono`}
+          disabled={timezoneLocked} onChange={(e) => patch({ timezone: e.target.value })} />
+        {timezoneLocked && <p id={`${fieldId("timezone")}-hint`} className={hintCls}>Definido pela campanha de origem.</p>}
         {renderErr("timezone")}
       </div>
       <div className="space-y-1.5 md:col-span-2">
