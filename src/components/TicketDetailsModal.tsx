@@ -2,6 +2,7 @@ import React from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Ticket } from '@/services/adminService';
+import { TicketTimelinePanel } from '@/components/admin/TicketTimelinePanel';
 import { 
   ClipboardList, MapPin, Building, Server, Zap, Timer, MessageSquare 
 } from 'lucide-react';
@@ -105,6 +106,8 @@ export const TicketDetailsModal: React.FC<TicketDetailsModalProps> = ({ ticket, 
               </p>
             </div>
           )}
+
+          <TicketTimelinePanel key={ticket.id} ticket={ticket} />
 
           <div className="h-px bg-slate-100 w-full mb-6 sm:mb-8" />
 

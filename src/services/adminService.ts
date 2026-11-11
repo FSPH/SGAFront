@@ -1,5 +1,6 @@
 import { apiClient } from "@/lib/apiClient";
-import { Unit, Service, Room, Stats, Ticket, PerformanceData, PriorityType, Workflow, WorkflowStep, SystemSettings } from "@/shared/types";
+import { Unit, Service, Room, Stats, Ticket, PerformanceData, PriorityType, Workflow, WorkflowStep, SystemSettings, TicketTimelineDTOSchema } from "@/shared/types";
+import type { TicketTimelineDTO } from "@/shared/types";
 
 export type { Unit, Service, Room, Stats, Ticket, PerformanceData, PriorityType, Workflow, WorkflowStep, SystemSettings };
 
@@ -21,6 +22,14 @@ export const adminService = {
     if (params?.from) query.append("from", params.from);
     if (params?.to) query.append("to", params.to);
     return apiClient<{ tickets: Ticket[]; total: number; pages: number }>(`/api/admin/tickets?${query.toString()}`);
+  },
+
+  /** Linha do tempo/rastreabilidade de uma senha. Valida o contrato; resposta fora do formato vira erro (tratado no modal). */
+  getTicketTimeline: async (id: number): Promise<TicketTimelineDTO> => {
+    const raw = await apiClient<unknown>(`/api/admin/tickets/${id}/timeline`);
+    const parsed = TicketTimelineDTOSchema.safeParse(raw);
+    if (!parsed.success) throw new Error("Resposta inválida da linha do tempo");
+    return parsed.data;
   },
 
   getPerformanceStats: (params?: { from?: string; to?: string; unitId?: number }) => {

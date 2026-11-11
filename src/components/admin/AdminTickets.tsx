@@ -3,6 +3,8 @@ import { adminService, Ticket } from '@/services/adminService';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { TicketDetailsModal } from '@/components/TicketDetailsModal';
+import { SummaryBadges } from './TicketHistoryBadges';
+import { formatMinutes, formatOperator } from './ticketHistoryLogic';
 import {
   Search, ChevronLeft, ChevronRight, Clock, ClipboardList
 } from 'lucide-react';
@@ -123,7 +125,7 @@ export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, fromDate, to
           </div>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" role="region" aria-label="Tabela de histórico de atendimentos" tabIndex={0}>
             <table className="w-full">
               <thead>
                 <tr className="border-b border-slate-100">
@@ -132,6 +134,10 @@ export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, fromDate, to
                   <th className="text-left py-4 px-4 font-semibold text-slate-600 text-sm">Unidade</th>
                   <th className="text-left py-4 px-4 font-semibold text-slate-600 text-sm">Horário</th>
                   <th className="text-left py-4 px-4 font-semibold text-slate-600 text-sm">Status</th>
+                  <th scope="col" className="hidden xl:table-cell text-left py-4 px-4 font-semibold text-slate-600 text-sm whitespace-nowrap">Iniciou por</th>
+                  <th scope="col" className="hidden xl:table-cell text-left py-4 px-4 font-semibold text-slate-600 text-sm whitespace-nowrap">Finalizou por</th>
+                  <th scope="col" className="hidden md:table-cell text-left py-4 px-4 font-semibold text-slate-600 text-sm">Espera</th>
+                  <th scope="col" className="hidden md:table-cell text-left py-4 px-4 font-semibold text-slate-600 text-sm">Atendimento</th>
                   <th className="text-left py-4 px-4 font-semibold text-slate-600 text-sm text-center">Ações</th>
                 </tr>
               </thead>
@@ -139,12 +145,12 @@ export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, fromDate, to
                 {isLoading ? (
                   Array.from({ length: 5 }).map((_, i) => (
                     <tr key={i} className="animate-pulse">
-                      <td colSpan={6} className="py-4 px-4"><div className="h-4 bg-slate-100 rounded w-full"></div></td>
+                      <td colSpan={10} className="py-4 px-4"><div className="h-4 bg-slate-100 rounded w-full"></div></td>
                     </tr>
                   ))
                 ) : tickets.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-12 text-center text-slate-400">Nenhum ticket encontrado.</td>
+                    <td colSpan={10} className="py-12 text-center text-slate-400">Nenhum ticket encontrado.</td>
                   </tr>
                 ) : (
                   tickets.map((ticket) => (
@@ -158,6 +164,9 @@ export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, fromDate, to
                             </span>
                           )}
                         </div>
+                        {ticket.summary && (
+                          <div className="mt-1"><SummaryBadges summary={ticket.summary} /></div>
+                        )}
                       </td>
                       <td className="py-5 px-4 text-sm font-semibold text-slate-600">{ticket.service_name}</td>
                       <td className="py-5 px-4 text-sm text-slate-500 font-medium">{ticket.unit_name}</td>
@@ -172,6 +181,10 @@ export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, fromDate, to
                           {getStatusLabel(ticket.status)}
                         </span>
                       </td>
+                      <td className="hidden xl:table-cell py-5 px-4 text-sm text-slate-600 font-medium whitespace-nowrap">{formatOperator(ticket.summary?.started_by)}</td>
+                      <td className="hidden xl:table-cell py-5 px-4 text-sm text-slate-600 font-medium whitespace-nowrap">{formatOperator(ticket.summary?.finished_by)}</td>
+                      <td className="hidden md:table-cell py-5 px-4 text-sm text-slate-600 font-medium whitespace-nowrap">{formatMinutes(ticket.summary?.total_wait_min)}</td>
+                      <td className="hidden md:table-cell py-5 px-4 text-sm text-slate-600 font-medium whitespace-nowrap">{formatMinutes(ticket.summary?.total_service_min)}</td>
                       <td className="py-5 px-4 text-center">
                         <button
                           onClick={() => handleShowDetails(ticket)}

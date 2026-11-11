@@ -122,6 +122,26 @@ export const PriorityTypeSchema = z.object({
 
 export type PriorityType = z.infer<typeof PriorityTypeSchema>;
 
+// Histórico de senhas: resumo de rastreabilidade (declarado antes do TicketSchema que o referencia)
+export const OperatorRefSchema = z.object({ id: z.number(), name: z.string() });
+export type OperatorRef = z.infer<typeof OperatorRefSchema>;
+
+export const TicketSummaryDTOSchema = z.object({
+  source: z.enum(["events", "legacy"]),
+  started_by: OperatorRefSchema.nullable(),
+  finished_by: OperatorRefSchema.nullable(),
+  total_wait_min: z.number().nullable(),
+  total_service_min: z.number().nullable(),
+  total_paused_min: z.number().nullable(),
+  total_elapsed_min: z.number().nullable(),
+  recalls: z.number(),
+  transfers: z.number(),
+  /** Quantidade de etapas percorridas (0 em senhas legadas). */
+  steps: z.number(),
+  incomplete: z.boolean(),
+});
+export type TicketSummaryDTO = z.infer<typeof TicketSummaryDTOSchema>;
+
 export const TicketSchema = z.object({
   id: z.number(),
   ticket_number: z.string(),
@@ -148,6 +168,8 @@ export const TicketSchema = z.object({
   priority_criteria: z.string().nullable().optional(),
   unit_name: z.string().nullable().optional(),
   customer_name: z.string().nullable().optional(),
+  /** Resumo de rastreabilidade (GET /api/admin/tickets); ausente em outros endpoints. */
+  summary: TicketSummaryDTOSchema.nullable().optional(),
 });
 
 export type Ticket = z.infer<typeof TicketSchema>;
@@ -421,3 +443,50 @@ export const AnalyticsTargetsSchema = z.object({
   ),
 });
 export type AnalyticsTargets = z.infer<typeof AnalyticsTargetsSchema>;
+
+// ---------------------------------------------------------------------------
+// Histórico de senhas: rastreabilidade (GET /admin/tickets summary e /admin/tickets/:id/timeline)
+// ---------------------------------------------------------------------------
+export const TimelineEventDTOSchema = z.object({
+  id: z.number(),
+  event_type: z.string(),
+  occurred_at: z.string(),
+  step: z.number().nullable(),
+  step_name: z.string().nullable(),
+  room_id: z.number().nullable(),
+  room_name: z.string().nullable(),
+  operator: OperatorRefSchema.nullable(),
+  from_status: z.string().nullable(),
+  to_status: z.string().nullable(),
+  reason: z.string().nullable(),
+  elapsed_since_prev_min: z.number().nullable(),
+});
+export type TimelineEventDTO = z.infer<typeof TimelineEventDTOSchema>;
+
+export const StepSegmentDTOSchema = z.object({
+  step: z.number(),
+  step_name: z.string(),
+  entered_at: z.string().nullable(),
+  called_at: z.string().nullable(),
+  started_at: z.string().nullable(),
+  ended_at: z.string().nullable(),
+  start_operator: OperatorRefSchema.nullable(),
+  end_operator: OperatorRefSchema.nullable(),
+  room_name: z.string().nullable(),
+  wait_min: z.number().nullable(),
+  response_min: z.number().nullable(),
+  paused_min: z.number().nullable(),
+  gross_service_min: z.number().nullable(),
+  net_service_min: z.number().nullable(),
+  recalls: z.number(),
+  anomalous: z.boolean(),
+});
+export type StepSegmentDTO = z.infer<typeof StepSegmentDTOSchema>;
+
+export const TicketTimelineDTOSchema = z.object({
+  ticket_id: z.number(),
+  summary: TicketSummaryDTOSchema,
+  steps: z.array(StepSegmentDTOSchema),
+  events: z.array(TimelineEventDTOSchema),
+});
+export type TicketTimelineDTO = z.infer<typeof TicketTimelineDTOSchema>;
