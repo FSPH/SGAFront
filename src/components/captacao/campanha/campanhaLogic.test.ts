@@ -4,7 +4,7 @@ import { toForm as toAgendaForm } from "../captacaoLogic";
 import { services, units } from "../testFixtures";
 import {
   aggregateIndicators, barWidth, campanhaActionError, campanhaHref, clearedFieldErrors, diffPayload, errorsOfStep, errorsUpToStep, fieldId, firstErrorStep,
-  formatZip, isoToZonedLocal, offerNotice, parseCampanhaId, parseDecimal, parseInt0, prefillToAgendaForm, reviewWarnings, splitServerError, splitUrls,
+  addressPartsOf, describeCepFill, formatZip, isoToZonedLocal, mergeCepAddress, offerNotice, parseCampanhaId, parseDecimal, parseInt0, prefillToAgendaForm, reviewWarnings, splitServerError, splitUrls,
   stepOfField, statusActions, suggestCode, summarizeForm, toForm, toPayload, validateCampanhaForm, zonedLocalToIso, type CampanhaForm,
 } from "./campanhaLogic";
 import { makeCampanha, makeListItem } from "./testFixtures";
@@ -76,12 +76,12 @@ describe("toForm / toPayload", () => {
   it("round-trip: campanha -> formulário -> corpo mantém os valores (fuso, CEP, metas por tipo, URLs)", () => {
     const c = makeCampanha();
     const f = toForm(c);
-    expect(f).toMatchObject({ zip: "01001-000", bookingOpensAt: "2026-11-01T08:00", goalDonors: "300", latitude: "-23.55", materialUrls: "https://exemplo.org/cartaz.pdf" });
+    expect(f).toMatchObject({ zip: "01001-000", bookingOpensAt: "2026-11-01T08:00", goalDonors: "300", materialUrls: "https://exemplo.org/cartaz.pdf" });
     const p = toPayload(f);
     expect(p).toMatchObject({
       name: "Mutirão de Verão", campaignCode: "MUTIRAO-VERAO", zip: "01001000", bookingOpensAt: "2026-11-01T11:00:00.000Z", bookingClosesAt: null,
       unitId: 1, serviceId: 10, goalByBloodType: { "A+": 60, "O-": 40 }, priorityBloodTypes: ["A+", "O-"], budgetPlanned: 1500.5, budgetActual: null,
-      materialUrls: ["https://exemplo.org/cartaz.pdf"], latitude: -23.55, longitude: -46.63, coordinatorEmail: "maria@example.com",
+      materialUrls: ["https://exemplo.org/cartaz.pdf"], coordinatorEmail: "maria@example.com",
     });
     expect(validateCampanhaForm(f)).toEqual({});
   });
@@ -89,9 +89,9 @@ describe("toForm / toPayload", () => {
   it("vazios viram null; metas por tipo todas vazias viram null; UF e código em maiúsculas; e-mail em minúsculas", () => {
     const p = toPayload(valid({
       description: "  ", goalBags: "", state: "sp", campaignCode: " abc-1 ", coordinatorEmail: " MARIA@Example.COM ", goalByBloodType: toForm(null).goalByBloodType,
-      latitude: "", longitude: "", zip: "",
+      zip: "", addressComplement: "  ",
     }));
-    expect(p).toMatchObject({ description: null, goalBags: null, state: "SP", campaignCode: "ABC-1", coordinatorEmail: "maria@example.com", goalByBloodType: null, latitude: null, zip: null });
+    expect(p).toMatchObject({ description: null, goalBags: null, state: "SP", campaignCode: "ABC-1", coordinatorEmail: "maria@example.com", goalByBloodType: null, addressComplement: null, zip: null });
   });
 
   it("diffPayload envia só o que mudou (e null para limpar)", () => {
@@ -114,12 +114,10 @@ describe("validateCampanhaForm (espelha o zod e as invariantes do back)", () => 
     expect(validateCampanhaForm(valid({ startsOn: "2026-11-30", endsOn: "2026-11-30" })).endsOn).toBeUndefined();
   });
 
-  it("latitude e longitude juntas; faixas", () => {
-    expect(validateCampanhaForm(valid({ latitude: "", longitude: "-46" })).latitude).toBe("Informe latitude e longitude juntas, ou nenhuma");
-    expect(validateCampanhaForm(valid({ latitude: "-23", longitude: "" })).longitude).toBe("Informe latitude e longitude juntas, ou nenhuma");
-    expect(validateCampanhaForm(valid({ latitude: "91" })).latitude).toBeDefined();
-    expect(validateCampanhaForm(valid({ longitude: "-181" })).longitude).toBeDefined();
-    expect(validateCampanhaForm(valid({ latitude: "", longitude: "" }))).toEqual({});
+  it("complemento: até 100 caracteres; não existe mais validação de coordenadas", () => {
+    expect(validateCampanhaForm(valid({ addressComplement: "x".repeat(101) })).addressComplement).toBeDefined();
+    expect(validateCampanhaForm(valid({ addressComplement: "Sala 2" }))).toEqual({});
+    expect(toPayload(valid())).not.toHaveProperty("latitude");
   });
 
   it("URLs só https e sem credenciais (logo e materiais, apontando a linha)", () => {
@@ -343,5 +341,49 @@ describe("prefill da agenda e resumo", () => {
     expect(reviewWarnings({ startsOn: "2026-12-01", endsOn: "2026-12-31", timezone: "America/Sao_Paulo" }, now)[0]).toMatch(/fechadas ao público/);
     expect(reviewWarnings({ startsOn: "2026-11-01", endsOn: "2026-11-30", timezone: "America/Sao_Paulo" }, now)).toEqual([]);
     expect(reviewWarnings({ startsOn: "", endsOn: "", timezone: "" }, now)).toEqual([]);
+  });
+});
+
+describe("endereço e CEP", () => {
+  const found = { zip: "01310100", street: "Avenida Paulista", district: "Bela Vista", city: "São Paulo", state: "SP" };
+  const blank = (p: Partial<CampanhaForm> = {}): CampanhaForm => ({ ...toForm(null), addressLine: "", district: "", city: "", state: "", zip: "", ...p });
+
+  it("mergeCepAddress preenche o que está vazio", () => {
+    const { changes, filled } = mergeCepAddress(blank(), found);
+    expect(changes).toEqual({ addressLine: "Avenida Paulista", district: "Bela Vista", city: "São Paulo", state: "SP" });
+    expect(filled).toEqual(["Logradouro", "Bairro", "Cidade", "UF"]);
+  });
+
+  it("mergeCepAddress troca o endereço anterior pelo do novo CEP e ignora diferença de acento/caixa/espaços", () => {
+    const { changes, filled } = mergeCepAddress(blank({ city: "Campinas", district: "  bela   vista ", addressLine: "Rua Antiga", state: "RJ" }), found);
+    expect(changes).toEqual({ addressLine: "Avenida Paulista", city: "São Paulo", state: "SP" });
+    expect(filled).toEqual(["Logradouro", "Cidade", "UF"]);
+    expect(mergeCepAddress(blank({ city: "SAO PAULO" }), found).changes.city).toBeUndefined();
+  });
+
+  it("mergeCepAddress nunca toca número e complemento", () => {
+    const { changes } = mergeCepAddress(blank({ addressNumber: "10", addressComplement: "Sala 2" }), found);
+    expect(changes).not.toHaveProperty("addressNumber");
+    expect(changes).not.toHaveProperty("addressComplement");
+  });
+
+  it("mergeCepAddress não apaga campos que o CEP não traz (CEP genérico)", () => {
+    const { changes, filled } = mergeCepAddress(blank({ addressLine: "Rua X" }), { ...found, street: "", district: "" });
+    expect(changes).toEqual({ city: "São Paulo", state: "SP" });
+    expect(filled).toEqual(["Cidade", "UF"]);
+  });
+
+  it("describeCepFill: atualizado e CEP genérico", () => {
+    expect(describeCepFill(found, ["Cidade"])).toBe("Endereço atualizado pelo CEP (Cidade). Confira os dados.");
+    expect(describeCepFill(found, [])).toBe("CEP encontrado.");
+    expect(describeCepFill({ ...found, street: "" }, ["Cidade"])).toContain("informe o logradouro");
+  });
+
+  it("addressPartsOf, complemento no resumo e sem coordenadas", () => {
+    const f = valid({ addressComplement: "Térreo" });
+    expect(addressPartsOf(f)).toEqual({ street: f.addressLine, number: f.addressNumber, district: f.district, city: f.city, state: f.state, zip: f.zip });
+    const flat = Object.fromEntries(summarizeForm(f, units, services).flatMap((s) => s.rows.map((r) => [r.label, r.value])));
+    expect(flat["Endereço"]).toContain("Térreo");
+    expect(flat).not.toHaveProperty("Coordenadas");
   });
 });

@@ -1,5 +1,6 @@
-import React, { useMemo } from "react";
-import { AlertTriangle, Info } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, Info, Loader2, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,7 +13,9 @@ import {
   CAMPAIGN_LOCATION_TYPES, CAMPAIGN_LOCATION_TYPE_LABEL, type BloodType, type CampaignAudienceKind, type CampaignLocationType,
 } from "@/shared/captacaoCampanha";
 import { errorCls, formLabelCls, hintCls } from "../fieldStyles";
-import { fieldId, formatZip, parseInt0, type CampanhaForm } from "./campanhaLogic";
+import { useCepLookup, type CepStatus } from "@/hooks/useCepLookup";
+import { addressPartsOf, describeCepFill, fieldId, formatZip, mergeCepAddress, parseInt0, type CampanhaForm } from "./campanhaLogic";
+import { CampanhaMapPreview } from "./CampanhaMapPreview";
 
 /** Contrato comum das etapas: estado único no pai; `patch` limpa o erro dos campos alterados. */
 export interface CampanhaStepProps {
@@ -60,6 +63,13 @@ const Field: React.FC<FieldProps> = ({ path, label, error, hint, className = "",
       {error && <p id={`${id}-err`} className={errorCls}>{error}</p>}
     </div>
   );
+};
+
+const ZIP_STATUS: Partial<Record<CepStatus, { tone: "ok" | "bad"; text: string }>> = {
+  loading: { tone: "ok", text: "Buscando CEP…" },
+  invalid: { tone: "bad", text: "Informe os 8 dígitos do CEP." },
+  not_found: { tone: "bad", text: "CEP não encontrado. Confira o número ou preencha o endereço manualmente." },
+  error: { tone: "bad", text: "Não foi possível consultar o CEP agora. Preencha o endereço manualmente ou tente de novo." },
 };
 
 const inputCls = (error?: string) => `h-11 rounded-xl border-slate-200 bg-slate-50 font-semibold ${error ? "border-red-500" : ""}`;
@@ -200,6 +210,39 @@ interface LocationProps extends CampanhaStepProps {
 export const LocationStep: React.FC<LocationProps> = ({ units, services, locked = false, ...base }) => {
   const { form, errors, patch } = base;
   const { text, area } = useKit(base);
+  const cep = useCepLookup();
+  const formRef = useRef(form);
+  useEffect(() => { formRef.current = form; });
+  const [cepMessage, setCepMessage] = useState("");
+  const [locateSignal, setLocateSignal] = useState(0);
+
+  const runCep = async (zip: string) => {
+    setCepMessage("");
+    const result = await cep.search(zip);
+    if (result?.status !== "ok") return;
+    const { changes, filled } = mergeCepAddress(formRef.current, result.address);
+    if (Object.keys(changes).length > 0) patch(changes);
+    setCepMessage(describeCepFill(result.address, filled));
+    // Foco coerente: só se o usuário ainda está no CEP; vai ao próximo campo que falta (logradouro ou número).
+    const active = document.activeElement?.id;
+    if (active === fieldId("zip") || active === "campanha-zip-search") {
+      const hasStreet = (changes.addressLine ?? formRef.current.addressLine).trim() !== "";
+      document.getElementById(fieldId(hasStreet ? "addressNumber" : "addressLine"))?.focus();
+    }
+    setLocateSignal((n) => n + 1);
+  };
+
+  const onZipChange = (value: string) => {
+    const zip = formatZip(value);
+    patch({ zip });
+    if (zip.replace(/\D/g, "").length === 8 && zip !== form.zip) void runCep(zip);
+    else {
+      cep.reset();
+      setCepMessage("");
+    }
+  };
+
+  const zipStatus = ZIP_STATUS[cep.status] ?? (cep.status === "ok" && cepMessage ? { tone: "ok" as const, text: cepMessage } : null);
   const unitServices = useMemo(
     () => services.filter((s) => s.unit_id === Number(form.unitId) && (s.is_active !== 0 || String(s.id) === form.serviceId)),
     [services, form.unitId, form.serviceId],
@@ -254,16 +297,30 @@ export const LocationStep: React.FC<LocationProps> = ({ units, services, locked 
         {errors.locationType && <p className={errorCls}>{errors.locationType}</p>}
       </div>
 
+      <Field path="zip" label="CEP" error={errors.zip} hint="Ao completar os 8 dígitos, logradouro, bairro, cidade e UF são atualizados pelo CEP (número e complemento ficam como estão)."
+        className="md:col-span-2">
+        {(aria) => (
+          <div className="flex gap-2">
+            <Input {...aria} aria-describedby={[aria["aria-describedby"], "campanha-zip-status"].filter(Boolean).join(" ")} inputMode="numeric" maxLength={9}
+              autoComplete="postal-code" placeholder="00000-000" value={form.zip} className={`${inputCls(errors.zip)} max-w-[12rem]`}
+              onChange={(e) => onZipChange(e.target.value)} />
+            <Button type="button" variant="outline" id="campanha-zip-search" className="min-h-[44px] rounded-xl font-bold" aria-disabled={cep.status === "loading" || undefined}
+              onClick={() => void runCep(form.zip)}>
+              {cep.status === "loading" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />} Buscar CEP
+            </Button>
+          </div>
+        )}
+      </Field>
+      <div id="campanha-zip-status" aria-live="polite" aria-busy={cep.status === "loading" || undefined} className="md:col-span-2 -mt-2 text-sm empty:hidden">
+        {zipStatus && <p className={zipStatus.tone === "bad" ? "text-red-700 font-medium" : "text-slate-700"}>{zipStatus.text}</p>}
+      </div>
       {text("addressLine", "Logradouro", { maxLength: L.addressLine, className: "md:col-span-2", placeholder: "Rua, avenida, praça…" })}
       {text("addressNumber", "Número", { maxLength: L.addressNumber })}
+      {text("addressComplement", "Complemento", { maxLength: L.addressComplement, placeholder: "Bloco, sala, andar…" })}
       {text("district", "Bairro", { maxLength: L.district })}
       {text("city", "Cidade", { maxLength: L.city })}
       {text("state", "UF", { maxLength: 2, mono: true, placeholder: "SP", onValue: (v) => patch({ state: v.replace(/[^a-zA-Z]/g, "").toUpperCase() }) })}
-      {text("zip", "CEP", { inputMode: "numeric", maxLength: 9, placeholder: "00000-000", onValue: (v) => patch({ zip: formatZip(v) }) })}
-      <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {text("latitude", "Latitude", { inputMode: "decimal", placeholder: "-23.5505", hint: "Opcional. Informe latitude e longitude juntas." })}
-        {text("longitude", "Longitude", { inputMode: "decimal", placeholder: "-46.6333" })}
-      </div>
+      <CampanhaMapPreview address={addressPartsOf(form)} locateSignal={locateSignal} />
       {area("locationNotes", "Observações do local", L.locationNotes, { rows: 2, className: "md:col-span-2", placeholder: "Ex.: ponto de referência, estacionamento, acesso…" })}
     </fieldset>
   );

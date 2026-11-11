@@ -39,6 +39,7 @@ export const CAMPAIGN_LIMITS = {
   internalNotes: 5000,
   addressLine: 200,
   addressNumber: 20,
+  addressComplement: 100,
   district: 100,
   city: 100,
   email: 254,
@@ -147,8 +148,6 @@ export type CampaignInvariantState = {
   bookingClosesAt?: Date | null;
   audienceKind?: string | null;
   partnerName?: string | null;
-  latitude?: number | null;
-  longitude?: number | null;
 };
 
 /** Erros por campo do estado final (vazio = ok). Mesmas regras e mensagens do back. */
@@ -163,9 +162,6 @@ export function campaignInvariantErrors(c: CampaignInvariantState): Record<strin
     fields.bookingClosesAt = "O fechamento das inscrições deve ser posterior à abertura";
   }
   if (c.audienceKind === "FECHADO_PARCEIRO" && !c.partnerName) fields.partnerName = "Público fechado exige o nome do parceiro";
-  if ((c.latitude == null) !== (c.longitude == null)) {
-    fields[c.latitude == null ? "latitude" : "longitude"] = "Informe latitude e longitude juntas, ou nenhuma";
-  }
   return fields;
 }
 
@@ -216,12 +212,11 @@ export interface CampaignInput {
   locationType: CampaignLocationType;
   addressLine: string | null;
   addressNumber: string | null;
+  addressComplement: string | null;
   district: string | null;
   city: string | null;
   state: string | null;
   zip: string | null;
-  latitude: number | null;
-  longitude: number | null;
   locationNotes: string | null;
   goalDonors: number;
   goalBags: number | null;
@@ -290,12 +285,11 @@ export const CampaignDtoSchema = z.object({
   locationType: z.enum(CAMPAIGN_LOCATION_TYPES),
   addressLine: nullableStr,
   addressNumber: nullableStr,
+  addressComplement: nullableStr,
   district: nullableStr,
   city: nullableStr,
   state: nullableStr,
   zip: nullableStr,
-  latitude: nullableNum,
-  longitude: nullableNum,
   locationNotes: nullableStr,
   goalDonors: z.number(),
   goalBags: nullableNum,

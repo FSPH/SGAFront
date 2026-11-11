@@ -11,4 +11,4 @@ ${X_FRAME_OPTIONS_LINE}
 
 # CSP de recursos (enforce ou report-only conforme CSP_MODE). frame-ancestors fica no cabeçalho acima porque é
 # ignorado em Report-Only.
-add_header ${CSP_HEADER_NAME} "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' ${CSP_CONNECT_EXTRA}; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'" always;
+add_header ${CSP_HEADER_NAME} "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://viacep.com.br https://nominatim.openstreetmap.org ${CSP_CONNECT_EXTRA}; frame-src https://challenges.cloudflare.com https://www.openstreetmap.org; object-src 'none'; base-uri 'self'; form-action 'self'" always;

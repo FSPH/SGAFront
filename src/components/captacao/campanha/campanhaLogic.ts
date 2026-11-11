@@ -7,6 +7,8 @@ import {
   type CampaignInput, type CampaignListItem, type CampaignLocationType, type CampaignStatus, type CampaignUpdate,
 } from "@/shared/captacaoCampanha";
 import { SLUG_RE } from "@/shared/captacao";
+import { formatCep, type CepAddress } from "@/services/cepService";
+import type { AddressParts } from "@/services/geocodeService";
 import type { Service, Unit } from "@/services/adminService";
 import { apiFields, errorMessage, slugify, todayKey, type FormState as AgendaFormState } from "../captacaoLogic";
 
@@ -30,12 +32,11 @@ export interface CampanhaForm {
   locationType: CampaignLocationType;
   addressLine: string;
   addressNumber: string;
+  addressComplement: string;
   district: string;
   city: string;
   state: string;
   zip: string;
-  latitude: string;
-  longitude: string;
   locationNotes: string;
   goalDonors: string;
   goalBags: string;
@@ -69,10 +70,46 @@ export interface CampanhaForm {
 const DEFAULT_TIMEZONE = "America/Sao_Paulo";
 
 /** CEP em exibição: 12345-678 (só dígitos, até 8). */
-export const formatZip = (v: string): string => {
-  const d = v.replace(/\D/g, "").slice(0, 8);
-  return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
-};
+export const formatZip = formatCep;
+
+/** Endereço do formulário no formato do mapa (Nominatim). */
+export const addressPartsOf = (f: CampanhaForm): AddressParts => ({
+  street: f.addressLine, number: f.addressNumber, district: f.district, city: f.city, state: f.state, zip: f.zip,
+});
+
+const foldText = (v: string): string => v.normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").trim().toLowerCase();
+
+const CEP_FIELDS = [
+  { key: "addressLine", label: "Logradouro", from: "street" },
+  { key: "district", label: "Bairro", from: "district" },
+  { key: "city", label: "Cidade", from: "city" },
+  { key: "state", label: "UF", from: "state" },
+] as const;
+
+/**
+ * Aplica o resultado do CEP: logradouro, bairro, cidade e UF passam a ser os do CEP (quem informa/troca o CEP ou clica em
+ * "Buscar CEP" quer o endereço dele). Campo que o CEP não traz (CEP geral de cidade, sem logradouro) NÃO é apagado, e
+ * número e complemento nunca são tocados. `filled` lista só o que de fato mudou (valor igual, sem acento/caixa, não conta).
+ */
+export function mergeCepAddress(form: CampanhaForm, address: CepAddress): { changes: Partial<CampanhaForm>; filled: string[] } {
+  const changes: Partial<CampanhaForm> = {};
+  const filled: string[] = [];
+  for (const { key, label, from } of CEP_FIELDS) {
+    const found = address[from];
+    if (!found) continue;
+    if (foldText(form[key]) === foldText(found)) continue;
+    changes[key] = found;
+    filled.push(label);
+  }
+  return { changes, filled };
+}
+
+/** Texto do aviso após uma busca de CEP bem-sucedida (vai para a região aria-live). */
+export function describeCepFill(address: CepAddress, filled: readonly string[]): string {
+  const parts: string[] = [filled.length ? `Endereço atualizado pelo CEP (${filled.join(", ")}). Confira os dados.` : "CEP encontrado."];
+  if (!address.street) parts.push("CEP geral da cidade, sem logradouro: informe o logradouro.");
+  return parts.join(" ");
+}
 
 const emptyBloodGoals = (): Record<BloodType, string> => Object.fromEntries(BLOOD_TYPES.map((t) => [t, ""])) as Record<BloodType, string>;
 const str = (v: string | number | null | undefined) => (v == null ? "" : String(v));
@@ -144,12 +181,11 @@ export function toForm(c: CampaignDto | null, defaults: { unitId?: number } = {}
     locationType: c?.locationType ?? "UNIDADE_FIXA",
     addressLine: c?.addressLine ?? "",
     addressNumber: c?.addressNumber ?? "",
+    addressComplement: c?.addressComplement ?? "",
     district: c?.district ?? "",
     city: c?.city ?? "",
     state: c?.state ?? "",
     zip: formatZip(c?.zip ?? ""),
-    latitude: str(c?.latitude),
-    longitude: str(c?.longitude),
     locationNotes: c?.locationNotes ?? "",
     goalDonors: str(c?.goalDonors),
     goalBags: str(c?.goalBags),
@@ -227,12 +263,11 @@ export function toPayload(f: CampanhaForm): CampaignInput {
     locationType: f.locationType,
     addressLine: orNull(f.addressLine),
     addressNumber: orNull(f.addressNumber),
+    addressComplement: orNull(f.addressComplement),
     district: orNull(f.district),
     city: orNull(f.city),
     state: orNull(f.state.toUpperCase()),
     zip: orNull(f.zip.replace(/\D/g, "")),
-    latitude: nonNan(parseDecimal(f.latitude)),
-    longitude: nonNan(parseDecimal(f.longitude)),
     locationNotes: orNull(f.locationNotes),
     goalDonors: Number(f.goalDonors),
     goalBags: nonNan(parseInt0(f.goalBags)),
@@ -312,15 +347,12 @@ export function validateCampanhaForm(f: CampanhaForm): Record<string, string> {
   if (!f.serviceId) e.serviceId = "Selecione o serviço";
   text("addressLine", L.addressLine);
   text("addressNumber", L.addressNumber);
+  text("addressComplement", L.addressComplement);
   text("district", L.district);
   text("city", L.city);
   text("locationNotes", L.locationNotes);
   if (f.state.trim() && !/^[A-Za-z]{2}$/.test(f.state.trim())) e.state = "Use a sigla da UF (2 letras)";
   if (f.zip.trim() && f.zip.replace(/\D/g, "").length !== 8) e.zip = "CEP deve ter 8 dígitos";
-  const lat = parseDecimal(f.latitude);
-  const lng = parseDecimal(f.longitude);
-  if (lat !== null && (Number.isNaN(lat) || lat < -90 || lat > 90)) e.latitude = "Latitude entre -90 e 90";
-  if (lng !== null && (Number.isNaN(lng) || lng < -180 || lng > 180)) e.longitude = "Longitude entre -180 e 180";
 
   // Metas
   const donors = parseInt0(f.goalDonors);
@@ -384,8 +416,6 @@ export function validateCampanhaForm(f: CampanhaForm): Record<string, string> {
     bookingClosesAt: closes ? new Date(closes) : null,
     audienceKind: f.audienceKind,
     partnerName: f.partnerName.trim() || null,
-    latitude: nonNan(lat),
-    longitude: nonNan(lng),
   });
   for (const [k, v] of Object.entries(invariants)) if (!e[k]) e[k] = v;
   return e;
@@ -413,7 +443,7 @@ export const CAMPANHA_STEP = {
 export const CAMPANHA_STEP_FIELDS: Record<number, readonly string[]> = {
   0: ["name", "slug", "campaignCode", "actionType", "description"],
   1: ["startsOn", "endsOn", "timezone", "bookingOpensAt", "bookingClosesAt"],
-  2: ["unitId", "serviceId", "locationType", "addressLine", "addressNumber", "district", "city", "state", "zip", "latitude", "longitude", "locationNotes"],
+  2: ["unitId", "serviceId", "locationType", "addressLine", "addressNumber", "addressComplement", "district", "city", "state", "zip", "locationNotes"],
   3: ["goalDonors", "goalBags", "goalAppointments", "goalFirstTimePct", "goalByBloodType"],
   4: ["minAge", "maxAge", "acceptsMinors", "minWeightKg", "priorityBloodTypes", "audienceKind", "preDonationGuidance"],
   5: ["coordinatorName", "coordinatorEmail", "coordinatorPhone", "responsibleUserId", "partnerName", "partnerLogoUrl"],
@@ -631,7 +661,7 @@ const dateTimeBr = (local: string) => (local ? `${formatDateISO(local.slice(0, 1
 export function summarizeForm(f: CampanhaForm, units: readonly Unit[], services: readonly Service[]): ReviewSection[] {
   const unit = units.find((u) => String(u.id) === f.unitId)?.name;
   const service = services.find((s) => String(s.id) === f.serviceId)?.name;
-  const address = [f.addressLine.trim(), f.addressNumber.trim(), f.district.trim(), [f.city.trim(), f.state.trim()].filter(Boolean).join("/"), f.zip.trim()].filter(Boolean).join(", ");
+  const address = [f.addressLine.trim(), f.addressNumber.trim(), f.addressComplement.trim(), f.district.trim(), [f.city.trim(), f.state.trim()].filter(Boolean).join("/"), f.zip.trim()].filter(Boolean).join(", ");
   const bloodGoals = BLOOD_TYPES.filter((t) => f.goalByBloodType[t].trim()).map((t) => `${t}: ${f.goalByBloodType[t]}`).join(" · ");
   const ages = f.minAge || f.maxAge ? `${f.minAge || "—"} a ${f.maxAge || "—"} anos` : "Sem limite";
   return [
@@ -647,7 +677,7 @@ export function summarizeForm(f: CampanhaForm, units: readonly Unit[], services:
     { step: 2, title: "Local", rows: [
       { label: "Unidade", value: dash(unit) }, { label: "Serviço", value: dash(service) },
       { label: "Tipo de local", value: CAMPAIGN_LOCATION_TYPE_LABEL[f.locationType] }, { label: "Endereço", value: dash(address) },
-      { label: "Coordenadas", value: f.latitude && f.longitude ? `${f.latitude}, ${f.longitude}` : "—" }, { label: "Observações", value: dash(f.locationNotes) },
+      { label: "Observações", value: dash(f.locationNotes) },
     ] },
     { step: 3, title: "Metas (indicadores)", rows: [
       { label: "Doadores", value: dash(f.goalDonors) }, { label: "Agendamentos", value: dash(f.goalAppointments) }, { label: "Bolsas", value: dash(f.goalBags) },

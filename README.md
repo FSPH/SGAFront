@@ -125,7 +125,7 @@ O backend precisa de `CAPTACAO_PUBLIC_ORIGINS` com a origem do SGA, `CAPTACAO_CA
 
 O `nginx.conf` envia em todo o SPA `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
 `Content-Security-Policy: frame-ancestors ...` e uma CSP de recursos (`script-src`/`frame-src` liberam
-`https://challenges.cloudflare.com` para o Turnstile; `connect-src 'self'`). O arquivo de cabeçalhos é **gerado no start do
+`https://challenges.cloudflare.com` para o Turnstile; `connect-src 'self'`). Campanhas da Captação (CEP e mapa) acrescentam `connect-src` para `https://viacep.com.br` e `https://nominatim.openstreetmap.org` e `frame-src` para `https://www.openstreetmap.org` (o embed carrega os tiles dentro do próprio iframe, então `img-src` não muda). O arquivo de cabeçalhos é **gerado no start do
 container** (`nginx/40-sga-security-headers.sh`, `envsubst` sobre `nginx/security-headers.conf.template`) e incluído em cada
 `location` com `add_header` (no nginx, `add_header` dentro de um `location` anula os do `server`). Valores com caracteres
 fora da lista segura são descartados (voltam ao padrão), evitando injeção de diretivas. Um `*` isolado em `FRAME_ANCESTORS` ou `CSP_CONNECT_EXTRA` também é rejeitado (volta ao

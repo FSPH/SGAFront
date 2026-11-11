@@ -88,10 +88,6 @@ describe.skipIf(!hasBack)("espelho do front (shared/captacaoCampanha.ts) x contr
       { audienceKind: "FECHADO_PARCEIRO", partnerName: null },
       { audienceKind: "FECHADO_PARCEIRO", partnerName: "Escola" },
       { audienceKind: "ABERTO", partnerName: null },
-      { latitude: -23, longitude: null },
-      { latitude: null, longitude: -46 },
-      { latitude: 0, longitude: 0 },
-      { latitude: null, longitude: null },
     ];
     it.each(corpus.map((c, i) => [i, c] as const))("campaignInvariantErrors do front == back (caso %i)", (_i, state) => {
       expect(campaignInvariantErrors(state)).toEqual(back.campaignInvariantErrors(state));
@@ -159,8 +155,8 @@ describe.skipIf(!hasBack)("espelho do front (shared/captacaoCampanha.ts) x contr
       ["UF minúscula é normalizada", { state: "sp" }, true],
       ["CEP curto", { zip: "123" }, false],
       ["CEP com máscara", { zip: "01001-000" }, true],
-      ["latitude sem longitude", { longitude: "" }, false],
-      ["latitude fora da faixa", { latitude: "91", longitude: "10" }, false],
+      ["complemento no limite", { addressComplement: "x".repeat(100) }, true],
+      ["complemento acima do limite", { addressComplement: "x".repeat(101) }, false],
       ["meta de doadores zero", { goalDonors: "0" }, false],
       ["meta de doadores no teto", { goalDonors: "1000000" }, true],
       ["meta de doadores acima do teto", { goalDonors: "1000001" }, false],
