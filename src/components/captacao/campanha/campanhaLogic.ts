@@ -46,8 +46,6 @@ export interface CampanhaForm {
   zip: string;
   locationNotes: string;
   goalDonors: string;
-  goalBags: string;
-  goalAppointments: string;
   goalFirstTimePct: string;
   goalByBloodType: Record<BloodType, string>;
   minAge: string;
@@ -57,7 +55,6 @@ export interface CampanhaForm {
   priorityBloodTypes: BloodType[];
   audienceKind: CampaignAudienceKind;
   preDonationGuidance: string;
-  responsibleUserId: string;
   partner: PartnerSelection | null;
   publicText: string;
   utmSource: string;
@@ -154,8 +151,6 @@ export function toForm(c: CampaignDto | null, defaults: { unitId?: number } = {}
     zip: formatZip(c?.zip ?? ""),
     locationNotes: c?.locationNotes ?? "",
     goalDonors: str(c?.goalDonors),
-    goalBags: str(c?.goalBags),
-    goalAppointments: str(c?.goalAppointments),
     goalFirstTimePct: str(c?.goalFirstTimePct),
     goalByBloodType: goals,
     minAge: str(c?.minAge),
@@ -165,7 +160,6 @@ export function toForm(c: CampaignDto | null, defaults: { unitId?: number } = {}
     priorityBloodTypes: [...(c?.priorityBloodTypes ?? [])],
     audienceKind: c?.audienceKind ?? "ABERTO",
     preDonationGuidance: c?.preDonationGuidance ?? "",
-    responsibleUserId: str(c?.responsibleUserId),
     partner: c?.partner ? { ...c.partner } : null,
     publicText: c?.publicText ?? "",
     utmSource: c?.utmSource ?? "",
@@ -232,8 +226,6 @@ export function toPayload(f: CampanhaForm): CampaignInput {
     zip: orNull(f.zip.replace(/\D/g, "")),
     locationNotes: orNull(f.locationNotes),
     goalDonors: Number(f.goalDonors),
-    goalBags: nonNan(parseInt0(f.goalBags)),
-    goalAppointments: nonNan(parseInt0(f.goalAppointments)),
     goalFirstTimePct: nonNan(parseInt0(f.goalFirstTimePct)),
     goalByBloodType: bloodGoalsOf(f),
     minAge: nonNan(parseInt0(f.minAge)),
@@ -243,7 +235,6 @@ export function toPayload(f: CampanhaForm): CampaignInput {
     priorityBloodTypes: BLOOD_TYPES.filter((t) => f.priorityBloodTypes.includes(t)),
     audienceKind: f.audienceKind,
     preDonationGuidance: orNull(f.preDonationGuidance),
-    responsibleUserId: nonNan(parseInt0(f.responsibleUserId)),
     partnerId: f.partner?.id ?? null,
     utmSource: orNull(f.utmSource),
     utmMedium: orNull(f.utmMedium),
@@ -325,8 +316,6 @@ export function validateCampanhaForm(f: CampanhaForm): Record<string, string> {
   int("minWeightKg", 1, L.minWeightKgMax);
   text("preDonationGuidance", L.preDonationGuidance);
 
-  // Parceiro (o parceiro é obrigatório com local de parceiro ou público fechado: ver invariantes)
-  int("responsibleUserId", 1, 2_147_483_647, "Informe um ID de usuário válido (inteiro positivo)");
 
   // Divulgação
   text("publicText", L.publicText);
@@ -388,8 +377,8 @@ export const CAMPANHA_STEP_FIELDS: Record<number, readonly string[]> = {
   0: ["name", "slug", "campaignCode", "actionType", "description"],
   1: ["startsOn", "endsOn", "timezone", "bookingOpensAt", "bookingClosesAt"],
   2: ["unitId", "serviceId", "locationType", "partnerId", "addressLine", "addressNumber", "addressComplement", "district", "city", "state", "zip", "locationNotes"],
-  3: ["goalDonors", "goalBags", "goalAppointments", "goalFirstTimePct", "goalByBloodType"],
-  4: ["minAge", "maxAge", "acceptsMinors", "minWeightKg", "priorityBloodTypes", "audienceKind", "preDonationGuidance", "responsibleUserId"],
+  3: ["goalDonors", "goalFirstTimePct", "goalByBloodType"],
+  4: ["minAge", "maxAge", "acceptsMinors", "minWeightKg", "priorityBloodTypes", "audienceKind", "preDonationGuidance"],
   5: ["publicText", "utmSource", "utmMedium", "utmCampaign", "materialUrls"],
   6: ["budgetPlanned", "budgetActual", "internalNotes"],
 };
@@ -429,6 +418,16 @@ export const errorsOfStep = (errors: Record<string, string>, step: number, ctx?:
 /** Mantém só os erros dos campos das etapas até `step` (inclusive). */
 export const errorsUpToStep = (errors: Record<string, string>, step: number, ctx?: StepContext): Record<string, string> =>
   Object.fromEntries(Object.entries(errors).filter(([k]) => (stepOfField(k, ctx) ?? Infinity) <= step));
+
+/** Etapas (índices) que têm ao menos um erro. */
+export function stepsWithErrors(errors: Record<string, string>, ctx?: StepContext): Set<number> {
+  const steps = new Set<number>();
+  for (const k of Object.keys(errors)) {
+    const s = stepOfField(k, ctx);
+    if (s !== undefined && Object.keys(errorsOfStep(errors, s, ctx)).length > 0) steps.add(s);
+  }
+  return steps;
+}
 
 /** Menor etapa que tem erro. */
 export function firstErrorStep(errors: Record<string, string>, ctx?: StepContext): number | null {
@@ -736,6 +735,8 @@ export function aggregateIndicators(items: readonly Pick<CampaignListItem, "effe
 /** Rotas (HashRouter) usadas por links simples, sem depender do contexto do roteador. */
 export const campanhaHref = (id: number) => `#/captacao/campanhas/${id}`;
 export const campanhaPath = (id: number) => `/captacao/campanhas/${id}`;
+/** Assistente de nova campanha pré-preenchido com os dados de `id` (Duplicar). */
+export const campanhaCloneHref = (id: number) => `/captacao/campanhas/nova?clone=${id}`;
 
 /** Id de rota válido = inteiro positivo; senão null. */
 export const parseCampanhaId = (raw: string | undefined): number | null => (raw && /^\d+$/.test(raw) && Number(raw) > 0 ? Number(raw) : null);

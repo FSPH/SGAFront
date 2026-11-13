@@ -10,6 +10,7 @@ interface FetchOptions extends RequestInit {
 }
 
 import { getSaLoginUrl } from '@/utils/authHelpers';
+import { purgeCampanhaDrafts } from '@/utils/campanhaDraftPurge';
 
 /** Base da API quando o app roda via file:// (Electron) sem VITE_API_BASE. */
 export const API_FALLBACK: string = import.meta.env.VITE_API_FALLBACK || 'http://172.23.84.102:3001';
@@ -133,6 +134,7 @@ export async function apiClient<T>(
           // clear session cache and redirect to login
           sessionStorage.removeItem('_upf');
           sessionStorage.removeItem('_nav_m');
+          purgeCampanhaDrafts();
         } finally {
           const login = getSaLoginUrl();
           window.location.href = login;

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { ArrowLeft, BarChart3, CalendarCheck, FileText, Plus, Settings2, Trash2 } from "lucide-react";
+import { ArrowLeft, BarChart3, CalendarCheck, Copy, FileText, Plus, Settings2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AsyncBlock } from "@/components/analytics/AsyncBlock";
@@ -16,7 +16,7 @@ import { errorMessage } from "../captacaoLogic";
 import { CampanhaDataForm } from "./CampanhaDataForm";
 import { CampanhaIndicators } from "./CampanhaIndicators";
 import { CampanhaStatusBadge, OfferBanner } from "./CampanhaBits";
-import { campanhaActionError, offerNotice, statusActions, type StatusAction } from "./campanhaLogic";
+import { campanhaActionError, campanhaCloneHref, offerNotice, statusActions, type StatusAction } from "./campanhaLogic";
 
 interface CampanhaManagerProps {
   campanhaId: number;
@@ -141,6 +141,10 @@ export const CampanhaManager: React.FC<CampanhaManagerProps> = ({ campanhaId, un
                 {a.label}
               </Button>
             ))}
+            <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" disabled={busy}
+              onClick={() => guard(() => navigate(campanhaCloneHref(campanhaId)))} aria-label={`Duplicar campanha ${campanha.name}`}>
+              <Copy aria-hidden="true" /> Duplicar
+            </Button>
             <Button type="button" variant="outline" size="icon" className="min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9 hover:text-red-700" disabled={busy}
               onClick={remove} aria-label={`Excluir campanha ${campanha.name}`} title="Excluir">
               <Trash2 aria-hidden="true" />
@@ -190,7 +194,7 @@ export const CampanhaManager: React.FC<CampanhaManagerProps> = ({ campanhaId, un
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             {(AGENDA_STATUSES as readonly string[]).includes(a.status) && <AgendaStatusBadge status={a.status as AgendaStatus} />}
-                            <Button type="button" size="sm" aria-label={`Configurar agenda ${a.name}`} onClick={() => guard(() => navigate(`/captacao/agendas/${a.id}/configurar`))}>
+                            <Button type="button" size="sm" className="min-h-[44px] sm:min-h-8" aria-label={`Configurar agenda ${a.name}`} onClick={() => guard(() => navigate(`/captacao/agendas/${a.id}/configurar`))}>
                               <Settings2 aria-hidden="true" /> Configurar
                             </Button>
                           </div>

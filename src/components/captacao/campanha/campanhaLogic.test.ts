@@ -1,11 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { ApiError } from "@/lib/apiClient";
 import { toForm as toAgendaForm } from "../captacaoLogic";
+import { describeCepFill, formatZip, mergeCepAddress } from "../addressLogic";
 import { services, units } from "../testFixtures";
 import {
   aggregateIndicators, barWidth, campanhaActionError, campanhaHref, clearedFieldErrors, diffPayload, errorsOfStep, errorsUpToStep, fieldId, firstErrorStep,
-  addressPartsOf, describeCepFill, formatZip, isoToZonedLocal, mergeCepAddress, offerNotice, parseCampanhaId, parseDecimal, parseInt0, prefillToAgendaForm, reviewWarnings, splitServerError, splitUrls,
-  stepOfField, statusActions, suggestCode, summarizeForm, toForm, toPayload, validateCampanhaForm, zonedLocalToIso, type CampanhaForm,
+  addressPartsOf, isoToZonedLocal, offerNotice, parseCampanhaId, parseDecimal, parseInt0, prefillToAgendaForm, reviewWarnings, splitServerError, splitUrls,
+  stepOfField, stepsWithErrors, statusActions, suggestCode, summarizeForm, toForm, toPayload, validateCampanhaForm, zonedLocalToIso, type CampanhaForm,
 } from "./campanhaLogic";
 import { makeCampanha, makeListItem } from "./testFixtures";
 
@@ -81,23 +82,23 @@ describe("toForm / toPayload", () => {
     expect(p).toMatchObject({
       name: "Mutirão de Verão", campaignCode: "MUTIRAO-VERAO", zip: "01001000", bookingOpensAt: "2026-11-01T11:00:00.000Z", bookingClosesAt: null,
       unitId: 1, serviceId: 10, goalByBloodType: { "A+": 60, "O-": 40 }, priorityBloodTypes: ["A+", "O-"], budgetPlanned: 1500.5, budgetActual: null,
-      materialUrls: ["https://exemplo.org/cartaz.pdf"], coordinatorEmail: "maria@example.com",
+      materialUrls: ["https://exemplo.org/cartaz.pdf"]
     });
     expect(validateCampanhaForm(f)).toEqual({});
   });
 
   it("vazios viram null; metas por tipo todas vazias viram null; UF e código em maiúsculas; e-mail em minúsculas", () => {
     const p = toPayload(valid({
-      description: "  ", goalBags: "", state: "sp", campaignCode: " abc-1 ", coordinatorEmail: " MARIA@Example.COM ", goalByBloodType: toForm(null).goalByBloodType,
+      description: "  ", goalFirstTimePct: "", state: "sp", campaignCode: " abc-1 ", goalByBloodType: toForm(null).goalByBloodType,
       zip: "", addressComplement: "  ",
     }));
-    expect(p).toMatchObject({ description: null, goalBags: null, state: "SP", campaignCode: "ABC-1", coordinatorEmail: "maria@example.com", goalByBloodType: null, addressComplement: null, zip: null });
+    expect(p).toMatchObject({ description: null, goalFirstTimePct: null, state: "SP", campaignCode: "ABC-1", goalByBloodType: null, addressComplement: null, zip: null });
   });
 
   it("diffPayload envia só o que mudou (e null para limpar)", () => {
     const base = toPayload(valid());
-    const next = toPayload(valid({ name: "Novo nome", publicText: "", goalBags: "300" }));
-    expect(diffPayload(base, next)).toEqual({ name: "Novo nome", publicText: null, goalBags: 300 });
+    const next = toPayload(valid({ name: "Novo nome", publicText: "", goalFirstTimePct: "45" }));
+    expect(diffPayload(base, next)).toEqual({ name: "Novo nome", publicText: null, goalFirstTimePct: 45 });
     expect(diffPayload(base, base)).toEqual({});
   });
 });
@@ -106,7 +107,7 @@ describe("validateCampanhaForm (espelha o zod e as invariantes do back)", () => 
   it("formulário válido não tem erros; vazio acusa os obrigatórios", () => {
     expect(validateCampanhaForm(valid())).toEqual({});
     const e = validateCampanhaForm(toForm(null));
-    expect(Object.keys(e)).toEqual(expect.arrayContaining(["name", "slug", "campaignCode", "actionType", "startsOn", "endsOn", "unitId", "serviceId", "goalDonors", "coordinatorName"]));
+    expect(Object.keys(e)).toEqual(expect.arrayContaining(["name", "slug", "campaignCode", "actionType", "startsOn", "endsOn", "unitId", "serviceId", "goalDonors"]));
   });
 
   it("fim anterior ao início", () => {
@@ -121,20 +122,18 @@ describe("validateCampanhaForm (espelha o zod e as invariantes do back)", () => 
   });
 
   it("URLs só https e sem credenciais (logo e materiais, apontando a linha)", () => {
-    expect(validateCampanhaForm(valid({ partnerLogoUrl: "http://x.org/l.png" })).partnerLogoUrl).toBeDefined();
-    expect(validateCampanhaForm(valid({ partnerLogoUrl: "https://u:p@x.org/l.png" })).partnerLogoUrl).toBeDefined();
-    expect(validateCampanhaForm(valid({ partnerLogoUrl: "https://x.org/l.png" })).partnerLogoUrl).toBeUndefined();
+    expect(validateCampanhaForm(valid({ materialUrls: "http://x.org/l.png" })).materialUrls).toBe("Linha 1: informe uma URL https válida");
+    expect(validateCampanhaForm(valid({ materialUrls: "https://u:p@x.org/l.png" })).materialUrls).toBe("Linha 1: informe uma URL https válida");
+    expect(validateCampanhaForm(valid({ materialUrls: "https://x.org/l.png" })).materialUrls).toBeUndefined();
     expect(validateCampanhaForm(valid({ materialUrls: "https://a.org\nftp://b.org" })).materialUrls).toBe("Linha 2: informe uma URL https válida");
     expect(validateCampanhaForm(valid({ materialUrls: Array.from({ length: 21 }, (_, i) => `https://a.org/${i}`).join("\n") })).materialUrls).toMatch(/No máximo 20/);
   });
 
-  it("UF com 2 letras, CEP com 8 dígitos, telefone, e-mail", () => {
+  it("UF com 2 letras, CEP com 8 dígitos", () => {
     expect(validateCampanhaForm(valid({ state: "SPP" })).state).toBeDefined();
     expect(validateCampanhaForm(valid({ state: "" })).state).toBeUndefined();
     expect(validateCampanhaForm(valid({ zip: "123" })).zip).toBe("CEP deve ter 8 dígitos");
     expect(validateCampanhaForm(valid({ zip: "12345-678" })).zip).toBeUndefined();
-    expect(validateCampanhaForm(valid({ coordinatorPhone: "abc" })).coordinatorPhone).toBe("Telefone inválido");
-    expect(validateCampanhaForm(valid({ coordinatorEmail: "sem-arroba" })).coordinatorEmail).toBe("E-mail inválido");
   });
 
   it("código, slug e fuso", () => {
@@ -158,16 +157,20 @@ describe("validateCampanhaForm (espelha o zod e as invariantes do back)", () => 
     expect(validateCampanhaForm(valid({ minAge: "121" })).minAge).toBeDefined();
   });
 
-  it("público fechado exige parceiro", () => {
-    expect(validateCampanhaForm(valid({ audienceKind: "FECHADO_PARCEIRO", partnerName: "" })).partnerName).toBe("Público fechado exige o nome do parceiro");
-    expect(validateCampanhaForm(valid({ audienceKind: "FECHADO_PARCEIRO", partnerName: "Escola X" })).partnerName).toBeUndefined();
+  it("público fechado e local de parceiro exigem o parceiro cadastrado (partnerId)", () => {
+    const partner = { id: 5, name: "Escola X", active: true };
+    expect(validateCampanhaForm(valid({ audienceKind: "FECHADO_PARCEIRO", partner: null })).partnerId).toBe("Público fechado exige um parceiro");
+    expect(validateCampanhaForm(valid({ audienceKind: "FECHADO_PARCEIRO", partner })).partnerId).toBeUndefined();
+    expect(validateCampanhaForm(valid({ locationType: "PARCEIRO", partner: null })).partnerId).toBe("Local parceiro exige um parceiro");
+    expect(validateCampanhaForm(valid({ locationType: "PARCEIRO", partner })).partnerId).toBeUndefined();
+    // público fechado tem a mensagem prioritária
+    expect(validateCampanhaForm(valid({ locationType: "PARCEIRO", audienceKind: "FECHADO_PARCEIRO", partner: null })).partnerId).toBe("Público fechado exige um parceiro");
   });
 
   it("metas: doadores 1..1.000.000; por tipo 0..máx; percentual 0..100", () => {
     expect(validateCampanhaForm(valid({ goalDonors: "0" })).goalDonors).toBeDefined();
     expect(validateCampanhaForm(valid({ goalDonors: "1000001" })).goalDonors).toBeDefined();
     expect(validateCampanhaForm(valid({ goalFirstTimePct: "101" })).goalFirstTimePct).toBeDefined();
-    expect(validateCampanhaForm(valid({ goalBags: "0" })).goalBags).toBeDefined();
     const f = valid();
     expect(validateCampanhaForm({ ...f, goalByBloodType: { ...f.goalByBloodType, "B+": "0" } })).toEqual({});
     expect(validateCampanhaForm({ ...f, goalByBloodType: { ...f.goalByBloodType, "B+": "1000001" } })["goalByBloodType.B+"]).toBeDefined();
@@ -184,8 +187,6 @@ describe("validateCampanhaForm (espelha o zod e as invariantes do back)", () => 
     expect(validateCampanhaForm(valid({ description: "x".repeat(2001) })).description).toBe("Até 2000 caracteres");
     expect(validateCampanhaForm(valid({ minWeightKg: "301" })).minWeightKg).toBeDefined();
     expect(validateCampanhaForm(valid({ name: "A" })).name).toBeDefined();
-    expect(validateCampanhaForm(valid({ coordinatorName: "A" })).coordinatorName).toBeDefined();
-    expect(validateCampanhaForm(valid({ responsibleUserId: "0" })).responsibleUserId).toBeDefined();
   });
 });
 
@@ -195,8 +196,11 @@ describe("etapas e erros", () => {
     expect(stepOfField("endsOn")).toBe(1);
     expect(stepOfField("zip")).toBe(2);
     expect(stepOfField("goalByBloodType.A+")).toBe(3);
-    expect(stepOfField("materialUrls.2")).toBe(6);
-    expect(stepOfField("budgetActual")).toBe(7);
+    expect(stepOfField("materialUrls.2")).toBe(5);
+    expect(stepOfField("budgetActual")).toBe(6);
+    // o parceiro fica no Local (local de parceiro) ou em Público (público fechado)
+    expect(stepOfField("partnerId", { locationType: "PARCEIRO" })).toBe(2);
+    expect(stepOfField("partnerId", { locationType: "UNIDADE_FIXA" })).toBe(4);
     expect(stepOfField("status")).toBeUndefined();
   });
 
@@ -329,7 +333,7 @@ describe("prefill da agenda e resumo", () => {
 
   it("summarizeForm lista todas as etapas com os valores legíveis", () => {
     const sections = summarizeForm(valid(), units, services);
-    expect(sections.map((s) => s.step)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(sections.map((s) => s.step)).toEqual([0, 1, 2, 3, 4, 5, 6]);
     const flat = Object.fromEntries(sections.flatMap((s) => s.rows.map((r) => [r.label, r.value])));
     expect(flat).toMatchObject({ Nome: "Mutirão de Verão", Período: "01/11/2026 a 30/11/2026", Unidade: "Hemocentro", Serviço: "Coleta", "Tipos prioritários": "A+, O-", Doadores: "300" });
     expect(summarizeForm(toForm(null), units, services)[0].rows[0].value).toBe("—");
@@ -385,5 +389,15 @@ describe("endereço e CEP", () => {
     const flat = Object.fromEntries(summarizeForm(f, units, services).flatMap((s) => s.rows.map((r) => [r.label, r.value])));
     expect(flat["Endereço"]).toContain("Térreo");
     expect(flat).not.toHaveProperty("Coordenadas");
+  });
+});
+
+describe("stepsWithErrors", () => {
+  it("agrupa os erros por etapa (parceiro segue o tipo de local)", () => {
+    expect(stepsWithErrors({})).toEqual(new Set());
+    expect(stepsWithErrors({ name: "x", slug: "y", goalDonors: "z", "goalByBloodType.A+": "w", unitId: "u" })).toEqual(new Set([0, 2, 3]));
+    expect(stepsWithErrors({ partnerId: "p" }, { locationType: "PARCEIRO" })).toEqual(new Set([2]));
+    expect(stepsWithErrors({ partnerId: "p" }, { locationType: "UNIDADE_FIXA" })).toEqual(new Set([4]));
+    expect(stepsWithErrors({ campoDesconhecido: "x" })).toEqual(new Set());
   });
 });

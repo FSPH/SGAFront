@@ -160,8 +160,8 @@ export function campaignInvariantErrors(c: CampaignInvariantState): Record<strin
     fields.bookingClosesAt = "O fechamento das inscrições deve ser posterior à abertura";
   }
   // Local de parceiro e público fechado exigem o parceiro cadastrado (o público fechado tem a mensagem prioritária).
-  if (c.audienceKind === "FECHADO_PARCEIRO" && !c.partnerId) fields.partnerId = "Público fechado exige o parceiro";
-  else if (c.locationType === "PARCEIRO" && !c.partnerId) fields.partnerId = "Local de parceiro exige o parceiro";
+  if (c.audienceKind === "FECHADO_PARCEIRO" && !c.partnerId) fields.partnerId = "Público fechado exige um parceiro";
+  else if (c.locationType === "PARCEIRO" && !c.partnerId) fields.partnerId = "Local parceiro exige um parceiro";
   return fields;
 }
 
@@ -219,8 +219,6 @@ export interface CampaignInput {
   zip: string | null;
   locationNotes: string | null;
   goalDonors: number;
-  goalBags: number | null;
-  goalAppointments: number | null;
   goalFirstTimePct: number | null;
   goalByBloodType: Partial<Record<BloodType, number>> | null;
   minAge: number | null;
@@ -230,7 +228,6 @@ export interface CampaignInput {
   priorityBloodTypes: BloodType[];
   audienceKind: CampaignAudienceKind;
   preDonationGuidance: string | null;
-  responsibleUserId: number | null;
   /** Parceiro cadastrado; obrigatório com local de parceiro ou público fechado (o back limpa nos demais casos). */
   partnerId: number | null;
   utmSource: string | null;
@@ -289,8 +286,8 @@ export const CampaignDtoSchema = z.object({
   zip: nullableStr,
   locationNotes: nullableStr,
   goalDonors: z.number(),
-  goalBags: nullableNum,
-  goalAppointments: nullableNum,
+  goalBags: nullableNum.optional(), // legado: o front não envia mais; tolerado na resposta
+  goalAppointments: nullableNum.optional(), // legado: o front não envia mais; tolerado na resposta
   goalFirstTimePct: nullableNum,
   goalByBloodType: z.record(z.enum(BLOOD_TYPES), z.number()).nullable(),
   minAge: nullableNum,
@@ -300,7 +297,7 @@ export const CampaignDtoSchema = z.object({
   priorityBloodTypes: z.array(z.enum(BLOOD_TYPES)),
   audienceKind: z.enum(CAMPAIGN_AUDIENCE_KINDS),
   preDonationGuidance: nullableStr,
-  responsibleUserId: nullableNum,
+  responsibleUserId: nullableNum.optional(), // legado: o front não envia mais; tolerado na resposta
   partner: PartnerRefSchema.nullable(),
   utmSource: nullableStr,
   utmMedium: nullableStr,

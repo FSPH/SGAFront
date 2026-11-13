@@ -34,4 +34,16 @@ describe("Stepper", () => {
     expect(screen.getByRole("navigation", { name: "Etapas do agendamento" })).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Progresso do agendamento" })).toBeInTheDocument();
   });
+
+  it("sinaliza etapas com erro por ícone e texto (não só cor), exceto a atual", () => {
+    render(<Stepper steps={steps} current={1} maxReached={2} onSelect={vi.fn()} invalidSteps={new Set([0, 1])} />);
+    expect(screen.getByRole("button", { name: /Primeira.*\(com erro\)/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Primeira/ }).querySelector("svg.lucide-triangle-alert, svg.lucide-alert-triangle")).not.toBeNull();
+    expect(screen.getAllByText(/\(com erro\)/)).toHaveLength(1);
+  });
+
+  it("sem invalidSteps nada é marcado", () => {
+    render(<Stepper steps={steps} current={0} maxReached={2} onSelect={vi.fn()} />);
+    expect(screen.queryByText(/\(com erro\)/)).toBeNull();
+  });
 });

@@ -1,3 +1,4 @@
+import { downloadBlob } from "@/lib/downloadFile";
 import { apiClient, API_FALLBACK } from "@/lib/apiClient";
 import {
   KpisResponseSchema, TimeseriesResponseSchema, DemandResponseSchema, SlaResponseSchema, AnalyticsTargetsSchema,
@@ -6,6 +7,9 @@ import {
   type SlaStepsResponse, type SlaOperatorsResponse,
 } from "@/shared/types";
 import type { z } from "zod";
+
+/** Trecho seguro para nome de arquivo (só [A-Za-z0-9_-], até 32 chars). */
+const safeName = (v: string): string => String(v).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
 
 export interface AnalyticsFilterParams {
   from: string;
@@ -93,13 +97,6 @@ export const analyticsService = {
       throw new Error(msg);
     }
     const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `analytics-${report}-${f.from}_${f.to}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    downloadBlob(blob, `analytics-${report}-${safeName(f.from)}_${safeName(f.to)}.csv`);
   },
 };

@@ -83,7 +83,7 @@ describe("páginas das campanhas", () => {
 
   it("/captacao/campanhas/nova abre o assistente na etapa 1 e Cancelar volta à lista", async () => {
     setup("/captacao/campanhas/nova");
-    expect(await screen.findByText(/Etapa 1 de 9: Identificação/)).toBeInTheDocument();
+    expect(await screen.findByText(/Etapa 1 de 8: Identificação/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Nova campanha" })).toBeInTheDocument();
     svc.listCampanhas.mockResolvedValue({ items: [], total: 0, page: 1, limit: 12 });
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
@@ -164,5 +164,24 @@ describe("/captacao/campanhas/:id/agenda/nova (gerar agenda da campanha)", () =>
     expect(await screen.findByText("Campanha não encontrada.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Voltar para as campanhas/ })).toHaveAttribute("href", "/captacao/campanhas");
     expect(svc.getCampanha).not.toHaveBeenCalled();
+  });
+
+  it("/captacao/campanhas/nova?clone=3 abre o assistente com a cópia e o aviso de período, sem banner de rascunho", async () => {
+    svc.getCampanha.mockResolvedValue(makeCampanha());
+    setup("/captacao/campanhas/nova?clone=3");
+    expect(await screen.findByText(/Cópia de “Mutirão de Verão”: informe o período/)).toBeInTheDocument();
+    expect(svc.getCampanha).toHaveBeenCalledWith(3);
+    expect(screen.getByLabelText(/Nome da campanha/)).toHaveValue("Cópia de Mutirão de Verão");
+    expect(screen.queryByRole("region", { name: "Rascunho salvo" })).not.toBeInTheDocument();
+    expect(svc.createCampanha).not.toHaveBeenCalled();
+  });
+
+  it("clone com id inválido ou falha de carregamento mostra erro", async () => {
+    setup("/captacao/campanhas/nova?clone=abc");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Campanha de origem inválida.");
+    cleanup();
+    svc.getCampanha.mockRejectedValue(new Error("fora do ar"));
+    setup("/captacao/campanhas/nova?clone=9");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/fora do ar|origem/);
   });
 });

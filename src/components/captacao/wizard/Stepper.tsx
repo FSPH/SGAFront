@@ -1,5 +1,5 @@
 import React from "react";
-import { Check } from "lucide-react";
+import { AlertTriangle, Check } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 
 export interface StepperStep {
@@ -18,13 +18,18 @@ interface StepperProps {
   navLabel?: string;
   /** `aria-label` da barra de progresso. */
   progressLabel?: string;
+  /** Etapas com erro de validação (ícone, texto para leitor de tela e borda vermelha); ignora a etapa atual, que mostra os erros nos campos. */
+  invalidSteps?: ReadonlySet<number>;
 }
+
+const NO_INVALID: ReadonlySet<number> = new Set();
 
 /** Barra de passos do wizard: etapa atual com `aria-current="step"`; só as já liberadas são clicáveis. */
 export const Stepper: React.FC<StepperProps> = ({
   steps, current, maxReached, onSelect,
   navLabel = "Etapas da agenda",
   progressLabel = "Progresso do cadastro da agenda",
+  invalidSteps = NO_INVALID,
 }) => {
   const percent = Math.round(((current + 1) / steps.length) * 100);
   return (
@@ -40,13 +45,14 @@ export const Stepper: React.FC<StepperProps> = ({
           const done = i < current;
           const isCurrent = i === current;
           const reachable = i <= maxReached && !isCurrent;
+          const invalid = !isCurrent && invalidSteps.has(i);
           const cls = `flex items-center gap-2 min-h-[44px] px-3 rounded-xl border text-xs font-bold whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
             isCurrent
               ? "bg-gradient-to-r from-emerald-600 to-teal-700 text-white border-transparent shadow-sm"
               : done
                 ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                 : "bg-white/70 text-slate-600 border-slate-200"
-          }`;
+          } ${invalid ? "!border-red-500 !border-2" : ""}`;
           const content = (
             <>
               <span aria-hidden="true" className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-black ${isCurrent ? "bg-white/25" : done ? "bg-emerald-600 text-white" : "bg-slate-100"}`}>
@@ -54,6 +60,12 @@ export const Stepper: React.FC<StepperProps> = ({
               </span>
               <span>{step.label}</span>
               {done && <span className="sr-only"> (concluída)</span>}
+              {invalid && (
+                <>
+                  <AlertTriangle aria-hidden="true" className="w-4 h-4 text-red-600" />
+                  <span className="sr-only"> (com erro)</span>
+                </>
+              )}
             </>
           );
           return (

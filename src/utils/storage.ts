@@ -1,3 +1,5 @@
+import { purgeCampanhaDrafts } from './campanhaDraftPurge';
+
 const SALT_KEY = 'security_salt';
 
 function getSalt() {
@@ -51,6 +53,7 @@ export function clearSessionCache() {
   removeKey('_uln');
   removeKey('_nav_m');
   removeKey('_u_apps');
+  purgeCampanhaDrafts();
 }
 
 export default {

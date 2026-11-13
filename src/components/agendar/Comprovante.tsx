@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { QRCodeSVG } from "qrcode.react";
 import { AlertTriangle, CalendarCheck, Check, Copy, Download, Mail, Printer } from "lucide-react";
 import { PUBLIC_STATUS_LABEL, type PublicBookingResponse } from "@/shared/captacao";
+import { downloadText } from "@/lib/downloadFile";
 import { formatSlotLong, manageLink } from "./agendarLogic";
 import { cardCls, primaryBtn, secondaryBtn } from "./styles";
 
@@ -47,15 +48,7 @@ export const Comprovante: React.FC<ComprovanteProps> = ({ response }) => {
   };
 
   const download = () => {
-    const blob = new Blob([buildReceiptText(response)], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const el = document.createElement("a");
-    el.href = url;
-    el.download = "comprovante-agendamento.txt";
-    document.body.appendChild(el);
-    el.click();
-    el.remove();
-    URL.revokeObjectURL(url);
+    downloadText(buildReceiptText(response), "comprovante-agendamento.txt");
   };
 
   return (

@@ -117,4 +117,17 @@ describe("CampanhaList", () => {
     fireEvent.click(screen.getByRole("button", { name: "Gerenciar campanha Mutirão de Verão" }));
     expect(navigate).toHaveBeenLastCalledWith("/captacao/campanhas/3");
   });
+
+  it("Duplicar leva ao assistente com ?clone=id e Exportar CSV baixa só agregados da página", async () => {
+    const dl = await import("@/lib/downloadFile");
+    const spy = vi.spyOn(dl, "downloadText").mockImplementation(() => {});
+    list.mockResolvedValue(page());
+    renderList();
+    fireEvent.click(await screen.findByRole("button", { name: "Duplicar campanha Mutirão de Verão" }));
+    expect(navigate).toHaveBeenLastCalledWith("/captacao/campanhas/nova?clone=3");
+    fireEvent.click(screen.getByRole("button", { name: /Exportar CSV das campanhas desta página/ }));
+    expect(spy.mock.calls[0][1]).toMatch(/^campanhas-\d{8}\.csv$/);
+    expect(spy.mock.calls[0][0]).toContain("Mutirão de Verão");
+    spy.mockRestore();
+  });
 });

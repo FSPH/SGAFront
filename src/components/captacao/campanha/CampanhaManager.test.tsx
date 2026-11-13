@@ -138,7 +138,9 @@ describe("CampanhaManager", () => {
     await screen.findByRole("heading", { level: 3, name: /Mutirão/ });
     openTab(/Indicadores/);
     expect(await screen.findByRole("progressbar", { name: /Doadores \(compareceram x meta\): 150 de 300 \(50%\)/ })).toBeInTheDocument();
-    expect(screen.getByRole("progressbar", { name: /Agendamentos.*165 de 400 \(41%\)/ })).toBeInTheDocument();
+    // só o progresso de doadores é exibido (a meta de agendamentos saiu da UI)
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+    expect(screen.queryByRole("progressbar", { name: /Agendamentos/ })).not.toBeInTheDocument();
     const counts = screen.getByLabelText("Contagens");
     expect(within(counts).getByText("Compareceram").nextElementSibling).toHaveTextContent("150");
     expect(screen.getByText(/Orientação para a equipe: não reserva vagas por tipo/)).toBeInTheDocument();
@@ -256,5 +258,18 @@ describe("CampanhaManager", () => {
     svc.getCampanha.mockResolvedValue(makeCampanha());
     fireEvent.click(screen.getByRole("button", { name: /Tentar novamente/ }));
     expect(await screen.findByRole("heading", { level: 3, name: /Mutirão/ })).toBeInTheDocument();
+  });
+
+  it("Duplicar abre o assistente com ?clone=id e Exportar CSV (Indicadores) baixa o arquivo da campanha", async () => {
+    const dl = await import("@/lib/downloadFile");
+    const spy = vi.spyOn(dl, "downloadText").mockImplementation(() => {});
+    load();
+    renderManager();
+    fireEvent.click(await screen.findByRole("button", { name: "Duplicar campanha Mutirão de Verão" }));
+    expect(navigate).toHaveBeenLastCalledWith("/captacao/campanhas/nova?clone=3");
+    openTab(/Indicadores/);
+    fireEvent.click(await screen.findByRole("button", { name: /Exportar CSV/ }));
+    expect(spy.mock.calls[0][1]).toMatch(/^campanha-MUTIRAO-VERAO-\d{8}\.csv$/);
+    spy.mockRestore();
   });
 });

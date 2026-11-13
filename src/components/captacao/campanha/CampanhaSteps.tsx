@@ -15,10 +15,12 @@ import {
 import { errorCls, hintCls } from "../fieldStyles";
 import { AddressFields } from "../AddressFields";
 import { FormField, inputCls, type FieldAria } from "../FormField";
+import { timezoneOptionsFor } from "../timezones";
 import { ParceiroPicker } from "../parceiro/ParceiroPicker";
 import {
   addressPartsOf, audienceKindPatch, fieldId, locationTypePatch, parseInt0, partnerAddressOffer, selectPartnerPatch, type CampanhaForm,
 } from "./campanhaLogic";
+import { bloodGoalsExceedDonors, bloodGoalsSum, FIRST_TIME_PCT_SUGGESTION } from "./campanhaGoals";
 import { CampanhaMapPreview } from "./CampanhaMapPreview";
 
 /** Contrato comum das etapas: estado único no pai; `patch` limpa o erro dos campos alterados. */
@@ -135,11 +137,6 @@ const PERIOD_NOTICES = {
   notStarted: "Uma campanha Ativa que ainda não começou continua fechada ao público até a data de início: abrir as inscrições antes do início não pré-abre a oferta.",
 };
 
-const COMMON_TIMEZONES = [
-  "America/Sao_Paulo", "America/Manaus", "America/Belem", "America/Fortaleza", "America/Recife", "America/Bahia",
-  "America/Cuiaba", "America/Campo_Grande", "America/Porto_Velho", "America/Rio_Branco", "America/Noronha",
-];
-
 interface PeriodProps extends CampanhaStepProps {
   /** Fuso travado (a campanha já tem agendas vinculadas, que usam o mesmo fuso). */
   timezoneLocked?: boolean;
@@ -159,11 +156,19 @@ export const PeriodStep: React.FC<PeriodProps> = ({ timezoneLocked = false, ...p
       </div>
       {text("startsOn", "Início", { required: true, type: "date" })}
       {text("endsOn", "Fim", { required: true, type: "date", hint: "Inclusive: o último dia ainda oferece vagas." })}
-      {text("timezone", "Fuso horário", {
-        required: true, maxLength: 64, mono: true, list: "campanha-timezones", disabled: timezoneLocked,
-        hint: timezoneLocked ? "Travado: a campanha já tem agendas vinculadas, que usam este mesmo fuso." : "Padrão: America/Sao_Paulo. Não poderá ser trocado depois que houver agendas.",
-      })}
-      <datalist id="campanha-timezones">{COMMON_TIMEZONES.map((tz) => <option key={tz} value={tz} />)}</datalist>
+      <Field path="timezone" label="Fuso horário *" error={props.errors.timezone}
+        hint={timezoneLocked ? "Travado: a campanha já tem agendas vinculadas, que usam este mesmo fuso." : "Padrão: Brasília. Não poderá ser trocado depois que houver agendas."}>
+        {(aria) => (
+          <Select value={props.form.timezone} disabled={timezoneLocked} onValueChange={(v) => props.patch({ timezone: v })}>
+            <SelectTrigger {...aria} className={`w-full ${inputCls(props.errors.timezone)}`}>
+              <SelectValue placeholder="Selecione o fuso horário…" />
+            </SelectTrigger>
+            <SelectContent className="rounded-xl border-slate-100 shadow-xl">
+              {timezoneOptionsFor(props.form.timezone).map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        )}
+      </Field>
       <p className={`md:col-span-2 ${hintCls}`}>
         A janela de inscrição <strong>bloqueia</strong> de verdade: antes da abertura e depois do fechamento (em instante, no fuso da campanha) as agendas vinculadas ficam fora do ar, mesmo dentro do período.
       </p>
@@ -274,6 +279,7 @@ export const GoalsStep: React.FC<CampanhaStepProps> = (props) => {
   const { form, errors, patch } = props;
   const { integer } = useKit(props);
   const max = L.goalMax.toLocaleString("pt-BR");
+  const exceeds = bloodGoalsExceedDonors(form);
   return (
     <div className="space-y-6">
       <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -283,7 +289,18 @@ export const GoalsStep: React.FC<CampanhaStepProps> = (props) => {
           As metas são <strong className="mx-1">somente indicadores</strong>: servem para acompanhar o andamento e nunca bloqueiam agendamentos.
         </p>
         {integer("goalDonors", "Meta de doadores", { required: true, hint: `Comparecimentos esperados. De 1 a ${max}.`, placeholder: "Ex.: 300" })}
-        {integer("goalFirstTimePct", "Doadores de primeira vez (%)", { hint: "Opcional. De 0 a 100.", placeholder: "Sem meta" })}
+        <div className="space-y-2">
+          {integer("goalFirstTimePct", "Doadores de primeira vez (%)", { hint: "Opcional. De 0 a 100.", placeholder: "Sem meta" })}
+          {form.goalFirstTimePct.trim() === "" && (
+            <Button type="button" variant="outline" className="min-h-[44px] rounded-xl font-bold" onClick={() => {
+              patch({ goalFirstTimePct: String(FIRST_TIME_PCT_SUGGESTION) });
+              // O botão some ao preencher: devolve o foco ao campo para não perdê-lo (teclado/leitor de tela).
+              document.getElementById(fieldId("goalFirstTimePct"))?.focus();
+            }}>
+              Aplicar sugestão ({FIRST_TIME_PCT_SUGGESTION}%)
+            </Button>
+          )}
+        </div>
       </fieldset>
 
       <fieldset aria-describedby="campanha-bloodgoal-note" className="space-y-3 border-t border-slate-100 pt-4">
@@ -306,9 +323,15 @@ export const GoalsStep: React.FC<CampanhaStepProps> = (props) => {
           })}
         </div>
         <p className={hintCls}>
-          Soma informada: {BLOOD_TYPES.reduce((n, t) => n + (parseInt0(form.goalByBloodType[t]) || 0), 0).toLocaleString("pt-BR")} doadores.
+          Soma informada: {bloodGoalsSum(form).toLocaleString("pt-BR")} doadores.
           Deixe em branco os tipos sem meta.
         </p>
+        {exceeds && (
+          <p role="note" className={warnCls}>
+            <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+            A soma das metas por tipo ({exceeds.sum.toLocaleString("pt-BR")}) é maior que a meta de doadores ({exceeds.goal.toLocaleString("pt-BR")}). Confira os valores; o aviso não impede salvar.
+          </p>
+        )}
       </fieldset>
     </div>
   );

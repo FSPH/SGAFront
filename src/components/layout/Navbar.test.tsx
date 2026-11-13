@@ -38,12 +38,13 @@ describe("Navbar - Captação por nível", () => {
     expect(screen.getByRole("link", { name: "Criar agendamento" })).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("link", { name: "Agendados do dia" })).not.toHaveAttribute("aria-current");
     expect(within(screen.getByRole("list", { name: "Subitens de Captação" })).getAllByRole("link").map((l) => l.textContent))
-      .toEqual(["Criar agendamento", "Campanhas", "Agendados do dia"]);
+      .toEqual(["Criar agendamento", "Campanhas", "Parceiros", "Agendados do dia"]);
   });
 
   it("atendimento NÃO vê Campanhas (só gestão); aliases de gestão veem", () => {
     renderAt("/captacao/atendimento", ["/captacao/atendimento"]);
     expect(screen.queryByRole("link", { name: "Campanhas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Parceiros" })).not.toBeInTheDocument();
     cleanup();
     renderAt("/captacao/campanhas", ["/capitacao"]);
     expect(screen.getByRole("link", { name: "Campanhas" })).toBeInTheDocument();

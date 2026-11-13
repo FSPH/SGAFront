@@ -43,8 +43,8 @@ describe("domínio espelhado", () => {
     expect(campaignInvariantErrors({})).toEqual({});
     expect(Object.keys(campaignInvariantErrors({
       startsOn: "2026-11-02", endsOn: "2026-11-01", minAge: 17, maxAge: 10, acceptsMinors: false,
-      bookingOpensAt: new Date(2), bookingClosesAt: new Date(1), audienceKind: "FECHADO_PARCEIRO", partnerName: null,
-    })).sort()).toEqual(["acceptsMinors", "bookingClosesAt", "endsOn", "maxAge", "partnerName"]);
+      bookingOpensAt: new Date(2), bookingClosesAt: new Date(1), audienceKind: "FECHADO_PARCEIRO", partnerId: null,
+    })).sort()).toEqual(["acceptsMinors", "bookingClosesAt", "endsOn", "maxAge", "partnerId"]);
   });
 });
 

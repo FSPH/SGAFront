@@ -16,6 +16,7 @@ import {
   agePolicyOf, ageSummary, effectiveChoice, effectivePolicy, emailTemplatesShown, emailTextMax, emailTextVars, fieldId, slugify, type EmailTextField, type FieldChoice, type FormState,
 } from "../captacaoLogic";
 import { errorCls, formLabelCls, hintCls } from "../fieldStyles";
+import { timezoneOptionsFor } from "../timezones";
 
 /** Contrato comum das etapas de formulário: estado único no wizard, `patch` limpa o erro dos campos alterados. */
 export interface StepProps {
@@ -124,8 +125,14 @@ export const GeneralStep: React.FC<GeneralStepProps> = ({ form, errors, patch, u
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={fieldId("timezone")} className={formLabelCls}>Fuso horário *</Label>
-        <Input {...errProps("timezone", timezoneLocked)} value={form.timezone} maxLength={64} className={`${inputCls("timezone")} font-mono`}
-          disabled={timezoneLocked} onChange={(e) => patch({ timezone: e.target.value })} />
+        <Select value={form.timezone} disabled={timezoneLocked} onValueChange={(v) => patch({ timezone: v })}>
+          <SelectTrigger {...errProps("timezone", timezoneLocked)} className={`w-full ${inputCls("timezone")}`}>
+            <SelectValue placeholder="Selecione o fuso horário…" />
+          </SelectTrigger>
+          <SelectContent className="rounded-xl border-slate-100 shadow-xl">
+            {timezoneOptionsFor(form.timezone).map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
         {timezoneLocked && <p id={`${fieldId("timezone")}-hint`} className={hintCls}>Definido pela campanha de origem.</p>}
         {renderErr("timezone")}
       </div>

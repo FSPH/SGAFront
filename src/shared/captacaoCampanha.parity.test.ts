@@ -40,6 +40,7 @@ type Back = {
 };
 type BackCaptacao = { LIMITS: { campaign: Record<string, unknown>; age: unknown; adultAge: number } };
 
+const PARTNER = { id: 5, name: "Escola", active: true };
 const valid = (p: Partial<CampanhaForm> = {}): CampanhaForm => ({ ...toForm(makeCampanha()), ...p });
 
 describe.skipIf(!hasBack)("espelho do front (shared/captacaoCampanha.ts) x contrato real do back", () => {
@@ -85,9 +86,13 @@ describe.skipIf(!hasBack)("espelho do front (shared/captacaoCampanha.ts) x contr
       { minAge: 0, maxAge: 0, acceptsMinors: null },
       { bookingOpensAt: new Date("2026-11-01T10:00:00Z"), bookingClosesAt: new Date("2026-11-01T10:00:00Z") },
       { bookingOpensAt: new Date("2026-11-01T10:00:00Z"), bookingClosesAt: new Date("2026-11-01T10:00:01Z") },
-      { audienceKind: "FECHADO_PARCEIRO", partnerName: null },
-      { audienceKind: "FECHADO_PARCEIRO", partnerName: "Escola" },
-      { audienceKind: "ABERTO", partnerName: null },
+      { audienceKind: "FECHADO_PARCEIRO", partnerId: null },
+      { audienceKind: "FECHADO_PARCEIRO", partnerId: 5 },
+      { audienceKind: "ABERTO", partnerId: null },
+      { locationType: "PARCEIRO", partnerId: null },
+      { locationType: "PARCEIRO", partnerId: 5 },
+      { locationType: "PARCEIRO", audienceKind: "FECHADO_PARCEIRO", partnerId: null },
+      { locationType: "UNIDADE_FIXA", audienceKind: "ABERTO", partnerId: null },
     ];
     it.each(corpus.map((c, i) => [i, c] as const))("campaignInvariantErrors do front == back (caso %i)", (_i, state) => {
       expect(campaignInvariantErrors(state)).toEqual(back.campaignInvariantErrors(state));
@@ -124,14 +129,17 @@ describe.skipIf(!hasBack)("espelho do front (shared/captacaoCampanha.ts) x contr
 
     it("formulário válido passa no back e as chaves do corpo são EXATAMENTE as do schema (renomear um lado quebra o outro)", () => {
       expect(why(valid())).toEqual([]);
-      expect(Object.keys(toPayload(valid())).sort()).toEqual(Object.keys(back.CampaignInputSchema._def.schema.shape).sort());
+      // O front parou de enviar campos legados que o back ainda aceita (opcionais): o schema do back pode ter só estes a mais.
+      const LEGACY_BACK_ONLY = ["goalAppointments", "goalBags", "responsibleUserId"];
+      const backKeys = Object.keys(back.CampaignInputSchema._def.schema.shape).filter((k) => !LEGACY_BACK_ONLY.includes(k));
+      expect(Object.keys(toPayload(valid())).sort()).toEqual(backKeys.sort());
     });
 
     it("o corpo mínimo (só obrigatórios, opcionais vazios) também passa", () => {
       const min = toForm(null);
       const f: CampanhaForm = {
         ...min, name: "Coleta", slug: "coleta", campaignCode: "COLETA-1", actionType: "OUTRO", startsOn: "2026-11-01", endsOn: "2026-11-02",
-        unitId: "1", serviceId: "10", goalDonors: "10", coordinatorName: "Ana",
+        unitId: "1", serviceId: "10", goalDonors: "10",
       };
       expect(validateCampanhaForm(f)).toEqual({});
       expect(why(f)).toEqual([]);
@@ -166,19 +174,18 @@ describe.skipIf(!hasBack)("espelho do front (shared/captacaoCampanha.ts) x contr
       ["menor de 18 sem aceitar menores", { minAge: "16", acceptsMinors: false }, false],
       ["menor de 18 aceitando menores", { minAge: "16", acceptsMinors: true }, true],
       ["peso acima do teto", { minWeightKg: "301" }, false],
-      ["público fechado sem parceiro", { audienceKind: "FECHADO_PARCEIRO", partnerName: "" }, false],
-      ["público fechado com parceiro", { audienceKind: "FECHADO_PARCEIRO", partnerName: "Escola" }, true],
-      ["e-mail sem arroba", { coordinatorEmail: "x" }, false],
-      ["telefone inválido", { coordinatorPhone: "abc" }, false],
-      ["logo http", { partnerLogoUrl: "http://x.org/a.png" }, false],
-      ["logo https", { partnerLogoUrl: "https://x.org/a.png" }, true],
-      ["logo com credenciais", { partnerLogoUrl: "https://u:p@x.org/a.png" }, false],
+      ["público fechado sem parceiro", { audienceKind: "FECHADO_PARCEIRO", partner: null }, false],
+      ["público fechado com parceiro", { audienceKind: "FECHADO_PARCEIRO", partner: PARTNER }, true],
+      ["local de parceiro sem parceiro", { locationType: "PARCEIRO", partner: null }, false],
+      ["local de parceiro com parceiro", { locationType: "PARCEIRO", partner: PARTNER }, true],
+      ["material em http", { materialUrls: "http://x.org/a.png" }, false],
+      ["material https", { materialUrls: "https://x.org/a.png" }, true],
+      ["material com credenciais", { materialUrls: "https://u:p@x.org/a.png" }, false],
       ["material em ftp", { materialUrls: "ftp://x.org/a" }, false],
       ["orçamento com 3 casas", { budgetPlanned: "1,001" }, false],
       ["orçamento negativo", { budgetPlanned: "-1" }, false],
       ["orçamento com 2 casas", { budgetPlanned: "1234,56" }, true],
       ["descrição acima do teto", { description: "d".repeat(2001) }, false],
-      ["nome do coordenador curto", { coordinatorName: "A" }, false],
     ];
     it.each(cases)("%s", (_name, mutation, ok) => {
       const f = valid(mutation);
@@ -195,14 +202,14 @@ describe.skipIf(!hasBack)("espelho do front (shared/captacaoCampanha.ts) x contr
       }
     });
 
-    it("isHttpsUrl do front == regra de URL do back (via logo)", () => {
+    it("isHttpsUrl do front == regra de URL do back (via materiais)", () => {
       for (const url of ["https://x.org", "http://x.org", "https://u@x.org", "ftp://x.org", "x.org", "https://"]) {
-        expect(isHttpsUrl(url), url).toBe(parse(valid({ partnerLogoUrl: url })).success);
+        expect(isHttpsUrl(url), url).toBe(parse(valid({ materialUrls: url })).success);
       }
     });
 
     it("PUT parcial do diff passa no CampaignUpdateSchema; status só pelo PATCH", () => {
-      expect(back.CampaignUpdateSchema.safeParse({ name: "Novo", publicText: null, goalBags: null }).success).toBe(true);
+      expect(back.CampaignUpdateSchema.safeParse({ name: "Novo", publicText: null, goalFirstTimePct: null }).success).toBe(true);
       expect(back.CampaignUpdateSchema.safeParse({ status: "ACTIVE" }).success).toBe(false);
       for (const status of CAMPAIGN_STATUSES) expect(back.CampaignStatusPatchSchema.safeParse({ status }).success).toBe(true);
     });

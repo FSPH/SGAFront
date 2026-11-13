@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { ChevronLeft, ChevronRight, Megaphone, Plus, Search, Settings2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Megaphone, Plus, Search, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AsyncBlock } from "@/components/analytics/AsyncBlock";
 import { formatDateISO } from "@/lib/format";
@@ -13,8 +13,10 @@ import {
 import { badge } from "../AgendaStatusBadge";
 import { errorMessage } from "../captacaoLogic";
 import { fieldCls, smallLabelCls } from "../fieldStyles";
+import { CampanhaExportButton } from "./CampanhaExportButton";
 import { CampanhaStatusBadge, GoalProgress } from "./CampanhaBits";
-import { aggregateIndicators, campanhaPath } from "./campanhaLogic";
+import { campanhaAlerts } from "./campanhaAlerts";
+import { aggregateIndicators, campanhaCloneHref, campanhaPath } from "./campanhaLogic";
 
 interface CampanhaListProps {
   units: Unit[];
@@ -87,10 +89,13 @@ export const CampanhaList: React.FC<CampanhaListProps> = ({ units, services }) =
             Ações de captação com período, metas e agendas próprias. {data ? `${data.total} campanha${data.total !== 1 ? "s" : ""}.` : ""}
           </p>
         </div>
-        <button type="button" onClick={openCreate}
+        <div className="flex flex-wrap items-center gap-2">
+          <CampanhaExportButton items={items} label="Exportar CSV das campanhas desta página" />
+          <button type="button" onClick={openCreate}
           className="flex items-center gap-2 px-4 py-2 min-h-[44px] bg-gradient-to-r from-emerald-600 to-teal-700 text-white text-sm font-black rounded-xl shadow-sm hover:-translate-y-0.5 active:scale-95 transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
           <Plus className="w-4 h-4" aria-hidden="true" /> Nova campanha
         </button>
+        </div>
       </div>
 
       <div role="search" aria-label="Filtrar campanhas" className="flex flex-wrap items-end gap-3 bg-white/70 backdrop-blur-md p-3 rounded-2xl border border-slate-200/50 shadow-sm">
@@ -167,7 +172,9 @@ export const CampanhaList: React.FC<CampanhaListProps> = ({ units, services }) =
             </dl>
 
             <ul className="grid grid-cols-1 md:grid-cols-2 gap-4" aria-label="Campanhas">
-              {items.map((c) => (
+              {items.map((c) => {
+                const alertCount = campanhaAlerts(c, new Date()).length;
+                return (
                 <li key={c.id} className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-4 sm:p-5 hover:shadow-md transition-all flex flex-col justify-between gap-4">
                   <div className="min-w-0 space-y-3">
                     <div className="flex items-start justify-between gap-2">
@@ -181,19 +188,24 @@ export const CampanhaList: React.FC<CampanhaListProps> = ({ units, services }) =
                       <span className={`${badge} bg-violet-50 text-violet-800 border-violet-100 max-w-[200px] truncate`}>{CAMPAIGN_ACTION_TYPE_LABEL[c.actionType]}</span>
                       <span className={`${badge} bg-indigo-50 text-indigo-800 border-indigo-100 max-w-[180px] truncate`}>{unitName(c.unitId)}</span>
                       <span className={`${badge} bg-sky-50 text-sky-800 border-sky-100 max-w-[180px] truncate`}>{serviceName(c.serviceId)}</span>
+                      {alertCount > 0 && <span className={`${badge} bg-amber-50 text-amber-900 border-amber-300`}>{alertCount} alerta{alertCount > 1 ? "s" : ""}</span>}
                     </div>
                     <p className="text-xs text-slate-600">
                       {formatDateISO(c.startsOn)} a {formatDateISO(c.endsOn)} · {c.indicators.totalAgendas} agenda{c.indicators.totalAgendas !== 1 ? "s" : ""} · {c.indicators.scheduled} agendado{c.indicators.scheduled !== 1 ? "s" : ""}
                     </p>
                     <GoalProgress label="Doadores (compareceram)" value={c.indicators.progress.donors.value} goal={c.indicators.progress.donors.goal} pct={c.indicators.progress.donors.pct} />
                   </div>
-                  <div className="flex items-center justify-end pt-3 border-t border-slate-100/80">
-                    <Button type="button" size="sm" onClick={() => navigate(campanhaPath(c.id))} aria-label={`Gerenciar campanha ${c.name}`}>
+                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100/80">
+                    <Button type="button" size="sm" variant="outline" className="min-h-[44px] sm:min-h-8" onClick={() => navigate(campanhaCloneHref(c.id))} aria-label={`Duplicar campanha ${c.name}`}>
+                      <Copy aria-hidden="true" /> Duplicar
+                    </Button>
+                    <Button type="button" size="sm" className="min-h-[44px] sm:min-h-8" onClick={() => navigate(campanhaPath(c.id))} aria-label={`Gerenciar campanha ${c.name}`}>
                       <Settings2 aria-hidden="true" /> Gerenciar
                     </Button>
                   </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
 
             {totalPages > 1 && (
