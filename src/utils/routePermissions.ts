@@ -51,6 +51,9 @@ export const CAPTACAO_ATTENDANCE_ROUTES = ["/captacao/atendimento", "/capitacao/
 export const CAPTACAO_MANAGEMENT_PATH = "/captacao";
 export const CAPTACAO_ATTENDANCE_PATH = "/captacao/atendimento";
 
+/** Recepção: senha avulsa + check-in. Liberada pela permissão própria ou pelo nível atendimento/gestão da Captação. */
+export const RECEPCAO_PATH = "/recepcao";
+
 const hasAny = (permissions: string[], routes: readonly string[]) =>
   permissions.some((p) => routes.includes(normalizeRoute(p)));
 
@@ -81,6 +84,10 @@ export function hasRoutePermission(pathname: string, permissions: string[] = rea
   const route = normalizeRoute(pathname);
   if (route === CAPTACAO_MANAGEMENT_PATH) return captacaoAccess(permissions).management;
   if (route === CAPTACAO_ATTENDANCE_PATH) return captacaoAccess(permissions).attendance;
+  if (route === RECEPCAO_PATH) {
+    // O prefixo "/captacao" não libera "/recepcao": a regra é explícita (permissão própria ou nível da Captação).
+    return permissions.some((p) => normalizeRoute(p) === RECEPCAO_PATH) || captacaoAccess(permissions).attendance;
+  }
   const candidates = [route, ...(ROUTE_ALIASES[route] ?? [])];
   return permissions.some((permission) => candidates.some((c) => routeMatchesPermission(c, permission)));
 }

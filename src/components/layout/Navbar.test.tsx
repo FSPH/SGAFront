@@ -135,3 +135,29 @@ describe("Navbar - Captação por nível", () => {
     expect(screen.queryByRole("link", { name: "Captação" })).not.toBeInTheDocument();
   });
 });
+
+describe("Navbar - Recepção", () => {
+  it("fica entre Totem e Captação para quem tem os três", () => {
+    renderAt("/", ["/totem-selection", "/recepcao", "/captacao"]);
+    const labels = screen.getAllByRole("link").map((l) => l.textContent).filter((t) => ["Totem", "Recepção", "Captação"].includes(t ?? ""));
+    expect(labels).toEqual(["Totem", "Recepção", "Captação"]);
+    expect(screen.getByRole("link", { name: "Recepção" })).toHaveAttribute("href", "/recepcao");
+  });
+
+  it("aparece com a permissão própria ou com atendimento/gestão; não para outros perfis", () => {
+    renderAt("/", ["/recepcao"]);
+    expect(screen.getByRole("link", { name: "Recepção" })).toBeInTheDocument();
+    cleanup();
+    renderAt("/", ["/captacao/atendimento"]);
+    expect(screen.getByRole("link", { name: "Recepção" })).toBeInTheDocument();
+    cleanup();
+    renderAt("/", ["/operator"]);
+    expect(screen.queryByRole("link", { name: "Recepção" })).not.toBeInTheDocument();
+  });
+
+  it("também aparece no menu mobile", () => {
+    renderAt("/recepcao", ["/recepcao"]);
+    openDrawer();
+    expect(screen.getAllByRole("link", { name: "Recepção" })).toHaveLength(2);
+  });
+});

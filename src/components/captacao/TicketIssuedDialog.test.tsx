@@ -50,4 +50,31 @@ describe("TicketIssuedDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: /Imprimir/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Sem impressora");
   });
+
+  it("texto padrão do check-in e botão Imprimir sem autoPrint (não imprime sozinho)", () => {
+    render(<TicketIssuedDialog ticket={ticket} donorName={null} onClose={() => {}} />);
+    expect(screen.getByText("Check-in feito. Entregue esta senha ao doador.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Imprimir/ })).toBeInTheDocument();
+    expect(printThermalHTML).not.toHaveBeenCalled();
+  });
+
+  it("autoPrint imprime uma única vez por senha, troca o botão para Reimprimir e aceita descrição própria", async () => {
+    vi.mocked(printThermalHTML).mockResolvedValue({ success: true });
+    const { rerender } = render(<TicketIssuedDialog ticket={ticket} donorName="Maria" onClose={() => {}} autoPrint description="Senha avulsa gerada." />);
+    await waitFor(() => expect(printThermalHTML).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("Senha avulsa gerada.")).toBeInTheDocument();
+    rerender(<TicketIssuedDialog ticket={{ ...ticket }} donorName="Maria" onClose={() => {}} autoPrint description="Senha avulsa gerada." />);
+    const again = await screen.findByRole("button", { name: /Reimprimir/ });
+    expect(printThermalHTML).toHaveBeenCalledTimes(1);
+    fireEvent.click(again);
+    await waitFor(() => expect(printThermalHTML).toHaveBeenCalledTimes(2));
+    rerender(<TicketIssuedDialog ticket={{ ...ticket, id: 99, ticketNumber: "D008" }} donorName="Maria" onClose={() => {}} autoPrint />);
+    await waitFor(() => expect(printThermalHTML).toHaveBeenCalledTimes(3));
+  });
+
+  it("falha na impressão automática fica visível", async () => {
+    vi.mocked(printThermalHTML).mockResolvedValue({ success: false, error: "Sem papel" });
+    render(<TicketIssuedDialog ticket={ticket} donorName={null} onClose={() => {}} autoPrint />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Sem papel");
+  });
 });

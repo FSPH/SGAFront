@@ -1,12 +1,12 @@
 import { Link, useLocation } from 'react-router'
-import { Menu, X, MonitorUp, LayoutDashboard, QrCode, Zap, LogOut, Home, CalendarCheck } from 'lucide-react'
+import { Menu, X, MonitorUp, LayoutDashboard, QrCode, Zap, LogOut, Home, CalendarCheck, ConciergeBell } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { syncPermissions } from '@/utils/authPermissions'
 import { readKey } from '@/utils/storage'
 import {
-  CAPTACAO_ATTENDANCE_PATH, CAPTACAO_MANAGEMENT_PATH, captacaoAccess, hasRoutePermission, normalizePermissionList, normalizeRoute,
+  CAPTACAO_ATTENDANCE_PATH, CAPTACAO_MANAGEMENT_PATH, RECEPCAO_PATH, captacaoAccess, hasRoutePermission, normalizePermissionList, normalizeRoute,
 } from '@/utils/routePermissions'
 import { logoutRedirect } from '@/utils/authHelpers'
 import sgaLogo from '@/asssets/logos/logo-sga.png'
@@ -26,6 +26,7 @@ const navLinks: NavLinkItem[] = [
   { to: '/quick-access', label: 'Acesso Rápido', icon: Zap },
   { to: '/operator', label: 'Painel do Operador', icon: MonitorUp },
   { to: '/totem-selection', label: 'Totem', icon: QrCode },
+  { to: RECEPCAO_PATH, label: 'Recepção', icon: ConciergeBell },
   {
     to: '/captacao',
     label: 'Captação',

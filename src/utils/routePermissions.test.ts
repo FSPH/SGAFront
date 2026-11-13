@@ -4,7 +4,7 @@ const store = vi.hoisted(() => ({ value: undefined as unknown }));
 vi.mock("./storage", () => ({ readKey: vi.fn(() => store.value) }));
 
 import {
-  captacaoAccess, hasRoutePermission, isAdminUser, normalizePermissionList, normalizeRoute, readPermissions, routeMatchesPermission,
+  RECEPCAO_PATH, captacaoAccess, hasRoutePermission, isAdminUser, normalizePermissionList, normalizeRoute, readPermissions, routeMatchesPermission,
 } from "./routePermissions";
 
 describe("routePermissions", () => {
@@ -66,6 +66,23 @@ describe("routePermissions", () => {
       store.value = ["/capitacao/atendimento"];
       expect(captacaoAccess().management).toBe(false);
       expect(hasRoutePermission("/captacao/atendimento")).toBe(true);
+    });
+  });
+
+  describe("Recepção", () => {
+    it("só a permissão /recepcao libera a Recepção (e não a Captação)", () => {
+      expect(hasRoutePermission(RECEPCAO_PATH, ["/recepcao"])).toBe(true);
+      expect(hasRoutePermission("/captacao/atendimento", ["/recepcao"])).toBe(false);
+      expect(hasRoutePermission("/captacao", ["/recepcao"])).toBe(false);
+    });
+
+    it.each([["/captacao/atendimento"], ["/capitacao/atendimento"], ["/captacao"], ["/admin"]])("%s (atendimento/gestão) libera a Recepção", (perm) => {
+      expect(hasRoutePermission(RECEPCAO_PATH, [perm])).toBe(true);
+    });
+
+    it("sem permissão relevante não libera", () => {
+      expect(hasRoutePermission(RECEPCAO_PATH, ["/operator", "/totem-selection"])).toBe(false);
+      expect(hasRoutePermission(RECEPCAO_PATH, [])).toBe(false);
     });
   });
 });

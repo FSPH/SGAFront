@@ -1,10 +1,15 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
+vi.mock("@/utils/thermalTicket", async (orig) => ({
+  ...(await orig<typeof import("@/utils/thermalTicket")>()),
+  printThermalHTML: vi.fn(),
+}));
 vi.mock("@/services/captacaoService", () => ({
   captacaoService: { listDayAppointments: vi.fn(), searchDayAppointments: vi.fn(), setAttendance: vi.fn(), getAppointment: vi.fn(), getCalendarSummary: vi.fn(), listCalendarItems: vi.fn() },
 }));
 
+import { printThermalHTML } from "@/utils/thermalTicket";
 import { captacaoService } from "@/services/captacaoService";
 import { ApiError } from "@/lib/apiClient";
 import { DayAppointments } from "./DayAppointments";
@@ -244,6 +249,62 @@ describe("DayAppointments", () => {
       expect(within(rows[2]).queryByRole("button")).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Registrar falta de Maria Souza" }));
       await waitFor(() => expect(captacaoService.setAttendance).toHaveBeenCalledWith(1, "FALTOU"));
+    });
+  });
+
+  describe("recursos da Recepção (opt-in)", () => {
+    it("sem arrivalWarning não mostra selo (Captação inalterada)", async () => {
+      vi.mocked(captacaoService.listDayAppointments).mockResolvedValue(page([item()]));
+      render(<DayAppointments units={units} canManage />);
+      await screen.findByRole("list", { name: "Agendados do dia" });
+      expect(screen.queryByText(/Chegou/)).not.toBeInTheDocument();
+    });
+
+    it("arrivalWarning: selo só para AGENDADO fora da tolerância; horário agendado segue visível; check-in liberado", async () => {
+      vi.mocked(captacaoService.listDayAppointments).mockResolvedValue(page([
+        item(),
+        item({ id: 2, donorName: "Dentro", slotStart: "2026-11-03T14:30:00.000Z" }),
+        item({ id: 3, donorName: "Cedo", slotStart: "2026-11-03T17:00:00.000Z" }),
+        item({ id: 4, donorName: "Ja veio", status: "COMPARECEU" }),
+      ]));
+      render(<DayAppointments units={units} canManage={false} arrivalWarning />);
+      const rows = within(await screen.findByRole("list", { name: "Agendados do dia" })).getAllByRole("listitem");
+      expect(within(rows[0]).getByText("Chegou 2h30 depois do horário")).toBeInTheDocument();
+      expect(within(rows[0]).getByText("09:30")).toBeInTheDocument();
+      expect(within(rows[0]).getByRole("button", { name: "Fazer check-in de Maria Souza" })).toBeEnabled();
+      expect(within(rows[1]).queryByText(/Chegou/)).not.toBeInTheDocument();
+      expect(within(rows[2]).getByText("Chegou 2h antes do horário")).toBeInTheDocument();
+      expect(within(rows[3]).queryByText(/Chegou/)).not.toBeInTheDocument();
+    });
+
+    it("arrivalWarning some ao consultar outra data (gestão)", async () => {
+      vi.mocked(captacaoService.listDayAppointments).mockResolvedValue(page([item()]));
+      render(<DayAppointments units={units} canManage arrivalWarning />);
+      await screen.findByText("Maria Souza");
+      expect(screen.getByText(/Chegou/)).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2026-11-10" } });
+      await waitFor(() => expect(captacaoService.listDayAppointments).toHaveBeenCalledTimes(2));
+      await screen.findByText("Maria Souza");
+      expect(screen.queryByText(/Chegou/)).not.toBeInTheDocument();
+    });
+
+    it("autoPrintTicket imprime a senha do check-in ao abrir o diálogo", async () => {
+      vi.mocked(captacaoService.listDayAppointments).mockResolvedValue(page([item()]));
+      vi.mocked(captacaoService.setAttendance).mockResolvedValue({
+        id: 1, status: "COMPARECEU", ticket: { id: 31, ticketNumber: "D007P", isPriority: true, priorityType: "scheduled", serviceName: "Doação" },
+      });
+      vi.mocked(printThermalHTML).mockResolvedValue({ success: true });
+      render(<DayAppointments units={units} canManage autoPrintTicket />);
+      fireEvent.click(await screen.findByRole("button", { name: "Fazer check-in de Maria Souza" }));
+      await screen.findByRole("dialog", { name: /Senha gerada/ });
+      await waitFor(() => expect(printThermalHTML).toHaveBeenCalledTimes(1));
+      expect(screen.getByRole("button", { name: /Reimprimir/ })).toBeInTheDocument();
+    });
+
+    it("autoFocusSearch foca a busca", async () => {
+      vi.mocked(captacaoService.listDayAppointments).mockResolvedValue(page([item()]));
+      render(<DayAppointments units={units} canManage autoFocusSearch />);
+      expect(screen.getByLabelText("Nome, CPF ou e-mail")).toHaveFocus();
     });
   });
 });

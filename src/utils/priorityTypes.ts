@@ -10,3 +10,13 @@ export const isSystemPriority = (code: string | undefined | null): boolean =>
 /** Tipos que o cidadão pode escolher no totem: o "agendado" só nasce do check-in. */
 export const offerablePriorities = <T extends { code: string }>(types: T[]): T[] =>
   types.filter((t) => t.code.toLowerCase() !== SCHEDULED_PRIORITY_CODE);
+
+/**
+ * Tipos de prioridade aceitos por um serviço: sem `priority_criteria` vale qualquer um; senão só os códigos listados (CSV).
+ * Mesma regra do totem (que mantém a própria cópia local: dívida, para não alterar o /totem público).
+ */
+export const prioritiesForService = <T extends { code: string }>(types: T[], service: { priority_criteria: string | null } | null | undefined): T[] => {
+  if (!service?.priority_criteria) return types;
+  const allowed = service.priority_criteria.split(",").map((c) => c.trim());
+  return types.filter((t) => allowed.includes(t.code));
+};

@@ -23,7 +23,7 @@ import { syncPermissions } from '@/utils/authPermissions';
 import { useSessionManager } from '@/shared/composables/useSessionManager';
 import { readKey } from '@/utils/storage';
 import { isPublicPath } from '@/utils/publicRoutes';
-import { CAPTACAO_ATTENDANCE_PATH, CAPTACAO_MANAGEMENT_PATH, captacaoAccess, hasRoutePermission } from '@/utils/routePermissions';
+import { CAPTACAO_ATTENDANCE_PATH, CAPTACAO_MANAGEMENT_PATH, RECEPCAO_PATH, captacaoAccess, hasRoutePermission } from '@/utils/routePermissions';
 import { Navigate, useLocation } from 'react-router';
 import CaptacaoAgendasPage from "@/pages/CaptacaoAgendas";
 import CaptacaoWizardPage from "@/pages/CaptacaoWizard";
@@ -33,6 +33,7 @@ import CaptacaoCampanhaAgendaPage from "@/pages/CaptacaoCampanhaAgenda";
 import CaptacaoParceirosPage from "@/pages/CaptacaoParceiros";
 import { AgendaEditRedirect } from "@/components/captacao/AgendaEditRedirect";
 import CaptacaoHojePage from "@/pages/CaptacaoHoje";
+import RecepcaoPage from "@/pages/Recepcao";
 
 function ProtectedRoute({ children, requiredPath }: { children: ReactNode; requiredPath: string }) {
   const location = useLocation();
@@ -144,6 +145,7 @@ export default function App() {
           <Route path="/admin" element={<ProtectedRoute requiredPath="/admin"><AdminPage /></ProtectedRoute>} />
           <Route path="/admin/totems" element={<TotemsListPage />} />
           <Route path="/workflows" element={<ProtectedRoute requiredPath="/workflows"><WorkflowManagerPage /></ProtectedRoute>} />
+          <Route path={RECEPCAO_PATH} element={<ProtectedRoute requiredPath={RECEPCAO_PATH}><RecepcaoPage /></ProtectedRoute>} />
           <Route path="/captacao" element={<ProtectedRoute requiredPath={CAPTACAO_ATTENDANCE_PATH}><CaptacaoIndexRedirect /></ProtectedRoute>} />
           <Route path="/captacao/agendas" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoAgendasPage /></ProtectedRoute>} />
           <Route path="/captacao/agendas/nova" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoWizardPage /></ProtectedRoute>} />

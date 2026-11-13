@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, List, RotateCw, Search, UserCheck, UserX } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Clock, List, RotateCw, Search, UserCheck, UserX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AsyncBlock } from "@/components/analytics/AsyncBlock";
 import { useAlert } from "@/hooks/useAlert";
@@ -10,6 +10,7 @@ import {
   type AttendanceStatus,
 } from "@/shared/captacao";
 import { AppointmentDetailDialog, CpfText, DonorCell, StatusPill } from "./AppointmentsPanel";
+import { arrivalNotice } from "./arrivalTiming";
 import { attendanceErrorMessage, formatTime, todayKey } from "./captacaoLogic";
 import { fieldCls, smallLabelCls } from "./fieldStyles";
 import { CalendarView } from "./calendar/CalendarView";
@@ -28,6 +29,12 @@ interface DayAppointmentsProps {
   units: Unit[];
   /** Nível gestão: data livre, detalhe e "Faltou". Atendimento: só hoje e check-in. */
   canManage: boolean;
+  /** Recepção: imprime a senha automaticamente no check-in (padrão: só o botão Imprimir). */
+  autoPrintTicket?: boolean;
+  /** Recepção: selo (sem bloquear) quando o AGENDADO chega a mais de 60 min do horário marcado, só no dia de hoje. */
+  arrivalWarning?: boolean;
+  /** Recepção: foca o campo de busca ao montar (teclado físico). */
+  autoFocusSearch?: boolean;
 }
 
 const COUNTERS: { label: string; match: (s: AppointmentStatus) => boolean }[] = [
@@ -36,8 +43,19 @@ const COUNTERS: { label: string; match: (s: AppointmentStatus) => boolean }[] = 
   { label: "Pendentes de confirmação", match: (s) => s === "PENDENTE_CONFIRMACAO" },
 ];
 
+/** Selo de chegada fora do horário: ícone + texto (não depende de cor). Só informa; o check-in continua liberado. */
+const ArrivalBadge: React.FC<{ slotStart: string }> = ({ slotStart }) => {
+  const notice = arrivalNotice(slotStart, new Date());
+  if (!notice) return null;
+  return (
+    <span className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-sm font-black text-amber-900">
+      <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> {notice.text}
+    </span>
+  );
+};
+
 /** "Agendados do dia": todos os agendamentos do dia por horário, com check-in manual (marca COMPARECEU). */
-export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canManage }) => {
+export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canManage, autoPrintTicket = false, arrivalWarning = false, autoFocusSearch = false }) => {
   const [date, setDate] = useState(() => todayKey());
   const [unitId, setUnitId] = useState("");
   const [status, setStatus] = useState<AppointmentStatus | "">("");
@@ -57,6 +75,11 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
   const [busyId, setBusyId] = useState<number | null>(null);
   const [issued, setIssued] = useState<{ ticket: AttendanceTicket; donorName: string | null } | null>(null);
   const { showAlert, alertModal } = useAlert();
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (autoFocusSearch) searchRef.current?.focus(); }, [autoFocusSearch]);
+  // Recepção (desktop/tablet com fila): alvos de 44px também a partir de sm.
+  const inputCls = autoFocusSearch ? fieldCls.replace("sm:min-h-[36px]", "sm:min-h-[44px]") : fieldCls;
+  const touchCls = autoFocusSearch ? "min-h-[44px]" : "min-h-[44px] sm:min-h-9";
 
   const load = useCallback(async () => {
     if (view === "calendar") return; // o calendário carrega o próprio período
@@ -149,7 +172,7 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
           <div className="w-44">
             <label htmlFor="day-date" className={smallLabelCls}>Data</label>
             {/* required + fallback: apagar a data volta para hoje (o back trata "sem data" como hoje, mas a tela precisa refletir). */}
-            <input id="day-date" type="date" required className={fieldCls} value={date}
+            <input id="day-date" type="date" required className={inputCls} value={date}
               onChange={(e) => resetPage(setDate)(e.target.value || todayKey())} />
           </div>
         ) : !canManage ? (
@@ -160,14 +183,14 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
         ) : null}
         <div className="w-48">
           <label htmlFor="day-unit" className={smallLabelCls}>Unidade</label>
-          <select id="day-unit" className={fieldCls} value={unitId} onChange={(e) => resetPage(setUnitId)(e.target.value)}>
+          <select id="day-unit" className={inputCls} value={unitId} onChange={(e) => resetPage(setUnitId)(e.target.value)}>
             <option value="">Todas</option>
             {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
         </div>
         <div className="w-48">
           <label htmlFor="day-status" className={smallLabelCls}>Situação</label>
-          <select id="day-status" className={fieldCls} value={status} onChange={(e) => resetPage(setStatus)(e.target.value as AppointmentStatus | "")}>
+          <select id="day-status" className={inputCls} value={status} onChange={(e) => resetPage(setStatus)(e.target.value as AppointmentStatus | "")}>
             <option value="">Todas</option>
             {APPOINTMENT_STATUSES.map((s) => <option key={s} value={s}>{APPOINTMENT_STATUS_LABEL[s]}</option>)}
           </select>
@@ -175,14 +198,14 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
         <form onSubmit={submitSearch} className="flex items-end gap-2 flex-1 min-w-[240px]">
           <div className="flex-1">
             <label htmlFor="day-q" className={smallLabelCls}>Nome, CPF ou e-mail</label>
-            <input id="day-q" type="search" className={fieldCls} value={draftQ} maxLength={100} autoComplete="off" onChange={(e) => setDraftQ(e.target.value)} />
+            <input id="day-q" ref={searchRef} type="search" className={inputCls} value={draftQ} maxLength={100} autoComplete="off" onChange={(e) => setDraftQ(e.target.value)} />
           </div>
-          <Button type="submit" variant="outline" className="min-h-[44px] sm:min-h-9"><Search aria-hidden="true" /> Buscar</Button>
+          <Button type="submit" variant="outline" className={touchCls}><Search aria-hidden="true" /> Buscar</Button>
           {q && (
-            <Button type="button" variant="ghost" className="min-h-[44px] sm:min-h-9" onClick={() => { setDraftQ(""); setQ(""); setPage(1); }}>Limpar busca</Button>
+            <Button type="button" variant="ghost" className={touchCls} onClick={() => { setDraftQ(""); setQ(""); setPage(1); }}>Limpar busca</Button>
           )}
         </form>
-        <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" onClick={() => void refresh()} disabled={loading && view === "list"}>
+        <Button type="button" variant="outline" className={touchCls} onClick={() => void refresh()} disabled={loading && view === "list"}>
           <RotateCw aria-hidden="true" /> Atualizar
         </Button>
         {canManage && <div role="group" aria-label="Forma de visualização" className="flex rounded-xl border border-slate-200 bg-white p-0.5">
@@ -223,6 +246,7 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
                 </div>
                 <p className="font-mono text-xs text-slate-700"><span className="sr-only">CPF </span><CpfText item={a} /></p>
                 <StatusPill status={a.status} />
+                {arrivalWarning && isToday && a.status === "AGENDADO" && <ArrivalBadge slotStart={a.slotStart} />}
                 <div className="flex flex-wrap items-center gap-2 ml-auto">{renderActions(a)}</div>
               </li>
             ))}
@@ -230,10 +254,10 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
         <nav aria-label="Paginação dos agendados do dia" className="flex flex-wrap items-center justify-between gap-2 pt-2">
           <p className="text-xs text-slate-600">{data?.total ?? 0} agendamento(s) · página {page} de {pages}</p>
           <div className="flex gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
+            <Button type="button" variant="outline" size="sm" className={autoFocusSearch ? "min-h-[44px]" : undefined} disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
               <ChevronLeft aria-hidden="true" /> Anterior
             </Button>
-            <Button type="button" variant="outline" size="sm" disabled={page >= pages || loading} onClick={() => setPage((p) => p + 1)}>
+            <Button type="button" variant="outline" size="sm" className={autoFocusSearch ? "min-h-[44px]" : undefined} disabled={page >= pages || loading} onClick={() => setPage((p) => p + 1)}>
               Próxima <ChevronRight aria-hidden="true" />
             </Button>
           </div>
@@ -243,7 +267,7 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
       )}
 
       {canManage && <AppointmentDetailDialog id={detail?.id ?? null} timezone={detail?.timezone ?? "America/Sao_Paulo"} onClose={() => setDetail(null)} onChanged={() => void refresh()} />}
-      <TicketIssuedDialog ticket={issued?.ticket ?? null} donorName={issued?.donorName ?? null} onClose={() => setIssued(null)} />
+      <TicketIssuedDialog ticket={issued?.ticket ?? null} donorName={issued?.donorName ?? null} onClose={() => setIssued(null)} autoPrint={autoPrintTicket} />
       {alertModal}
     </div>
   );
