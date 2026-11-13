@@ -5,6 +5,7 @@
  * NÃO são persistidos.
  */
 import { BLOOD_TYPES, CAMPAIGN_LIMITS as L } from "@/shared/captacaoCampanha";
+import { CONFIGURABLE_DONOR_FIELDS } from "@/shared/captacao";
 import { CAMPANHA_DRAFT_KEY_PREFIX } from "@/utils/campanhaDraftPurge";
 import { toForm, type CampanhaForm, type PartnerSelection } from "./campanhaLogic";
 
@@ -90,6 +91,17 @@ function shapeForm(raw: unknown): CampanhaForm | null {
         goals[t] = g;
       }
       out[key] = goals;
+    } else if (key === "requiredFields") {
+      // Rascunho anterior ao campo: sem a chave, vale o padrão. Presente, precisa ser um record completo de escolhas válidas.
+      if (v === undefined) { out[key] = sample; continue; }
+      if (!isRecord(v)) return null;
+      const choices: Record<string, string> = {};
+      for (const f of CONFIGURABLE_DONOR_FIELDS) {
+        const c = v[f];
+        if (c !== "REQUIRED" && c !== "OPTIONAL" && c !== "OFF") return null;
+        choices[f] = c;
+      }
+      out[key] = choices;
     } else if (key === "priorityBloodTypes") {
       if (!Array.isArray(v) || !v.every((t) => (BLOOD_TYPES as readonly unknown[]).includes(t))) return null;
       out[key] = [...v];

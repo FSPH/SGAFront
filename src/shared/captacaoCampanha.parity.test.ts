@@ -202,6 +202,37 @@ describe.skipIf(!hasBack)("espelho do front (shared/captacaoCampanha.ts) x contr
       }
     });
 
+    it("requiredFields: null e as escolhas válidas passam; 'OFF' explícito e campo desconhecido são recusados pelo back", () => {
+      const body = toPayload(valid());
+      const ok = (requiredFields: unknown) => back.CampaignInputSchema.safeParse({ ...body, requiredFields }).success;
+      expect(ok(null)).toBe(true);
+      expect(ok({})).toBe(true);
+      expect(ok({ phone: "REQUIRED", cpf: "OPTIONAL", birthDate: "REQUIRED" })).toBe(true);
+      expect(ok({ cpf: "OFF" })).toBe(false);
+      expect(ok({ email: "REQUIRED" })).toBe(false);
+      // todas as combinações que o formulário consegue montar são aceitas
+      const choices = ["REQUIRED", "OPTIONAL", "OFF"] as const;
+      for (const phone of choices) for (const cpf of choices) for (const birthDate of choices) {
+        for (const age of [{ minAge: "", maxAge: "", acceptsMinors: false }, { minAge: "18", maxAge: "", acceptsMinors: false }, { minAge: "", maxAge: "", acceptsMinors: true }]) {
+          expect(parse(valid({ ...age, requiredFields: { phone, cpf, birthDate } })).success, `${phone}/${cpf}/${birthDate}/${JSON.stringify(age)}`).toBe(true);
+        }
+      }
+    });
+
+    it("escolha efetiva do front == effectiveRequiredFields do back (corpus idade x nascimento)", () => {
+      const backEffective = (backCap as unknown as { effectiveRequiredFields: (r: object, p: object) => Record<string, string> }).effectiveRequiredFields;
+      const ages = [
+        { minAge: "", maxAge: "", acceptsMinors: false }, { minAge: "16", maxAge: "", acceptsMinors: true }, { minAge: "18", maxAge: "", acceptsMinors: false },
+        { minAge: "", maxAge: "65", acceptsMinors: false }, { minAge: "", maxAge: "", acceptsMinors: true }, { minAge: "0", maxAge: "0", acceptsMinors: true },
+      ];
+      for (const age of ages) for (const birthDate of ["REQUIRED", "OPTIONAL", "OFF"] as const) {
+        const f = valid({ ...age, requiredFields: { phone: "REQUIRED", cpf: "OFF", birthDate } });
+        const asked = Object.fromEntries(Object.entries(f.requiredFields).filter(([, v]) => v !== "OFF"));
+        const policy = { minAge: age.minAge === "" ? null : Number(age.minAge), maxAge: age.maxAge === "" ? null : Number(age.maxAge), acceptsMinors: age.acceptsMinors };
+        expect(toPayload(f).requiredFields, JSON.stringify([age, birthDate])).toEqual(backEffective(asked, policy));
+      }
+    });
+
     it("isHttpsUrl do front == regra de URL do back (via materiais)", () => {
       for (const url of ["https://x.org", "http://x.org", "https://u@x.org", "ftp://x.org", "x.org", "https://"]) {
         expect(isHttpsUrl(url), url).toBe(parse(valid({ materialUrls: url })).success);

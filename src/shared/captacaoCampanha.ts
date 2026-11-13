@@ -2,7 +2,7 @@
 // domínios fechados, limites, transições, invariantes e respostas (zod). O front não importa código do back; a paridade
 // é conferida por captacaoCampanha.parity.test.ts. Manter em sincronia com o back.
 import { z } from "zod";
-import { AgendaSchema } from "./captacao";
+import { AgendaSchema, RequiredFieldsSchema, type RequiredFields } from "./captacao";
 import { PartnerRefSchema } from "./captacaoParceiro";
 
 // ─── Domínios fechados ──────────────────────────────────────────────────────
@@ -225,6 +225,8 @@ export interface CampaignInput {
   maxAge: number | null;
   acceptsMinors: boolean;
   minWeightKg: number | null;
+  /** "Dados pedidos ao doador" sugeridos às agendas geradas (OFF = chave ausente); null = padrão da agenda. Só valor inicial. */
+  requiredFields: RequiredFields | null;
   priorityBloodTypes: BloodType[];
   audienceKind: CampaignAudienceKind;
   preDonationGuidance: string | null;
@@ -294,6 +296,7 @@ export const CampaignDtoSchema = z.object({
   maxAge: nullableNum,
   acceptsMinors: z.boolean(),
   minWeightKg: nullableNum,
+  requiredFields: RequiredFieldsSchema.nullable().optional(), // opcional: tolera back anterior ao campo durante o deploy
   priorityBloodTypes: z.array(z.enum(BLOOD_TYPES)),
   audienceKind: z.enum(CAMPAIGN_AUDIENCE_KINDS),
   preDonationGuidance: nullableStr,
@@ -331,6 +334,7 @@ export const CampaignAgendaPrefillSchema = z.object({
   minAge: nullableNum,
   maxAge: nullableNum,
   acceptsMinors: z.boolean(),
+  requiredFields: RequiredFieldsSchema.nullable().optional(), // sugestão já com a regra de idade; null/ausente = padrão da agenda
 });
 export type CampaignAgendaPrefill = z.infer<typeof CampaignAgendaPrefillSchema>;
 

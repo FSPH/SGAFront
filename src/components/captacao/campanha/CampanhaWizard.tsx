@@ -142,7 +142,7 @@ export const CampanhaWizard: React.FC<CampanhaWizardProps> = ({ units, services,
       <div className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-4 sm:p-6 space-y-4">
         {step === STEP.identificacao && <IdentificationStep form={form} errors={errors} patch={patch} onName={setName} onSlug={setSlug} onCode={setCode} />}
         {step === STEP.periodo && <PeriodStep form={form} errors={errors} patch={patch} />}
-        {step === STEP.local && <LocationStep form={form} errors={errors} patch={patch} units={units} services={services} />}
+        {step === STEP.local && <LocationStep form={form} errors={errors} patch={patch} units={units} services={services} inheritOnMount />}
         {step === STEP.metas && <GoalsStep form={form} errors={errors} patch={patch} />}
         {step === STEP.publico && <AudienceStep form={form} errors={errors} patch={patch} />}
         {step === STEP.divulgacao && <PromotionStep form={form} errors={errors} patch={patch} />}

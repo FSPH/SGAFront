@@ -32,6 +32,19 @@ describe("campanhaDraft", () => {
     expect(parseDraft(JSON.stringify({ v: DRAFT_VERSION, savedAt: NOW, form: null }), NOW)).toBeNull();
   });
 
+  it("dados pedidos ao doador: round-trip; rascunho antigo sem a chave usa o padrão; valor inválido descarta", () => {
+    const f = { ...toForm(null), requiredFields: { phone: "OPTIONAL", cpf: "REQUIRED", birthDate: "OFF" } as const };
+    expect(parseDraft(serializeDraft(f, NOW), NOW)?.requiredFields).toEqual(f.requiredFields);
+    const legacy: Record<string, unknown> = { ...toForm(null) };
+    delete legacy.requiredFields;
+    const old = JSON.stringify({ v: DRAFT_VERSION, savedAt: NOW, form: legacy });
+    expect(parseDraft(old, NOW)?.requiredFields).toEqual({ phone: "REQUIRED", cpf: "OFF", birthDate: "OFF" });
+    const bad = (requiredFields: unknown) => JSON.stringify({ v: DRAFT_VERSION, savedAt: NOW, form: { ...toForm(null), requiredFields } });
+    expect(parseDraft(bad(null), NOW)).toBeNull();
+    expect(parseDraft(bad({ phone: "REQUIRED" }), NOW)).toBeNull();
+    expect(parseDraft(bad({ phone: "X", cpf: "OFF", birthDate: "OFF" }), NOW)).toBeNull();
+  });
+
   it("descarta chaves desconhecidas", () => {
     const raw = JSON.stringify({ v: DRAFT_VERSION, savedAt: NOW, form: { ...toForm(null), cpf: "123" } });
     expect(parseDraft(raw, NOW)).not.toHaveProperty("cpf");

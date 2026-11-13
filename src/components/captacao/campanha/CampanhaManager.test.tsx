@@ -45,7 +45,8 @@ describe("CampanhaManager", () => {
     expect(screen.getByRole("tab", { name: /Dados/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByLabelText(/Nome da campanha/)).toHaveValue("Mutirão de Verão");
     expect(screen.getByLabelText("CEP")).toHaveValue("01001-000");
-    expect(screen.getByLabelText(/Abertura das inscrições/)).toHaveValue("2026-11-01T08:00");
+    expect(screen.getByLabelText(/Abertura das inscrições/)).toHaveValue("2026-11-01");
+    expect(screen.getByLabelText(/Horário: abertura das inscrições/)).toHaveValue("08:00");
   });
 
   it("ativa ainda não iniciada: avisa que fica fechada ao público; rascunho/pausada: fora do ar", async () => {

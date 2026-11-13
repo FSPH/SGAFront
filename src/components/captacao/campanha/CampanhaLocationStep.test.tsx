@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { clearCepCache } from "@/services/cepService";
 import { resetGeocodeState } from "@/services/geocodeService";
 import { services, units } from "../testFixtures";
-import { LocationStep } from "./CampanhaSteps";
+import { LocationStep, PeriodStep } from "./CampanhaSteps";
 import { useCampanhaForm } from "./useCampanhaForm";
 
 // jsdom não implementa estes métodos usados pelo Radix Select.
@@ -170,5 +170,55 @@ describe("etapa Local: endereço com CEP (ViaCEP) e mapa", () => {
     expect(await screen.findByTitle(/Mapa do OpenStreetMap/)).toBeInTheDocument();
     expect(urls()).toHaveLength(1);
     expect(urls()[0]).toContain("nominatim.openstreetmap.org");
+  });
+});
+
+const unitsAddr = [{ id: 1, name: "Hemocentro", address: "Rua A, 100 - Centro" }, { id: 2, name: "Unidade Norte" }];
+const InheritHarness: React.FC<{ onMount?: boolean }> = ({ onMount = true }) => {
+  const { form, errors, patch } = useCampanhaForm(null, { unitId: 1 });
+  return <LocationStep form={form} errors={errors} patch={patch} units={unitsAddr} services={services} inheritOnMount={onMount} />;
+};
+
+describe("etapa Local: endereço herdado da unidade", () => {
+  it("unidade fixa com endereço vazio herda o da unidade, mostra a nota e deixa editar", () => {
+    render(<InheritHarness />);
+    expect(field("Logradouro").value).toBe("Rua A, 100 - Centro");
+    expect(screen.getByText("Endereço herdado da unidade Hemocentro (edite se necessário).")).toBeInTheDocument();
+    type("Logradouro", "Rua B");
+    expect(screen.queryByText(/Endereço herdado da unidade/)).toBeNull();
+    expect(field("Logradouro").value).toBe("Rua B");
+  });
+
+  it("sem inheritOnMount (edição) não mexe no endereço", () => {
+    render(<InheritHarness onMount={false} />);
+    expect(field("Logradouro").value).toBe("");
+  });
+});
+
+describe("etapa Período: data e horário", () => {
+  const Period: React.FC = () => {
+    const { form, errors, patch } = useCampanhaForm(null);
+    return <PeriodStep form={form} errors={errors} patch={patch} />;
+  };
+
+  it("agrupa em Período da campanha e Período das inscrições, com horário fixo em início/fim", () => {
+    render(<Period />);
+    expect(screen.getByRole("group", { name: "Período da campanha" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Período das inscrições" })).toBeInTheDocument();
+    expect(field(/Horário: início/)).toHaveValue("00:00");
+    expect(field(/Horário: início/)).toHaveAttribute("readonly");
+    expect(field(/Horário: fim/)).toHaveValue("23:59");
+  });
+
+  it("inscrições: hora só habilita com data; data sem hora vale 00:00 e a hora altera o valor", () => {
+    render(<Period />);
+    expect(field(/Horário: abertura/)).toBeDisabled();
+    type("Abertura das inscrições", "2026-11-05");
+    expect(field(/Horário: abertura/)).toHaveValue("00:00");
+    type(/Horário: abertura/, "08:30");
+    expect(field("Abertura das inscrições").value).toBe("2026-11-05");
+    expect(field(/Horário: abertura/)).toHaveValue("08:30");
+    type("Abertura das inscrições", "");
+    expect(field(/Horário: abertura/)).toBeDisabled();
   });
 });

@@ -39,6 +39,7 @@ export const makeCampanha = (p: Partial<CampaignDetail> = {}): CampaignDetail =>
   maxAge: 69,
   acceptsMinors: false,
   minWeightKg: 50,
+  requiredFields: { phone: "REQUIRED", birthDate: "REQUIRED" },
   priorityBloodTypes: ["O-", "A+"],
   audienceKind: "ABERTO",
   preDonationGuidance: "Alimente-se bem.",
@@ -58,6 +59,7 @@ export const makeCampanha = (p: Partial<CampaignDetail> = {}): CampaignDetail =>
   agendaPrefill: {
     slug: "mutirao-de-verao", name: "Mutirão de Verão", description: "Coleta em praça pública.", instructions: "Venha doar sangue!",
     unitId: 1, serviceId: 10, timezone: "America/Sao_Paulo", startsOn: "2026-11-01", endsOn: "2026-11-30", minAge: 18, maxAge: 69, acceptsMinors: false,
+    requiredFields: { phone: "REQUIRED", birthDate: "REQUIRED" },
   },
   ...p,
 });

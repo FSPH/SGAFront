@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,16 +12,21 @@ import {
   BLOOD_TYPES, CAMPAIGN_ACTION_TYPES, CAMPAIGN_ACTION_TYPE_LABEL, CAMPAIGN_AUDIENCE_KINDS, CAMPAIGN_AUDIENCE_LABEL, CAMPAIGN_LIMITS as L,
   CAMPAIGN_LOCATION_TYPES, CAMPAIGN_LOCATION_TYPE_LABEL, type BloodType, type CampaignAudienceKind, type CampaignLocationType,
 } from "@/shared/captacaoCampanha";
+import { CONFIGURABLE_DONOR_FIELDS, hasAgePolicy, type ConfigurableDonorField } from "@/shared/captacao";
+import { BIRTH_DATE_LOCK_TEXT, type FieldChoice } from "../captacaoLogic";
 import { errorCls, hintCls } from "../fieldStyles";
+import { DonorFieldsFieldset } from "../wizard/DonorFieldsFieldset";
 import { AddressFields } from "../AddressFields";
 import { FormField, inputCls, type FieldAria } from "../FormField";
 import { timezoneOptionsFor } from "../timezones";
 import { ParceiroPicker } from "../parceiro/ParceiroPicker";
 import {
-  addressPartsOf, audienceKindPatch, fieldId, locationTypePatch, parseInt0, partnerAddressOffer, selectPartnerPatch, type CampanhaForm,
+  addressPartsOf, audienceKindPatch, campanhaAgePolicy, clearPartnerPatch, currentInheritedAddress, effectiveRequiredChoice, fieldId, inheritableAddress, locationTypePatch, parseInt0, partnerAddressOffer,
+  selectPartnerPatch, unitPatch, withInheritedAddress, type CampanhaForm,
 } from "./campanhaLogic";
 import { bloodGoalsExceedDonors, bloodGoalsSum, FIRST_TIME_PCT_SUGGESTION } from "./campanhaGoals";
 import { CampanhaMapPreview } from "./CampanhaMapPreview";
+import { DateTimeField } from "./DateTimeField";
 
 /** Contrato comum das etapas: estado único no pai; `patch` limpa o erro dos campos alterados. */
 export interface CampanhaStepProps {
@@ -142,38 +147,52 @@ interface PeriodProps extends CampanhaStepProps {
   timezoneLocked?: boolean;
 }
 
+const subLegendCls = "text-sm font-black text-slate-700 mb-1";
+
 export const PeriodStep: React.FC<PeriodProps> = ({ timezoneLocked = false, ...props }) => {
-  const { text } = useKit(props);
+  const { form, errors, patch } = props;
   return (
-    <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <fieldset className="space-y-5">
       <legend className={legendCls}>Período e inscrição</legend>
-      <div role="note" className={`md:col-span-2 ${warnCls}`}>
+      <div role="note" className={warnCls}>
         <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
         <div className="space-y-1">
           <p>{PERIOD_NOTICES.window}</p>
           <p>{PERIOD_NOTICES.notStarted}</p>
         </div>
       </div>
-      {text("startsOn", "Início", { required: true, type: "date" })}
-      {text("endsOn", "Fim", { required: true, type: "date", hint: "Inclusive: o último dia ainda oferece vagas." })}
-      <Field path="timezone" label="Fuso horário *" error={props.errors.timezone}
+      <Field path="timezone" label="Fuso horário *" error={errors.timezone} className="md:max-w-md"
         hint={timezoneLocked ? "Travado: a campanha já tem agendas vinculadas, que usam este mesmo fuso." : "Padrão: Brasília. Não poderá ser trocado depois que houver agendas."}>
         {(aria) => (
-          <Select value={props.form.timezone} disabled={timezoneLocked} onValueChange={(v) => props.patch({ timezone: v })}>
-            <SelectTrigger {...aria} className={`w-full ${inputCls(props.errors.timezone)}`}>
+          <Select value={form.timezone} disabled={timezoneLocked} onValueChange={(v) => patch({ timezone: v })}>
+            <SelectTrigger {...aria} className={`w-full ${inputCls(errors.timezone)}`}>
               <SelectValue placeholder="Selecione o fuso horário…" />
             </SelectTrigger>
             <SelectContent className="rounded-xl border-slate-100 shadow-xl">
-              {timezoneOptionsFor(props.form.timezone).map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+              {timezoneOptionsFor(form.timezone).map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
             </SelectContent>
           </Select>
         )}
       </Field>
-      <p className={`md:col-span-2 ${hintCls}`}>
-        A janela de inscrição <strong>bloqueia</strong> de verdade: antes da abertura e depois do fechamento (em instante, no fuso da campanha) as agendas vinculadas ficam fora do ar, mesmo dentro do período.
-      </p>
-      {text("bookingOpensAt", "Abertura das inscrições", { type: "datetime-local", hint: "Opcional. Hora no fuso da campanha; antes dela a oferta fica fechada. Só vale dentro do período." })}
-      {text("bookingClosesAt", "Fechamento das inscrições", { type: "datetime-local", hint: "Opcional. Deve ser posterior à abertura; depois dela a oferta fecha." })}
+
+      <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+        <legend className={subLegendCls}>Período da campanha</legend>
+        <DateTimeField id={fieldId("startsOn")} label="Início" required value={form.startsOn} fixedTime="00:00" error={errors.startsOn}
+          hint="Começa às 00:00 do primeiro dia, no fuso da campanha." onChange={(startsOn) => patch({ startsOn })} />
+        <DateTimeField id={fieldId("endsOn")} label="Fim" required value={form.endsOn} fixedTime="23:59" error={errors.endsOn}
+          hint="Inclusive: vai até 23:59 do último dia, que ainda oferece vagas." onChange={(endsOn) => patch({ endsOn })} />
+      </fieldset>
+
+      <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+        <legend className={subLegendCls}>Período das inscrições</legend>
+        <p className={`md:col-span-2 ${hintCls}`}>
+          A janela de inscrição <strong>bloqueia</strong> de verdade: antes da abertura e depois do fechamento (em instante, no fuso da campanha) as agendas vinculadas ficam fora do ar, mesmo dentro do período.
+        </p>
+        <DateTimeField id={fieldId("bookingOpensAt")} label="Abertura das inscrições" value={form.bookingOpensAt} error={errors.bookingOpensAt}
+          hint="Opcional. Hora no fuso da campanha; antes dela a oferta fica fechada. Só vale dentro do período." onChange={(bookingOpensAt) => patch({ bookingOpensAt })} />
+        <DateTimeField id={fieldId("bookingClosesAt")} label="Fechamento das inscrições" value={form.bookingClosesAt} error={errors.bookingClosesAt}
+          hint="Opcional. Deve ser posterior à abertura; depois dela a oferta fecha." onChange={(bookingClosesAt) => patch({ bookingClosesAt })} />
+      </fieldset>
     </fieldset>
   );
 };
@@ -185,13 +204,26 @@ interface LocationProps extends CampanhaStepProps {
   services: Service[];
   /** Unidade e serviço travados (a campanha já tem agendas vinculadas, que precisam ser os mesmos). */
   locked?: boolean;
+  /** Ao abrir a etapa com endereço vazio, já herda o da unidade fixa (assistente de nova campanha). */
+  inheritOnMount?: boolean;
 }
 
-export const LocationStep: React.FC<LocationProps> = ({ units, services, locked = false, ...base }) => {
+export const LocationStep: React.FC<LocationProps> = ({ units, services, locked = false, inheritOnMount = false, ...base }) => {
   const { form, errors, patch } = base;
   const { area } = useKit(base);
   const [locateSignal, setLocateSignal] = useState(0);
   const offer = partnerAddressOffer(form);
+  const inherited = currentInheritedAddress(form, units);
+  // Só mostra a origem se ela ainda vale para o tipo de local atual.
+  const inheritedNow = inherited && inheritableAddress(form, units)?.kind === inherited.kind ? inherited : null;
+
+  useEffect(() => {
+    if (!inheritOnMount) return;
+    const changes = withInheritedAddress(form, {}, units);
+    if (Object.keys(changes).length > 0) patch(changes);
+    // Só na abertura da etapa: depois disso a herança acontece ao escolher unidade/parceiro/tipo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const unitServices = useMemo(
     () => services.filter((s) => s.unit_id === Number(form.unitId) && (s.is_active !== 0 || String(s.id) === form.serviceId)),
@@ -208,10 +240,7 @@ export const LocationStep: React.FC<LocationProps> = ({ units, services, locked 
       )}
       <Field path="unitId" label="Unidade *" error={errors.unitId}>
         {(aria) => (
-          <Select value={form.unitId} disabled={locked} onValueChange={(v) => patch({
-            unitId: v,
-            serviceId: services.some((s) => String(s.id) === form.serviceId && s.unit_id === Number(v)) ? form.serviceId : "",
-          })}>
+          <Select value={form.unitId} disabled={locked} onValueChange={(v) => patch(unitPatch(form, v, services, units))}>
             <SelectTrigger {...aria} className={`w-full ${inputCls(errors.unitId)}`}><SelectValue placeholder="Selecione a unidade…" /></SelectTrigger>
             <SelectContent className="rounded-xl border-slate-100 shadow-xl">
               {units.map((u) => <SelectItem key={u.id} value={String(u.id)}>{u.name}</SelectItem>)}
@@ -236,7 +265,7 @@ export const LocationStep: React.FC<LocationProps> = ({ units, services, locked 
       <div className="md:col-span-2 space-y-1.5">
         <span id={`${fieldId("locationType")}-label`} className="block text-sm font-bold text-slate-700">Tipo de local *</span>
         <RadioGroup aria-labelledby={`${fieldId("locationType")}-label`} value={form.locationType} className="flex flex-wrap gap-4 w-auto"
-          onValueChange={(v) => patch(locationTypePatch(form, v as CampaignLocationType))}>
+          onValueChange={(v) => patch(locationTypePatch(form, v as CampaignLocationType, units))}>
           {CAMPAIGN_LOCATION_TYPES.map((t) => (
             <span key={t} className="flex items-center gap-2 min-h-[44px] sm:min-h-0">
               <RadioGroupItem value={t} id={`${fieldId("locationType")}-${t}`} />
@@ -251,7 +280,7 @@ export const LocationStep: React.FC<LocationProps> = ({ units, services, locked 
         <div className="md:col-span-2 space-y-2">
           <ParceiroPicker id={fieldId("partnerId")} label="Parceiro *" value={form.partner} error={errors.partnerId}
             hint="Quem recebe a coleta. Escolha um parceiro cadastrado ou cadastre um novo aqui mesmo: o endereço dele pré-preenche o local."
-            onSelect={(p) => patch(selectPartnerPatch(form, p))} onClear={() => patch({ partner: null })} />
+            onSelect={(p) => patch(selectPartnerPatch(form, p, units))} onClear={() => patch(clearPartnerPatch(form, units))} />
           {offer && (
             <div role="note" className={warnCls}>
               <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
@@ -266,6 +295,14 @@ export const LocationStep: React.FC<LocationProps> = ({ units, services, locked 
         </div>
       )}
 
+      {inheritedNow && (
+        <p role="note" className={`md:col-span-2 ${noteCls}`}>
+          <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+          {inheritedNow.kind === "partner"
+            ? `Endereço herdado do parceiro ${inheritedNow.name}.`
+            : `Endereço herdado da unidade ${inheritedNow.name} (edite se necessário).`}
+        </p>
+      )}
       <AddressFields values={form} errors={errors} patch={patch} idPrefix="campanha" limits={L} onCepApplied={() => setLocateSignal((n) => n + 1)} />
       <CampanhaMapPreview address={addressPartsOf(form)} locateSignal={locateSignal} />
       {area("locationNotes", "Observações do local", L.locationNotes, { rows: 2, className: "md:col-span-2", placeholder: "Ex.: ponto de referência, estacionamento, acesso…" })}
@@ -425,6 +462,19 @@ export const AudienceStep: React.FC<CampanhaStepProps> = (props) => {
             onSelect={(p) => patch(selectPartnerPatch(form, p))} onClear={() => patch({ partner: null })} />
         ))}
       </fieldset>
+
+      <DonorFieldsFieldset
+        choices={Object.fromEntries(CONFIGURABLE_DONOR_FIELDS.map((k) => [k, effectiveRequiredChoice(form, k)])) as Record<ConfigurableDonorField, FieldChoice>}
+        onChange={(field, choice) => patch({ requiredFields: { ...form.requiredFields, [field]: choice } })}
+        locks={hasAgePolicy(campanhaAgePolicy(form)) ? { birthDate: BIRTH_DATE_LOCK_TEXT } : {}}
+        hints={{
+          ...(effectiveRequiredChoice(form, "cpf") !== "REQUIRED"
+            ? { cpf: "O CPF só é exigido se a agenda gerada dispensar o e-mail: aí ele vira a única identificação do doador. Prefira manter o e-mail obrigatório para não coletar o CPF." }
+            : {}),
+          birthDate: "Serve para conferir a idade mínima/máxima do doador no dia do horário.",
+        }}
+        intro="O nome é sempre obrigatório. Peça só o necessário (LGPD). Vale como padrão para agendas geradas depois. Agendas já existentes não mudam."
+        errors={errors} fieldId={fieldId} />
 
       <div className="border-t border-slate-100 pt-4">
         {area("preDonationGuidance", "Orientações pré-doação", L.preDonationGuidance, {

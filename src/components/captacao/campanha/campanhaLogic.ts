@@ -6,11 +6,14 @@ import {
   type BloodType, type CampaignAgendaPrefill, type CampaignActionType, type CampaignAudienceKind, type CampaignDto, type CampaignIndicators,
   type CampaignInput, type CampaignListItem, type CampaignLocationType, type CampaignStatus, type CampaignUpdate,
 } from "@/shared/captacaoCampanha";
-import { SLUG_RE } from "@/shared/captacao";
+import { CONFIGURABLE_DONOR_FIELDS, DONOR_FIELD_LABEL, SLUG_RE, type AgePolicy, type ConfigurableDonorField } from "@/shared/captacao";
 import type { PartnerDto, PartnerRef } from "@/shared/captacaoParceiro";
 import type { AddressParts } from "@/services/geocodeService";
 import type { Service, Unit } from "@/services/adminService";
-import { apiFields, errorMessage, slugify, todayKey, type FormState as AgendaFormState } from "../captacaoLogic";
+import {
+  DEFAULT_REQUIRED_CHOICES, apiFields, askedFieldsOf, choicesOf, effectiveFieldChoice, errorMessage, slugify, todayKey,
+  type FieldChoice, type FormState as AgendaFormState,
+} from "../captacaoLogic";
 import { formatZip, isAddressBlank, sameAddress, toAddressValues, type AddressValues } from "../addressLogic";
 
 // ─── Formulário ─────────────────────────────────────────────────────────────
@@ -52,6 +55,8 @@ export interface CampanhaForm {
   maxAge: string;
   acceptsMinors: boolean;
   minWeightKg: string;
+  /** "Dados pedidos ao doador" herdados como valor inicial pelas agendas geradas. */
+  requiredFields: Record<ConfigurableDonorField, FieldChoice>;
   priorityBloodTypes: BloodType[];
   audienceKind: CampaignAudienceKind;
   preDonationGuidance: string;
@@ -157,6 +162,8 @@ export function toForm(c: CampaignDto | null, defaults: { unitId?: number } = {}
     maxAge: str(c?.maxAge),
     acceptsMinors: c?.acceptsMinors ?? false,
     minWeightKg: str(c?.minWeightKg),
+    // null/ausente = padrão da agenda; presente = chave ausente vira "não pedir".
+    requiredFields: c?.requiredFields != null ? choicesOf(c.requiredFields) : { ...DEFAULT_REQUIRED_CHOICES },
     priorityBloodTypes: [...(c?.priorityBloodTypes ?? [])],
     audienceKind: c?.audienceKind ?? "ABERTO",
     preDonationGuidance: c?.preDonationGuidance ?? "",
@@ -200,6 +207,17 @@ function bloodGoalsOf(form: CampanhaForm): Partial<Record<BloodType, number>> | 
   return entries.length ? (Object.fromEntries(entries) as Partial<Record<BloodType, number>>) : null;
 }
 
+/** Política de idade do formulário (a campanha a repassa às agendas geradas). */
+export const campanhaAgePolicy = (f: Pick<CampanhaForm, "minAge" | "maxAge" | "acceptsMinors">): AgePolicy => ({
+  minAge: nonNan(parseInt0(f.minAge)),
+  maxAge: nonNan(parseInt0(f.maxAge)),
+  acceptsMinors: f.acceptsMinors,
+});
+
+/** Escolha EFETIVA do campo: com política de idade a data de nascimento é obrigatória (a campanha sempre pede e-mail). */
+export const effectiveRequiredChoice = (f: CampanhaForm, field: ConfigurableDonorField): FieldChoice =>
+  effectiveFieldChoice(f.requiredFields, field, campanhaAgePolicy(f), "REQUIRED");
+
 /** Formulário -> corpo da API. Assume validação prévia (valores inválidos viram NaN/null e são barrados antes). */
 export function toPayload(f: CampanhaForm): CampaignInput {
   return {
@@ -232,6 +250,7 @@ export function toPayload(f: CampanhaForm): CampaignInput {
     maxAge: nonNan(parseInt0(f.maxAge)),
     acceptsMinors: f.acceptsMinors,
     minWeightKg: nonNan(parseInt0(f.minWeightKg)),
+    requiredFields: askedFieldsOf((k) => effectiveRequiredChoice(f, k)),
     priorityBloodTypes: BLOOD_TYPES.filter((t) => f.priorityBloodTypes.includes(t)),
     audienceKind: f.audienceKind,
     preDonationGuidance: orNull(f.preDonationGuidance),
@@ -375,10 +394,10 @@ export const CAMPANHA_STEP = {
 /** Campos de cada etapa (na ordem visual; também serve para focar o primeiro com erro). */
 export const CAMPANHA_STEP_FIELDS: Record<number, readonly string[]> = {
   0: ["name", "slug", "campaignCode", "actionType", "description"],
-  1: ["startsOn", "endsOn", "timezone", "bookingOpensAt", "bookingClosesAt"],
+  1: ["timezone", "startsOn", "endsOn", "bookingOpensAt", "bookingClosesAt"],
   2: ["unitId", "serviceId", "locationType", "partnerId", "addressLine", "addressNumber", "addressComplement", "district", "city", "state", "zip", "locationNotes"],
   3: ["goalDonors", "goalFirstTimePct", "goalByBloodType"],
-  4: ["minAge", "maxAge", "acceptsMinors", "minWeightKg", "priorityBloodTypes", "audienceKind", "preDonationGuidance"],
+  4: ["minAge", "maxAge", "acceptsMinors", "minWeightKg", "requiredFields", "priorityBloodTypes", "audienceKind", "preDonationGuidance"],
   5: ["publicText", "utmSource", "utmMedium", "utmCampaign", "materialUrls"],
   6: ["budgetPlanned", "budgetActual", "internalNotes"],
 };
@@ -452,23 +471,87 @@ export const needsPartner = (f: Pick<CampanhaForm, "locationType" | "audienceKin
 /** Parceiro (cadastro completo) -> seleção do formulário, já com o endereço dele para "usar o endereço do parceiro". */
 export const toPartnerSelection = (p: PartnerDto): PartnerSelection => ({ id: p.id, name: p.name, active: p.active, address: toAddressValues(p) });
 
-/**
- * Mudanças do formulário ao escolher um parceiro. Com local de parceiro e endereço da campanha ainda em branco, o endereço do
- * parceiro é preenchido; com endereço já digitado nada é sobrescrito (a tela oferece "usar o endereço do parceiro").
- */
-export function selectPartnerPatch(form: CampanhaForm, p: PartnerDto): Partial<CampanhaForm> {
-  const partner = toPartnerSelection(p);
-  const fill = form.locationType === "PARCEIRO" && isAddressBlank(form) && partner.address && !isAddressBlank(partner.address);
-  return { partner, ...(fill ? partner.address : {}) };
+// ─── Endereço herdado (parceiro / unidade) ─────────────────────────────────
+
+/** Origem de um endereço herdado: o parceiro escolhido ou a unidade fixa. */
+export interface InheritedAddress {
+  kind: "partner" | "unit";
+  name: string;
+  address: AddressValues;
 }
 
-/** Troca do tipo de local: sem local de parceiro nem público fechado o parceiro é limpo; com parceiro já escolhido, preenche o endereço em branco. */
-export function locationTypePatch(form: CampanhaForm, locationType: CampaignLocationType): Partial<CampanhaForm> {
-  if (!needsPartner({ locationType, audienceKind: form.audienceKind })) return { locationType, partner: null };
-  const a = form.partner?.address;
-  const fill = locationType === "PARCEIRO" && a && isAddressBlank(form) && !isAddressBlank(a);
-  return { locationType, ...(fill ? a : {}) };
+const EMPTY_ADDRESS: AddressValues = { addressLine: "", addressNumber: "", addressComplement: "", district: "", city: "", state: "", zip: "" };
+
+/** Endereço da unidade (texto livre) como valores do formulário: tudo vai para o logradouro, limitado ao máximo do campo. */
+export function unitAddressValues(unit: Pick<Unit, "address"> | undefined): AddressValues | null {
+  const text = unit?.address?.trim();
+  return text ? { ...EMPTY_ADDRESS, addressLine: text.slice(0, L.addressLine) } : null;
 }
+
+const unitOf = (form: Pick<CampanhaForm, "unitId">, units: readonly Unit[]) => units.find((u) => String(u.id) === form.unitId);
+
+/** Endereço que o tipo de local do formulário herda (parceiro no local de parceiro, unidade na unidade fixa); null se não houver. */
+export function inheritableAddress(form: CampanhaForm, units: readonly Unit[]): InheritedAddress | null {
+  if (form.locationType === "PARCEIRO") {
+    const a = form.partner?.address;
+    return form.partner && a && !isAddressBlank(a) ? { kind: "partner", name: form.partner.name, address: a } : null;
+  }
+  if (form.locationType === "UNIDADE_FIXA") {
+    const unit = unitOf(form, units);
+    const a = unitAddressValues(unit);
+    return unit && a ? { kind: "unit", name: unit.name, address: a } : null;
+  }
+  return null;
+}
+
+/**
+ * Origem do endereço atual quando ele ainda é exatamente o herdado (do parceiro ou da unidade escolhidos), isto é, não foi
+ * editado à mão; senão null. É derivada do estado (sem flag guardada), então vale também ao reabrir a etapa.
+ */
+export function currentInheritedAddress(form: CampanhaForm, units: readonly Unit[]): InheritedAddress | null {
+  if (isAddressBlank(form)) return null;
+  const partnerAddr = form.partner?.address;
+  if (form.partner && partnerAddr && !isAddressBlank(partnerAddr) && sameAddress(form, partnerAddr)) {
+    return { kind: "partner", name: form.partner.name, address: partnerAddr };
+  }
+  const unit = unitOf(form, units);
+  const unitAddr = unitAddressValues(unit);
+  return unit && unitAddr && sameAddress(form, unitAddr) ? { kind: "unit", name: unit.name, address: unitAddr } : null;
+}
+
+/**
+ * Aplica `changes` ao formulário herdando o endereço: se o endereço atual está vazio ou ainda é o herdado (do parceiro/unidade
+ * anteriores), passa a ser o do novo parceiro/unidade; se o usuário editou o endereço à mão, nada é sobrescrito. Sem endereço
+ * a herdar no novo contexto, o endereço herdado antigo é limpo (o digitado nunca é).
+ */
+export function withInheritedAddress(form: CampanhaForm, changes: Partial<CampanhaForm>, units: readonly Unit[]): Partial<CampanhaForm> {
+  const overwritable = isAddressBlank(form) || currentInheritedAddress(form, units) !== null;
+  if (!overwritable) return changes;
+  const target = inheritableAddress({ ...form, ...changes }, units);
+  if (target) return { ...changes, ...target.address };
+  return isAddressBlank(form) ? changes : { ...changes, ...EMPTY_ADDRESS };
+}
+
+/** Mudanças do formulário ao escolher um parceiro: herda o endereço dele (se o atual está vazio ou herdado); com endereço editado à mão a tela oferece "usar o endereço do parceiro". */
+export function selectPartnerPatch(form: CampanhaForm, p: PartnerDto, units: readonly Unit[] = []): Partial<CampanhaForm> {
+  return withInheritedAddress(form, { partner: toPartnerSelection(p) }, units);
+}
+
+/** Troca do tipo de local: sem local de parceiro nem público fechado o parceiro é limpo; o endereço herdado acompanha o novo tipo. */
+export function locationTypePatch(form: CampanhaForm, locationType: CampaignLocationType, units: readonly Unit[] = []): Partial<CampanhaForm> {
+  const changes: Partial<CampanhaForm> = needsPartner({ locationType, audienceKind: form.audienceKind }) ? { locationType } : { locationType, partner: null };
+  return withInheritedAddress(form, changes, units);
+}
+
+/** Troca da unidade (limpa o serviço que não pertence a ela); com unidade fixa herda o endereço da nova unidade. */
+export function unitPatch(form: CampanhaForm, unitId: string, services: readonly Service[], units: readonly Unit[] = []): Partial<CampanhaForm> {
+  const keepService = services.some((s) => String(s.id) === form.serviceId && s.unit_id === Number(unitId));
+  return withInheritedAddress(form, { unitId, serviceId: keepService ? form.serviceId : "" }, units);
+}
+
+/** Limpa o parceiro; o endereço herdado dele sai junto (o digitado fica). */
+export const clearPartnerPatch = (form: CampanhaForm, units: readonly Unit[] = []): Partial<CampanhaForm> =>
+  withInheritedAddress(form, { partner: null }, units);
 
 /** Troca do público: sem público fechado nem local de parceiro o parceiro é limpo. */
 export function audienceKindPatch(form: CampanhaForm, audienceKind: CampaignAudienceKind): Partial<CampanhaForm> {
@@ -644,6 +727,13 @@ export interface ReviewSection {
 const dash = (v: string | null | undefined) => (v && v.trim() ? v.trim() : "—");
 const dateTimeBr = (local: string) => (local ? `${formatDateISO(local.slice(0, 10))} ${local.slice(11, 16)}` : "—");
 
+/** "Nome; Telefone (obrigatório); CPF (opcional)": o nome é sempre pedido; o que não é pedido não aparece. */
+const donorDataSummary = (f: CampanhaForm): string =>
+  ["Nome", ...CONFIGURABLE_DONOR_FIELDS.flatMap((k) => {
+    const choice = effectiveRequiredChoice(f, k);
+    return choice === "OFF" ? [] : [`${DONOR_FIELD_LABEL[k]} (${choice === "REQUIRED" ? "obrigatório" : "opcional"})`];
+  })].join("; ");
+
 /** Resumo legível do formulário, por etapa (a revisão do assistente). */
 export function summarizeForm(f: CampanhaForm, units: readonly Unit[], services: readonly Service[]): ReviewSection[] {
   const unit = units.find((u) => String(u.id) === f.unitId)?.name;
@@ -674,6 +764,7 @@ export function summarizeForm(f: CampanhaForm, units: readonly Unit[], services:
       { label: "Idade", value: ages }, { label: "Aceita menores", value: f.acceptsMinors ? "Sim" : "Não" },
       { label: "Peso mínimo", value: f.minWeightKg ? `${f.minWeightKg} kg` : "—" },
       { label: "Tipos prioritários", value: f.priorityBloodTypes.length ? BLOOD_TYPES.filter((t) => f.priorityBloodTypes.includes(t)).join(", ") : "—" },
+      { label: "Dados pedidos ao doador", value: donorDataSummary(f) },
       { label: "Quem participa", value: CAMPAIGN_AUDIENCE_LABEL[f.audienceKind] }, { label: "Orientações", value: dash(f.preDonationGuidance) },
       { label: "Parceiro", value: f.partner ? `${f.partner.name}${f.partner.active ? "" : " (inativo)"}` : "—" },
     ] },
@@ -747,6 +838,8 @@ export const parseCampanhaId = (raw: string | undefined): number | null => (raw 
  */
 export function prefillToAgendaForm(p: CampaignAgendaPrefill): Partial<AgendaFormState> {
   return {
+    // null/ausente: omite a chave (vale o padrão da agenda nova). Presente: escolha completa (ausente = não pedir).
+    ...(p.requiredFields != null ? { requiredFields: choicesOf(p.requiredFields) } : {}),
     name: p.name,
     slug: p.slug,
     description: p.description ?? "",

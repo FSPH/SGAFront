@@ -9,14 +9,15 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Service, Unit } from "@/services/adminService";
 import {
-  CONFIGURABLE_DONOR_FIELDS, CONFIRMATION_MODES, CONFIRMATION_MODE_LABEL, DONOR_EMAIL_MODES, DONOR_EMAIL_MODE_LABEL, DONOR_FIELD_LABEL, LIMITS,
-  cpfRequiredByEmailMode, hasAgePolicy, type ConfirmationMode, type DonorEmailMode, type EmailTemplateKind,
+  CONFIGURABLE_DONOR_FIELDS, CONFIRMATION_MODES, CONFIRMATION_MODE_LABEL, DONOR_EMAIL_MODES, DONOR_EMAIL_MODE_LABEL, LIMITS,
+  cpfRequiredByEmailMode, hasAgePolicy, type ConfigurableDonorField, type ConfirmationMode, type DonorEmailMode, type EmailTemplateKind,
 } from "@/shared/captacao";
 import {
-  agePolicyOf, ageSummary, effectiveChoice, effectivePolicy, emailTemplatesShown, emailTextMax, emailTextVars, fieldId, slugify, type EmailTextField, type FieldChoice, type FormState,
+  BIRTH_DATE_LOCK_TEXT, agePolicyOf, ageSummary, effectiveChoice, effectivePolicy, emailTemplatesShown, emailTextMax, emailTextVars, fieldId, slugify, type EmailTextField, type FieldChoice, type FormState,
 } from "../captacaoLogic";
 import { errorCls, formLabelCls, hintCls } from "../fieldStyles";
 import { timezoneOptionsFor } from "../timezones";
+import { DonorFieldsFieldset } from "./DonorFieldsFieldset";
 
 /** Contrato comum das etapas de formulário: estado único no wizard, `patch` limpa o erro dos campos alterados. */
 export interface StepProps {
@@ -369,7 +370,7 @@ const EmailTemplatesSection: React.FC<StepProps> = (props) => {
 };
 
 export const AudienceStep: React.FC<StepProps> = ({ form, errors, patch }) => {
-  const { errProps, renderErr, numberField } = useFieldKit(form, errors, patch);
+  const { renderErr, numberField } = useFieldKit(form, errors, patch);
   const policy = agePolicyOf(form);
   const birthDateLocked = hasAgePolicy(policy);
 
@@ -398,43 +399,15 @@ export const AudienceStep: React.FC<StepProps> = ({ form, errors, patch }) => {
 
       <EmailTemplatesSection form={form} errors={errors} patch={patch} />
 
-      <fieldset className="space-y-3 border-t border-slate-100 pt-4">
-        <legend className="text-base font-black text-slate-800 mb-1">Dados pedidos ao doador</legend>
-        <p className={hintCls}>O nome é sempre obrigatório; o e-mail segue a seção acima. Peça só o necessário (LGPD): o que não for pedido não é aceito pela API.</p>
-        {CONFIGURABLE_DONOR_FIELDS.map((field) => {
-          const path = `requiredFields.${field}`;
-          const labelId = `${fieldId(path)}-label`;
-          const cpfLocked = field === "cpf" && cpfRequiredByEmailMode(form.donorEmailMode);
-          const locked = (field === "birthDate" && birthDateLocked) || cpfLocked;
-          const lockHintId = `${fieldId(path)}-lock`;
-          const ep = errProps(path);
-          return (
-            <div key={field} className="flex flex-wrap items-center gap-x-6 gap-y-2">
-              <span id={labelId} className="w-40 text-sm font-bold text-slate-700">{DONOR_FIELD_LABEL[field]}</span>
-              <RadioGroup aria-labelledby={labelId} value={effectiveChoice(form, field)} className="flex flex-wrap gap-4 w-auto"
-                {...ep} aria-describedby={[ep["aria-describedby"], locked ? lockHintId : ""].filter(Boolean).join(" ") || undefined}
-                disabled={locked}
-                onValueChange={(v) => patch({ requiredFields: { ...form.requiredFields, [field]: v as FieldChoice } })}>
-                {([["REQUIRED", "Obrigatório"], ["OPTIONAL", "Opcional"], ["OFF", "Não pedir"]] as const).map(([value, label]) => (
-                  <span key={value} className="flex items-center gap-2 min-h-[44px] sm:min-h-0">
-                    <RadioGroupItem value={value} id={`${fieldId(path)}-${value}`} />
-                    <Label htmlFor={`${fieldId(path)}-${value}`} className={`text-sm font-medium ${locked ? "text-slate-600" : "text-slate-700"}`}>{label}</Label>
-                  </span>
-                ))}
-              </RadioGroup>
-              {locked && (
-                <p id={lockHintId} className="basis-full flex items-start gap-1.5 text-[11px] font-bold text-slate-700">
-                  <Lock className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden="true" />
-                  {cpfLocked
-                    ? "Sempre obrigatório sem e-mail obrigatório: sem e-mail, o CPF identifica o doador."
-                    : "Sempre obrigatória enquanto houver idade mínima, idade máxima ou aceite de menores: a idade é conferida no dia do horário."}
-                </p>
-              )}
-              {renderErr(path)}
-            </div>
-          );
-        })}
-      </fieldset>
+      <DonorFieldsFieldset
+        choices={Object.fromEntries(CONFIGURABLE_DONOR_FIELDS.map((k) => [k, effectiveChoice(form, k)])) as Record<ConfigurableDonorField, FieldChoice>}
+        onChange={(field, choice) => patch({ requiredFields: { ...form.requiredFields, [field]: choice } })}
+        locks={{
+          ...(birthDateLocked ? { birthDate: BIRTH_DATE_LOCK_TEXT } : {}),
+          ...(cpfRequiredByEmailMode(form.donorEmailMode) ? { cpf: "Sempre obrigatório sem e-mail obrigatório: sem e-mail, o CPF identifica o doador." } : {}),
+        }}
+        intro="O nome é sempre obrigatório; o e-mail segue a seção acima. Peça só o necessário (LGPD): o que não for pedido não é aceito pela API."
+        errors={errors} fieldId={fieldId} />
     </div>
   );
 };

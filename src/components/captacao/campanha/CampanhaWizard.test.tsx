@@ -157,6 +157,39 @@ describe("CampanhaWizard", () => {
     await stepText(6, "Divulgação");
   });
 
+  it("público: dados pedidos ao doador com dicas, nascimento travado com faixa etária e CPF livre; vai na revisão e no corpo", async () => {
+    create.mockResolvedValue(makeCampanha({ id: 9, status: "DRAFT", effectiveStatus: "DRAFT" }));
+    renderWizard();
+    type(/Nome da campanha/, "Mutirão");
+    await pick("Tipo de ação *", "Mutirão");
+    next(); type(/^Início/, "2026-11-01"); type(/^Fim/, "2026-11-30");
+    next(); await pick("Unidade *", "Hemocentro"); await pick("Serviço da unidade *", "Coleta");
+    next(); type(/Meta de doadores/, "300");
+    next(); await stepText(5, "Público");
+    const group = (name: string) => within(screen.getByRole("radiogroup", { name }));
+    expect(screen.getByText(/Vale como padrão para agendas geradas depois\. Agendas já existentes não mudam\./)).toBeInTheDocument();
+    expect(screen.getByText("O CPF só é exigido se a agenda gerada dispensar o e-mail: aí ele vira a única identificação do doador. Prefira manter o e-mail obrigatório para não coletar o CPF.")).toBeInTheDocument();
+    // padrão: telefone obrigatório; nascimento livre sem faixa etária
+    expect(group("Telefone").getByRole("radio", { name: "Obrigatório" })).toBeChecked();
+    expect(group("Data de nascimento").getByRole("radio", { name: "Não pedir" })).toBeChecked();
+    expect(group("Data de nascimento").getByRole("radio", { name: "Opcional" })).not.toBeDisabled();
+    // faixa etária trava o nascimento em Obrigatório; o CPF continua livre
+    type(/Idade máxima/, "60");
+    expect(group("Data de nascimento").getByRole("radio", { name: "Obrigatório" })).toBeChecked();
+    expect(group("Data de nascimento").getByRole("radio", { name: "Opcional" })).toBeDisabled();
+    expect(screen.getByText(/Sempre obrigatória enquanto houver idade/)).toBeInTheDocument();
+    expect(group("CPF").getByRole("radio", { name: "Opcional" })).not.toBeDisabled();
+    fireEvent.click(group("CPF").getByRole("radio", { name: "Opcional" }));
+    expect(group("CPF").getByRole("radio", { name: "Opcional" })).toBeChecked();
+    next(); await stepText(6, "Divulgação");
+    next(); await stepText(7, "Orçamento e notas");
+    next(); await stepText(8, "Revisão");
+    expect(screen.getByText("Nome; Telefone (obrigatório); CPF (opcional); Data de nascimento (obrigatório)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Criar campanha/ }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0][0].requiredFields).toEqual({ phone: "REQUIRED", cpf: "OPTIONAL", birthDate: "REQUIRED" });
+  });
+
   it("público fechado exige o parceiro, escolhido na própria etapa Público", async () => {
     renderWizard();
     type(/Nome da campanha/, "Mutirão");

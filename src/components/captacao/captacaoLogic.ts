@@ -4,7 +4,7 @@ import {
   EMAIL_HIDDEN_CHARS_RE, EMAIL_LITERAL_URL_RE, EMAIL_TEMPLATE_LIMITS, EMAIL_TEMPLATE_VARS, unknownVars, type EmailTemplateKind,
   CHOICE_TYPES, CONFIGURABLE_DONOR_FIELDS, EMAIL_ERROR_LABEL, EMAIL_NOT_RESENDABLE_ERRORS, EMAIL_SKIP_REASON_LABEL, EMAIL_STATUS_LABEL, KEY_RE, LIMITS,
   OPERATORS_BY_TYPE, CONSENT_FIELDS, cpfRequiredByEmailMode, deliveryPolicyErrors, SLUG_RE, TIME_RE, allowsMinors, effectiveAgeRange, hasAgePolicy, isValidCpf,
-  type AgePolicy, type Agenda, type AgendaInput, type AgendaStatus, type ConfigurableDonorField, type FieldMode, type DeliveryPolicy, type DonorEmailMode, type ConfirmationMode, type AppointmentEmail, type PersonSearchInput, type AgendaRegra, type AgendaRegraInput, type AppointmentListItem, type Bloqueio, type BloqueioInput, type Opcao, type Questionario,
+  type AgePolicy, type Agenda, type AgendaInput, type AgendaStatus, type ConfigurableDonorField, type FieldMode, type RequiredFields, type DeliveryPolicy, type DonorEmailMode, type ConfirmationMode, type AppointmentEmail, type PersonSearchInput, type AgendaRegra, type AgendaRegraInput, type AppointmentListItem, type Bloqueio, type BloqueioInput, type Opcao, type Questionario,
   type QuestionarioInput, type QuestionType, type RuleOperator, type RuleValue,
 } from "@/shared/captacao";
 
@@ -520,11 +520,36 @@ export const agePolicyOf = (f: FormState): AgePolicy => ({
 
 const isAge = (v: number | null) => v === null || (Number.isInteger(v) && v >= LIMITS.age.min && v <= LIMITS.age.max);
 
-const fieldChoice = (a: Agenda | null, field: ConfigurableDonorField, createDefault: FieldChoice): FieldChoice => {
-  if (!a) return createDefault;
-  const mode = a.requiredFields?.[field];
-  return mode === "REQUIRED" || mode === "OPTIONAL" ? mode : "OFF";
+/** Por que a data de nascimento fica travada em "Obrigatório" (idade conferida no dia do horário). */
+export const BIRTH_DATE_LOCK_TEXT = "Sempre obrigatória enquanto houver idade mínima, idade máxima ou aceite de menores: a idade é conferida no dia do horário.";
+
+/** Sugestão de uma agenda/campanha nova: só o telefone é pedido. */
+export const DEFAULT_REQUIRED_CHOICES: Readonly<Record<ConfigurableDonorField, FieldChoice>> = { phone: "REQUIRED", cpf: "OFF", birthDate: "OFF" };
+
+/** `requiredFields` (campo ausente = não pedido) -> escolha completa por campo do formulário. */
+export const choicesOf = (rf: RequiredFields | null | undefined): Record<ConfigurableDonorField, FieldChoice> => {
+  const pick = (field: ConfigurableDonorField): FieldChoice => {
+    const mode = rf?.[field];
+    return mode === "REQUIRED" || mode === "OPTIONAL" ? mode : "OFF";
+  };
+  return { phone: pick("phone"), cpf: pick("cpf"), birthDate: pick("birthDate") };
 };
+
+/**
+ * Escolha EFETIVA de um campo (a que o back grava): com política de idade a data de nascimento é obrigatória; sem
+ * e-mail obrigatório, o CPF também. Fonte única da agenda e da campanha (que sempre pede e-mail).
+ */
+export const effectiveFieldChoice = (
+  choices: Readonly<Record<ConfigurableDonorField, FieldChoice>>, field: ConfigurableDonorField, policy: AgePolicy, donorEmailMode: DonorEmailMode,
+): FieldChoice => {
+  if (field === "birthDate" && hasAgePolicy(policy)) return "REQUIRED";
+  if (field === "cpf" && cpfRequiredByEmailMode(donorEmailMode)) return "REQUIRED";
+  return choices[field];
+};
+
+/** Corpo `requiredFields` a partir das escolhas efetivas: "não pedir" vira chave ausente; ordem de CONFIGURABLE_DONOR_FIELDS. */
+export const askedFieldsOf = (choice: (field: ConfigurableDonorField) => FieldChoice): RequiredFields =>
+  Object.fromEntries(CONFIGURABLE_DONOR_FIELDS.map((k) => [k, choice(k)] as const).filter(([, v]) => v !== "OFF")) as RequiredFields;
 
 /**
  * Agenda -> formulário. `prefill` só vale numa agenda NOVA (a === null): valores iniciais sugeridos (ex.: pela campanha);
@@ -544,11 +569,7 @@ export const toForm = (a: Agenda | null, defaultUnitId?: number, prefill?: Parti
   maxAdvanceDays: String(a?.maxAdvanceDays ?? 30),
   instructions: a?.instructions ?? "",
   // Em agenda existente, campo ausente = não pedido; numa nova, sugere só o telefone.
-  requiredFields: {
-    phone: fieldChoice(a, "phone", "REQUIRED"),
-    cpf: fieldChoice(a, "cpf", "OFF"),
-    birthDate: fieldChoice(a, "birthDate", "OFF"),
-  },
+  requiredFields: a ? choicesOf(a.requiredFields) : { ...DEFAULT_REQUIRED_CHOICES },
   minAge: a?.minAge != null ? String(a.minAge) : "",
   maxAge: a?.maxAge != null ? String(a.maxAge) : "",
   acceptsMinors: a?.acceptsMinors ?? false,
@@ -574,11 +595,8 @@ export const effectivePolicy = (f: Pick<FormState, "donorEmailMode" | "confirmat
  * Com política de idade o back grava a data de nascimento como REQUIRED; sem e-mail obrigatório, o CPF também.
  * O form mostra e envia o mesmo.
  */
-export const effectiveChoice = (f: FormState, field: ConfigurableDonorField): FieldChoice => {
-  if (field === "birthDate" && hasAgePolicy(agePolicyOf(f))) return "REQUIRED";
-  if (field === "cpf" && cpfRequiredByEmailMode(f.donorEmailMode)) return "REQUIRED";
-  return f.requiredFields[field];
-};
+export const effectiveChoice = (f: FormState, field: ConfigurableDonorField): FieldChoice =>
+  effectiveFieldChoice(f.requiredFields, field, agePolicyOf(f), f.donorEmailMode);
 
 /** Limite de caracteres do campo (o corpo do pedido de confirmação é menor que os demais). */
 export const emailTextMax = (field: EmailTextField): number =>
@@ -689,9 +707,7 @@ export const toPayload = (f: FormState): AgendaInput => ({
   minAdvanceMinutes: Number(f.minAdvanceMinutes),
   maxAdvanceDays: Number(f.maxAdvanceDays),
   instructions: f.instructions.trim() || null,
-  requiredFields: Object.fromEntries(
-    CONFIGURABLE_DONOR_FIELDS.map((k) => [k, effectiveChoice(f, k)] as const).filter(([, v]) => v !== "OFF"),
-  ) as AgendaInput["requiredFields"],
+  requiredFields: askedFieldsOf((k) => effectiveChoice(f, k)),
   minAge: toIntOrNull(f.minAge),
   maxAge: toIntOrNull(f.maxAge),
   acceptsMinors: f.acceptsMinors,

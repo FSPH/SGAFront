@@ -23,8 +23,9 @@ type NavLinkItem = {
 
 const navLinks: NavLinkItem[] = [
   // { to: '/', label: 'Início', icon: Home },
-  { to: '/admin', label: 'Administração', icon: LayoutDashboard },
   { to: '/quick-access', label: 'Acesso Rápido', icon: Zap },
+  { to: '/operator', label: 'Painel do Operador', icon: MonitorUp },
+  { to: '/totem-selection', label: 'Totem', icon: QrCode },
   {
     to: '/captacao',
     label: 'Captação',
@@ -38,8 +39,7 @@ const navLinks: NavLinkItem[] = [
       { to: CAPTACAO_ATTENDANCE_PATH, label: 'Agendados do dia', access: CAPTACAO_ATTENDANCE_PATH },
     ],
   },
-  { to: '/operator', label: 'Painel do Operador', icon: MonitorUp },
-  { to: '/totem-selection', label: 'Totem', icon: QrCode },
+  { to: '/admin', label: 'Administração', icon: LayoutDashboard },
 ]
 
 export function Navbar() {

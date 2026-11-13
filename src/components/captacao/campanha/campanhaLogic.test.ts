@@ -6,7 +6,7 @@ import { services, units } from "../testFixtures";
 import {
   aggregateIndicators, barWidth, campanhaActionError, campanhaHref, clearedFieldErrors, diffPayload, errorsOfStep, errorsUpToStep, fieldId, firstErrorStep,
   addressPartsOf, isoToZonedLocal, offerNotice, parseCampanhaId, parseDecimal, parseInt0, prefillToAgendaForm, reviewWarnings, splitServerError, splitUrls,
-  stepOfField, stepsWithErrors, statusActions, suggestCode, summarizeForm, toForm, toPayload, validateCampanhaForm, zonedLocalToIso, type CampanhaForm,
+  stepOfField, stepsWithErrors, clearPartnerPatch, currentInheritedAddress, inheritableAddress, locationTypePatch, selectPartnerPatch, unitAddressValues, unitPatch, withInheritedAddress, CAMPANHA_STEP_FIELDS, statusActions, suggestCode, summarizeForm, toForm, toPayload, validateCampanhaForm, zonedLocalToIso, type CampanhaForm,
 } from "./campanhaLogic";
 import { makeCampanha, makeListItem } from "./testFixtures";
 
@@ -93,6 +93,25 @@ describe("toForm / toPayload", () => {
       zip: "", addressComplement: "  ",
     }));
     expect(p).toMatchObject({ description: null, goalFirstTimePct: null, state: "SP", campaignCode: "ABC-1", goalByBloodType: null, addressComplement: null, zip: null });
+  });
+
+  it("dados pedidos ao doador: padrão na campanha nova/legada; presente ausente=OFF; payload sempre envia a escolha efetiva", () => {
+    const padrao = { phone: "REQUIRED", cpf: "OFF", birthDate: "OFF" };
+    expect(toForm(null).requiredFields).toEqual(padrao);
+    expect(toForm(makeCampanha({ requiredFields: null })).requiredFields).toEqual(padrao);
+    expect(toForm(makeCampanha({ requiredFields: undefined })).requiredFields).toEqual(padrao);
+    expect(toForm(makeCampanha({ requiredFields: { cpf: "OPTIONAL" } })).requiredFields).toEqual({ phone: "OFF", cpf: "OPTIONAL", birthDate: "OFF" });
+    // ordem de CONFIGURABLE_DONOR_FIELDS e OFF omitido
+    const semIdade = valid({ minAge: "", maxAge: "", requiredFields: { phone: "OFF", cpf: "OPTIONAL", birthDate: "OPTIONAL" } });
+    expect(JSON.stringify(toPayload(semIdade).requiredFields)).toBe('{"cpf":"OPTIONAL","birthDate":"OPTIONAL"}');
+    // com faixa etária (ou menores) a data de nascimento sai obrigatória
+    expect(toPayload({ ...semIdade, maxAge: "60" }).requiredFields).toEqual({ cpf: "OPTIONAL", birthDate: "REQUIRED" });
+    expect(toPayload({ ...semIdade, acceptsMinors: true }).requiredFields).toEqual({ cpf: "OPTIONAL", birthDate: "REQUIRED" });
+    expect(toPayload(valid({ requiredFields: { phone: "OFF", cpf: "OFF", birthDate: "OFF" }, minAge: "", maxAge: "" })).requiredFields).toEqual({});
+    // campanha legada (null) não tocada: diff vazio; mudar a escolha envia só requiredFields
+    const legada = toForm(makeCampanha({ requiredFields: null, minAge: null, maxAge: null }));
+    expect(diffPayload(toPayload(legada), toPayload(legada))).toEqual({});
+    expect(diffPayload(toPayload(legada), toPayload({ ...legada, requiredFields: { ...legada.requiredFields, cpf: "REQUIRED" } }))).toEqual({ requiredFields: { phone: "REQUIRED", cpf: "REQUIRED" } });
   });
 
   it("diffPayload envia só o que mudou (e null para limpar)", () => {
@@ -331,6 +350,26 @@ describe("prefill da agenda e resumo", () => {
     expect(toAgendaForm(null)).toMatchObject({ name: "", unitId: "" });
   });
 
+  it("prefillToAgendaForm: requiredFields presente vira escolha completa (ausente = não pedir); null/ausente omite a chave", () => {
+    const base = makeCampanha().agendaPrefill;
+    expect(prefillToAgendaForm({ ...base, requiredFields: { cpf: "OPTIONAL", birthDate: "REQUIRED" } }).requiredFields)
+      .toEqual({ phone: "OFF", cpf: "OPTIONAL", birthDate: "REQUIRED" });
+    expect(prefillToAgendaForm({ ...base, requiredFields: {} }).requiredFields).toEqual({ phone: "OFF", cpf: "OFF", birthDate: "OFF" });
+    expect(prefillToAgendaForm({ ...base, requiredFields: null })).not.toHaveProperty("requiredFields");
+    expect(prefillToAgendaForm({ ...base, requiredFields: undefined })).not.toHaveProperty("requiredFields");
+    // sem a chave, a agenda nova fica no padrão (só telefone)
+    expect(toAgendaForm(null, undefined, prefillToAgendaForm({ ...base, requiredFields: null })).requiredFields).toEqual({ phone: "REQUIRED", cpf: "OFF", birthDate: "OFF" });
+    expect(toAgendaForm(null, undefined, prefillToAgendaForm({ ...base, requiredFields: { cpf: "REQUIRED" } })).requiredFields).toEqual({ phone: "OFF", cpf: "REQUIRED", birthDate: "OFF" });
+  });
+
+  it("summarizeForm: linha 'Dados pedidos ao doador' com a escolha efetiva", () => {
+    const row = (f: CampanhaForm) => summarizeForm(f, units, services)[4].rows.find((r) => r.label === "Dados pedidos ao doador")?.value;
+    const semIdade = valid({ minAge: "", maxAge: "", requiredFields: { phone: "REQUIRED", cpf: "OPTIONAL", birthDate: "OFF" } });
+    expect(row(semIdade)).toBe("Nome; Telefone (obrigatório); CPF (opcional)");
+    expect(row({ ...semIdade, minAge: "18" })).toBe("Nome; Telefone (obrigatório); CPF (opcional); Data de nascimento (obrigatório)");
+    expect(row({ ...semIdade, requiredFields: { phone: "OFF", cpf: "OFF", birthDate: "OFF" } })).toBe("Nome");
+  });
+
   it("summarizeForm lista todas as etapas com os valores legíveis", () => {
     const sections = summarizeForm(valid(), units, services);
     expect(sections.map((s) => s.step)).toEqual([0, 1, 2, 3, 4, 5, 6]);
@@ -399,5 +438,82 @@ describe("stepsWithErrors", () => {
     expect(stepsWithErrors({ partnerId: "p" }, { locationType: "PARCEIRO" })).toEqual(new Set([2]));
     expect(stepsWithErrors({ partnerId: "p" }, { locationType: "UNIDADE_FIXA" })).toEqual(new Set([4]));
     expect(stepsWithErrors({ campoDesconhecido: "x" })).toEqual(new Set());
+  });
+});
+
+describe("herança de endereço (parceiro e unidade)", () => {
+  const blank = (p: Partial<CampanhaForm> = {}): CampanhaForm => ({ ...toForm(null, { unitId: 1 }), ...p });
+  const unitsAddr = [{ id: 1, name: "Hemocentro", address: "Rua A, 100 - Centro" }, { id: 2, name: "Norte", address: "Av. B, 5" }, { id: 3, name: "Sem endereço" }];
+  const partnerDto = (o = {}) => ({ id: 7, name: "Escola X", active: true, addressLine: "Rua Escola", addressNumber: "9", district: "Vila", city: "Santos", state: "sp", zip: "11010000", ...o }) as never;
+  const fromUnit = () => { const f = blank({ unitId: "" }); return { ...f, ...unitPatch(f, "1", services, unitsAddr) }; };
+
+  it("ordem do foco na etapa Período: fuso, início, fim, abertura, fechamento", () => {
+    expect(CAMPANHA_STEP_FIELDS[1]).toEqual(["timezone", "startsOn", "endsOn", "bookingOpensAt", "bookingClosesAt"]);
+  });
+
+  it("unitAddressValues: texto livre vai para o logradouro; vazio/ausente vira null", () => {
+    expect(unitAddressValues({ address: "  Rua A, 100  " })?.addressLine).toBe("Rua A, 100");
+    expect(unitAddressValues({ address: "  " })).toBeNull();
+    expect(unitAddressValues({ address: null })).toBeNull();
+    expect(unitAddressValues(undefined)).toBeNull();
+    expect(unitAddressValues({ address: "x".repeat(300) })?.addressLine).toHaveLength(200);
+  });
+
+  it("unidade fixa com endereço vazio herda o da unidade; trocar de unidade atualiza enquanto não editado", () => {
+    const f2 = fromUnit();
+    expect(f2.addressLine).toBe("Rua A, 100 - Centro");
+    expect(currentInheritedAddress(f2, unitsAddr)).toMatchObject({ kind: "unit", name: "Hemocentro" });
+    expect(unitPatch(f2, "2", services, unitsAddr).addressLine).toBe("Av. B, 5");
+    expect(unitPatch(f2, "3", services, unitsAddr).addressLine).toBe("");
+  });
+
+  it("nunca sobrescreve endereço digitado à mão", () => {
+    const f = blank({ addressLine: "Rua do usuário" });
+    expect(currentInheritedAddress(f, unitsAddr)).toBeNull();
+    expect(unitPatch(f, "2", services, unitsAddr)).not.toHaveProperty("addressLine");
+    expect(locationTypePatch(f, "UNIDADE_MOVEL", unitsAddr)).toEqual({ locationType: "UNIDADE_MOVEL", partner: null });
+  });
+
+  it("unidade móvel não herda; sair da unidade fixa limpa o endereço herdado", () => {
+    const f = fromUnit();
+    expect(inheritableAddress({ ...f, locationType: "UNIDADE_MOVEL" }, unitsAddr)).toBeNull();
+    expect(locationTypePatch(f, "UNIDADE_MOVEL", unitsAddr).addressLine).toBe("");
+    expect(withInheritedAddress(blank(), { locationType: "UNIDADE_MOVEL" }, unitsAddr)).toEqual({ locationType: "UNIDADE_MOVEL" });
+  });
+
+  it("serviço só é mantido se pertence à nova unidade", () => {
+    const f = blank({ serviceId: "10" });
+    expect(unitPatch(f, "1", services, unitsAddr).serviceId).toBe("10");
+    expect(unitPatch(f, "2", services, unitsAddr).serviceId).toBe("");
+  });
+
+  it("parceiro: herda o endereço ao escolher quando vazio", () => {
+    const f = blank({ locationType: "PARCEIRO", unitId: "" });
+    expect(selectPartnerPatch(f, partnerDto(), unitsAddr)).toMatchObject({ addressLine: "Rua Escola", city: "Santos", state: "SP", zip: "11010-000" });
+  });
+
+  it("parceiro: troca de tipo e de parceiro acompanham o endereço herdado da unidade", () => {
+    const f = fromUnit();
+    const toPartner = { ...f, ...locationTypePatch(f, "PARCEIRO", unitsAddr) };
+    expect(toPartner.addressLine).toBe("");
+    expect(selectPartnerPatch(toPartner, partnerDto(), unitsAddr).addressLine).toBe("Rua Escola");
+  });
+
+  it("parceiro: troca de parceiro atualiza o herdado e preserva o editado", () => {
+    const f = blank({ locationType: "PARCEIRO", unitId: "" });
+    const f1 = { ...f, ...selectPartnerPatch(f, partnerDto(), unitsAddr) };
+    expect(currentInheritedAddress(f1, unitsAddr)).toMatchObject({ kind: "partner", name: "Escola X" });
+    expect(selectPartnerPatch(f1, partnerDto({ id: 8, name: "Clube", addressLine: "Rua Clube" }), unitsAddr).addressLine).toBe("Rua Clube");
+    const edited = { ...f1, addressLine: "Outra rua" };
+    expect(selectPartnerPatch(edited, partnerDto({ id: 8 }), unitsAddr)).not.toHaveProperty("addressLine");
+  });
+
+  it("parceiro sem endereço limpa o herdado; limpar o parceiro limpa o endereço herdado dele", () => {
+    const f = blank({ locationType: "PARCEIRO", unitId: "" });
+    const f1 = { ...f, ...selectPartnerPatch(f, partnerDto(), unitsAddr) };
+    const noAddr = partnerDto({ addressLine: null, addressNumber: null, district: null, city: null, state: null, zip: null });
+    expect(selectPartnerPatch(f1, noAddr, unitsAddr).addressLine).toBe("");
+    expect(clearPartnerPatch(f1, unitsAddr)).toMatchObject({ partner: null, addressLine: "" });
+    expect(clearPartnerPatch(blank({ addressLine: "digitado", locationType: "PARCEIRO" }), unitsAddr)).toEqual({ partner: null });
   });
 });
