@@ -3,7 +3,7 @@ services:
     image: alltechsistemas/sga-front-homolog:latest
     container_name: sga-front-homolog
     ports:
-      - "5175:80"
+      - "5179:80"
     restart: always
 
     # ─── Limite de recursos para evitar consumo descontrolado ────────────────
