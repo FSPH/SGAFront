@@ -11,6 +11,10 @@ import {
   CampaignDetailSchema, CampaignGeneratedAgendaSchema, CampaignListResponseSchema,
   type CampaignDetail, type CampaignGeneratedAgenda, type CampaignInput, type CampaignListFilters, type CampaignListResponse, type CampaignStatus, type CampaignUpdate,
 } from "@/shared/captacaoCampanha";
+import {
+  PartnerDeleteResultSchema, PartnerDtoSchema, PartnerListResponseSchema,
+  type PartnerDto, type PartnerInput, type PartnerListFilters, type PartnerListResponse, type PartnerUpdate,
+} from "@/shared/captacaoParceiro";
 import { z } from "zod";
 
 /** Admin da Captação (`/api/admin/captacao`, só administradores). */
@@ -161,4 +165,15 @@ export const captacaoService = {
   /** Cria a agenda (sempre DRAFT, unidade/serviço da campanha) já vinculada à campanha. */
   createCampanhaAgenda: (id: number, data: CampaignAgendaInput): Promise<CampaignGeneratedAgenda> =>
     request(`/campanhas/${id}/agenda`, CampaignGeneratedAgendaSchema, json("POST", data)),
+
+  /** Parceiros (só Gestão). `active` filtra por situação; sem ele vêm todos. */
+  listParceiros: (filters: PartnerListFilters = {}): Promise<PartnerListResponse> =>
+    request(`/parceiros${query({ q: filters.q, active: filters.active === undefined ? undefined : String(filters.active), page: filters.page, limit: filters.limit })}`, PartnerListResponseSchema),
+  /** 409 PARTNER_CONFLICT (`fields.name`; o corpo traz o parceiro existente) ou `fields.cnpj` para CNPJ duplicado. */
+  createParceiro: (data: Partial<PartnerInput> & Pick<PartnerInput, "name">): Promise<PartnerDto> =>
+    request("/parceiros", PartnerDtoSchema, json("POST", data)),
+  /** Parcial: campo ausente = não muda; `null` limpa os opcionais; `active` inativa/reativa. */
+  updateParceiro: (id: number, data: PartnerUpdate): Promise<PartnerDto> => request(`/parceiros/${id}`, PartnerDtoSchema, json("PUT", data)),
+  /** Com campanhas vinculadas o parceiro é inativado; sem, é apagado. */
+  deleteParceiro: (id: number) => request(`/parceiros/${id}`, PartnerDeleteResultSchema, json("DELETE")),
 };

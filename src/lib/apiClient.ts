@@ -24,14 +24,17 @@ export class ApiError extends Error {
   fields?: Record<string, string>;
   /** Cabeçalho `Retry-After` (segundos) das respostas 429; ausente nas demais. */
   retryAfterSeconds?: number;
+  /** Corpo JSON da resposta de erro (ex.: o recurso já existente num 409). Não logar: pode carregar dado pessoal. */
+  body?: unknown;
 
-  constructor(message: string, status: number, code?: string, fields?: Record<string, string>, retryAfterSeconds?: number) {
+  constructor(message: string, status: number, code?: string, fields?: Record<string, string>, retryAfterSeconds?: number, body?: unknown) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.fields = fields;
     this.retryAfterSeconds = retryAfterSeconds;
+    this.body = body;
   }
 }
 
@@ -144,6 +147,7 @@ export async function apiClient<T>(
         data?.code,
         data?.fields,
         Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
+        data,
       );
     }
 

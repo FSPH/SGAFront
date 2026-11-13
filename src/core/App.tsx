@@ -30,6 +30,7 @@ import CaptacaoWizardPage from "@/pages/CaptacaoWizard";
 import CaptacaoCampanhasPage from "@/pages/CaptacaoCampanhas";
 import CaptacaoCampanhaWizardPage from "@/pages/CaptacaoCampanhaWizard";
 import CaptacaoCampanhaAgendaPage from "@/pages/CaptacaoCampanhaAgenda";
+import CaptacaoParceirosPage from "@/pages/CaptacaoParceiros";
 import { AgendaEditRedirect } from "@/components/captacao/AgendaEditRedirect";
 import CaptacaoHojePage from "@/pages/CaptacaoHoje";
 
@@ -152,6 +153,7 @@ export default function App() {
           <Route path="/captacao/campanhas/nova" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoCampanhaWizardPage /></ProtectedRoute>} />
           <Route path="/captacao/campanhas/:id" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoCampanhasPage /></ProtectedRoute>} />
           <Route path="/captacao/campanhas/:id/agenda/nova" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoCampanhaAgendaPage /></ProtectedRoute>} />
+          <Route path="/captacao/parceiros" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoParceirosPage /></ProtectedRoute>} />
           <Route path="/captacao/atendimento" element={<ProtectedRoute requiredPath={CAPTACAO_ATTENDANCE_PATH}><CaptacaoHojePage /></ProtectedRoute>} />
           <Route path="/captacao/hoje" element={<Navigate to={CAPTACAO_ATTENDANCE_PATH} replace />} />
           <Route path="/ticket/:ticketId" element={<TicketViewPage />} />

@@ -7,7 +7,7 @@ import { captacaoService } from "@/services/captacaoService";
 import type { CampaignDetail } from "@/shared/captacaoCampanha";
 import { Stepper } from "../wizard/Stepper";
 import {
-  AudienceStep, BudgetStep, CoordinationStep, GoalsStep, IdentificationStep, LocationStep, PeriodStep, PromotionStep,
+  AudienceStep, BudgetStep, GoalsStep, IdentificationStep, LocationStep, PeriodStep, PromotionStep,
 } from "./CampanhaSteps";
 import {
   CAMPANHA_STEPS, CAMPANHA_STEP as STEP, errorsOfStep, errorsUpToStep, firstErrorStep, focusFirstError, reviewWarnings, splitServerError,
@@ -58,10 +58,10 @@ export const CampanhaWizard: React.FC<CampanhaWizardProps> = ({ units, services,
 
   const next = () => {
     setGeneralError(null);
-    const upTo = errorsUpToStep(validateCampanhaForm(form), step);
-    const earliest = firstErrorStep(upTo);
+    const upTo = errorsUpToStep(validateCampanhaForm(form), step, form);
+    const earliest = firstErrorStep(upTo, form);
     if (earliest !== null) {
-      goTo(earliest, errorsOfStep(upTo, earliest));
+      goTo(earliest, errorsOfStep(upTo, earliest, form));
       return;
     }
     goTo(step + 1);
@@ -70,9 +70,9 @@ export const CampanhaWizard: React.FC<CampanhaWizardProps> = ({ units, services,
   const submit = async () => {
     setGeneralError(null);
     const all = validateCampanhaForm(form);
-    const earliest = firstErrorStep(all);
+    const earliest = firstErrorStep(all, form);
     if (earliest !== null) {
-      goTo(earliest, errorsOfStep(all, earliest));
+      goTo(earliest, errorsOfStep(all, earliest, form));
       setGeneralError("Revise os campos destacados antes de criar a campanha.");
       return;
     }
@@ -81,8 +81,8 @@ export const CampanhaWizard: React.FC<CampanhaWizardProps> = ({ units, services,
       onDone(await captacaoService.createCampanha(toPayload(form)));
     } catch (e) {
       const { known, summary } = splitServerError(e);
-      const target = firstErrorStep(known);
-      if (target !== null) goTo(target, errorsOfStep(known, target));
+      const target = firstErrorStep(known, form);
+      if (target !== null) goTo(target, errorsOfStep(known, target, form));
       setGeneralError(summary);
     } finally {
       setSaving(false);
@@ -112,7 +112,6 @@ export const CampanhaWizard: React.FC<CampanhaWizardProps> = ({ units, services,
         {step === STEP.local && <LocationStep form={form} errors={errors} patch={patch} units={units} services={services} />}
         {step === STEP.metas && <GoalsStep form={form} errors={errors} patch={patch} />}
         {step === STEP.publico && <AudienceStep form={form} errors={errors} patch={patch} />}
-        {step === STEP.coordenacao && <CoordinationStep form={form} errors={errors} patch={patch} />}
         {step === STEP.divulgacao && <PromotionStep form={form} errors={errors} patch={patch} />}
         {step === STEP.orcamento && <BudgetStep form={form} errors={errors} patch={patch} />}
         {isFinal && (

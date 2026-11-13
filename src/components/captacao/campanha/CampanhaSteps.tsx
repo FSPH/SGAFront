@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Info, Loader2, Search } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { AlertTriangle, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -12,9 +12,13 @@ import {
   BLOOD_TYPES, CAMPAIGN_ACTION_TYPES, CAMPAIGN_ACTION_TYPE_LABEL, CAMPAIGN_AUDIENCE_KINDS, CAMPAIGN_AUDIENCE_LABEL, CAMPAIGN_LIMITS as L,
   CAMPAIGN_LOCATION_TYPES, CAMPAIGN_LOCATION_TYPE_LABEL, type BloodType, type CampaignAudienceKind, type CampaignLocationType,
 } from "@/shared/captacaoCampanha";
-import { errorCls, formLabelCls, hintCls } from "../fieldStyles";
-import { useCepLookup, type CepStatus } from "@/hooks/useCepLookup";
-import { addressPartsOf, describeCepFill, fieldId, formatZip, mergeCepAddress, parseInt0, type CampanhaForm } from "./campanhaLogic";
+import { errorCls, hintCls } from "../fieldStyles";
+import { AddressFields } from "../AddressFields";
+import { FormField, inputCls, type FieldAria } from "../FormField";
+import { ParceiroPicker } from "../parceiro/ParceiroPicker";
+import {
+  addressPartsOf, audienceKindPatch, fieldId, locationTypePatch, parseInt0, partnerAddressOffer, selectPartnerPatch, type CampanhaForm,
+} from "./campanhaLogic";
 import { CampanhaMapPreview } from "./CampanhaMapPreview";
 
 /** Contrato comum das etapas: estado único no pai; `patch` limpa o erro dos campos alterados. */
@@ -31,12 +35,6 @@ const areaCls = "rounded-xl border-slate-200 bg-slate-50";
 const noteCls = "flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900";
 const warnCls = "flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900";
 
-interface AriaProps {
-  id: string;
-  "aria-invalid"?: true;
-  "aria-describedby"?: string;
-}
-
 interface FieldProps {
   path: string;
   label: string;
@@ -45,34 +43,11 @@ interface FieldProps {
   className?: string;
   /** Contador "n/máx" ao lado do rótulo. */
   counter?: string;
-  children: (aria: AriaProps) => React.ReactNode;
+  children: (aria: FieldAria) => React.ReactNode;
 }
 
-/** Rótulo + controle + dica + erro, com os vínculos de acessibilidade (label/aria-describedby/aria-invalid). */
-const Field: React.FC<FieldProps> = ({ path, label, error, hint, className = "", counter, children }) => {
-  const id = fieldId(path);
-  const describedBy = [hint ? `${id}-hint` : "", error ? `${id}-err` : ""].filter(Boolean).join(" ") || undefined;
-  return (
-    <div className={`space-y-1.5 ${className}`}>
-      <div className="flex items-end justify-between gap-2">
-        <Label htmlFor={id} className={formLabelCls}>{label}</Label>
-        {counter && <span className="text-[11px] tabular-nums text-slate-600" aria-hidden="true">{counter}</span>}
-      </div>
-      {children({ id, "aria-invalid": error ? true : undefined, "aria-describedby": describedBy })}
-      {hint && <p id={`${id}-hint`} className={hintCls}>{hint}</p>}
-      {error && <p id={`${id}-err`} className={errorCls}>{error}</p>}
-    </div>
-  );
-};
-
-const ZIP_STATUS: Partial<Record<CepStatus, { tone: "ok" | "bad"; text: string }>> = {
-  loading: { tone: "ok", text: "Buscando CEP…" },
-  invalid: { tone: "bad", text: "Informe os 8 dígitos do CEP." },
-  not_found: { tone: "bad", text: "CEP não encontrado. Confira o número ou preencha o endereço manualmente." },
-  error: { tone: "bad", text: "Não foi possível consultar o CEP agora. Preencha o endereço manualmente ou tente de novo." },
-};
-
-const inputCls = (error?: string) => `h-11 rounded-xl border-slate-200 bg-slate-50 font-semibold ${error ? "border-red-500" : ""}`;
+/** Campo do formulário da campanha: o id do controle vem do caminho do campo (`fieldId`). */
+const Field: React.FC<FieldProps> = ({ path, ...props }) => <FormField id={fieldId(path)} {...props} />;
 
 interface TextOpts {
   required?: boolean;
@@ -209,40 +184,10 @@ interface LocationProps extends CampanhaStepProps {
 
 export const LocationStep: React.FC<LocationProps> = ({ units, services, locked = false, ...base }) => {
   const { form, errors, patch } = base;
-  const { text, area } = useKit(base);
-  const cep = useCepLookup();
-  const formRef = useRef(form);
-  useEffect(() => { formRef.current = form; });
-  const [cepMessage, setCepMessage] = useState("");
+  const { area } = useKit(base);
   const [locateSignal, setLocateSignal] = useState(0);
+  const offer = partnerAddressOffer(form);
 
-  const runCep = async (zip: string) => {
-    setCepMessage("");
-    const result = await cep.search(zip);
-    if (result?.status !== "ok") return;
-    const { changes, filled } = mergeCepAddress(formRef.current, result.address);
-    if (Object.keys(changes).length > 0) patch(changes);
-    setCepMessage(describeCepFill(result.address, filled));
-    // Foco coerente: só se o usuário ainda está no CEP; vai ao próximo campo que falta (logradouro ou número).
-    const active = document.activeElement?.id;
-    if (active === fieldId("zip") || active === "campanha-zip-search") {
-      const hasStreet = (changes.addressLine ?? formRef.current.addressLine).trim() !== "";
-      document.getElementById(fieldId(hasStreet ? "addressNumber" : "addressLine"))?.focus();
-    }
-    setLocateSignal((n) => n + 1);
-  };
-
-  const onZipChange = (value: string) => {
-    const zip = formatZip(value);
-    patch({ zip });
-    if (zip.replace(/\D/g, "").length === 8 && zip !== form.zip) void runCep(zip);
-    else {
-      cep.reset();
-      setCepMessage("");
-    }
-  };
-
-  const zipStatus = ZIP_STATUS[cep.status] ?? (cep.status === "ok" && cepMessage ? { tone: "ok" as const, text: cepMessage } : null);
   const unitServices = useMemo(
     () => services.filter((s) => s.unit_id === Number(form.unitId) && (s.is_active !== 0 || String(s.id) === form.serviceId)),
     [services, form.unitId, form.serviceId],
@@ -286,7 +231,7 @@ export const LocationStep: React.FC<LocationProps> = ({ units, services, locked 
       <div className="md:col-span-2 space-y-1.5">
         <span id={`${fieldId("locationType")}-label`} className="block text-sm font-bold text-slate-700">Tipo de local *</span>
         <RadioGroup aria-labelledby={`${fieldId("locationType")}-label`} value={form.locationType} className="flex flex-wrap gap-4 w-auto"
-          onValueChange={(v) => patch({ locationType: v as CampaignLocationType })}>
+          onValueChange={(v) => patch(locationTypePatch(form, v as CampaignLocationType))}>
           {CAMPAIGN_LOCATION_TYPES.map((t) => (
             <span key={t} className="flex items-center gap-2 min-h-[44px] sm:min-h-0">
               <RadioGroupItem value={t} id={`${fieldId("locationType")}-${t}`} />
@@ -297,29 +242,26 @@ export const LocationStep: React.FC<LocationProps> = ({ units, services, locked 
         {errors.locationType && <p className={errorCls}>{errors.locationType}</p>}
       </div>
 
-      <Field path="zip" label="CEP" error={errors.zip} hint="Ao completar os 8 dígitos, logradouro, bairro, cidade e UF são atualizados pelo CEP (número e complemento ficam como estão)."
-        className="md:col-span-2">
-        {(aria) => (
-          <div className="flex gap-2">
-            <Input {...aria} aria-describedby={[aria["aria-describedby"], "campanha-zip-status"].filter(Boolean).join(" ")} inputMode="numeric" maxLength={9}
-              autoComplete="postal-code" placeholder="00000-000" value={form.zip} className={`${inputCls(errors.zip)} max-w-[12rem]`}
-              onChange={(e) => onZipChange(e.target.value)} />
-            <Button type="button" variant="outline" id="campanha-zip-search" className="min-h-[44px] rounded-xl font-bold" aria-disabled={cep.status === "loading" || undefined}
-              onClick={() => void runCep(form.zip)}>
-              {cep.status === "loading" ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />} Buscar CEP
-            </Button>
-          </div>
-        )}
-      </Field>
-      <div id="campanha-zip-status" aria-live="polite" aria-busy={cep.status === "loading" || undefined} className="md:col-span-2 -mt-2 text-sm empty:hidden">
-        {zipStatus && <p className={zipStatus.tone === "bad" ? "text-red-700 font-medium" : "text-slate-700"}>{zipStatus.text}</p>}
-      </div>
-      {text("addressLine", "Logradouro", { maxLength: L.addressLine, className: "md:col-span-2", placeholder: "Rua, avenida, praça…" })}
-      {text("addressNumber", "Número", { maxLength: L.addressNumber })}
-      {text("addressComplement", "Complemento", { maxLength: L.addressComplement, placeholder: "Bloco, sala, andar…" })}
-      {text("district", "Bairro", { maxLength: L.district })}
-      {text("city", "Cidade", { maxLength: L.city })}
-      {text("state", "UF", { maxLength: 2, mono: true, placeholder: "SP", onValue: (v) => patch({ state: v.replace(/[^a-zA-Z]/g, "").toUpperCase() }) })}
+      {form.locationType === "PARCEIRO" && (
+        <div className="md:col-span-2 space-y-2">
+          <ParceiroPicker id={fieldId("partnerId")} label="Parceiro *" value={form.partner} error={errors.partnerId}
+            hint="Quem recebe a coleta. Escolha um parceiro cadastrado ou cadastre um novo aqui mesmo: o endereço dele pré-preenche o local."
+            onSelect={(p) => patch(selectPartnerPatch(form, p))} onClear={() => patch({ partner: null })} />
+          {offer && (
+            <div role="note" className={warnCls}>
+              <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+              <div className="space-y-2">
+                <p>O endereço abaixo é diferente do endereço cadastrado do parceiro. Os dados digitados não foram alterados.</p>
+                <Button type="button" variant="outline" className="min-h-[44px] rounded-xl font-bold" onClick={() => patch(offer)}>
+                  Usar endereço do parceiro
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <AddressFields values={form} errors={errors} patch={patch} idPrefix="campanha" limits={L} onCepApplied={() => setLocateSignal((n) => n + 1)} />
       <CampanhaMapPreview address={addressPartsOf(form)} locateSignal={locateSignal} />
       {area("locationNotes", "Observações do local", L.locationNotes, { rows: 2, className: "md:col-span-2", placeholder: "Ex.: ponto de referência, estacionamento, acesso…" })}
     </fieldset>
@@ -341,8 +283,6 @@ export const GoalsStep: React.FC<CampanhaStepProps> = (props) => {
           As metas são <strong className="mx-1">somente indicadores</strong>: servem para acompanhar o andamento e nunca bloqueiam agendamentos.
         </p>
         {integer("goalDonors", "Meta de doadores", { required: true, hint: `Comparecimentos esperados. De 1 a ${max}.`, placeholder: "Ex.: 300" })}
-        {integer("goalAppointments", "Meta de agendamentos", { hint: "Opcional. Agendados + comparecidos + faltas.", placeholder: "Sem meta" })}
-        {integer("goalBags", "Meta de bolsas coletadas", { hint: "Opcional.", placeholder: "Sem meta" })}
         {integer("goalFirstTimePct", "Doadores de primeira vez (%)", { hint: "Opcional. De 0 a 100.", placeholder: "Sem meta" })}
       </fieldset>
 
@@ -437,20 +377,30 @@ export const AudienceStep: React.FC<CampanhaStepProps> = (props) => {
       <fieldset className="space-y-2 border-t border-slate-100 pt-4">
         <legend className="text-base font-black text-slate-800 mb-1">Quem pode participar</legend>
         <RadioGroup aria-label="Público da campanha" value={form.audienceKind} className="grid gap-2"
-          onValueChange={(v) => patch({ audienceKind: v as CampaignAudienceKind })}>
+          onValueChange={(v) => patch(audienceKindPatch(form, v as CampaignAudienceKind))}>
           {CAMPAIGN_AUDIENCE_KINDS.map((k) => (
             <div key={k} className="flex items-start gap-3 min-h-[44px] rounded-xl border border-slate-200 bg-white/70 p-3">
               <RadioGroupItem value={k} id={`${fieldId("audienceKind")}-${k}`} className="mt-0.5" />
               <Label htmlFor={`${fieldId("audienceKind")}-${k}`} className="flex flex-col gap-0.5 text-sm font-bold text-slate-800">
                 {CAMPAIGN_AUDIENCE_LABEL[k]}
                 <span className="font-medium text-slate-600">
-                  {k === "ABERTO" ? "Qualquer pessoa elegível pode agendar." : "Exige informar o parceiro na etapa Coordenação e parceiros."}
+                  {k === "ABERTO" ? "Qualquer pessoa elegível pode agendar." : "Exige escolher um parceiro cadastrado."}
                 </span>
               </Label>
             </div>
           ))}
         </RadioGroup>
         {errors.audienceKind && <p className={errorCls}>{errors.audienceKind}</p>}
+        {form.audienceKind === "FECHADO_PARCEIRO" && (form.locationType === "PARCEIRO" ? (
+          <p role="note" className={noteCls}>
+            <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+            O parceiro é escolhido na etapa Local e vale também para o público fechado.
+          </p>
+        ) : (
+          <ParceiroPicker id={fieldId("partnerId")} label="Parceiro *" value={form.partner} error={errors.partnerId}
+            hint="Obrigatório: o público é fechado para este parceiro. Escolha um cadastrado ou cadastre um novo aqui mesmo."
+            onSelect={(p) => patch(selectPartnerPatch(form, p))} onClear={() => patch({ partner: null })} />
+        ))}
       </fieldset>
 
       <div className="border-t border-slate-100 pt-4">
@@ -460,29 +410,6 @@ export const AudienceStep: React.FC<CampanhaStepProps> = (props) => {
         })}
       </div>
     </div>
-  );
-};
-
-// ─── 6. Coordenação e parceiros ─────────────────────────────────────────────
-
-export const CoordinationStep: React.FC<CampanhaStepProps> = (props) => {
-  const { form } = props;
-  const { text, integer } = useKit(props);
-  const closed = form.audienceKind === "FECHADO_PARCEIRO";
-  return (
-    <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <legend className={legendCls}>Coordenação e parceiros</legend>
-      {text("coordinatorName", "Coordenador(a)", { required: true, maxLength: L.coordinatorName.max, className: "md:col-span-2" })}
-      {text("coordinatorEmail", "E-mail do coordenador", { type: "email", maxLength: L.email, hint: "Opcional. Contato interno, não é exibido ao público." })}
-      {text("coordinatorPhone", "Telefone do coordenador", { type: "tel", maxLength: L.phone, placeholder: "(11) 91234-5678", hint: "Opcional." })}
-      {integer("responsibleUserId", "ID do usuário responsável", { hint: "Opcional. ID do usuário do sistema que responde pela campanha." })}
-      <div aria-hidden="true" className="hidden md:block" />
-      {text("partnerName", "Parceiro", {
-        required: closed, maxLength: L.partnerName,
-        hint: closed ? "Obrigatório: o público é fechado para este parceiro." : "Opcional. Empresa, escola, igreja ou órgão parceiro.",
-      })}
-      {text("partnerLogoUrl", "Logo do parceiro (URL https)", { type: "url", maxLength: L.url, placeholder: "https://…", hint: "Opcional. Somente endereços https." })}
-    </fieldset>
   );
 };
 

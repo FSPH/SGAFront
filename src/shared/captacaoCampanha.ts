@@ -3,6 +3,7 @@
 // é conferida por captacaoCampanha.parity.test.ts. Manter em sincronia com o back.
 import { z } from "zod";
 import { AgendaSchema } from "./captacao";
+import { PartnerRefSchema } from "./captacaoParceiro";
 
 // ─── Domínios fechados ──────────────────────────────────────────────────────
 
@@ -31,7 +32,6 @@ export const CAMPAIGN_LIMITS = {
   name: { min: 2, max: 150 },
   slug: { min: 2, max: 80 },
   code: { min: 3, max: 20 },
-  coordinatorName: { min: 2, max: 120 },
   description: 2000,
   publicText: 5000,
   locationNotes: 1000,
@@ -42,9 +42,6 @@ export const CAMPAIGN_LIMITS = {
   addressComplement: 100,
   district: 100,
   city: 100,
-  email: 254,
-  phone: 30,
-  partnerName: 120,
   url: 500,
   utm: 100,
   materialUrlsMax: 20,
@@ -147,7 +144,8 @@ export type CampaignInvariantState = {
   bookingOpensAt?: Date | null;
   bookingClosesAt?: Date | null;
   audienceKind?: string | null;
-  partnerName?: string | null;
+  locationType?: string | null;
+  partnerId?: number | null;
 };
 
 /** Erros por campo do estado final (vazio = ok). Mesmas regras e mensagens do back. */
@@ -161,7 +159,9 @@ export function campaignInvariantErrors(c: CampaignInvariantState): Record<strin
   if (c.bookingOpensAt && c.bookingClosesAt && c.bookingClosesAt.getTime() <= c.bookingOpensAt.getTime()) {
     fields.bookingClosesAt = "O fechamento das inscrições deve ser posterior à abertura";
   }
-  if (c.audienceKind === "FECHADO_PARCEIRO" && !c.partnerName) fields.partnerName = "Público fechado exige o nome do parceiro";
+  // Local de parceiro e público fechado exigem o parceiro cadastrado (o público fechado tem a mensagem prioritária).
+  if (c.audienceKind === "FECHADO_PARCEIRO" && !c.partnerId) fields.partnerId = "Público fechado exige o parceiro";
+  else if (c.locationType === "PARCEIRO" && !c.partnerId) fields.partnerId = "Local de parceiro exige o parceiro";
   return fields;
 }
 
@@ -230,12 +230,9 @@ export interface CampaignInput {
   priorityBloodTypes: BloodType[];
   audienceKind: CampaignAudienceKind;
   preDonationGuidance: string | null;
-  coordinatorName: string;
-  coordinatorEmail: string | null;
-  coordinatorPhone: string | null;
   responsibleUserId: number | null;
-  partnerName: string | null;
-  partnerLogoUrl: string | null;
+  /** Parceiro cadastrado; obrigatório com local de parceiro ou público fechado (o back limpa nos demais casos). */
+  partnerId: number | null;
   utmSource: string | null;
   utmMedium: string | null;
   utmCampaign: string | null;
@@ -303,12 +300,8 @@ export const CampaignDtoSchema = z.object({
   priorityBloodTypes: z.array(z.enum(BLOOD_TYPES)),
   audienceKind: z.enum(CAMPAIGN_AUDIENCE_KINDS),
   preDonationGuidance: nullableStr,
-  coordinatorName: z.string(),
-  coordinatorEmail: nullableStr,
-  coordinatorPhone: nullableStr,
   responsibleUserId: nullableNum,
-  partnerName: nullableStr,
-  partnerLogoUrl: nullableStr,
+  partner: PartnerRefSchema.nullable(),
   utmSource: nullableStr,
   utmMedium: nullableStr,
   utmCampaign: nullableStr,

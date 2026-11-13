@@ -7,7 +7,7 @@ import { captacaoService } from "@/services/captacaoService";
 import type { CampaignDetail } from "@/shared/captacaoCampanha";
 import { useDirtyReport } from "../useDirtyReport";
 import {
-  AudienceStep, BudgetStep, CoordinationStep, GoalsStep, IdentificationStep, LocationStep, PeriodStep, PromotionStep,
+  AudienceStep, BudgetStep, GoalsStep, IdentificationStep, LocationStep, PeriodStep, PromotionStep,
 } from "./CampanhaSteps";
 import { diffPayload, focusFirstError, splitServerError, toForm, toPayload, validateCampanhaForm } from "./campanhaLogic";
 import { useCampanhaForm } from "./useCampanhaForm";
@@ -85,7 +85,6 @@ export const CampanhaDataForm: React.FC<CampanhaDataFormProps> = ({ campanha, un
         </div>
         <div className={divider}><GoalsStep form={form} errors={errors} patch={patch} /></div>
         <div className={divider}><AudienceStep form={form} errors={errors} patch={patch} /></div>
-        <div className={divider}><CoordinationStep form={form} errors={errors} patch={patch} /></div>
         <div className={divider}><PromotionStep form={form} errors={errors} patch={patch} /></div>
         <div className={divider}><BudgetStep form={form} errors={errors} patch={patch} /></div>
       </div>

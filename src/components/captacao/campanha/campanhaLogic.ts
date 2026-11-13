@@ -7,12 +7,19 @@ import {
   type CampaignInput, type CampaignListItem, type CampaignLocationType, type CampaignStatus, type CampaignUpdate,
 } from "@/shared/captacaoCampanha";
 import { SLUG_RE } from "@/shared/captacao";
-import { formatCep, type CepAddress } from "@/services/cepService";
+import type { PartnerDto, PartnerRef } from "@/shared/captacaoParceiro";
 import type { AddressParts } from "@/services/geocodeService";
 import type { Service, Unit } from "@/services/adminService";
 import { apiFields, errorMessage, slugify, todayKey, type FormState as AgendaFormState } from "../captacaoLogic";
+import { formatZip, isAddressBlank, sameAddress, toAddressValues, type AddressValues } from "../addressLogic";
 
 // ─── Formulário ─────────────────────────────────────────────────────────────
+
+/**
+ * Parceiro escolhido na campanha. `address` só existe quando o parceiro foi selecionado/cadastrado nesta sessão (vem do
+ * cadastro dele) e serve para oferecer "usar o endereço do parceiro"; ao reabrir uma campanha gravada vem só a referência.
+ */
+export type PartnerSelection = PartnerRef & { address?: AddressValues };
 
 /** Estado do formulário: tudo texto (campos controlados), exceto booleanos e listas. */
 export interface CampanhaForm {
@@ -50,12 +57,8 @@ export interface CampanhaForm {
   priorityBloodTypes: BloodType[];
   audienceKind: CampaignAudienceKind;
   preDonationGuidance: string;
-  coordinatorName: string;
-  coordinatorEmail: string;
-  coordinatorPhone: string;
   responsibleUserId: string;
-  partnerName: string;
-  partnerLogoUrl: string;
+  partner: PartnerSelection | null;
   publicText: string;
   utmSource: string;
   utmMedium: string;
@@ -69,47 +72,10 @@ export interface CampanhaForm {
 
 const DEFAULT_TIMEZONE = "America/Sao_Paulo";
 
-/** CEP em exibição: 12345-678 (só dígitos, até 8). */
-export const formatZip = formatCep;
-
 /** Endereço do formulário no formato do mapa (Nominatim). */
 export const addressPartsOf = (f: CampanhaForm): AddressParts => ({
   street: f.addressLine, number: f.addressNumber, district: f.district, city: f.city, state: f.state, zip: f.zip,
 });
-
-const foldText = (v: string): string => v.normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").trim().toLowerCase();
-
-const CEP_FIELDS = [
-  { key: "addressLine", label: "Logradouro", from: "street" },
-  { key: "district", label: "Bairro", from: "district" },
-  { key: "city", label: "Cidade", from: "city" },
-  { key: "state", label: "UF", from: "state" },
-] as const;
-
-/**
- * Aplica o resultado do CEP: logradouro, bairro, cidade e UF passam a ser os do CEP (quem informa/troca o CEP ou clica em
- * "Buscar CEP" quer o endereço dele). Campo que o CEP não traz (CEP geral de cidade, sem logradouro) NÃO é apagado, e
- * número e complemento nunca são tocados. `filled` lista só o que de fato mudou (valor igual, sem acento/caixa, não conta).
- */
-export function mergeCepAddress(form: CampanhaForm, address: CepAddress): { changes: Partial<CampanhaForm>; filled: string[] } {
-  const changes: Partial<CampanhaForm> = {};
-  const filled: string[] = [];
-  for (const { key, label, from } of CEP_FIELDS) {
-    const found = address[from];
-    if (!found) continue;
-    if (foldText(form[key]) === foldText(found)) continue;
-    changes[key] = found;
-    filled.push(label);
-  }
-  return { changes, filled };
-}
-
-/** Texto do aviso após uma busca de CEP bem-sucedida (vai para a região aria-live). */
-export function describeCepFill(address: CepAddress, filled: readonly string[]): string {
-  const parts: string[] = [filled.length ? `Endereço atualizado pelo CEP (${filled.join(", ")}). Confira os dados.` : "CEP encontrado."];
-  if (!address.street) parts.push("CEP geral da cidade, sem logradouro: informe o logradouro.");
-  return parts.join(" ");
-}
 
 const emptyBloodGoals = (): Record<BloodType, string> => Object.fromEntries(BLOOD_TYPES.map((t) => [t, ""])) as Record<BloodType, string>;
 const str = (v: string | number | null | undefined) => (v == null ? "" : String(v));
@@ -199,12 +165,8 @@ export function toForm(c: CampaignDto | null, defaults: { unitId?: number } = {}
     priorityBloodTypes: [...(c?.priorityBloodTypes ?? [])],
     audienceKind: c?.audienceKind ?? "ABERTO",
     preDonationGuidance: c?.preDonationGuidance ?? "",
-    coordinatorName: c?.coordinatorName ?? "",
-    coordinatorEmail: c?.coordinatorEmail ?? "",
-    coordinatorPhone: c?.coordinatorPhone ?? "",
     responsibleUserId: str(c?.responsibleUserId),
-    partnerName: c?.partnerName ?? "",
-    partnerLogoUrl: c?.partnerLogoUrl ?? "",
+    partner: c?.partner ? { ...c.partner } : null,
     publicText: c?.publicText ?? "",
     utmSource: c?.utmSource ?? "",
     utmMedium: c?.utmMedium ?? "",
@@ -281,12 +243,8 @@ export function toPayload(f: CampanhaForm): CampaignInput {
     priorityBloodTypes: BLOOD_TYPES.filter((t) => f.priorityBloodTypes.includes(t)),
     audienceKind: f.audienceKind,
     preDonationGuidance: orNull(f.preDonationGuidance),
-    coordinatorName: f.coordinatorName.trim(),
-    coordinatorEmail: orNull(f.coordinatorEmail.toLowerCase()),
-    coordinatorPhone: orNull(f.coordinatorPhone),
     responsibleUserId: nonNan(parseInt0(f.responsibleUserId)),
-    partnerName: orNull(f.partnerName),
-    partnerLogoUrl: orNull(f.partnerLogoUrl),
+    partnerId: f.partner?.id ?? null,
     utmSource: orNull(f.utmSource),
     utmMedium: orNull(f.utmMedium),
     utmCampaign: orNull(f.utmCampaign),
@@ -307,9 +265,6 @@ export function diffPayload(before: CampaignInput, after: CampaignInput): Campai
 }
 
 // ─── Validação (espelha o zod e as invariantes do back) ─────────────────────
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_RE = /^[0-9+()\-.\s]{8,30}$/;
 
 export function validateCampanhaForm(f: CampanhaForm): Record<string, string> {
   const e: Record<string, string> = {};
@@ -358,8 +313,6 @@ export function validateCampanhaForm(f: CampanhaForm): Record<string, string> {
   const donors = parseInt0(f.goalDonors);
   if (donors === null) e.goalDonors = "Informe a meta de doadores";
   else if (!Number.isInteger(donors) || donors < 1 || donors > L.goalMax) e.goalDonors = `Inteiro entre 1 e ${L.goalMax.toLocaleString("pt-BR")}`;
-  int("goalBags", 1, L.goalMax);
-  int("goalAppointments", 1, L.goalMax);
   int("goalFirstTimePct", 0, 100);
   for (const t of BLOOD_TYPES) {
     const n = parseInt0(f.goalByBloodType[t]);
@@ -371,18 +324,9 @@ export function validateCampanhaForm(f: CampanhaForm): Record<string, string> {
   const maxAge = int("maxAge", L.age.min, L.age.max);
   int("minWeightKg", 1, L.minWeightKgMax);
   text("preDonationGuidance", L.preDonationGuidance);
-  text("partnerName", L.partnerName);
 
-  // Coordenação e parceiros
-  const coord = f.coordinatorName.trim();
-  if (coord.length < L.coordinatorName.min || coord.length > L.coordinatorName.max) e.coordinatorName = `Entre ${L.coordinatorName.min} e ${L.coordinatorName.max} caracteres`;
-  const email = f.coordinatorEmail.trim();
-  if (email && (email.length > L.email || !EMAIL_RE.test(email))) e.coordinatorEmail = "E-mail inválido";
-  const phone = f.coordinatorPhone.trim();
-  if (phone && !PHONE_RE.test(phone)) e.coordinatorPhone = "Telefone inválido";
+  // Parceiro (o parceiro é obrigatório com local de parceiro ou público fechado: ver invariantes)
   int("responsibleUserId", 1, 2_147_483_647, "Informe um ID de usuário válido (inteiro positivo)");
-  const logo = f.partnerLogoUrl.trim();
-  if (logo && (logo.length > L.url || !isHttpsUrl(logo))) e.partnerLogoUrl = "Informe uma URL https válida";
 
   // Divulgação
   text("publicText", L.publicText);
@@ -415,7 +359,8 @@ export function validateCampanhaForm(f: CampanhaForm): Record<string, string> {
     bookingOpensAt: opens ? new Date(opens) : null,
     bookingClosesAt: closes ? new Date(closes) : null,
     audienceKind: f.audienceKind,
-    partnerName: f.partnerName.trim() || null,
+    locationType: f.locationType,
+    partnerId: f.partner?.id ?? null,
   });
   for (const [k, v] of Object.entries(invariants)) if (!e[k]) e[k] = v;
   return e;
@@ -429,34 +374,36 @@ export const CAMPANHA_STEPS = [
   { id: "local", label: "Local" },
   { id: "metas", label: "Metas" },
   { id: "publico", label: "Público" },
-  { id: "coordenacao", label: "Coordenação e parceiros" },
   { id: "divulgacao", label: "Divulgação" },
   { id: "orcamento", label: "Orçamento e notas" },
   { id: "revisao", label: "Revisão" },
 ] as const;
 
 export const CAMPANHA_STEP = {
-  identificacao: 0, periodo: 1, local: 2, metas: 3, publico: 4, coordenacao: 5, divulgacao: 6, orcamento: 7, revisao: 8,
+  identificacao: 0, periodo: 1, local: 2, metas: 3, publico: 4, divulgacao: 5, orcamento: 6, revisao: 7,
 } as const;
 
 /** Campos de cada etapa (na ordem visual; também serve para focar o primeiro com erro). */
 export const CAMPANHA_STEP_FIELDS: Record<number, readonly string[]> = {
   0: ["name", "slug", "campaignCode", "actionType", "description"],
   1: ["startsOn", "endsOn", "timezone", "bookingOpensAt", "bookingClosesAt"],
-  2: ["unitId", "serviceId", "locationType", "addressLine", "addressNumber", "addressComplement", "district", "city", "state", "zip", "locationNotes"],
+  2: ["unitId", "serviceId", "locationType", "partnerId", "addressLine", "addressNumber", "addressComplement", "district", "city", "state", "zip", "locationNotes"],
   3: ["goalDonors", "goalBags", "goalAppointments", "goalFirstTimePct", "goalByBloodType"],
-  4: ["minAge", "maxAge", "acceptsMinors", "minWeightKg", "priorityBloodTypes", "audienceKind", "preDonationGuidance"],
-  5: ["coordinatorName", "coordinatorEmail", "coordinatorPhone", "responsibleUserId", "partnerName", "partnerLogoUrl"],
-  6: ["publicText", "utmSource", "utmMedium", "utmCampaign", "materialUrls"],
-  7: ["budgetPlanned", "budgetActual", "internalNotes"],
+  4: ["minAge", "maxAge", "acceptsMinors", "minWeightKg", "priorityBloodTypes", "audienceKind", "preDonationGuidance", "responsibleUserId"],
+  5: ["publicText", "utmSource", "utmMedium", "utmCampaign", "materialUrls"],
+  6: ["budgetPlanned", "budgetActual", "internalNotes"],
 };
 
 /** Campo "raiz" de um caminho de erro ("goalByBloodType.A+" -> "goalByBloodType"; "materialUrls.2" -> "materialUrls"). */
 const rootField = (path: string) => path.split(".")[0];
 
-/** Etapa (índice) que edita o campo, ou undefined. */
-export function stepOfField(path: string): number | undefined {
+/** O que decide em qual etapa o parceiro é escolhido: no Local (local de parceiro) ou em Público (público fechado). */
+export type StepContext = Pick<CampanhaForm, "locationType">;
+
+/** Etapa (índice) que edita o campo, ou undefined. O parceiro fica no Local com local de parceiro; senão, em "Público". */
+export function stepOfField(path: string, ctx?: StepContext): number | undefined {
   const root = rootField(path);
+  if (root === "partnerId") return ctx?.locationType === "PARCEIRO" ? CAMPANHA_STEP.local : CAMPANHA_STEP.publico;
   const entry = Object.entries(CAMPANHA_STEP_FIELDS).find(([, fields]) => fields.includes(root));
   return entry ? Number(entry[0]) : undefined;
 }
@@ -476,23 +423,64 @@ export function focusFirstError(errors: Record<string, string>) {
 }
 
 /** Mantém só os erros dos campos da etapa. */
-export const errorsOfStep = (errors: Record<string, string>, step: number): Record<string, string> =>
-  Object.fromEntries(Object.entries(errors).filter(([k]) => stepOfField(k) === step));
+export const errorsOfStep = (errors: Record<string, string>, step: number, ctx?: StepContext): Record<string, string> =>
+  Object.fromEntries(Object.entries(errors).filter(([k]) => stepOfField(k, ctx) === step));
 
 /** Mantém só os erros dos campos das etapas até `step` (inclusive). */
-export const errorsUpToStep = (errors: Record<string, string>, step: number): Record<string, string> =>
-  Object.fromEntries(Object.entries(errors).filter(([k]) => (stepOfField(k) ?? Infinity) <= step));
+export const errorsUpToStep = (errors: Record<string, string>, step: number, ctx?: StepContext): Record<string, string> =>
+  Object.fromEntries(Object.entries(errors).filter(([k]) => (stepOfField(k, ctx) ?? Infinity) <= step));
 
 /** Menor etapa que tem erro. */
-export function firstErrorStep(errors: Record<string, string>): number | null {
-  const steps = Object.keys(errors).map(stepOfField).filter((s): s is number => s !== undefined);
+export function firstErrorStep(errors: Record<string, string>, ctx?: StepContext): number | null {
+  const steps = Object.keys(errors).map((k) => stepOfField(k, ctx)).filter((s): s is number => s !== undefined);
   return steps.length ? Math.min(...steps) : null;
 }
 
 /** Remove dos erros os campos alterados (e os subcampos "campo.xxx"). */
 export function clearedFieldErrors(prev: Record<string, string>, changes: Partial<CampanhaForm>): Record<string, string> {
   const changed = new Set(Object.keys(changes));
+  // O erro do parceiro (campo `partnerId`) some ao trocar o parceiro ou o que o torna obrigatório.
+  if ("partner" in changes || "locationType" in changes || "audienceKind" in changes) changed.add("partnerId");
   return Object.fromEntries(Object.entries(prev).filter(([k]) => !changed.has(rootField(k))));
+}
+
+// ─── Parceiro da campanha ───────────────────────────────────────────────────
+
+/** Local de parceiro ou público fechado: a campanha exige um parceiro cadastrado. */
+export const needsPartner = (f: Pick<CampanhaForm, "locationType" | "audienceKind">): boolean =>
+  f.locationType === "PARCEIRO" || f.audienceKind === "FECHADO_PARCEIRO";
+
+/** Parceiro (cadastro completo) -> seleção do formulário, já com o endereço dele para "usar o endereço do parceiro". */
+export const toPartnerSelection = (p: PartnerDto): PartnerSelection => ({ id: p.id, name: p.name, active: p.active, address: toAddressValues(p) });
+
+/**
+ * Mudanças do formulário ao escolher um parceiro. Com local de parceiro e endereço da campanha ainda em branco, o endereço do
+ * parceiro é preenchido; com endereço já digitado nada é sobrescrito (a tela oferece "usar o endereço do parceiro").
+ */
+export function selectPartnerPatch(form: CampanhaForm, p: PartnerDto): Partial<CampanhaForm> {
+  const partner = toPartnerSelection(p);
+  const fill = form.locationType === "PARCEIRO" && isAddressBlank(form) && partner.address && !isAddressBlank(partner.address);
+  return { partner, ...(fill ? partner.address : {}) };
+}
+
+/** Troca do tipo de local: sem local de parceiro nem público fechado o parceiro é limpo; com parceiro já escolhido, preenche o endereço em branco. */
+export function locationTypePatch(form: CampanhaForm, locationType: CampaignLocationType): Partial<CampanhaForm> {
+  if (!needsPartner({ locationType, audienceKind: form.audienceKind })) return { locationType, partner: null };
+  const a = form.partner?.address;
+  const fill = locationType === "PARCEIRO" && a && isAddressBlank(form) && !isAddressBlank(a);
+  return { locationType, ...(fill ? a : {}) };
+}
+
+/** Troca do público: sem público fechado nem local de parceiro o parceiro é limpo. */
+export function audienceKindPatch(form: CampanhaForm, audienceKind: CampaignAudienceKind): Partial<CampanhaForm> {
+  return needsPartner({ locationType: form.locationType, audienceKind }) ? { audienceKind } : { audienceKind, partner: null };
+}
+
+/** Endereço do parceiro a oferecer na etapa Local (local de parceiro, parceiro escolhido nesta sessão e endereço diferente do atual); senão null. */
+export function partnerAddressOffer(form: CampanhaForm): AddressValues | null {
+  const a = form.partner?.address;
+  if (form.locationType !== "PARCEIRO" || !a || isAddressBlank(a) || sameAddress(form, a)) return null;
+  return a;
 }
 
 // ─── Erros do servidor ──────────────────────────────────────────────────────
@@ -680,7 +668,7 @@ export function summarizeForm(f: CampanhaForm, units: readonly Unit[], services:
       { label: "Observações", value: dash(f.locationNotes) },
     ] },
     { step: 3, title: "Metas (indicadores)", rows: [
-      { label: "Doadores", value: dash(f.goalDonors) }, { label: "Agendamentos", value: dash(f.goalAppointments) }, { label: "Bolsas", value: dash(f.goalBags) },
+      { label: "Doadores", value: dash(f.goalDonors) },
       { label: "Primeira vez", value: f.goalFirstTimePct ? `${f.goalFirstTimePct}%` : "—" }, { label: "Por tipo sanguíneo", value: dash(bloodGoals) },
     ] },
     { step: 4, title: "Público", rows: [
@@ -688,17 +676,14 @@ export function summarizeForm(f: CampanhaForm, units: readonly Unit[], services:
       { label: "Peso mínimo", value: f.minWeightKg ? `${f.minWeightKg} kg` : "—" },
       { label: "Tipos prioritários", value: f.priorityBloodTypes.length ? BLOOD_TYPES.filter((t) => f.priorityBloodTypes.includes(t)).join(", ") : "—" },
       { label: "Quem participa", value: CAMPAIGN_AUDIENCE_LABEL[f.audienceKind] }, { label: "Orientações", value: dash(f.preDonationGuidance) },
+      { label: "Parceiro", value: f.partner ? `${f.partner.name}${f.partner.active ? "" : " (inativo)"}` : "—" },
     ] },
-    { step: 5, title: "Coordenação e parceiros", rows: [
-      { label: "Coordenador(a)", value: dash(f.coordinatorName) }, { label: "E-mail", value: dash(f.coordinatorEmail) }, { label: "Telefone", value: dash(f.coordinatorPhone) },
-      { label: "Usuário responsável", value: f.responsibleUserId ? `#${f.responsibleUserId}` : "—" }, { label: "Parceiro", value: dash(f.partnerName) },
-    ] },
-    { step: 6, title: "Divulgação", rows: [
+    { step: 5, title: "Divulgação", rows: [
       { label: "Texto público", value: dash(f.publicText) },
       { label: "UTM", value: [f.utmSource, f.utmMedium, f.utmCampaign].some((v) => v.trim()) ? [f.utmSource, f.utmMedium, f.utmCampaign].map(dash).join(" / ") : "—" },
       { label: "Materiais", value: splitUrls(f.materialUrls).length ? `${splitUrls(f.materialUrls).length} link(s)` : "—" },
     ] },
-    { step: 7, title: "Orçamento e notas", rows: [
+    { step: 6, title: "Orçamento e notas", rows: [
       { label: "Previsto", value: f.budgetPlanned ? `R$ ${f.budgetPlanned}` : "—" }, { label: "Realizado", value: f.budgetActual ? `R$ ${f.budgetActual}` : "—" },
       { label: "Notas internas", value: dash(f.internalNotes) },
     ] },

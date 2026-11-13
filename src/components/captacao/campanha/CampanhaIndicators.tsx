@@ -33,8 +33,6 @@ export const CampanhaIndicators: React.FC<Props> = ({ campanha, onRefresh, refre
           </Button>
         </div>
         <GoalProgress label="Doadores (compareceram x meta)" value={ind.progress.donors.value} goal={ind.progress.donors.goal} pct={ind.progress.donors.pct} />
-        <GoalProgress label="Agendamentos (agendados + compareceram + faltaram x meta)" value={ind.progress.appointments.value}
-          goal={ind.progress.appointments.goal} pct={ind.progress.appointments.pct} noGoalText="Sem meta de agendamentos" />
         <p role="note" className="flex items-start gap-2 text-xs text-slate-600">
           <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
           Metas são só indicadores: não bloqueiam agendamentos e o percentual pode passar de 100%. Pendentes de confirmação não entram na contagem.
