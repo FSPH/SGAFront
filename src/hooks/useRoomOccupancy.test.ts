@@ -24,13 +24,13 @@ const okBeat = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-function setup(userId: number | null = 7) {
+function setup(userId: number | null = 7, initialSuspendIdle = false) {
   const showAlert = vi.fn();
   const onLeaveRoom = vi.fn();
   const hook = renderHook(
-    (props: { isConnected: boolean }) =>
-      useRoomOccupancy({ userId, operatorName: "Fulano", isConnected: props.isConnected, showAlert, onLeaveRoom }),
-    { initialProps: { isConnected: true } },
+    (props: { isConnected: boolean; suspendIdle?: boolean }) =>
+      useRoomOccupancy({ userId, operatorName: "Fulano", isConnected: props.isConnected, showAlert, onLeaveRoom, suspendIdle: props.suspendIdle }),
+    { initialProps: { isConnected: true, suspendIdle: initialSuspendIdle } as { isConnected: boolean; suspendIdle?: boolean } },
   );
   return { ...hook, showAlert, onLeaveRoom };
 }
@@ -84,6 +84,17 @@ describe("claimRoom", () => {
     expect(r).toBe(result);
     expect(h.result.current.selectedRoom).toBeNull();
     expect(h.showAlert).toHaveBeenCalledWith(expect.objectContaining({ title }));
+  });
+
+  it("409 ALREADY_IN_OTHER_ROOM mostra a mensagem do servidor (com a sala) e não seleciona a sala", async () => {
+    const msg = 'Você tem um atendimento em andamento na sala "Sala 7". Finalize-o antes de ocupar esta sala.';
+    svc.claimRoom.mockRejectedValue(new ApiError(msg, 409, "ALREADY_IN_OTHER_ROOM"));
+    const h = setup();
+    let r;
+    await act(async () => { r = await h.result.current.claimRoom(5); });
+    expect(r).toBe("other_room");
+    expect(h.result.current.selectedRoom).toBeNull();
+    expect(h.showAlert).toHaveBeenCalledWith(expect.objectContaining({ title: "Atendimento em andamento", description: msg }));
   });
 
   it("erro de rede é distinto de sala cheia", async () => {
@@ -220,6 +231,24 @@ describe("ociosidade", () => {
     expect(h.result.current.idleWarning).toBe(false);
   });
 
+  it("suspendIdle: com senha em atendimento não avisa nem libera; ao terminar, a contagem recomeça", async () => {
+    svc.heartbeat.mockResolvedValue(idleSettings);
+    const h = setup(7, true);
+    await enterRoom(h);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000); });
+    expect(h.result.current.idleWarning).toBe(false);
+    expect(h.result.current.selectedRoom).toBe(5);
+    expect(svc.releaseRoom).not.toHaveBeenCalled();
+    expect(svc.heartbeat).toHaveBeenCalledWith(5, false); // heartbeat segue normal
+
+    h.rerender({ isConnected: true, suspendIdle: false });
+    await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
+    expect(h.result.current.idleWarning).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
+    expect(h.result.current.selectedRoom).toBeNull();
+  });
+
   it("idle_timeout_s = 0 desabilita a liberação por inatividade", async () => {
     const h = setup();
     await enterRoom(h);
@@ -276,6 +305,30 @@ describe("release", () => {
     expect(svc.releaseRoom).toHaveBeenCalledWith(9);
     expect(h.result.current.selectedRoom).toBeNull();
     expect(h.showAlert).not.toHaveBeenCalled();
+  });
+
+  it("leaveRoom com senha em atendimento (409 ROOM_HAS_ACTIVE_TICKET): avisa e NÃO sai da sala", async () => {
+    const msg = "Você tem uma senha chamada ou em atendimento nesta sala.";
+    svc.releaseRoom.mockRejectedValue(new ApiError(msg, 409, "ROOM_HAS_ACTIVE_TICKET"));
+    const h = setup();
+    await enterRoom(h, 9);
+    let left: boolean | undefined;
+    await act(async () => { left = await h.result.current.leaveRoom(); });
+    expect(left).toBe(false);
+    expect(h.result.current.selectedRoom).toBe(9);
+    expect(h.onLeaveRoom).not.toHaveBeenCalled();
+    expect(h.showAlert).toHaveBeenCalledWith(expect.objectContaining({ title: "Atendimento em andamento", description: msg }));
+  });
+
+  it("leaveRoom devolve true ao sair (e true sem sala selecionada)", async () => {
+    const h = setup();
+    let left: boolean | undefined;
+    await act(async () => { left = await h.result.current.leaveRoom(); });
+    expect(left).toBe(true);
+    await enterRoom(h, 9);
+    await act(async () => { left = await h.result.current.leaveRoom(); });
+    expect(left).toBe(true);
+    expect(h.result.current.selectedRoom).toBeNull();
   });
 
   it("falha ao liberar apenas é logada", async () => {

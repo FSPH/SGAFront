@@ -211,6 +211,37 @@ describe("captacaoService: campanhas", () => {
     expect(r.agenda.campanhaId).toBe(3);
   });
 
+  it("vincular/desvincular agenda: PUT/DELETE sem corpo em /campanhas/:id/agendas/:agendaId e parse do contrato", async () => {
+    vi.mocked(apiClient).mockResolvedValue({ campaignId: 3, agenda: { ...agenda, campanhaId: 3 } });
+    expect((await captacaoService.linkCampanhaAgenda(3, 7)).agenda.campanhaId).toBe(3);
+    expect(apiClient).toHaveBeenLastCalledWith(`${BASE}/3/agendas/7`, { method: "PUT" });
+    vi.mocked(apiClient).mockResolvedValue({ campaignId: 3, agenda: { ...agenda, campanhaId: null } });
+    expect((await captacaoService.unlinkCampanhaAgenda(3, 7)).agenda.campanhaId).toBeNull();
+    expect(apiClient).toHaveBeenLastCalledWith(`${BASE}/3/agendas/7`, { method: "DELETE" });
+  });
+
+  it("vincular/desvincular: propaga o erro de domínio sem engolir (código e corpo preservados)", async () => {
+    const err = Object.assign(new Error("x"), { status: 409, code: "APPOINTMENTS_OUTSIDE_PERIOD", body: { appointmentsOutside: 2 } });
+    vi.mocked(apiClient).mockRejectedValue(err);
+    await expect(captacaoService.linkCampanhaAgenda(3, 7)).rejects.toBe(err);
+    await expect(captacaoService.unlinkCampanhaAgenda(3, 7)).rejects.toBe(err);
+  });
+
+  it("vincular: resposta sem agenda é rejeitada pelo contrato", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(apiClient).mockResolvedValue({ campaignId: 3 });
+    await expect(captacaoService.linkCampanhaAgenda(3, 7)).rejects.toThrow("não corresponde ao formato esperado");
+    spy.mockRestore();
+  });
+
+  it("listAgendas aceita serviceId e semCampanha (só envia semCampanha quando true)", async () => {
+    vi.mocked(apiClient).mockResolvedValue([agenda]);
+    await captacaoService.listAgendas({ unitId: 1, serviceId: 2, semCampanha: true });
+    expect(apiClient).toHaveBeenLastCalledWith("/api/admin/captacao/agendas?unitId=1&serviceId=2&semCampanha=true", undefined);
+    await captacaoService.listAgendas({ semCampanha: false });
+    expect(apiClient).toHaveBeenLastCalledWith("/api/admin/captacao/agendas", undefined);
+  });
+
   it("resposta fora do contrato vira erro explícito (sem vazar dados)", async () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(apiClient).mockResolvedValue({ ...detail, effectiveStatus: "???" });

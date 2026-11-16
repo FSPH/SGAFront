@@ -4,12 +4,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 const navigate = vi.fn();
 vi.mock("react-router", () => ({ useNavigate: () => navigate }));
 vi.mock("@/services/captacaoService", () => ({
-  captacaoService: { getCampanha: vi.fn(), updateCampanha: vi.fn(), setCampanhaStatus: vi.fn(), deleteCampanha: vi.fn() },
+  captacaoService: { getCampanha: vi.fn(), updateCampanha: vi.fn(), setCampanhaStatus: vi.fn(), deleteCampanha: vi.fn(), listAgendas: vi.fn(), linkCampanhaAgenda: vi.fn(), unlinkCampanhaAgenda: vi.fn() },
 }));
 
 import { captacaoService } from "@/services/captacaoService";
 import { ApiError } from "@/lib/apiClient";
-import { services, units } from "../testFixtures";
+import { makeAgenda, services, units } from "../testFixtures";
 import { CampanhaManager } from "./CampanhaManager";
 import { makeCampanha } from "./testFixtures";
 
@@ -108,7 +108,7 @@ describe("CampanhaManager", () => {
     for (const name of ["Ativar", "Pausar", "Encerrar", "Cancelar campanha", "Retomar"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     openTab(/Agendas vinculadas/);
     expect(await screen.findByRole("button", { name: /Gerar agenda/ })).toBeDisabled();
-    expect(screen.getByText(/não geram novas agendas/)).toBeInTheDocument();
+    expect(screen.getByText(/não geram nem recebem agendas/)).toBeInTheDocument();
   });
 
   it("aba Agendas vinculadas: lista, configura e gera agenda pela rota da campanha", async () => {
@@ -123,6 +123,110 @@ describe("CampanhaManager", () => {
     expect(navigate).toHaveBeenLastCalledWith("/captacao/agendas/21/configurar");
     fireEvent.click(screen.getByRole("button", { name: /Gerar agenda/ }));
     expect(navigate).toHaveBeenLastCalledWith("/captacao/campanhas/3/agenda/nova");
+  });
+
+  it("encerrada: Vincular agenda existente fica desabilitado", async () => {
+    load(makeCampanha({ effectiveStatus: "CANCELLED" }));
+    renderManager();
+    await screen.findByRole("heading", { level: 3, name: /Mutirão/ });
+    openTab(/Agendas vinculadas/);
+    expect(await screen.findByRole("button", { name: /Vincular agenda existente/ })).toBeDisabled();
+  });
+
+  it("vincular agenda existente: abre o diálogo, vincula e recarrega a campanha", async () => {
+    load();
+    svc.listAgendas.mockResolvedValue([makeAgenda({ id: 7, name: "Agenda avulsa", status: "DRAFT", unitId: 1, serviceId: 10 })]);
+    svc.linkCampanhaAgenda.mockResolvedValue({ campaignId: 3, agenda: makeAgenda({ id: 7, name: "Agenda avulsa", campanhaId: 3 }) });
+    renderManager();
+    await screen.findByRole("heading", { level: 3, name: /Mutirão/ });
+    openTab(/Agendas vinculadas/);
+    fireEvent.click(await screen.findByRole("button", { name: /Vincular agenda existente/ }));
+    fireEvent.click(await screen.findByLabelText("Vincular agenda Agenda avulsa"));
+    fireEvent.click(screen.getByRole("button", { name: "Vincular" }));
+    await waitFor(() => expect(svc.linkCampanhaAgenda).toHaveBeenCalledWith(3, 7));
+    expect(await screen.findByText("Agenda vinculada")).toBeInTheDocument();
+    await waitFor(() => expect(svc.getCampanha).toHaveBeenCalledTimes(2));
+  });
+
+  it("desvincular: confirma explicando o efeito, chama DELETE e recarrega", async () => {
+    load();
+    svc.unlinkCampanhaAgenda.mockResolvedValue({ campaignId: 3, agenda: makeAgenda({ id: 21, campanhaId: null }) });
+    renderManager();
+    await screen.findByRole("heading", { level: 3, name: /Mutirão/ });
+    openTab(/Agendas vinculadas/);
+    fireEvent.click(await screen.findByRole("button", { name: /Desvincular agenda Mutirão de Verão - Agenda/ }));
+    expect(await screen.findByText(/deixa de ser limitada pela campanha/)).toBeInTheDocument();
+    expect(screen.getByText(/sai dos indicadores/)).toBeInTheDocument();
+    expect(svc.unlinkCampanhaAgenda).not.toHaveBeenCalled();
+    await confirmWith("Sim, desvincular");
+    await waitFor(() => expect(svc.unlinkCampanhaAgenda).toHaveBeenCalledWith(3, 21));
+    expect(await screen.findByText("Agenda desvinculada")).toBeInTheDocument();
+    await waitFor(() => expect(svc.getCampanha).toHaveBeenCalledTimes(2));
+  });
+
+  it("desvincular com erro de domínio: mostra a mensagem e recarrega", async () => {
+    load();
+    svc.unlinkCampanhaAgenda.mockRejectedValue(new ApiError("x", 409, "AGENDA_ALREADY_LINKED"));
+    renderManager();
+    await screen.findByRole("heading", { level: 3, name: /Mutirão/ });
+    openTab(/Agendas vinculadas/);
+    fireEvent.click(await screen.findByRole("button", { name: /Desvincular agenda/ }));
+    await confirmWith("Sim, desvincular");
+    expect(await screen.findByText(/já está vinculada a outra campanha/)).toBeInTheDocument();
+    await waitFor(() => expect(svc.getCampanha).toHaveBeenCalledTimes(2));
+  });
+
+  it("encerrada (ENDED): vincular desabilitado, mas DESVINCULAR segue habilitado e funciona", async () => {
+    load(makeCampanha({ effectiveStatus: "ENDED" }));
+    svc.unlinkCampanhaAgenda.mockResolvedValue({ campaignId: 3, agenda: makeAgenda({ id: 21, campanhaId: null }) });
+    renderManager();
+    await screen.findByRole("heading", { level: 3, name: /Mutirão/ });
+    openTab(/Agendas vinculadas/);
+    expect(await screen.findByRole("button", { name: /Vincular agenda existente/ })).toBeDisabled();
+    const btn = await screen.findByRole("button", { name: /Desvincular agenda/ });
+    expect(btn).toBeEnabled();
+    fireEvent.click(btn);
+    await confirmWith("Sim, desvincular");
+    await waitFor(() => expect(svc.unlinkCampanhaAgenda).toHaveBeenCalledWith(3, 21));
+  });
+
+  it("desvincular: Voltar na confirmação não chama a API nem recarrega", async () => {
+    load();
+    renderManager();
+    await screen.findByRole("heading", { level: 3, name: /Mutirão/ });
+    openTab(/Agendas vinculadas/);
+    fireEvent.click(await screen.findByRole("button", { name: /Desvincular agenda/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Voltar" }));
+    expect(svc.unlinkCampanhaAgenda).not.toHaveBeenCalled();
+    expect(svc.getCampanha).toHaveBeenCalledTimes(1);
+  });
+
+  it("desvincular com erro genérico (500): mostra a mensagem e NÃO recarrega a campanha", async () => {
+    load();
+    svc.unlinkCampanhaAgenda.mockRejectedValue(new ApiError("Falha interna", 500, "INTERNAL"));
+    renderManager();
+    await screen.findByRole("heading", { level: 3, name: /Mutirão/ });
+    openTab(/Agendas vinculadas/);
+    fireEvent.click(await screen.findByRole("button", { name: /Desvincular agenda/ }));
+    await confirmWith("Sim, desvincular");
+    expect(await screen.findByText("Falha interna")).toBeInTheDocument();
+    expect(screen.getByText("Não foi possível desvincular")).toBeInTheDocument();
+    expect(svc.getCampanha).toHaveBeenCalledTimes(1);
+  });
+
+  it("vincular: erro de domínio no diálogo recarrega a campanha e não mostra o alerta de sucesso", async () => {
+    load();
+    svc.listAgendas.mockResolvedValue([makeAgenda({ id: 7, name: "Agenda avulsa", status: "DRAFT", unitId: 1, serviceId: 10 })]);
+    svc.linkCampanhaAgenda.mockRejectedValue(new ApiError("x", 409, "AGENDA_ALREADY_LINKED"));
+    renderManager();
+    await screen.findByRole("heading", { level: 3, name: /Mutirão/ });
+    openTab(/Agendas vinculadas/);
+    fireEvent.click(await screen.findByRole("button", { name: /Vincular agenda existente/ }));
+    fireEvent.click(await screen.findByLabelText("Vincular agenda Agenda avulsa"));
+    fireEvent.click(screen.getByRole("button", { name: "Vincular" }));
+    expect(await screen.findByText(/já está vinculada a outra campanha/)).toBeInTheDocument();
+    await waitFor(() => expect(svc.getCampanha).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("Agenda vinculada")).not.toBeInTheDocument();
   });
 
   it("sem agendas: estado vazio amigável", async () => {

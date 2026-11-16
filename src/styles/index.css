@@ -254,3 +254,16 @@
     print-color-adjust: exact;
   }
 }
+
+/* Senha avulsa (Recepção): saída da impressora, assentamento e pisca do número. Desligadas por motion-reduce nas classes. */
+@keyframes walkin-print {
+  from { clip-path: inset(0 0 100% 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes walkin-settle {
+  0% { transform: translateY(-4px); }
+  100% { transform: translateY(0); }
+}
+@keyframes walkin-blink {
+  50% { opacity: 0.35; }
+}

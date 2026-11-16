@@ -41,11 +41,12 @@ describe("Recepção", () => {
     expect(captacaoService.listDayAppointments).toHaveBeenCalled();
   });
 
-  it("quem só tem a permissão da Recepção não vê a aba de agendados", async () => {
+  it("quem só tem a permissão da Recepção vê apenas a senha avulsa, com aviso", async () => {
     access.value = { management: false, attendance: false };
     setup();
-    await screen.findByRole("tab", { name: /Senha avulsa/ });
-    expect(screen.queryByRole("tab", { name: /Agendados do dia/ })).not.toBeInTheDocument();
+    expect(await screen.findByLabelText(/Nome do doador/)).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.getByText(/não está disponível para o seu perfil/)).toBeInTheDocument();
   });
 
   it("erro ao carregar o catálogo é mostrado", async () => {

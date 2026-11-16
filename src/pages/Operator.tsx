@@ -37,7 +37,8 @@ import {
   type RoomWithTs,
 } from "@/hooks/roomEvents";
 import type { Room as SharedRoom } from "@/shared/types";
-import { apiClient } from "@/lib/apiClient";
+import { apiClient, ApiError } from "@/lib/apiClient";
+import { hasActiveTicketOf, operatorActionErrorMessage } from "@/lib/operatorActions";
 import {
   Phone,
   Pause,
@@ -112,6 +113,7 @@ interface CurrentTicket extends QueueTicket {
   called_at?: string | null;
   notes?: string | null;
   has_next_step?: boolean;
+  operatorId?: number | null;
 }
 
 const ROOMS_SAFETY_POLL_MS = 30000;
@@ -199,6 +201,8 @@ export default function Operator() {
     operatorName: getUserFullName(),
     isConnected,
     showAlert,
+    // Quem está atendendo sem mexer no mouse não pode ser derrubado por ociosidade
+    suspendIdle: hasActiveTicketOf(currentTickets, operatorUserId),
     onLeaveRoom: () => {
       setCurrentTickets([]);
       setQueue([]);
@@ -387,10 +391,23 @@ export default function Operator() {
         });
       }
     } catch (error) {
+      // 403: já não ocupo a sala (o heartbeat me tira dela e avisa). Sem alerta aqui, para não gerar
+      // uma enxurrada deles a cada evento de WebSocket.
+      if (error instanceof ApiError && error.status === 403) return;
       console.error("Error fetching operator state:", error);
     }
   }
 
+
+  /**
+   * Falha em ação sobre senha (409 INVALID_TICKET_STATUS, 403, rede...): avisa o operador e
+   * ressincroniza a tela, que estava desatualizada em relação ao servidor.
+   */
+  function handleActionError(context: string, error: unknown) {
+    console.error(`Error ${context}:`, error);
+    showAlert({ title: "Ação não realizada", description: operatorActionErrorMessage(error), type: "error" });
+    fetchState();
+  }
 
   // Rechamar o ticket ativo (status === "absent" no currentTickets)
   async function handleRecall() {
@@ -402,7 +419,7 @@ export default function Operator() {
       });
       fetchState();
     } catch (error) {
-      console.error("Error recalling ticket:", error);
+      handleActionError("recalling ticket", error);
     } finally {
       setLoading(false);
     }
@@ -417,7 +434,7 @@ export default function Operator() {
       });
       fetchState();
     } catch (error) {
-      console.error("Error recalling ticket:", error);
+      handleActionError("recalling ticket", error);
     } finally {
       setLoading(false);
     }
@@ -426,7 +443,9 @@ export default function Operator() {
   async function handleCallSpecific(ticketId: number) {
     if (!selectedRoom) return;
     const roomData = rooms.find((r) => r.id === selectedRoom);
-    if (roomData && currentTickets.length >= (roomData.max_capacity || 1)) {
+    // Como no servidor: só senhas em curso (chamada/em atendimento) contam; pausadas não ocupam a capacidade
+    const inProgress = currentTickets.filter((t) => t.status !== "paused").length;
+    if (roomData && inProgress >= (roomData.max_capacity || 1)) {
       showAlert({
         title: "Capacidade Máxima",
         description:
@@ -454,7 +473,7 @@ export default function Operator() {
         });
       }
     } catch (error) {
-      console.error("Error calling specific ticket:", error);
+      handleActionError("calling specific ticket", error);
     } finally {
       setLoading(false);
     }
@@ -479,7 +498,7 @@ export default function Operator() {
       setNotes("");
       fetchState();
     } catch (error) {
-      console.error("Error calling next ticket:", error);
+      handleActionError("calling next ticket", error);
     } finally {
       setLoading(false);
     }
@@ -507,7 +526,7 @@ export default function Operator() {
         ),
       );
     } catch (error) {
-      console.error("Error starting service:", error);
+      handleActionError("starting service", error);
     } finally {
       setLoading(false);
     }
@@ -532,7 +551,7 @@ export default function Operator() {
         ),
       );
     } catch (error) {
-      console.error("Error pausing service:", error);
+      handleActionError("pausing service", error);
     } finally {
       setLoading(false);
     }
@@ -553,7 +572,7 @@ export default function Operator() {
       setResumeReason("");
       fetchState();
     } catch (error) {
-      console.error("Error resuming service:", error);
+      handleActionError("resuming service", error);
     } finally {
       setLoading(false);
     }
@@ -572,7 +591,7 @@ export default function Operator() {
       setNotes("");
       fetchState();
     } catch (error) {
-      console.error("Error marking absent:", error);
+      handleActionError("marking absent", error);
     } finally {
       setLoading(false);
     }
@@ -592,7 +611,7 @@ export default function Operator() {
       setNotes("");
       fetchState();
     } catch (error) {
-      console.error("Error finishing service:", error);
+      handleActionError("finishing service", error);
     } finally {
       setLoading(false);
     }
@@ -624,7 +643,7 @@ export default function Operator() {
       setCancelReasonOther("");
       fetchState();
     } catch (error) {
-      console.error("Error cancelling service:", error);
+      handleActionError("cancelling service", error);
     } finally {
       setLoading(false);
     }
@@ -945,8 +964,9 @@ export default function Operator() {
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  void leaveRoom();
-                  navigate('/quick-access');
+                  void leaveRoom().then((left) => {
+                    if (left) navigate('/quick-access');
+                  });
                 }}
                 className="h-7.5 px-2.5 text-[9px] font-black border border-slate-200/50 bg-white/60 hover:bg-slate-100 text-slate-600 transition-all active:scale-95 uppercase tracking-wider shadow-sm rounded-lg"
                 title="Voltar para a tela anterior"
@@ -958,9 +978,11 @@ export default function Operator() {
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  void leaveRoom();
-                  setSelectedService(null);
-                  setSelectedUnit(null);
+                  void leaveRoom().then((left) => {
+                    if (!left) return; // senha em atendimento: segue na sala
+                    setSelectedService(null);
+                    setSelectedUnit(null);
+                  });
                 }}
                 className="h-7.5 px-2.5 text-[9px] font-black border border-slate-200/50 bg-white/60 hover:bg-white text-slate-600 transition-all active:scale-95 uppercase tracking-wider shadow-sm rounded-lg"
               >

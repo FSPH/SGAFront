@@ -95,8 +95,9 @@ export interface DayAppointmentFilters {
 export type CampaignAgendaInput = AgendaInput & { regras?: AgendaRegraInput[]; bloqueios?: BloqueioInput[] };
 
 export const captacaoService = {
-  listAgendas: (filters: { unitId?: number; status?: AgendaStatus } = {}): Promise<Agenda[]> =>
-    request(`/agendas${query({ unitId: filters.unitId, status: filters.status })}`, z.array(AgendaSchema)),
+  /** `semCampanha` lista só agendas avulsas (sem campanha); `serviceId` filtra por serviço. */
+  listAgendas: (filters: { unitId?: number; serviceId?: number; status?: AgendaStatus; semCampanha?: boolean } = {}): Promise<Agenda[]> =>
+    request(`/agendas${query({ unitId: filters.unitId, serviceId: filters.serviceId, status: filters.status, semCampanha: filters.semCampanha ? "true" : undefined })}`, z.array(AgendaSchema)),
   getAgenda: (id: number): Promise<Agenda> => request(`/agendas/${id}`, AgendaSchema),
   createAgenda: (data: AgendaInput): Promise<Agenda> => request("/agendas", AgendaSchema, json("POST", data)),
   updateAgenda: (id: number, data: Partial<AgendaInput>): Promise<Agenda> =>
@@ -165,6 +166,13 @@ export const captacaoService = {
   /** Cria a agenda (sempre DRAFT, unidade/serviço da campanha) já vinculada à campanha. */
   createCampanhaAgenda: (id: number, data: CampaignAgendaInput): Promise<CampaignGeneratedAgenda> =>
     request(`/campanhas/${id}/agenda`, CampaignGeneratedAgendaSchema, json("POST", data)),
+
+  /** Vincula uma agenda comum à campanha (idempotente). 409 AGENDA_ALREADY_LINKED, CAMPAIGN_CLOSED ou APPOINTMENTS_OUTSIDE_PERIOD. */
+  linkCampanhaAgenda: (id: number, agendaId: number): Promise<CampaignGeneratedAgenda> =>
+    request(`/campanhas/${id}/agendas/${agendaId}`, CampaignGeneratedAgendaSchema, json("PUT")),
+  /** Desvincula a agenda da campanha (idempotente; `campanhaId` volta null). */
+  unlinkCampanhaAgenda: (id: number, agendaId: number): Promise<CampaignGeneratedAgenda> =>
+    request(`/campanhas/${id}/agendas/${agendaId}`, CampaignGeneratedAgendaSchema, json("DELETE")),
 
   /** Parceiros (só Gestão). `active` filtra por situação; sem ele vêm todos. */
   listParceiros: (filters: PartnerListFilters = {}): Promise<PartnerListResponse> =>

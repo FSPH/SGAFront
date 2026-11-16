@@ -10,6 +10,7 @@ vi.mock("@/utils/thermalTicket", async (orig) => ({
 import { ticketService } from "@/services/ticketService";
 import { printThermalHTML } from "@/utils/thermalTicket";
 import type { PriorityType, Service, Unit } from "@/services/adminService";
+import "@/components/captacao/testFixtures";
 import { WalkInTicketPanel } from "./WalkInTicketPanel";
 
 afterEach(() => { cleanup(); vi.resetAllMocks(); localStorage.clear(); });
@@ -23,17 +24,22 @@ const types = [
 ] as PriorityType[];
 
 const setup = (u = units) => render(<WalkInTicketPanel units={u} services={services} priorityTypes={types} />);
-const pick = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const pickUnit = (value: string) => fireEvent.change(screen.getByLabelText("Unidade"), { target: { value } });
+const radio = (name: string | RegExp) => screen.getByRole("radio", { name });
+const pick = (label: string, value: string) => {
+  const names: Record<string, string> = { "10": "Doação", "11": "Triagem", "20": "Doação", IDOSO: "👴 Idoso" };
+  if (label === "Unidade") pickUnit(value); else fireEvent.click(radio(names[value]));
+};
 
 describe("WalkInTicketPanel", () => {
   it("foca o nome, filtra serviços pela unidade (incluindo os sem unidade) e salva só o id da unidade", () => {
     setup();
     expect(screen.getByLabelText(/Nome do doador/)).toHaveFocus();
-    expect(screen.getByLabelText("Serviço")).toBeDisabled();
-    pick("Unidade", "1");
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    pickUnit("1");
     expect(localStorage.getItem("recepcao:unitId")).toBe("1");
-    const names = Array.from(screen.getByLabelText("Serviço").querySelectorAll("option")).map((o) => o.textContent);
-    expect(names).toEqual(["Selecione o serviço", "Doação", "Triagem", "Todas"]);
+    const names = screen.getAllByRole("radio").map((o) => o.textContent);
+    expect(names).toEqual(["Doação", "Triagem", "Todas"]);
   });
 
   it("restaura a unidade salva e usa a única unidade automaticamente", () => {
@@ -43,7 +49,9 @@ describe("WalkInTicketPanel", () => {
     cleanup();
     localStorage.clear();
     setup([units[0]]);
-    expect(screen.getByLabelText("Unidade")).toHaveValue("1");
+    expect(screen.queryByLabelText("Unidade")).not.toBeInTheDocument();
+    expect(screen.getByText("Hemocentro")).toBeInTheDocument();
+    expect(radio("Doação")).not.toBeDisabled();
   });
 
   it("nome obrigatório (mín. 3): mostra erro e não emite", async () => {
@@ -62,7 +70,7 @@ describe("WalkInTicketPanel", () => {
     vi.mocked(printThermalHTML).mockResolvedValue({ success: true });
     setup();
     pick("Serviço", "10");
-    expect(screen.getByLabelText("Tipo de atendimento")).toHaveValue("normal");
+    expect(radio("Normal")).toBeChecked();
     fireEvent.change(screen.getByLabelText(/Nome do doador/), { target: { value: "  Maria Souza " } });
     fireEvent.click(screen.getByRole("button", { name: "Gerar senha" }));
     const dialog = await screen.findByRole("dialog", { name: /Senha gerada/ });
@@ -81,11 +89,12 @@ describe("WalkInTicketPanel", () => {
     vi.mocked(ticketService.createTicket).mockResolvedValue({ id: 6, ticketNumber: "D002P", isPriority: true, priorityType: "IDOSO", serviceName: "Triagem" });
     setup();
     pick("Serviço", "11");
-    const opts = Array.from(screen.getByLabelText("Tipo de atendimento").querySelectorAll("option")).map((o) => o.textContent);
-    expect(opts).toEqual(["Selecione", "👴 Idoso"]);
+    expect(screen.queryByRole("radio", { name: "Normal" })).not.toBeInTheDocument();
+    expect(radio("👴 Idoso")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Nome do doador/), { target: { value: "Joao" } });
     expect(screen.getByRole("button", { name: "Gerar senha" })).toBeDisabled();
     pick("Tipo de atendimento", "IDOSO");
+    expect(radio("👴 Idoso")).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Gerar senha" }));
     await waitFor(() => expect(ticketService.createTicket).toHaveBeenCalledWith(
       { service_id: 11, unit_id: 1, is_priority: true, priority_type: "IDOSO", customer_name: "Joao" }, "Triagem",
@@ -97,6 +106,14 @@ describe("WalkInTicketPanel", () => {
     render(<WalkInTicketPanel units={units} services={[svc({ id: 20, allow_normal: false })]} priorityTypes={[]} />);
     pick("Serviço", "20");
     expect(screen.getByRole("alert")).toHaveTextContent("não tem tipo de atendimento");
+  });
+
+  it("mais de 6 serviços viram um select", () => {
+    localStorage.setItem("recepcao:unitId", "1");
+    const many = Array.from({ length: 7 }, (_, i) => svc({ id: 30 + i, name: `S${i}` }));
+    render(<WalkInTicketPanel units={units} services={many} priorityTypes={types} />);
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Serviço").tagName).toBe("SELECT");
   });
 
   it("erro do back aparece e não abre o diálogo", async () => {
@@ -115,7 +132,7 @@ describe("WalkInTicketPanel", () => {
     render(<WalkInTicketPanel units={units} services={[svc({})]} priorityTypes={types} />);
     pick("Serviço", "10");
     pick("Unidade", "2");
-    expect(screen.getByLabelText("Serviço")).toHaveValue("");
+    expect(screen.queryByRole("radio", { name: "Doação" })).not.toBeInTheDocument();
     expect(screen.getByText("Nenhum serviço ativo nesta unidade.")).toBeInTheDocument();
   });
 });

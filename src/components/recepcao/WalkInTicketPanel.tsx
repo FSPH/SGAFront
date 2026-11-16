@@ -1,53 +1,103 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Ticket } from "lucide-react";
+import { Check, Droplets, MapPin, Plus, Printer, Ticket, User } from "lucide-react";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { fieldCls, errorCls, hintCls, smallLabelCls } from "@/components/captacao/fieldStyles";
-import { TicketIssuedDialog } from "@/components/captacao/TicketIssuedDialog";
+import { ChoiceGroup } from "@/components/recepcao/ChoiceGroup";
+import { WalkInTicketPreview, type TicketStage } from "@/components/recepcao/WalkInTicketPreview";
 import { useIssueTicket } from "@/hooks/useIssueTicket";
+import { cn } from "@/lib/utils";
 import type { PriorityType, Service, Unit } from "@/services/adminService";
 import { prioritiesForService } from "@/utils/priorityTypes";
+import { PRINT_FAILURE_MESSAGE, priorityLabel, printIssuedTicket, type PrintableTicket } from "@/utils/ticketPrint";
 
 const UNIT_KEY = "recepcao:unitId";
 export const MIN_NAME_LENGTH = 3;
 const NORMAL = "normal";
 /** Recepção é desktop/tablet com fila: campos com alvo de 44px também a partir de sm. */
 const touchFieldCls = fieldCls.replace("sm:min-h-[36px]", "sm:min-h-[44px]");
+const focusCls = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600";
 
 /** Última unidade escolhida (só o id; nenhum dado pessoal). */
 const readUnitId = (): string => { try { return localStorage.getItem(UNIT_KEY) ?? ""; } catch { return ""; } };
+
+/** Iniciais (primeira e última palavra) para o avatar do campo de nome. */
+const initials = (name: string): string => {
+  const words = name.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "";
+  return (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase();
+};
+
+const STEPS = ["Doador", "Serviço", "Senha"] as const;
+
+/** Progresso em 3 passos: concluído conforme o preenchimento; o primeiro pendente é o ativo. */
+const Steps: React.FC<{ done: [boolean, boolean, boolean] }> = ({ done }) => {
+  const active = done.findIndex((d) => !d);
+  return (
+    <ol aria-label="Progresso" className="flex items-center gap-2">
+      {STEPS.map((label, i) => (
+        <li key={label} aria-current={i === active ? "step" : undefined} className="flex flex-1 items-center gap-2 last:flex-none">
+          <span className={cn(
+            "flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-black transition-colors duration-200 motion-reduce:transition-none",
+            done[i] ? "border-emerald-700 bg-emerald-700 text-white" : i === active ? "border-primary bg-primary text-primary-foreground" : "border-slate-300 bg-white text-slate-600",
+          )}>
+            {done[i] ? <Check className="w-4 h-4" aria-hidden="true" /> : i + 1}
+          </span>
+          <span className={cn("text-sm font-bold", i === active || done[i] ? "text-slate-800" : "text-slate-600")}>
+            {label}{done[i] && <span className="sr-only"> (concluído)</span>}
+          </span>
+          {i < STEPS.length - 1 && <span aria-hidden="true" className={cn("h-0.5 flex-1 rounded transition-colors duration-200 motion-reduce:transition-none", done[i] ? "bg-emerald-700" : "bg-slate-300")} />}
+        </li>
+      ))}
+    </ol>
+  );
+};
 
 interface WalkInTicketPanelProps {
   units: Unit[];
   services: Service[];
   priorityTypes: PriorityType[];
+  /** Foca o nome ao montar (padrão). A página desliga quando a busca de agendados é o foco inicial. */
+  autoFocusName?: boolean;
 }
 
-/** Senha avulsa: doador sem agendamento. Nome obrigatório (teclado físico), impressão automática ao gerar. */
-export const WalkInTicketPanel: React.FC<WalkInTicketPanelProps> = ({ units, services, priorityTypes }) => {
+/** Senha avulsa: doador sem agendamento. Nome obrigatório (teclado físico), impressão automática ao gerar, prévia do ticket ao lado. */
+export const WalkInTicketPanel: React.FC<WalkInTicketPanelProps> = ({ units, services, priorityTypes, autoFocusName = true }) => {
   const [storedUnit, setStoredUnit] = useState(readUnitId);
   const [serviceId, setServiceId] = useState("");
   const [priority, setPriority] = useState("");
   const [name, setName] = useState("");
   const [touched, setTouched] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const [printError, setPrintError] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const { issue, generating, error, ticket, clearTicket } = useIssueTicket();
 
   // Unidade efetiva: a salva (se ainda existir), senão a única disponível, senão nenhuma.
   const unitId = units.some((u) => String(u.id) === storedUnit) ? storedUnit : units.length === 1 ? String(units[0].id) : "";
+  const unit = units.find((u) => String(u.id) === unitId) ?? null;
   const unitServices = useMemo(
     () => (unitId ? services.filter((s) => s.unit_id == null || s.unit_id === Number(unitId)) : []),
     [services, unitId],
   );
-  const service = unitServices.find((s) => String(s.id) === serviceId) ?? null;
+  // Um serviço só na unidade já vem selecionado.
+  const effectiveServiceId = serviceId || (unitServices.length === 1 ? String(unitServices[0].id) : "");
+  const service = unitServices.find((s) => String(s.id) === effectiveServiceId) ?? null;
   const priorities = service ? prioritiesForService(priorityTypes, service) : [];
   const normalAllowed = service?.allow_normal !== false;
-  const effectivePriority = priority === NORMAL ? (normalAllowed ? NORMAL : "") : priorities.some((p) => p.code === priority) ? priority : "";
+  const chosen = priority || (normalAllowed ? NORMAL : "");
+  const effectivePriority = chosen === NORMAL ? (normalAllowed ? NORMAL : "") : priorities.some((p) => p.code === chosen) ? chosen : "";
 
-  useEffect(() => { nameRef.current?.focus(); }, []);
+  useEffect(() => { if (autoFocusName) nameRef.current?.focus(); }, [autoFocusName]);
 
   const trimmed = name.trim();
-  const nameError = trimmed.length < MIN_NAME_LENGTH ? `Informe o nome do doador (mínimo ${MIN_NAME_LENGTH} caracteres).` : null;
+  const nameValid = trimmed.length >= MIN_NAME_LENGTH;
+  const nameError = nameValid ? null : `Informe o nome do doador (mínimo ${MIN_NAME_LENGTH} caracteres).`;
   const noOption = !!service && !normalAllowed && priorities.length === 0;
+  const ready = nameValid && !!service && !!effectivePriority;
+  const locked = generating || ticket != null;
+  const stage: TicketStage = ticket ? (printing ? "printing" : "printed") : generating ? "printing" : "preview";
 
   const changeUnit = (v: string) => {
     setStoredUnit(v);
@@ -56,91 +106,165 @@ export const WalkInTicketPanel: React.FC<WalkInTicketPanelProps> = ({ units, ser
     try { localStorage.setItem(UNIT_KEY, v); } catch { /* preferência é opcional */ }
   };
 
-  const changeService = (v: string) => {
-    setServiceId(v);
-    const next = unitServices.find((s) => String(s.id) === v);
-    setPriority(next && next.allow_normal !== false ? NORMAL : "");
+  const changeService = (v: string) => { setServiceId(v); setPriority(""); };
+
+  const print = async (t: PrintableTicket) => {
+    setPrinting(true);
+    setPrintError(null);
+    const result = await printIssuedTicket(t, trimmed);
+    if (!result.success) setPrintError(result.error ?? PRINT_FAILURE_MESSAGE);
+    setPrinting(false);
   };
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const generate = async () => {
     setTouched(true);
-    if (!service || service.id === undefined || !unitId || !effectivePriority || nameError) return;
+    if (locked || !service || service.id === undefined || !unitId || !effectivePriority || nameError) return;
     const isPriority = effectivePriority !== NORMAL;
-    await issue({
+    const issued = await issue({
       service_id: service.id,
       unit_id: Number(unitId),
       is_priority: isPriority,
       priority_type: isPriority ? effectivePriority : undefined,
       customer_name: trimmed,
     }, service.name);
+    if (issued) await print(issued);
   };
 
-  const closeDialog = () => {
+  const newTicket = () => {
     clearTicket();
+    setPrintError(null);
     setName("");
+    setServiceId("");
+    setPriority("");
     setTouched(false);
-    setPriority(normalAllowed ? NORMAL : "");
     setTimeout(() => nameRef.current?.focus(), 0);
   };
 
+  const showNameError = touched && !!nameError;
+  const nameHelp = !trimmed ? "Informe o nome completo do doador." : nameValid ? "Nome confirmado." : `Digite pelo menos ${MIN_NAME_LENGTH} caracteres.`;
+  const support = stage === "printed" ? "Para outro doador, use Nova senha."
+    : locked ? "Aguarde a impressão."
+    : ready ? "Tudo certo. A senha será impressa ao gerar."
+    : !unitId ? "Selecione a unidade e o serviço para gerar a senha."
+    : !nameValid ? "Informe o nome do doador e escolha o serviço."
+    : !service ? "Selecione o serviço para gerar a senha."
+    : "Selecione o tipo de atendimento.";
+  const previewPriority = ticket
+    ? priorityLabel(ticket)
+    : effectivePriority && effectivePriority !== NORMAL ? priorityLabel({ isPriority: true, priorityType: effectivePriority }) : null;
+  const sectionCls = "rounded-2xl border border-slate-200/50 bg-white/70 backdrop-blur-md p-4 sm:p-6 shadow-sm";
+
   return (
-    <section aria-label="Senha avulsa" className="max-w-2xl rounded-2xl border border-slate-200/50 bg-white/70 backdrop-blur-md p-4 sm:p-6 shadow-sm">
-      <p className="mb-4 text-sm text-slate-700">Para doadores sem agendamento. A senha é impressa automaticamente ao gerar.</p>
-      <form onSubmit={(e) => void submit(e)} noValidate className="space-y-4">
+    <section aria-label="Senha avulsa" className="grid gap-4 lg:grid-cols-2 lg:items-start">
+      <form onSubmit={(e) => { e.preventDefault(); void generate(); }} noValidate className={cn(sectionCls, "space-y-5")}>
         <div>
-          <label htmlFor="walkin-name" className={smallLabelCls}>Nome do doador (obrigatório)</label>
-          <input id="walkin-name" ref={nameRef} type="text" className={touchFieldCls} value={name} maxLength={120} autoComplete="off"
-            aria-required="true" aria-invalid={touched && !!nameError} aria-describedby={touched && nameError ? "walkin-name-error" : undefined}
-            onChange={(e) => setName(e.target.value)} />
-          {touched && nameError && <p id="walkin-name-error" role="alert" className={errorCls}>{nameError}</p>}
+          <h2 className="text-lg font-black text-slate-800">Nova senha avulsa</h2>
+          <p className="text-sm text-slate-700">Para doadores sem agendamento. A senha é impressa automaticamente ao gerar.</p>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="walkin-unit" className={smallLabelCls}>Unidade</label>
-            <select id="walkin-unit" className={touchFieldCls} value={unitId} onChange={(e) => changeUnit(e.target.value)}>
-              <option value="">Selecione a unidade</option>
-              {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </select>
+        <Steps done={[nameValid, !!service && !!effectivePriority, stage === "printed"]} />
+
+        <div>
+          <label htmlFor="walkin-name" className={smallLabelCls}>Nome do doador (obrigatório)</label>
+          <div className="relative">
+            <Avatar className="absolute left-3 top-1/2 -translate-y-1/2 size-9">
+              <AvatarFallback className={cn("text-xs font-black transition-colors duration-200 motion-reduce:transition-none", trimmed ? "bg-primary text-primary-foreground" : "bg-slate-100 text-slate-600")}>
+                {trimmed ? initials(trimmed) : <User className="w-4 h-4" role="img" aria-label="Doador" />}
+              </AvatarFallback>
+            </Avatar>
+            <Input id="walkin-name" ref={nameRef} type="text" value={name} maxLength={120} autoComplete="off" disabled={locked}
+              className={cn("h-14 rounded-xl border-slate-300 bg-white pl-14 pr-12 text-base md:text-base font-bold text-slate-800", focusCls)}
+              aria-required="true" aria-invalid={showNameError} aria-describedby={showNameError ? "walkin-name-error" : "walkin-name-help"}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void generate(); } }} />
+            {nameValid && (
+              <span role="img" aria-label="Nome válido" className="absolute right-4 top-1/2 -translate-y-1/2 text-emerald-700">
+                <Check className="w-5 h-5" aria-hidden="true" />
+              </span>
+            )}
           </div>
-          <div>
-            <label htmlFor="walkin-service" className={smallLabelCls}>Serviço</label>
-            <select id="walkin-service" className={touchFieldCls} value={serviceId} disabled={!unitId} onChange={(e) => changeService(e.target.value)}>
-              <option value="">Selecione o serviço</option>
-              {unitServices.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-            {unitId && unitServices.length === 0 && <p className={hintCls}>Nenhum serviço ativo nesta unidade.</p>}
+          {showNameError
+            ? <p id="walkin-name-error" role="alert" className={errorCls}>{nameError}</p>
+            : <p id="walkin-name-help" className={cn(hintCls, nameValid && "text-emerald-800 font-bold")}>{nameHelp}</p>}
+        </div>
+
+        <div>
+          <span id="walkin-service-label" className={smallLabelCls}>Serviço</span>
+          <div role="group" aria-labelledby="walkin-service-label" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {unitServices.map((s) => {
+              const selected = String(s.id) === effectiveServiceId;
+              return (
+                <button key={s.id} type="button" aria-pressed={selected} disabled={locked}
+                  onClick={() => changeService(String(s.id))}
+                  className={cn(
+                    "flex min-h-[56px] items-center gap-3 rounded-xl border px-3 py-2 text-left text-sm font-bold text-slate-800 transition-all duration-200 motion-reduce:transition-none",
+                    "hover:-translate-y-0.5 hover:bg-slate-50 motion-reduce:hover:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0",
+                    focusCls,
+                    selected ? "border-primary bg-primary/10 ring-1 ring-primary" : "border-slate-300 bg-white",
+                  )}>
+                  <Droplets aria-hidden="true" className={cn("w-5 h-5 shrink-0", selected ? "fill-primary text-primary" : "text-slate-600")} />
+                  {s.name}
+                </button>
+              );
+            })}
           </div>
+          {!unitId && <p className={hintCls}>Selecione a unidade para ver os serviços.</p>}
+          {unitId && unitServices.length === 0 && <p className={hintCls}>Nenhum serviço ativo nesta unidade.</p>}
         </div>
 
         {service && (
           <div>
-            <label htmlFor="walkin-priority" className={smallLabelCls}>Tipo de atendimento</label>
-            <select id="walkin-priority" className={touchFieldCls} value={effectivePriority} onChange={(e) => setPriority(e.target.value)}>
-              <option value="">Selecione</option>
-              {normalAllowed && <option value={NORMAL}>Normal</option>}
-              {priorities.map((p) => <option key={p.code} value={p.code}>{p.emoji} {p.name}</option>)}
-            </select>
+            <ChoiceGroup id="walkin-priority" label="Tipo de atendimento" value={effectivePriority} onChange={setPriority} disabled={locked}
+              options={[...(normalAllowed ? [{ value: NORMAL, label: "Normal" }] : []), ...priorities.map((p) => ({ value: p.code, label: `${p.emoji} ${p.name}`.trim() }))]} />
             {noOption && <p role="alert" className={errorCls}>Este serviço não tem tipo de atendimento disponível.</p>}
+          </div>
+        )}
+
+        {units.length === 1 ? (
+          <p className="flex items-center gap-2 text-sm text-slate-700">
+            <MapPin className="w-4 h-4 shrink-0 text-slate-600" role="img" aria-label="Local" />
+            <span className="font-bold text-slate-600">Unidade</span>
+            <span className="font-black text-slate-800">{units[0].name}</span>
+          </p>
+        ) : (
+          <div>
+            <label htmlFor="walkin-unit" className={smallLabelCls}>Unidade</label>
+            <select id="walkin-unit" className={touchFieldCls} value={unitId} disabled={locked} onChange={(e) => changeUnit(e.target.value)}>
+              <option value="">Selecione a unidade</option>
+              {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </select>
           </div>
         )}
 
         {error && <p role="alert" className="text-sm font-bold text-red-700">{error}</p>}
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" className="min-h-[44px] w-full sm:w-auto bg-gradient-to-r from-blue-600 to-green-600 text-white font-black rounded-xl"
-            disabled={generating || !service || !effectivePriority} aria-busy={generating}>
-            <Ticket aria-hidden="true" /> {generating ? "Gerando…" : "Gerar senha"}
+        <div className="space-y-2">
+          <Button type="submit" className="h-auto min-h-[56px] w-full rounded-xl text-base font-black transition-colors duration-200 motion-reduce:transition-none"
+            disabled={!ready || locked} aria-busy={generating}>
+            <Ticket aria-hidden="true" /> {generating ? "Gerando…" : error ? "Tentar novamente" : "Gerar senha"}
           </Button>
-          {!generating && (!service || !effectivePriority) && (
-            <p className="text-sm text-slate-700">{!unitId ? "Selecione a unidade e o serviço para gerar a senha." : !service ? "Selecione o serviço para gerar a senha." : "Selecione o tipo de atendimento."}</p>
-          )}
+          <p aria-live="polite" className="text-sm text-slate-700">{support}</p>
         </div>
       </form>
 
-      <TicketIssuedDialog ticket={ticket} donorName={trimmed || null} onClose={closeDialog} autoPrint
-        description="Senha avulsa gerada. Entregue esta senha ao doador." />
+      <aside aria-label="Prévia da senha" className={cn(sectionCls, "space-y-4")}>
+        <WalkInTicketPreview stage={stage} unitName={unit?.name ?? "Unidade"} ticketNumber={ticket?.ticketNumber ?? null}
+          donorName={trimmed} serviceName={ticket?.serviceName ?? service?.name ?? ""} priority={previewPriority} />
+        <div aria-live="polite">
+          {ticket && !printing && !printError && <p className="text-sm font-bold text-emerald-800">Senha {ticket.ticketNumber} impressa. Entregue ao doador.</p>}
+          {ticket && printError && <p role="alert" className="text-sm font-bold text-red-700">{printError} A senha {ticket.ticketNumber} foi gerada: use Imprimir de novo ou anote o número.</p>}
+        </div>
+        {ticket && (
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button type="button" variant="outline" className="min-h-[44px] flex-1" disabled={printing} onClick={() => void print(ticket)}>
+              <Printer aria-hidden="true" /> Imprimir de novo
+            </Button>
+            <Button type="button" className="min-h-[44px] flex-1" disabled={printing} onClick={newTicket}>
+              <Plus aria-hidden="true" /> Nova senha
+            </Button>
+          </div>
+        )}
+      </aside>
     </section>
   );
 };

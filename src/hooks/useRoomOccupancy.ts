@@ -19,7 +19,7 @@ export const LEAVE_MESSAGES = {
   forced: 'Sua sessão nesta sala foi liberada pelo administrador.',
 } as const;
 
-export type ClaimResult = 'ok' | 'full' | 'inactive' | 'not_found' | 'invalid_session' | 'error';
+export type ClaimResult = 'ok' | 'full' | 'inactive' | 'not_found' | 'other_room' | 'invalid_session' | 'error';
 
 interface AlertConfig {
   title: string;
@@ -36,6 +36,11 @@ export interface UseRoomOccupancyOptions {
   showAlert: (config: AlertConfig) => void;
   /** Chamado ao sair da sala (limpar tickets/fila/histórico da tela). */
   onLeaveRoom?: () => void;
+  /**
+   * Suspende a liberação por ociosidade (ex.: operador com senha em atendimento, que pode ficar
+   * minutos sem mexer no mouse). O heartbeat continua normalmente.
+   */
+  suspendIdle?: boolean;
 }
 
 interface WsMessage {
@@ -63,7 +68,7 @@ function leaveMessageForReason(reason: HeartbeatReason | undefined): { title: st
  * - erro de rede/5xx no heartbeat NÃO tira o operador da sala (retry no próximo beat);
  * - o release usa o id da sala capturado, nunca relê estado/storage depois.
  */
-export function useRoomOccupancy({ userId, operatorName, isConnected, showAlert, onLeaveRoom }: UseRoomOccupancyOptions) {
+export function useRoomOccupancy({ userId, operatorName, isConnected, showAlert, onLeaveRoom, suspendIdle = false }: UseRoomOccupancyOptions) {
   const [selectedRoom, setSelectedRoomState] = useState<number | null>(null);
   const [connectionWarning, setConnectionWarning] = useState(false);
   const [settings, setSettings] = useState<OccupancySettings>({
@@ -112,16 +117,31 @@ export function useRoomOccupancy({ userId, operatorName, isConnected, showAlert,
     showAlertRef.current({ title, description, type: 'warning' });
   }, [setRoom]);
 
-  /** Saída voluntária (Trocar Local): libera no servidor e volta à seleção, sem aviso. */
-  const leaveRoom = useCallback(async () => {
+  /**
+   * Saída voluntária (Trocar Local): libera no servidor e volta à seleção, sem aviso.
+   * Com senha chamada/em atendimento na sala o servidor recusa (409 ROOM_HAS_ACTIVE_TICKET): mostra o
+   * aviso e permanece na sala (retorna false). Outras falhas (rede) só são logadas e a saída segue.
+   */
+  const leaveRoom = useCallback(async (): Promise<boolean> => {
     const roomId = roomIdRef.current;
-    if (roomId == null) return;
-    setRoom(null);
-    failuresRef.current = 0;
-    setConnectionWarning(false);
-    onLeaveRef.current?.();
-    await releaseRoom(roomId);
-  }, [releaseRoom, setRoom]);
+    if (roomId == null) return true;
+    try {
+      await operatorService.releaseRoom(roomId);
+    } catch (e: unknown) {
+      if (e instanceof ApiError && e.status === 409 && e.code === 'ROOM_HAS_ACTIVE_TICKET') {
+        showAlertRef.current({ title: 'Atendimento em andamento', description: e.message, type: 'warning' });
+        return false;
+      }
+      console.error('Erro ao liberar sala:', e);
+    }
+    if (roomIdRef.current === roomId) {
+      setRoom(null);
+      failuresRef.current = 0;
+      setConnectionWarning(false);
+      onLeaveRef.current?.();
+    }
+    return true;
+  }, [setRoom]);
 
   /** Ocupa a sala. A seleção só muda em sucesso; falha de rede nunca limpa nada. */
   const claimRoom = useCallback(async (roomId: number): Promise<ClaimResult> => {
@@ -150,6 +170,10 @@ export function useRoomOccupancy({ userId, operatorName, isConnected, showAlert,
       if (error instanceof ApiError && error.status === 409 && error.code === 'ROOM_INACTIVE') {
         showAlertRef.current({ title: 'Sala desativada', description: 'Esta sala está desativada e não pode ser ocupada.', type: 'error' });
         return 'inactive';
+      }
+      if (error instanceof ApiError && error.status === 409 && error.code === 'ALREADY_IN_OTHER_ROOM') {
+        showAlertRef.current({ title: 'Atendimento em andamento', description: error.message, type: 'error' });
+        return 'other_room';
       }
       if (error instanceof ApiError && error.status === 404) {
         showAlertRef.current({ title: 'Sala não encontrada', description: 'Esta sala não existe mais.', type: 'error' });
@@ -254,7 +278,7 @@ export function useRoomOccupancy({ userId, operatorName, isConnected, showAlert,
   const { isWarning: idleWarning, reset: confirmPresence } = useIdleTimer({
     warnAfterMs: settings.idle_warning_s * 1000,
     timeoutMs: settings.idle_timeout_s * 1000,
-    enabled: selectedRoom != null && settings.idle_timeout_s > 0,
+    enabled: selectedRoom != null && settings.idle_timeout_s > 0 && !suspendIdle,
     onTimeout: () => {
       const roomId = roomIdRef.current;
       if (roomId == null) return;
