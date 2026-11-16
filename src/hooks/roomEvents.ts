@@ -113,3 +113,12 @@ export function getRoomOccupancyStatus(room: Room): RoomOccupancyStatus {
   if (count <= 0) return 'free';
   return count >= max ? 'full' : 'partial';
 }
+
+/**
+ * O botão de entrar na sala fica habilitado? Sala inativa nunca; lotada só para administrador
+ * (o backend é a autoridade e revalida o admin pelo barramento).
+ */
+export function canEnterRoom(status: RoomOccupancyStatus, isFullForMe: boolean, isAdmin: boolean): boolean {
+  if (status === 'inactive') return false;
+  return !isFullForMe || isAdmin;
+}

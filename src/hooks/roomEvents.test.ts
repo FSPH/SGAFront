@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyRoomEvent, getRoomOccupancyStatus, parseEventTs, type RoomWithTs } from "./roomEvents";
+import { applyRoomEvent, canEnterRoom, getRoomOccupancyStatus, parseEventTs, type RoomWithTs } from "./roomEvents";
 
 const room = (over: Partial<RoomWithTs> = {}): RoomWithTs => ({
   id: 1,
@@ -89,6 +89,16 @@ describe("parseEventTs", () => {
     expect(parseEventTs("2026-01-01T00:00:00Z")).toBe(Date.parse("2026-01-01T00:00:00Z"));
     expect(parseEventTs("abc")).toBeNull();
     expect(parseEventTs(undefined)).toBeNull();
+  });
+});
+
+describe("canEnterRoom", () => {
+  it("lotada só habilita para administrador; inativa nunca; livre sempre", () => {
+    expect(canEnterRoom("full", true, false)).toBe(false);
+    expect(canEnterRoom("full", true, true)).toBe(true);
+    expect(canEnterRoom("inactive", false, true)).toBe(false);
+    expect(canEnterRoom("free", false, false)).toBe(true);
+    expect(canEnterRoom("full", false, false)).toBe(true); // eu já ocupo a sala
   });
 });
 

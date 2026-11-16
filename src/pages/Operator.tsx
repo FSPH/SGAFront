@@ -24,11 +24,13 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { FinishDecisionDialog } from "@/components/operator/FinishDecisionDialog";
 import { OccupancyPrivacyNotice } from "@/components/OccupancyPrivacyNotice";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { useRoomOccupancy } from "@/hooks/useRoomOccupancy";
 import {
   applyRoomEvent,
+  canEnterRoom,
   getOccupiedCount,
   getRoomOccupancyStatus,
   isRoomOccupancyEvent,
@@ -66,6 +68,7 @@ import { useNavigate } from "react-router";
 import { useAlert } from "@/hooks/useAlert";
 import { getUserId, getUserFullName } from "@/utils/authHelpers";
 import { parseServerDate } from "@/utils/serverTime";
+import { isAdminUser } from "@/utils/routePermissions";
 import { PriorityBadge } from "@/components/PriorityBadge";
 import { priorityLabel } from "@/utils/ticketPrint";
 
@@ -146,6 +149,7 @@ export default function Operator() {
   const [showResumeDialog, setShowResumeDialog] = useState(false);
   const [resumeReason, setResumeReason] = useState("");
   const [showCancelDialog, setShowCancelDialog] = useState(false);
+  const [showFinishDecision, setShowFinishDecision] = useState(false);
   // Motivos de cancelamento parametrizados por sala
   const [cancelReasons, setCancelReasons] = useState<{ id: number; label: string }[]>([]);
   const [selectedCancelReasonId, setSelectedCancelReasonId] = useState<number | null>(null);
@@ -281,7 +285,7 @@ export default function Operator() {
           handleStartService();
         } else if (e.key === "f" && activeTicket?.status === "in_service") {
           e.preventDefault();
-          handleFinish();
+          setShowFinishDecision(true);
         }
       }
     };
@@ -602,7 +606,34 @@ export default function Operator() {
     }
   }
 
+  // Único caminho para cancelar: chamado pelo diálogo de decisão ao finalizar.
+  async function openCancelDialog() {
+    setShowFinishDecision(false);
+    // Carrega motivos da sala antes de abrir o dialog
+    setSelectedCancelReasonId(null);
+    setCancelReasonOther("");
+    setCancelReasons([]);
+    if (selectedRoom) {
+      try {
+        const reasons = await apiClient<{ id: number; label: string }[]>(
+          `/api/operator/rooms/${selectedRoom}/cancel-reasons`
+        );
+        setCancelReasons(Array.isArray(reasons) ? reasons : []);
+        if (Array.isArray(reasons) && reasons.length > 0) {
+          setSelectedCancelReasonId(reasons[0].id);
+        } else {
+          setSelectedCancelReasonId(-1); // -1 = Outros
+        }
+      } catch {
+        setCancelReasons([]);
+        setSelectedCancelReasonId(-1);
+      }
+    }
+    setShowCancelDialog(true);
+  }
+
   async function handleFinish() {
+    setShowFinishDecision(false);
     if (!activeTicketId) return;
     setLoading(true);
     try {
@@ -834,6 +865,7 @@ export default function Operator() {
                               const occupancyStatus = getRoomOccupancyStatus(room);
                               const isInactive = occupancyStatus === 'inactive';
                               const isFull = occupancyStatus === 'full' && !isMeOccupant;
+                              const adminOverride = isFull && canEnterRoom(occupancyStatus, isFull, isAdminUser());
                               const isWaiting = room.active_ticket?.status === 'called';
                               const inService = room.active_ticket?.status === 'in_service';
 
@@ -876,15 +908,20 @@ export default function Operator() {
                                   : "🟡 Em uso";
                               }
 
+                              if (adminOverride) statusColor = statusColor.replace(" cursor-not-allowed", "");
+
                               return (
                                 <button
                                   key={room.id}
-                                  disabled={isFull || isInactive}
+                                  disabled={!canEnterRoom(occupancyStatus, isFull, isAdminUser())}
                                   onClick={() => handleSelectRoom(room.id!)}
                                   className={`flex flex-col items-start p-3 sm:p-4 rounded-xl border-2 transition-all text-left group ${statusColor}`}
                                 >
                                   <span className="font-black text-sm sm:text-base mb-1">{room.name}</span>
                                   <span className="text-xs font-bold">{statusText}</span>
+                                  {adminOverride && (
+                                    <span className="text-[10px] font-black text-indigo-700 mt-0.5">Entrar como administrador</span>
+                                  )}
                                   {occupantNames.length > 0 && (
                                     <span className="text-[10px] font-semibold text-slate-600 mt-0.5 truncate max-w-full">
                                       👤 {occupantNames.join(', ')}
@@ -1182,9 +1219,9 @@ export default function Operator() {
                             <PriorityBadge ticket={currentTicket} size="md" className="shrink-0" />
                           </div>
 
-                          {/* ── Botões de ação — sempre 4 colunas alinhadas ── */}
+                          {/* ── Botões de ação — sempre 3 colunas alinhadas ── */}
                           <div className="shrink-0">
-                            <div className="grid grid-cols-4 gap-1.5">
+                            <div className="grid grid-cols-3 gap-1.5">
                               {/* Coluna 1: Ação Principal (Iniciar / Pausar / Retomar) */}
                               {currentTicket.status === "called" || currentTicket.status === "absent" ? (
                                 <Button
@@ -1249,39 +1286,6 @@ export default function Operator() {
                                 <UserX className="w-3.5 h-3.5 shrink-0" />
                                 <span className="truncate leading-tight">Ausente</span>
                               </Button>
-
-                              {/* Coluna 4: Cancelar */}
-                              <Button
-                                onClick={async () => {
-                                  // Carrega motivos da sala antes de abrir o dialog
-                                  setSelectedCancelReasonId(null);
-                                  setCancelReasonOther("");
-                                  setCancelReasons([]);
-                                  if (selectedRoom) {
-                                    try {
-                                      const reasons = await apiClient<{ id: number; label: string }[]>(
-                                        `/api/operator/rooms/${selectedRoom}/cancel-reasons`
-                                      );
-                                      setCancelReasons(Array.isArray(reasons) ? reasons : []);
-                                      if (Array.isArray(reasons) && reasons.length > 0) {
-                                        setSelectedCancelReasonId(reasons[0].id);
-                                      } else {
-                                        setSelectedCancelReasonId(-1); // -1 = Outros
-                                      }
-                                    } catch {
-                                      setCancelReasons([]);
-                                      setSelectedCancelReasonId(-1);
-                                    }
-                                  }
-                                  setShowCancelDialog(true);
-                                }}
-                                disabled={loading || currentTicket.status === "absent"}
-                                variant="outline"
-                                className="h-10 text-[9px] md:text-[10px] border border-red-200 hover:border-red-400 text-red-600 font-black hover:bg-red-50 bg-white/60 transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5 disabled:opacity-40"
-                              >
-                                <UserX className="w-3.5 h-3.5 shrink-0" />
-                                <span className="truncate leading-tight">Cancelar</span>
-                              </Button>
                             </div>
                           </div>
 
@@ -1311,7 +1315,7 @@ export default function Operator() {
 
                           {/* ── Finalizar / Encaminhar — botão robusto ── */}
                           <Button
-                            onClick={handleFinish}
+                            onClick={() => setShowFinishDecision(true)}
                             disabled={loading || (currentTicket.status !== "in_service" && currentTicket.status !== "paused")}
                             className="w-full h-11 text-sm font-black bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg transition-all active:scale-95 rounded-xl shrink-0 disabled:opacity-50 disabled:grayscale"
                           >
@@ -1555,6 +1559,17 @@ export default function Operator() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Dialog de decisão ao finalizar: passar para frente ou cancelar */}
+      <FinishDecisionDialog
+        open={showFinishDecision}
+        onOpenChange={setShowFinishDecision}
+        ticketNumber={currentTickets.find((t) => t.id === activeTicketId)?.ticket_number}
+        hasNextStep={currentTickets.find((t) => t.id === activeTicketId)?.has_next_step}
+        loading={loading}
+        onProceed={handleFinish}
+        onCancel={openCancelDialog}
+      />
 
       {/* Dialog de justificativa para cancelar */}
       <Dialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>

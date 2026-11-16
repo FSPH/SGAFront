@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ApiError } from "@/lib/apiClient";
-import { hasActiveTicketOf, operatorActionErrorMessage } from "./operatorActions";
+import { finishOptionCopy, hasActiveTicketOf, operatorActionErrorMessage } from "./operatorActions";
 
 describe("hasActiveTicketOf", () => {
   it("true para senha called/in_service do próprio operador", () => {
@@ -28,5 +28,17 @@ describe("operatorActionErrorMessage", () => {
   it("falha de rede/desconhecida cai em mensagem genérica", () => {
     expect(operatorActionErrorMessage(new TypeError("Failed to fetch"))).toMatch(/Não foi possível concluir a ação/);
     expect(operatorActionErrorMessage(new ApiError("", 500))).toMatch(/Não foi possível concluir a ação/);
+  });
+});
+
+describe('finishOptionCopy', () => {
+  it('rotula próxima etapa quando há próxima etapa', () => {
+    expect(finishOptionCopy(true).label).toBe('Passar para a próxima etapa');
+  });
+  it('rotula conclusão na última etapa', () => {
+    expect(finishOptionCopy(false).label).toBe('Concluir atendimento');
+  });
+  it('usa rótulo neutro quando o dado não existe', () => {
+    expect(finishOptionCopy(undefined).label).toBe('Finalizar e passar para frente');
   });
 });
