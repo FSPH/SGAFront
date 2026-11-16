@@ -27,11 +27,20 @@ const setup = () => {
 };
 
 describe("Recepção", () => {
-  it("abre na senha avulsa (nome focado), sem unidades inativas", async () => {
+  it("abre na senha avulsa com a escolha de unidade (sem pré-seleção) e sem unidades inativas", async () => {
     setup();
     expect(await screen.findByRole("tab", { name: /Senha avulsa/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByLabelText(/Nome do doador/)).toHaveFocus();
+    expect(screen.getByRole("group", { name: "Unidade" })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Nome do doador/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Inativa" })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Inativa" })).not.toBeInTheDocument();
+  });
+
+  it("mostra relógio e data em pt-BR no cabeçalho", async () => {
+    setup();
+    await screen.findByRole("tab", { name: /Senha avulsa/ });
+    expect(screen.getByText(/^[A-ZÀ-Ú][a-zçé-]+(-feira)?, \d{1,2} de [a-zç]+$/)).toBeInTheDocument();
+    expect(screen.getAllByText(/^\d{2}:\d{2}$/).length).toBeGreaterThan(0);
   });
 
   it("aba Agendados do dia renderiza a lista e foca a busca", async () => {
@@ -44,7 +53,7 @@ describe("Recepção", () => {
   it("quem só tem a permissão da Recepção vê apenas a senha avulsa, com aviso", async () => {
     access.value = { management: false, attendance: false };
     setup();
-    expect(await screen.findByLabelText(/Nome do doador/)).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Unidade" })).toBeInTheDocument();
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     expect(screen.getByText(/não está disponível para o seu perfil/)).toBeInTheDocument();
   });

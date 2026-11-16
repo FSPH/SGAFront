@@ -30,6 +30,7 @@ const Row: React.FC<{ label: string; value: string; muted?: boolean }> = ({ labe
 /** Cartão em formato de ticket: unidade + SENHA, número, picote e dados. A animação acompanha `stage` (estado real da emissão). */
 export const WalkInTicketPreview: React.FC<WalkInTicketPreviewProps> = ({ stage, unitName, ticketNumber, donorName, serviceName, priority }) => {
   // Data/hora fixadas por senha (a prévia usa o momento da montagem; a emitida, o da emissão).
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- recalcula ao trocar de senha de propósito
   const when = useMemo(() => new Date(), [ticketNumber]);
   const issued = ticketNumber != null;
   const printing = stage === "printing";

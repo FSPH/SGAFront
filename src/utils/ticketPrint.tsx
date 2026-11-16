@@ -14,10 +14,12 @@ export interface PrintableTicket {
 
 export const PRINT_FAILURE_MESSAGE = "Não foi possível imprimir a senha.";
 
-/** Selo da prioridade da senha (null para senha normal). */
-export const priorityLabel = (t: Pick<PrintableTicket, "isPriority" | "priorityType">): string | null => {
+/** Selo da prioridade da senha (null para senha normal). `priorityName` (nome do tipo) vence o genérico "Prioritário". */
+export const priorityLabel = (
+  t: Pick<PrintableTicket, "isPriority" | "priorityType"> & { priorityName?: string | null },
+): string | null => {
   if (t.priorityType === SCHEDULED_PRIORITY_CODE) return "Agendado · Prioritário";
-  return t.isPriority ? "Prioritário" : null;
+  return t.isPriority ? (t.priorityName || "Prioritário") : null;
 };
 
 /** Monta o cupom térmico (QR de acompanhamento incluso) e envia à impressora. Nunca lança: falha vira `success: false`. */

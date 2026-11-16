@@ -66,6 +66,8 @@ import { useNavigate } from "react-router";
 import { useAlert } from "@/hooks/useAlert";
 import { getUserId, getUserFullName } from "@/utils/authHelpers";
 import { parseServerDate } from "@/utils/serverTime";
+import { PriorityBadge } from "@/components/PriorityBadge";
+import { priorityLabel } from "@/utils/ticketPrint";
 
 interface Unit {
   id: number;
@@ -99,6 +101,9 @@ interface QueueTicket {
   ticket_number: string;
   service_name: string;
   is_priority: number;
+  priority_type?: string | null;
+  priority_name?: string | null;
+  priority_emoji?: string | null;
   waiting_time: string;
   color: string;
   createdAt: string;
@@ -1095,7 +1100,10 @@ export default function Operator() {
                         >
                           <span>{ticket.ticket_number}</span>
                           {ticket.is_priority === 1 && (
-                            <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                            <Star
+                              className="w-3 h-3 fill-amber-500 text-amber-500"
+                              aria-label={priorityLabel({ isPriority: true, priorityType: ticket.priority_type ?? null, priorityName: ticket.priority_name }) ?? undefined}
+                            />
                           )}
                         </button>
                       ))}
@@ -1171,11 +1179,7 @@ export default function Operator() {
                                 </div>
                               </div>
                             </div>
-                            {currentTicket.is_priority === 1 && (
-                              <Badge className="bg-amber-50 border border-amber-200 text-amber-700 px-2 py-0.5 text-[10px] font-black shadow-sm uppercase tracking-wider shrink-0">
-                                <Star className="w-3.5 h-3.5 mr-1 text-amber-500" fill="currentColor" /> VIP
-                              </Badge>
-                            )}
+                            <PriorityBadge ticket={currentTicket} size="md" className="shrink-0" />
                           </div>
 
                           {/* ── Botões de ação — sempre 4 colunas alinhadas ── */}
@@ -1396,6 +1400,7 @@ export default function Operator() {
                           <div className="text-[10px] font-black text-slate-400 uppercase tracking-wider truncate">
                             {ticket.service_name}
                           </div>
+                          <PriorityBadge ticket={ticket} size="sm" className="mt-1" />
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {ticket.status !== "absent" && (
@@ -1455,6 +1460,7 @@ export default function Operator() {
                           <div className="text-[10px] font-bold text-slate-400 uppercase truncate">
                             {h.service_name}
                           </div>
+                          <PriorityBadge ticket={h} size="sm" className="mt-1" />
                         </div>
                         <div className="text-right shrink-0 flex flex-col items-end gap-1">
                           {h.status === "absent" && (

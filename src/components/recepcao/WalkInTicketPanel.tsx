@@ -1,9 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Check, Droplets, MapPin, Plus, Printer, Ticket, User } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { fieldCls, errorCls, hintCls, smallLabelCls } from "@/components/captacao/fieldStyles";
+import { errorCls, hintCls, smallLabelCls } from "@/components/captacao/fieldStyles";
 import { ChoiceGroup } from "@/components/recepcao/ChoiceGroup";
 import { WalkInTicketPreview, type TicketStage } from "@/components/recepcao/WalkInTicketPreview";
 import { useIssueTicket } from "@/hooks/useIssueTicket";
@@ -12,15 +12,12 @@ import type { PriorityType, Service, Unit } from "@/services/adminService";
 import { prioritiesForService } from "@/utils/priorityTypes";
 import { PRINT_FAILURE_MESSAGE, priorityLabel, printIssuedTicket, type PrintableTicket } from "@/utils/ticketPrint";
 
-const UNIT_KEY = "recepcao:unitId";
 export const MIN_NAME_LENGTH = 3;
 const NORMAL = "normal";
-/** Recepção é desktop/tablet com fila: campos com alvo de 44px também a partir de sm. */
-const touchFieldCls = fieldCls.replace("sm:min-h-[36px]", "sm:min-h-[44px]");
 const focusCls = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600";
 
-/** Última unidade escolhida (só o id; nenhum dado pessoal). */
-const readUnitId = (): string => { try { return localStorage.getItem(UNIT_KEY) ?? ""; } catch { return ""; } };
+/** Entrada suave de cada etapa revelada (desligada com prefers-reduced-motion). */
+const revealCls = "animate-[walkin-reveal_200ms_ease-out] motion-reduce:animate-none";
 
 /** Iniciais (primeira e última palavra) para o avatar do campo de nome. */
 const initials = (name: string): string => {
@@ -58,13 +55,15 @@ interface WalkInTicketPanelProps {
   units: Unit[];
   services: Service[];
   priorityTypes: PriorityType[];
-  /** Foca o nome ao montar (padrão). A página desliga quando a busca de agendados é o foco inicial. */
-  autoFocusName?: boolean;
 }
 
-/** Senha avulsa: doador sem agendamento. Nome obrigatório (teclado físico), impressão automática ao gerar, prévia do ticket ao lado. */
-export const WalkInTicketPanel: React.FC<WalkInTicketPanelProps> = ({ units, services, priorityTypes, autoFocusName = true }) => {
-  const [storedUnit, setStoredUnit] = useState(readUnitId);
+/**
+ * Senha avulsa: doador sem agendamento, em etapas (unidade, nome, serviço, tipo de atendimento).
+ * A unidade nunca vem pré-selecionada e vale só enquanto a tela está aberta (não persiste).
+ * Se o nome volta a ficar inválido, as etapas seguintes se escondem mas as escolhas são mantidas (voltam ao corrigir o nome).
+ */
+export const WalkInTicketPanel: React.FC<WalkInTicketPanelProps> = ({ units, services, priorityTypes }) => {
+  const [chosenUnit, setChosenUnit] = useState("");
   const [serviceId, setServiceId] = useState("");
   const [priority, setPriority] = useState("");
   const [name, setName] = useState("");
@@ -74,8 +73,7 @@ export const WalkInTicketPanel: React.FC<WalkInTicketPanelProps> = ({ units, ser
   const nameRef = useRef<HTMLInputElement>(null);
   const { issue, generating, error, ticket, clearTicket } = useIssueTicket();
 
-  // Unidade efetiva: a salva (se ainda existir), senão a única disponível, senão nenhuma.
-  const unitId = units.some((u) => String(u.id) === storedUnit) ? storedUnit : units.length === 1 ? String(units[0].id) : "";
+  const unitId = units.some((u) => String(u.id) === chosenUnit) ? chosenUnit : "";
   const unit = units.find((u) => String(u.id) === unitId) ?? null;
   const unitServices = useMemo(
     () => (unitId ? services.filter((s) => s.unit_id == null || s.unit_id === Number(unitId)) : []),
@@ -89,21 +87,29 @@ export const WalkInTicketPanel: React.FC<WalkInTicketPanelProps> = ({ units, ser
   const chosen = priority || (normalAllowed ? NORMAL : "");
   const effectivePriority = chosen === NORMAL ? (normalAllowed ? NORMAL : "") : priorities.some((p) => p.code === chosen) ? chosen : "";
 
-  useEffect(() => { if (autoFocusName) nameRef.current?.focus(); }, [autoFocusName]);
-
   const trimmed = name.trim();
   const nameValid = trimmed.length >= MIN_NAME_LENGTH;
   const nameError = nameValid ? null : `Informe o nome do doador (mínimo ${MIN_NAME_LENGTH} caracteres).`;
   const noOption = !!service && !normalAllowed && priorities.length === 0;
-  const ready = nameValid && !!service && !!effectivePriority;
+  const showService = !!unit && nameValid;
+  const showPriority = showService && !!service;
+  const ready = showPriority && !!effectivePriority;
   const locked = generating || ticket != null;
   const stage: TicketStage = ticket ? (printing ? "printing" : "printed") : generating ? "printing" : "preview";
 
-  const changeUnit = (v: string) => {
-    setStoredUnit(v);
+  const chooseUnit = (v: string) => {
+    setChosenUnit(v);
     setServiceId("");
     setPriority("");
-    try { localStorage.setItem(UNIT_KEY, v); } catch { /* preferência é opcional */ }
+    setTimeout(() => nameRef.current?.focus(), 0);
+  };
+
+  const changeUnit = () => {
+    setChosenUnit("");
+    setServiceId("");
+    setPriority("");
+    setName("");
+    setTouched(false);
   };
 
   const changeService = (v: string) => { setServiceId(v); setPriority(""); };
@@ -145,9 +151,9 @@ export const WalkInTicketPanel: React.FC<WalkInTicketPanelProps> = ({ units, ser
   const support = stage === "printed" ? "Para outro doador, use Nova senha."
     : locked ? "Aguarde a impressão."
     : ready ? "Tudo certo. A senha será impressa ao gerar."
-    : !unitId ? "Selecione a unidade e o serviço para gerar a senha."
-    : !nameValid ? "Informe o nome do doador e escolha o serviço."
-    : !service ? "Selecione o serviço para gerar a senha."
+    : !unit ? "Escolha a unidade para começar."
+    : !nameValid ? "Informe o nome do doador para continuar."
+    : !service ? "Escolha o serviço."
     : "Selecione o tipo de atendimento.";
   const previewPriority = ticket
     ? priorityLabel(ticket)
@@ -162,9 +168,38 @@ export const WalkInTicketPanel: React.FC<WalkInTicketPanelProps> = ({ units, ser
           <p className="text-sm text-slate-700">Para doadores sem agendamento. A senha é impressa automaticamente ao gerar.</p>
         </div>
 
-        <Steps done={[nameValid, !!service && !!effectivePriority, stage === "printed"]} />
+        <Steps done={[!!unit && nameValid, ready, stage === "printed"]} />
 
-        <div>
+        {unit ? (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-300 bg-white px-3 py-2">
+            <p className="flex min-w-0 items-center gap-2 text-sm">
+              <MapPin className="w-4 h-4 shrink-0 text-slate-600" role="img" aria-label="Local" />
+              <span className="font-bold text-slate-600">Unidade</span>
+              <span className="font-black text-slate-800 break-words">{unit.name}</span>
+            </p>
+            <Button type="button" variant="outline" className="min-h-[44px]" disabled={locked} onClick={changeUnit}>Trocar unidade</Button>
+          </div>
+        ) : (
+          <div>
+            <span id="walkin-unit-label" className={smallLabelCls}>Unidade</span>
+            <div role="group" aria-labelledby="walkin-unit-label" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {units.map((u) => (
+                <button key={u.id} type="button" aria-pressed={false} onClick={() => chooseUnit(String(u.id))}
+                  className={cn(
+                    "flex min-h-[56px] items-center gap-3 rounded-xl border border-slate-300 bg-white px-3 py-2 text-left text-sm font-bold text-slate-800 transition-all duration-200 motion-reduce:transition-none",
+                    "hover:-translate-y-0.5 hover:bg-slate-50 motion-reduce:hover:translate-y-0", focusCls,
+                  )}>
+                  <MapPin aria-hidden="true" className="w-5 h-5 shrink-0 text-slate-600" />
+                  {u.name}
+                </button>
+              ))}
+            </div>
+            {units.length === 0 && <p className={hintCls}>Nenhuma unidade disponível.</p>}
+          </div>
+        )}
+
+        {unit && (
+        <div className={revealCls}>
           <label htmlFor="walkin-name" className={smallLabelCls}>Nome do doador (obrigatório)</label>
           <div className="relative">
             <Avatar className="absolute left-3 top-1/2 -translate-y-1/2 size-9">
@@ -187,8 +222,10 @@ export const WalkInTicketPanel: React.FC<WalkInTicketPanelProps> = ({ units, ser
             ? <p id="walkin-name-error" role="alert" className={errorCls}>{nameError}</p>
             : <p id="walkin-name-help" className={cn(hintCls, nameValid && "text-emerald-800 font-bold")}>{nameHelp}</p>}
         </div>
+        )}
 
-        <div>
+        {showService && (
+        <div className={revealCls}>
           <span id="walkin-service-label" className={smallLabelCls}>Serviço</span>
           <div role="group" aria-labelledby="walkin-service-label" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {unitServices.map((s) => {
@@ -208,31 +245,15 @@ export const WalkInTicketPanel: React.FC<WalkInTicketPanelProps> = ({ units, ser
               );
             })}
           </div>
-          {!unitId && <p className={hintCls}>Selecione a unidade para ver os serviços.</p>}
           {unitId && unitServices.length === 0 && <p className={hintCls}>Nenhum serviço ativo nesta unidade.</p>}
         </div>
+        )}
 
-        {service && (
-          <div>
+        {showPriority && (
+          <div className={revealCls}>
             <ChoiceGroup id="walkin-priority" label="Tipo de atendimento" value={effectivePriority} onChange={setPriority} disabled={locked}
               options={[...(normalAllowed ? [{ value: NORMAL, label: "Normal" }] : []), ...priorities.map((p) => ({ value: p.code, label: `${p.emoji} ${p.name}`.trim() }))]} />
             {noOption && <p role="alert" className={errorCls}>Este serviço não tem tipo de atendimento disponível.</p>}
-          </div>
-        )}
-
-        {units.length === 1 ? (
-          <p className="flex items-center gap-2 text-sm text-slate-700">
-            <MapPin className="w-4 h-4 shrink-0 text-slate-600" role="img" aria-label="Local" />
-            <span className="font-bold text-slate-600">Unidade</span>
-            <span className="font-black text-slate-800">{units[0].name}</span>
-          </p>
-        ) : (
-          <div>
-            <label htmlFor="walkin-unit" className={smallLabelCls}>Unidade</label>
-            <select id="walkin-unit" className={touchFieldCls} value={unitId} disabled={locked} onChange={(e) => changeUnit(e.target.value)}>
-              <option value="">Selecione a unidade</option>
-              {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </select>
           </div>
         )}
 
@@ -249,7 +270,7 @@ export const WalkInTicketPanel: React.FC<WalkInTicketPanelProps> = ({ units, ser
 
       <aside aria-label="Prévia da senha" className={cn(sectionCls, "space-y-4")}>
         <WalkInTicketPreview stage={stage} unitName={unit?.name ?? "Unidade"} ticketNumber={ticket?.ticketNumber ?? null}
-          donorName={trimmed} serviceName={ticket?.serviceName ?? service?.name ?? ""} priority={previewPriority} />
+          donorName={trimmed} serviceName={ticket?.serviceName ?? (showService ? service?.name : undefined) ?? ""} priority={previewPriority} />
         <div aria-live="polite">
           {ticket && !printing && !printError && <p className="text-sm font-bold text-emerald-800">Senha {ticket.ticketNumber} impressa. Entregue ao doador.</p>}
           {ticket && printError && <p role="alert" className="text-sm font-bold text-red-700">{printError} A senha {ticket.ticketNumber} foi gerada: use Imprimir de novo ou anote o número.</p>}

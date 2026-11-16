@@ -5,6 +5,7 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { DisplayState, TicketType } from "@/shared/types";
 import { API_FALLBACK } from "@/lib/apiClient";
 import { formatNameForSpeech } from "@/utils/speech";
+import { PriorityBadge } from "@/components/PriorityBadge";
 
 
 const setSpokenId = (id: number) =>
@@ -693,12 +694,10 @@ export default function Display() {
                     <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold border border-blue-100 uppercase tracking-tight" style={{ fontSize: "clamp(8px, 0.8vw, 12px)" }}>
                       {current.service_name}
                     </span>
-                    {current.is_priority === 1 && (
-                      <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 font-bold border border-amber-100 flex items-center gap-1 uppercase tracking-tight" style={{ fontSize: "clamp(8px, 0.8vw, 12px)" }}>
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping" /> Prioritário
-                      </span>
-                    )}
                   </div>
+
+                  {/* Tipo de prioridade: destaque junto ao número chamado (texto + emoji, não só cor) */}
+                  <PriorityBadge ticket={current} size="lg" className="mt-1" />
 
                   {/* Local */}
                   <div className="w-full flex flex-col items-center mt-2">
@@ -782,6 +781,7 @@ export default function Display() {
                     >
                       {ticket.ticket_number}
                     </span>
+                    <PriorityBadge ticket={ticket} size="sm" className="mt-0.5" />
                     {ticket.customer_name && (
                       <span
                         className="font-black text-slate-700 uppercase tracking-tight truncate max-w-full mt-0.5 leading-tight"
