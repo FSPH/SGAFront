@@ -26,6 +26,8 @@ const DOT_BY_TYPE: Record<string, string> = {
   cancelled: 'bg-slate-500',
   forwarded: 'bg-blue-500',
   lost: 'bg-red-600',
+  admin_skipped: 'bg-violet-500',
+  admin_reverted: 'bg-fuchsia-500',
 };
 
 interface Props {

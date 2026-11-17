@@ -4,7 +4,7 @@ import { useWebSocket } from '@/hooks/useWebSocket';
 import { adminService, Unit, Service, Room, Stats, PriorityType, Workflow, SystemSettings } from '@/services/adminService';
 import { applyRoomEvent, isRoomOccupancyEvent, mergeFetchedRooms, parseEventTs, type RoomEvent, type RoomWithTs } from '@/hooks/roomEvents';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Building2, Package, DoorOpen, BarChart3, Star, Monitor, GitBranch, Clock, MonitorSmartphone, Settings, LineChart } from 'lucide-react';
+import { Building2, Package, DoorOpen, BarChart3, Star, Monitor, GitBranch, Clock, MonitorSmartphone, Settings, LineChart, ListOrdered } from 'lucide-react';
 import { AnalyticsPanel } from '@/components/analytics/AnalyticsPanel';
 
 import { AdminStats } from '@/components/admin/AdminStats';
@@ -16,9 +16,10 @@ import { AdminPriorities } from '@/components/admin/AdminPriorities';
 import AdminDisplayPanels from '@/components/admin/AdminDisplayPanels';
 import AdminWorkflows from '@/components/admin/AdminWorkflows';
 import { AdminTickets } from '@/components/admin/AdminTickets';
+import { AdminTicketFlow } from '@/components/admin/AdminTicketFlow';
 import AdminTotems from '@/pages/AdminTotems'
 
-const ADMIN_TABS = ['stats', 'analytics', 'history', 'units', 'services', 'workflows', 'rooms', 'priorities', 'display', 'totem', 'settings'];
+const ADMIN_TABS = ['stats', 'analytics', 'history', 'ticket-flow', 'units', 'services', 'workflows', 'rooms', 'priorities', 'display', 'totem', 'settings'];
 
 /** Aba pedida na URL (HashRouter: "#/admin?tab=settings"), ex.: atalhos do wizard da Captação para o consentimento global. */
 function tabFromHash(): string {
@@ -227,7 +228,10 @@ export default function Admin() {
             <TabsTrigger value="history"className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
               <Clock className="w-4 h-4 mr-2" />Histórico
             </TabsTrigger>
-            <TabsTrigger value="units" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
+            <TabsTrigger value="ticket-flow" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
+              <ListOrdered className="w-4 h-4 mr-2" />Fluxo de senhas
+            </TabsTrigger>
+            <TabsTrigger value="units"className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
               <Building2 className="w-4 h-4 mr-2" />Unidades
             </TabsTrigger>
             <TabsTrigger value="services" className="flex-1 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-6 py-3 rounded-lg flex-shrink-0 font-bold transition-all text-slate-500">
@@ -263,6 +267,10 @@ export default function Admin() {
 
           <TabsContent value="history">
             <AdminTickets unitId={selectedUnit} fromDate={fromDate} toDate={toDate} />
+          </TabsContent>
+
+          <TabsContent value="ticket-flow">
+            <AdminTicketFlow selectedUnit={selectedUnit} />
           </TabsContent>
 
           <TabsContent value="units">

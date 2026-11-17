@@ -1,8 +1,14 @@
+import { z } from "zod";
 import { apiClient } from "@/lib/apiClient";
 import { Unit, Service, Room, Stats, Ticket, PerformanceData, PriorityType, Workflow, WorkflowStep, SystemSettings, TicketTimelineDTOSchema } from "@/shared/types";
-import type { TicketTimelineDTO } from "@/shared/types";
+import { ActiveTicketDTOSchema, MoveTicketResponseSchema } from "@/shared/types";
+import type { TicketTimelineDTO, ActiveTicketDTO, MoveTicketResponse, MoveTicketRequest } from "@/shared/types";
 
 export type { Unit, Service, Room, Stats, Ticket, PerformanceData, PriorityType, Workflow, WorkflowStep, SystemSettings };
+
+export { ActiveTicketDTOSchema, MoveTicketResponseSchema };
+export type { ActiveTicketDTO, MoveTicketResponse };
+export type MoveDirection = MoveTicketRequest["direction"];
 
 export const adminService = {
   getStats: (params?: { from?: string; to?: string; unitId?: number }) => {
@@ -32,7 +38,26 @@ export const adminService = {
     return parsed.data;
   },
 
-  getPerformanceStats: (params?: { from?: string; to?: string; unitId?: number }) => {
+  /** Senhas ativas da unidade (waiting/called/in_service/paused) com etapa anterior/próxima. */
+  getActiveTickets: async (unitId: number): Promise<ActiveTicketDTO[]> => {
+    const raw = await apiClient<unknown>(`/api/admin/tickets/active?unitId=${encodeURIComponent(String(unitId))}`);
+    const parsed = z.object({ tickets: z.array(ActiveTicketDTOSchema) }).safeParse(raw);
+    if (!parsed.success) throw new Error("Resposta inválida da lista de senhas ativas");
+    return parsed.data.tickets;
+  },
+
+  /** Move a senha ±1 etapa. Erros chegam como ApiError (status/code) para mensagem amigável na tela. */
+  moveTicketStep: async (id: number, direction: MoveDirection, fromStep: number, reason: string): Promise<MoveTicketResponse> => {
+    const raw = await apiClient<unknown>(`/api/admin/tickets/${id}/move`, {
+      method: "POST",
+      body: JSON.stringify({ direction, from_step: fromStep, reason }),
+    });
+    const parsed = MoveTicketResponseSchema.safeParse(raw);
+    if (!parsed.success) throw new Error("Resposta inválida da movimentação");
+    return parsed.data;
+  },
+
+  getPerformanceStats:(params?: { from?: string; to?: string; unitId?: number }) => {
     const query = new URLSearchParams();
     if (params?.from) query.append("from", params.from);
     if (params?.to) query.append("to", params.to);

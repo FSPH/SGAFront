@@ -37,6 +37,8 @@ export const EVENT_LABELS: Record<string, string> = {
   cancelled: "Cancelada",
   forwarded: "Encaminhada",
   lost: "Perdida (encerrada automaticamente)",
+  admin_skipped: "Pulada pelo admin",
+  admin_reverted: "Retornada pelo admin",
 };
 
 /** Tipo desconhecido (backend novo) cai no próprio código, sem quebrar a tela. */

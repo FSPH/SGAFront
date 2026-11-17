@@ -39,6 +39,8 @@ describe("ticketHistoryLogic", () => {
     expect(eventLabel("created")).toBe("Senha emitida");
     expect(eventLabel("recalled")).toBe("Rechamada");
     expect(eventLabel("lost")).toBe("Perdida (encerrada automaticamente)");
+    expect(eventLabel("admin_skipped")).toBe("Pulada pelo admin");
+    expect(eventLabel("admin_reverted")).toBe("Retornada pelo admin");
     expect(eventLabel("xyz")).toBe("xyz");
   });
 
