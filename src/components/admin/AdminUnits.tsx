@@ -8,6 +8,7 @@ import { Unit, adminService } from '@/services/adminService';
 import { UnitSchema } from '@/shared/types';
 import { formatCNPJ, formatPhone } from '@/shared/validationUtils';
 import { useAlert } from '@/hooks/useAlert';
+import { isInUse } from '@/lib/inUseError';
 import { z } from 'zod';
 
 interface AdminUnitsProps {
@@ -22,7 +23,7 @@ export const AdminUnits: React.FC<AdminUnitsProps> = ({ units, onRefresh }) => {
     name: '', cnpj: '', address: '', phone: '', description: '', logo_url: ''
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const { confirm, alertModal } = useAlert();
+  const { confirm, showAlert, alertModal } = useAlert();
 
   const handleOpenCreate = () => {
     setEditingUnit(null);
@@ -63,7 +64,15 @@ export const AdminUnits: React.FC<AdminUnitsProps> = ({ units, onRefresh }) => {
   const handleDelete = (id: number) => {
     confirm('Confirmar Exclusão', 'Tem certeza que deseja excluir esta unidade? Esta ação não pode ser desfeita.', async () => {
       try { await adminService.deleteUnit(id); onRefresh(); }
-      catch (error) { console.error('Error deleting unit:', error); }
+      catch (error) {
+        // 409 IN_USE: tem histórico/vínculos (o banco barra a exclusão); a mensagem do servidor orienta a desativar.
+        console.error('Error deleting unit:', error);
+        showAlert({
+          title: 'Não foi possível excluir',
+          description: isInUse(error) ? error.message : 'Erro ao excluir unidade.',
+          type: 'error',
+        });
+      }
     });
   };
 
@@ -153,6 +162,7 @@ export const AdminUnits: React.FC<AdminUnitsProps> = ({ units, onRefresh }) => {
                 </button>
                 <button
                   onClick={() => unit.id !== undefined && handleDelete(unit.id)}
+                  aria-label={`Excluir ${unit.name}`}
                   className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-400 hover:text-red-500 transition-all"
                 >
                   <Trash2 className="w-3.5 h-3.5" />

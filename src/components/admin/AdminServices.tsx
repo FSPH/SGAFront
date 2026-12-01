@@ -10,6 +10,7 @@ import { ServiceSchema } from '@/shared/types';
 import { ServiceRoomsDialog } from './ServiceRoomsDialog';
 import { Switch } from '@/components/ui/switch';
 import { useAlert } from '@/hooks/useAlert';
+import { isInUse } from '@/lib/inUseError';
 import { z } from 'zod';
 
 interface AdminServicesProps {
@@ -30,7 +31,7 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, o
   const [selectedPriorities, setSelectedPriorities] = useState<string[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const { confirm, alertModal } = useAlert();
+  const { confirm, showAlert, alertModal } = useAlert();
 
   useEffect(() => {
     const loadPriorities = async () => {
@@ -100,7 +101,15 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, o
   const handleDelete = (id: number) => {
     confirm('Confirmar Exclusão', 'Tem certeza que deseja excluir este serviço? Esta ação removerá o vínculo com todas as salas.', async () => {
       try { await adminService.deleteService(id); onRefresh(); }
-      catch (error) { console.error('Error deleting service:', error); }
+      catch (error) {
+        // 409 IN_USE: tem histórico/vínculos (o banco barra a exclusão); a mensagem do servidor orienta a desativar.
+        console.error('Error deleting service:', error);
+        showAlert({
+          title: 'Não foi possível excluir',
+          description: isInUse(error) ? error.message : 'Erro ao excluir serviço.',
+          type: 'error',
+        });
+      }
     });
   };
 
@@ -243,7 +252,7 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, o
                 <button onClick={() => handleOpenEdit(service)} className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-sky-50 hover:border-sky-200 text-slate-500 hover:text-sky-600 transition-all">
                   <Pencil className="w-3.5 h-3.5" />
                 </button>
-                <button onClick={() => service.id !== undefined && handleDelete(service.id)} className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-400 hover:text-red-500 transition-all">
+                <button onClick={() => service.id !== undefined && handleDelete(service.id)} aria-label={`Excluir ${service.name}`} className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-400 hover:text-red-500 transition-all">
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
