@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeAll, afterAll, beforeEach } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("@/services/captacaoService", () => ({ captacaoService: { createCampanha: vi.fn(), listParceiros: vi.fn() } }));
@@ -17,6 +17,10 @@ Element.prototype.setPointerCapture ??= () => {};
 Element.prototype.releasePointerCapture ??= () => {};
 Element.prototype.scrollIntoView ??= () => {};
 
+// Os cenários usam o período 2026-11-01..2026-11-30: congelamos a data DENTRO dele (só Date, sem travar timers): o teste não
+// "vence" com o tempo e a revisão não mostra aviso de período (só o alerta de erro do servidor).
+beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-11-15T12:00:00")); });
+afterAll(() => { vi.useRealTimers(); });
 afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.clear(); });
 
 const create = vi.mocked(captacaoService.createCampanha);
