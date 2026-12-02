@@ -37,3 +37,13 @@ export function insertStep<T extends { step_order: number }>(list: T[], item: T,
   const next = [...list.slice(0, at), item, ...list.slice(at)];
   return next.map((s, i) => ({ ...s, step_order: i + 1 }));
 }
+
+/** O que ainda falta para salvar o fluxo (mostrado ao lado do botão desabilitado). */
+export function missingForWorkflow(f: { name: string; serviceId: number | null; stepCount: number; editingStep: boolean }): string[] {
+  const out: string[] = [];
+  if (!f.name.trim()) out.push('nome do fluxo');
+  if (f.serviceId === null) out.push('serviço');
+  if (f.stepCount === 0) out.push('ao menos uma etapa');
+  if (f.editingStep) out.push('concluir a etapa em edição');
+  return out;
+}

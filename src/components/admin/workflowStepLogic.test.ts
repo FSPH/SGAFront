@@ -38,3 +38,13 @@ describe('workflowStepLogic', () => {
     expect(insertStep(l, { name: 'x', step_order: 0 }, 0).map((s) => s.name)).toEqual(['x', 'a', 'b']);
   });
 });
+
+import { missingForWorkflow } from './workflowStepLogic';
+
+describe('missingForWorkflow', () => {
+  it('lista o que falta, na ordem da tela', () => {
+    expect(missingForWorkflow({ name: ' ', serviceId: null, stepCount: 0, editingStep: false })).toEqual(['nome do fluxo', 'serviço', 'ao menos uma etapa']);
+    expect(missingForWorkflow({ name: 'F', serviceId: 1, stepCount: 2, editingStep: true })).toEqual(['concluir a etapa em edição']);
+    expect(missingForWorkflow({ name: 'F', serviceId: 1, stepCount: 2, editingStep: false })).toEqual([]);
+  });
+});

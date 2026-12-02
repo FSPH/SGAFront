@@ -68,3 +68,45 @@ describe("AdminWorkflows: edição granular de etapa", () => {
     expect(screen.getByRole("button", { name: "Salvar etapa" })).toBeDisabled();
   });
 });
+
+describe("AdminWorkflows: modal de fluxo", () => {
+  it("novo fluxo: botão desabilitado explica o que falta", async () => {
+    render(<AdminWorkflows workflows={[workflow]} onRefresh={() => {}} />);
+    await waitFor(() => expect(adminService.getRooms).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Novo Fluxo" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Falta: nome do fluxo, serviço, ao menos uma etapa.");
+    expect(screen.getByRole("button", { name: "Criar fluxo" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Adicionar primeira etapa" })).toBeDisabled();
+  });
+
+  it("editar fluxo: altera as salas de uma etapa na própria linha e salva o fluxo com os ids de sala", async () => {
+    render(<AdminWorkflows workflows={[workflow]} onRefresh={() => {}} />);
+    await waitFor(() => expect(adminService.getRooms).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Editar fluxo Fluxo coleta" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Editar etapa Triagem" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Guichê 2/ }));
+    expect(screen.getByRole("button", { name: "Salvar alterações" })).toBeDisabled(); // etapa em edição
+    fireEvent.click(screen.getByRole("button", { name: "Concluir edição" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await waitFor(() => expect(adminService.updateWorkflow).toHaveBeenCalled());
+    const [id, body] = (adminService.updateWorkflow as any).mock.calls[0];
+    expect(id).toBe(5);
+    expect(body.steps.map((s: any) => [s.name, s.step_order, s.room_ids])).toEqual([["Triagem", 1, [1, 2]], ["Coleta", 2, [3]]]);
+  });
+
+  it("inserir etapa entre as existentes renumera; cancelar uma etapa nova a descarta", async () => {
+    render(<AdminWorkflows workflows={[workflow]} onRefresh={() => {}} />);
+    await waitFor(() => expect(adminService.getRooms).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Editar fluxo Fluxo coleta" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Inserir etapa na posição 2" }));
+    expect(screen.getByText("Nova etapa (posição 2)")).toBeInTheDocument();
+    const commit = screen.getAllByRole("button", { name: "Adicionar etapa" }).at(-1)!; // o do cabeçalho fica desabilitado durante a edição
+    expect(commit).toBeDisabled(); // sem nome e sem sala
+    fireEvent.click(screen.getAllByRole("button", { name: "Cancelar" })[0]); // o da própria etapa (antes do rodapé)
+    expect(screen.queryByText(/Nova etapa/)).not.toBeInTheDocument();
+    expect(screen.getByText("Etapas (2)")).toBeInTheDocument();
+  });
+});
