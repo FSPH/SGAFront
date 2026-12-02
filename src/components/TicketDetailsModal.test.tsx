@@ -14,7 +14,7 @@ const getTimeline = vi.mocked(adminService.getTicketTimeline);
 const ticket = {
   id: 7, ticket_number: "A001", service_id: 1, unit_id: 1, is_priority: 0, priority_type: null, status: "finished",
   called_at: "2026-01-01T10:10:00Z", started_at: "2026-01-01T10:12:00Z", paused_at: null, finished_at: "2026-01-01T10:30:00Z",
-  room_id: null, operator_id: null, notes: null, rating: null, created_at: "2026-01-01T10:00:00Z", updated_at: "2026-01-01T10:30:00Z",
+  room_id: null, operator_id: null, notes: null, created_at: "2026-01-01T10:00:00Z", updated_at: "2026-01-01T10:30:00Z",
   service_name: "Coleta", unit_name: "Unidade X", room_name: "Sala 1", customer_name: "Fulano Secreto",
 } as Ticket;
 

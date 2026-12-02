@@ -32,8 +32,6 @@ interface DisplayPanel {
   media_url: string;
   video_playlist: string[];
   youtube_loop: boolean;
-  priority_text_1: string; priority_text_2: string; priority_text_3: string; priority_text_4: string;
-  priority_emoji_1: string; priority_emoji_2: string; priority_emoji_3: string; priority_emoji_4: string;
   service_ids?: number[];
   room_ids?: number[];
   services?: { id: number; name: string }[];
@@ -50,14 +48,6 @@ const DEFAULT_FORM = {
   video_playlist: [] as string[],
   youtube_loop: true,
   play_media_audio: false,
-  priority_text_1: 'Pessoas idosas (60 anos ou mais)',
-  priority_text_2: 'Gestantes e lactantes',
-  priority_text_3: 'Pessoas com deficiência',
-  priority_text_4: 'Pessoas com crianças de colo',
-  priority_emoji_1: '👴',
-  priority_emoji_2: '🤰',
-  priority_emoji_3: '♿',
-  priority_emoji_4: '👶',
   service_ids: [] as number[],
   room_ids: [] as number[],
 };
@@ -172,14 +162,6 @@ export default function AdminDisplayPanels() {
         video_playlist: panel.video_playlist || [],
         youtube_loop: panel.youtube_loop !== undefined ? panel.youtube_loop : true,
         play_media_audio: (panel as any).play_media_audio || false,
-        priority_text_1: panel.priority_text_1,
-        priority_text_2: panel.priority_text_2,
-        priority_text_3: panel.priority_text_3,
-        priority_text_4: panel.priority_text_4,
-        priority_emoji_1: panel.priority_emoji_1,
-        priority_emoji_2: panel.priority_emoji_2,
-        priority_emoji_3: panel.priority_emoji_3,
-        priority_emoji_4: panel.priority_emoji_4,
         service_ids: panel.service_ids || [],
         room_ids: panel.room_ids || [],
       });
@@ -388,10 +370,9 @@ export default function AdminDisplayPanels() {
           </DialogHeader>
 
           <Tabs defaultValue="basic" className="pt-4">
-            <TabsList className="grid w-full grid-cols-3 h-11 rounded-xl bg-slate-100">
+            <TabsList className="grid w-full grid-cols-2 h-11 rounded-xl bg-slate-100">
               <TabsTrigger value="basic" className="rounded-lg font-bold text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm">Informações</TabsTrigger>
               <TabsTrigger value="media" className="rounded-lg font-bold text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm">🎬 Mídia</TabsTrigger>
-              <TabsTrigger value="priority" className="rounded-lg font-bold text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm">Prioridades</TabsTrigger>
             </TabsList>
 
             {/* Tab: Informações */}
@@ -695,26 +676,6 @@ export default function AdminDisplayPanels() {
               )}
             </TabsContent>
 
-            {/* Tab: Prioridades */}
-            <TabsContent value="priority" className="space-y-5 pt-5">
-              <div className="space-y-4">
-                {[1, 2, 3, 4].map((num) => (
-                  <div key={num} className="p-4 bg-slate-50/80 rounded-2xl border border-slate-100 space-y-3">
-                    <p className="text-xs font-black text-slate-500 uppercase tracking-widest">Prioridade {num}</p>
-                    <div className="grid grid-cols-4 gap-3">
-                      <div className="col-span-1 space-y-1.5">
-                        <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Emoji</Label>
-                        <Input value={(formData[`priority_emoji_${num}` as keyof typeof formData] as string) || ''} onChange={(e) => setFormData({ ...formData, [`priority_emoji_${num}`]: e.target.value })} maxLength={2} className="h-11 rounded-xl text-2xl text-center border-slate-200 bg-white" placeholder="👴" />
-                      </div>
-                      <div className="col-span-3 space-y-1.5">
-                        <Label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Descrição</Label>
-                        <Input value={(formData[`priority_text_${num}` as keyof typeof formData] as string) || ''} onChange={(e) => setFormData({ ...formData, [`priority_text_${num}`]: e.target.value })} className="h-11 rounded-xl border-slate-200 bg-white font-medium" placeholder={`Ex: Prioridade ${num}`} />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </TabsContent>
           </Tabs>
 
           <DialogFooter className="mt-4">
