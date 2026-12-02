@@ -1,5 +1,4 @@
 import { HashRouter as Router, Routes, Route } from "react-router";
-// import HomePage from "@/pages/Home";
 import TotemPage from "@/pages/Totem";
 import DisplayPage from "@/pages/Display";
 import DisplayPanelsListPage from "@/pages/DisplayPanelsList";
