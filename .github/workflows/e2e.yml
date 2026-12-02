@@ -1,0 +1,53 @@
+name: E2E
+
+# Testes de ponta a ponta (Playwright) contra API + Postgres reais. Disparo manual: precisa do código do SGABack
+# (repositório privado), então exige o secret BACK_REPO_TOKEN (PAT com leitura em FSPH/SGABack).
+on:
+  workflow_dispatch:
+    inputs:
+      back_ref:
+        description: 'Branch/tag do SGABack usada para construir a API'
+        default: 'homologacao'
+        required: true
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: FSPH/SGABack
+          ref: ${{ inputs.back_ref }}
+          token: ${{ secrets.BACK_REPO_TOKEN }}
+          path: back
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Sobe Postgres e API
+        env:
+          E2E_BACK_CONTEXT: ${{ github.workspace }}/back
+        run: npm run e2e:up
+      - run: npm run e2e
+      - name: Logs da API (em falha)
+        if: failure()
+        run: docker compose -f e2e/docker-compose.e2e.yml logs api | tail -200
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-resultados
+          path: |
+            test-results
+            playwright-report
+          retention-days: 7

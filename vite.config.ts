@@ -5,6 +5,9 @@ import path from 'path';
 // Alvo do proxy de desenvolvimento (sobrescreva com VITE_DEV_API_TARGET, ex.: http://localhost:3001)
 const DEV_API_TARGET = process.env.VITE_DEV_API_TARGET || 'http://172.23.84.102:3001';
 const DEV_WS_TARGET = DEV_API_TARGET.replace(/^http/, 'ws');
+// Barramento de autenticação (mesmas rotas que o nginx repassa em produção: /auth, /apiauth, /permissionsLinksGroups).
+// Passar pelo proxy deixa a chamada same-origin e evita CORS no dev (sobrescreva com VITE_DEV_AUTH_TARGET).
+const DEV_AUTH_TARGET = process.env.VITE_DEV_AUTH_TARGET || 'http://172.23.84.102:3008';
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -36,6 +39,10 @@ export default defineConfig({
       },
       '/videos': {
         target: DEV_API_TARGET,
+        changeOrigin: false,
+      },
+      '^/(auth|apiauth|permissionsLinksGroups)/': {
+        target: DEV_AUTH_TARGET,
         changeOrigin: false,
       },
       '/ws': {
