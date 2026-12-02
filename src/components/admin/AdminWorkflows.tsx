@@ -7,8 +7,15 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
-import { Plus, Trash2, MoveUp, MoveDown, GitBranch, MapPin, Check, Pencil, CheckCircle, XCircle } from 'lucide-react';
+import { Plus, Trash2, MoveUp, MoveDown, GitBranch, MapPin, Check, Pencil, CheckCircle, XCircle, Copy } from 'lucide-react';
 import { useAlert } from '@/hooks/useAlert';
+import WorkflowStepEditDialog from './WorkflowStepEditDialog';
+import { StepValues, insertStep, selectableRooms, stepToValues } from './workflowStepLogic';
+
+/** Etapa em edição: no cartão do fluxo (salva na hora via PATCH) ou no formulário (edita o rascunho local). */
+type StepEdit =
+  | { source: 'card'; workflow: Workflow; step: WorkflowStep }
+  | { source: 'form'; index: number };
 
 interface AdminWorkflowsProps {
   workflows: Workflow[];
@@ -36,6 +43,9 @@ export default function AdminWorkflows({ workflows, onRefresh }: AdminWorkflowsP
   const [workflowServiceRooms, setWorkflowServiceRooms] = useState<Room[]>([]);
   const [editingWorkflow, setEditingWorkflow] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [stepEdit, setStepEdit] = useState<StepEdit | null>(null);
+  const [savingStep, setSavingStep] = useState(false);
+  const [insertAt, setInsertAt] = useState<string>('end');
   const { confirm, alertModal } = useAlert();
 
   const fetchInternalData = async () => {
@@ -68,6 +78,7 @@ export default function AdminWorkflows({ workflows, onRefresh }: AdminWorkflowsP
     setWorkflowFormData({ name: '', description: '', is_active: true, service_id: null });
     setWorkflowSteps([]);
     setNewWorkflowStep({ name: '', room_ids: [], is_optional: false });
+    setInsertAt('end');
     setWorkflowServiceRooms([]);
     setEditingWorkflow(false);
     setEditingId(null);
@@ -153,14 +164,15 @@ export default function AdminWorkflows({ workflows, onRefresh }: AdminWorkflowsP
     const selectedRooms = workflowServiceRooms
       .filter(r => r.id !== undefined && newWorkflowStep.room_ids.includes(r.id))
       .map(r => ({ id: r.id as number, name: r.name, room_type: r.room_type }));
-    setWorkflowSteps(prev => [...prev, {
-      name: newWorkflowStep.name,
-      step_order: prev.length + 1,
+    setWorkflowSteps(prev => insertStep(prev, {
+      name: newWorkflowStep.name.trim(),
+      step_order: 0,
       is_optional: newWorkflowStep.is_optional ? 1 : 0,
       room_ids: [...newWorkflowStep.room_ids],
       rooms: selectedRooms
-    }]);
+    }, insertAt === 'end' ? prev.length : Number(insertAt)));
     setNewWorkflowStep({ name: '', room_ids: [], is_optional: false });
+    setInsertAt('end');
   };
 
   const handleDeleteStep = (index: number) => {
@@ -190,6 +202,35 @@ export default function AdminWorkflows({ workflows, onRefresh }: AdminWorkflowsP
       updated.forEach((step, i) => { step.step_order = i + 1; });
       return updated;
     });
+  };
+
+  const duplicateStep = (index: number) => {
+    setWorkflowSteps(prev => {
+      return insertStep(prev, { ...prev[index], id: undefined, name: `${prev[index].name} (cópia)`, room_ids: [...(prev[index].room_ids ?? [])], rooms: prev[index].rooms ? [...prev[index].rooms!] : undefined }, index + 1);
+    });
+  };
+
+  const saveStepEdit = async (values: StepValues) => {
+    if (!stepEdit) return;
+    if (stepEdit.source === 'form') {
+      setWorkflowSteps(prev => prev.map((st, i) => i !== stepEdit.index ? st : {
+        ...st,
+        name: values.name,
+        is_optional: values.is_optional ? 1 : 0,
+        room_ids: values.room_ids,
+        rooms: allRooms.filter(r => r.id !== undefined && values.room_ids.includes(r.id)).map(r => ({ id: r.id as number, name: r.name, room_type: r.room_type })),
+      }));
+      setStepEdit(null);
+      return;
+    }
+    if (stepEdit.step.id === undefined) return;
+    setSavingStep(true);
+    try {
+      await adminService.updateWorkflowStep(stepEdit.workflow.id, stepEdit.step.id, values);
+      setStepEdit(null);
+      onRefresh();
+    } catch (error) { console.error('Error updating workflow step:', error); }
+    finally { setSavingStep(false); }
   };
 
   const toggleWorkflowRoomSelection = (roomId: number) => {
@@ -293,6 +334,13 @@ export default function AdminWorkflows({ workflows, onRefresh }: AdminWorkflowsP
                           </div>
                         </div>
                         <div className="flex items-center gap-1 bg-slate-50 p-1 rounded-xl border border-slate-100 flex-shrink-0">
+                          <button onClick={() => setStepEdit({ source: 'form', index })} aria-label={`Editar etapa ${step.name}`} title="Editar etapa" className="p-1.5 rounded-lg hover:bg-white hover:shadow-sm transition-all">
+                            <Pencil className="w-3.5 h-3.5 text-slate-500" />
+                          </button>
+                          <button onClick={() => duplicateStep(index)} aria-label={`Duplicar etapa ${step.name}`} title="Duplicar etapa" className="p-1.5 rounded-lg hover:bg-white hover:shadow-sm transition-all">
+                            <Copy className="w-3.5 h-3.5 text-slate-500" />
+                          </button>
+                          <div className="w-px h-5 bg-slate-200 mx-0.5" />
                           <button onClick={() => moveStepUp(index)} disabled={index === 0} className="p-1.5 rounded-lg hover:bg-white hover:shadow-sm disabled:opacity-30 transition-all">
                             <MoveUp className="w-3.5 h-3.5 text-slate-500" />
                           </button>
@@ -334,6 +382,20 @@ export default function AdminWorkflows({ workflows, onRefresh }: AdminWorkflowsP
                       <Label className="text-sm font-black text-slate-700">Etapa Opcional</Label>
                       <Switch checked={newWorkflowStep.is_optional} onCheckedChange={(checked) => setNewWorkflowStep(prev => ({ ...prev, is_optional: checked }))} className="data-[state=checked]:bg-amber-500" />
                     </div>
+                    {workflowSteps.length > 0 && (
+                      <div className="space-y-2">
+                        <Label htmlFor="insert-at" className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Posição</Label>
+                        <Select value={insertAt} onValueChange={setInsertAt}>
+                          <SelectTrigger id="insert-at" className="h-11 rounded-xl border-slate-200 bg-slate-50 font-semibold"><SelectValue /></SelectTrigger>
+                          <SelectContent className="rounded-xl">
+                            <SelectItem value="end">Ao final do fluxo</SelectItem>
+                            {workflowSteps.map((st, i) => (
+                              <SelectItem key={i} value={String(i)}>Antes de "{st.name}" (posição {i + 1})</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
                     <button
                       onClick={addWorkflowStep}
                       disabled={!newWorkflowStep.name.trim() || newWorkflowStep.room_ids.length === 0}
@@ -460,6 +522,16 @@ export default function AdminWorkflows({ workflows, onRefresh }: AdminWorkflowsP
                             {step.is_optional === 1 && (
                               <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-600 text-[9px] font-black uppercase border border-amber-200">Opcional</span>
                             )}
+                            {step.id !== undefined && (
+                              <button
+                                onClick={() => setStepEdit({ source: 'card', workflow, step })}
+                                aria-label={`Editar etapa ${step.name}`}
+                                title="Editar nome, salas e opcional desta etapa"
+                                className="ml-auto p-1 rounded-md border border-slate-200 bg-white hover:bg-sky-50 hover:border-sky-200 text-slate-400 hover:text-sky-600 transition-all"
+                              >
+                                <Pencil className="w-3 h-3" />
+                              </button>
+                            )}
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             {step.rooms && step.rooms.length > 0 ? (
@@ -484,6 +556,20 @@ export default function AdminWorkflows({ workflows, onRefresh }: AdminWorkflowsP
           ))}
         </div>
       )}
+      {stepEdit && (() => {
+        const initial = stepEdit.source === 'card' ? stepToValues(stepEdit.step) : stepToValues(workflowSteps[stepEdit.index]);
+        const serviceId = stepEdit.source === 'card' ? stepEdit.workflow.service_id : workflowFormData.service_id;
+        return (
+          <WorkflowStepEditDialog
+            title={`Editar etapa: ${initial.name}`}
+            initial={initial}
+            rooms={selectableRooms(allRooms, serviceId, initial.room_ids)}
+            saving={savingStep}
+            onSave={saveStepEdit}
+            onClose={() => setStepEdit(null)}
+          />
+        );
+      })()}
       {alertModal}
     </div>
   );

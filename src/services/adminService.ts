@@ -110,6 +110,9 @@ export const adminService = {
   createWorkflow: (data: any) => apiClient("/api/workflows", { method: "POST", body: JSON.stringify(data) }),
   updateWorkflow: (id: number, data: any) => apiClient(`/api/workflows/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteWorkflow: (id: number) => apiClient(`/api/workflows/${id}`, { method: "DELETE" }),
+  /** Edição granular de uma etapa (nome, opcional, salas) sem recriar o fluxo. */
+  updateWorkflowStep: (workflowId: number, stepId: number, data: { name?: string; is_optional?: boolean; room_ids?: number[] }) =>
+    apiClient(`/api/workflows/${workflowId}/steps/${stepId}`, { method: "PATCH", body: JSON.stringify(data) }),
   toggleWorkflow: (id: number) => apiClient(`/api/workflows/${id}/toggle`, { method: "POST" }),
 
   // Motivos de cancelamento por sala
