@@ -51,6 +51,14 @@ export default tseslint.config(
       // Bloco vazio não deve bloquear o build
       "no-empty": "warn",
     },
+  },
+  {
+    // E2E (Playwright): o `use` das fixtures não é um hook do React e `({}, use)` é o formato exigido pela API.
+    files: ["e2e/**/*.ts", "playwright.config.ts"],
+    rules: {
+      "react-hooks/rules-of-hooks": "off",
+      "no-empty-pattern": "off",
+    },
   }
 );
 

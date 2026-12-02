@@ -13,6 +13,10 @@
     "test": "vitest run",
     "knip": "knip --include files,dependencies",
     "test:watch": "vitest",
+    "e2e": "playwright test",
+    "e2e:up": "docker compose -f e2e/docker-compose.e2e.yml up -d --build --wait",
+    "e2e:reset": "npm run e2e:down && npm run e2e:up",
+    "e2e:down": "docker compose -f e2e/docker-compose.e2e.yml down -v",
     "test:coverage": "vitest run --coverage",
     "totem": "electron electron/main.cjs",
     "build:totem": "cross-env VITE_TARGET=electron tsc && cross-env VITE_TARGET=electron vite build && cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder"
@@ -32,6 +36,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^22.14.1",

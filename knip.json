@@ -1,4 +1,4 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "ignore": ["electron/preload.cjs", "public/sga-error-overlay.js"]
+  "ignore": ["electron/preload.cjs", "public/sga-error-overlay.js", "e2e/fake-barramento.mjs"]
 }
