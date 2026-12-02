@@ -61,19 +61,3 @@ export function maskCPF(value: string): string {
     return `${limited.slice(0, 3)}.${limited.slice(3, 6)}.${limited.slice(6, 9)}-${limited.slice(9)}`;
   }
 }
-
-// Função para aplicar máscara de CEP
-export function maskCEP(value: string): string {
-  // Remove tudo que não é dígito
-  const numbers = value.replace(/\D/g, '');
-  
-  // Limita a 8 dígitos
-  const limited = numbers.slice(0, 8);
-  
-  // Aplica a máscara: 00000-000
-  if (limited.length <= 5) {
-    return limited;
-  } else {
-    return `${limited.slice(0, 5)}-${limited.slice(5)}`;
-  }
-}

@@ -92,7 +92,7 @@ export function formatRetry(seconds: number | undefined): string {
   return min === 1 ? "1 minuto" : `${min} minutos`;
 }
 
-// CPF: `isValidCpf` (shared/captacao, mesma regra do back). `validateCPF` de validationUtils rejeita CPFs válidos.
+// CPF: `isValidCpf` (shared/captacao, mesma regra do back).
 
 // ─── Formulário ─────────────────────────────────────────────────────────────
 
