@@ -1413,6 +1413,7 @@ export default function Operator() {
                               variant="ghost"
                               onClick={() => handleCallSpecific(ticket.id)}
                               disabled={loading}
+                              aria-label={`Chamar senha ${ticket.ticket_number}`}
                               className="h-9 w-9 rounded-full text-blue-500 hover:bg-blue-50 hover:text-blue-600 border border-slate-200/50"
                             >
                               <Phone className="w-4 h-4" />
