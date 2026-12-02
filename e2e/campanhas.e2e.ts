@@ -84,7 +84,7 @@ test.describe('campanhas', () => {
     let campanhaId: number | undefined;
     let agendaId: number | undefined;
     try {
-      // meta por tipo sanguíneo preenchida de propósito: sem ela o assistente envia goalByBloodType null e a API responde 500 (ver teste test.fail abaixo)
+      // meta por tipo sanguíneo preenchida de propósito neste teste; o caso sem meta (goalByBloodType null) tem teste próprio abaixo
       await preencherAteRevisao(page, d, { metaO: '5' });
 
       // revisão: resumo do que foi digitado e o aviso de que nasce como rascunho
@@ -175,13 +175,9 @@ test.describe('campanhas', () => {
     }
   });
 
-  // BUG ENCONTRADO (SGABack): Prisma.JsonNull falha em runtime (PrismaClientKnownRequestError P2039 => 500) em
-  // application/captacaoCampanhaAdmin.ts:235 (toPersistedData). O assistente SEMPRE envia goalByBloodType: null quando nenhuma
-  // meta por tipo sanguíneo é informada, então criar campanha pela tela sem essa meta (o caso comum) não funciona. Mesmo erro
-  // em PUT com goalByBloodType/requiredFields null. `test.fail()`: passa enquanto o bug existe e vira vermelho quando for
-  // corrigido (aí remova o `test.fail`).
-  test('criar campanha SEM meta por tipo sanguíneo (caso comum) deveria funcionar', async ({ adminPage: page }) => {
-    test.fail(true, 'bug: POST /campanhas com goalByBloodType null => 500 (Prisma.JsonNull, P2039)');
+  // Regressão: o assistente SEMPRE envia goalByBloodType: null sem meta por tipo sanguíneo (caso comum). O back gravava
+  // Prisma.JsonNull (JSON null), que a CHECK da coluna recusa => 500 (P2039). Corrigido com Prisma.DbNull (SQL NULL).
+  test('criar campanha SEM meta por tipo sanguíneo (caso comum) funciona', async ({ adminPage: page }) => {
     const d = dadosUnicos();
     let id: number | undefined;
     try {

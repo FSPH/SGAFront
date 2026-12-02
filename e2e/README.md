@@ -32,7 +32,7 @@ npm run e2e:down     # derruba tudo
 | `fluxos.e2e.ts` | cria fluxo pela tela e adiciona sala a uma etapa sem recriar o fluxo (mesmo id de etapa); operador recebe 403 na API |
 | `fila.e2e.ts` | totem emite senha; operador ocupa guichê, chama, inicia e finaliza (senha `finished` no banco) |
 | `captacao.e2e.ts` | doador agenda pela tela pública (sem login), horário esgota (capacidade 1), 2º agendamento da mesma pessoa no dia é recusado; gestão faz check-in (gera senha na fila) e cancela pela tela do dia; operador atende a senha do check-in; operador sem perfil recebe 403 em `/api/admin/captacao/*`; a vitrine pública não expõe dados pessoais |
-| `campanhas.e2e.ts` | assistente de 8 etapas até a revisão, criação (rascunho), listagem, ativar, vincular agenda, encerrar, excluir; validações do assistente e código repetido (409). Contém 1 `test.fail` que documenta um bug conhecido do back (ver o comentário no arquivo) |
+| `campanhas.e2e.ts` | assistente de 8 etapas até a revisão, criação (rascunho), listagem, ativar, vincular agenda, encerrar, excluir; validações do assistente e código repetido (409). |
 
 ## Escrevendo novos cenários
 
