@@ -369,7 +369,7 @@ describe("CampanhaManager", () => {
     const base = makeCampanha();
     load(makeCampanha({
       goals: { ...base.goals, metas: [{ ...base.goals.metas[0], perguntar: false }] },
-      goalsProgress: { ...base.goalsProgress, situacoes: [{ id: 9, nome: "Gestante", realizado: 2, meta: null, pct: null }] },
+      goalsProgress: { ...base.goalsProgress, situacoes: [{ id: 9, nome: "Gestante", realizado: 2, meta: null, pct: null, suppressed: false }] },
     }));
     renderManager();
     const card = await screen.findByRole("region", { name: "Metas da campanha" });
@@ -379,6 +379,43 @@ describe("CampanhaManager", () => {
     load(makeCampanha({ goals: { metas: [], situacoes: [] }, goalsProgress: { metas: [], situacoes: [] } }));
     renderManager();
     expect(await screen.findByText(/Esta campanha ainda não tem metas personalizadas/)).toBeInTheDocument();
+  });
+
+  it("Visão geral: células suprimidas mostram '<5' acessível, sem barra/pct, e a nota de privacidade", async () => {
+    const base = makeCampanha();
+    load(makeCampanha({
+      goalsProgress: {
+        metas: [{
+          id: 7, nome: "Tipo sanguíneo", semMeta: { opcoes: 1, realizado: null, suppressed: true }, semResposta: null,
+          opcoes: [
+            { id: 70, nome: "O-", realizado: null, meta: 40, pct: null, prioritaria: true, suppressed: true },
+            { id: 71, nome: "A+", realizado: 60, meta: 60, pct: 100, prioritaria: false, suppressed: false },
+            { id: 72, nome: "B+", realizado: null, meta: null, pct: null, prioritaria: false, suppressed: true },
+          ],
+        }],
+        situacoes: [
+          { id: 9, nome: "Gestante", realizado: null, meta: 5, pct: null, suppressed: true },
+          { id: 10, nome: "Estudante", realizado: null, meta: null, pct: null, suppressed: true },
+        ],
+      },
+      goals: base.goals,
+    }));
+    renderManager();
+    const card = await screen.findByRole("region", { name: "Metas da campanha" });
+    expect(within(card).getByText(/Contagens abaixo de 5 pessoas ficam ocultas/)).toBeInTheDocument();
+    expect(within(card).queryByRole("progressbar", { name: /O-/ })).not.toBeInTheDocument();
+    expect(within(card).queryByRole("progressbar", { name: /Gestante/ })).not.toBeInTheDocument();
+    expect(within(card).getByRole("progressbar", { name: /A\+: 60 de 60/ })).toBeInTheDocument();
+    expect(within(card).getAllByLabelText("menos de 5, ocultado para proteger a privacidade").length).toBeGreaterThanOrEqual(3);
+    expect(within(card).queryByText(/sem resposta/)).not.toBeInTheDocument();
+    expect(within(card).getByText("Sem meta definida:", { exact: false })).toHaveTextContent("B+ <5");
+  });
+
+  it("Visão geral: sem nenhuma célula suprimida, a nota de privacidade não aparece", async () => {
+    load();
+    renderManager();
+    const card = await screen.findByRole("region", { name: "Metas da campanha" });
+    expect(within(card).queryByText(/Contagens abaixo de 5/)).not.toBeInTheDocument();
   });
 
   it("Editar metas leva à aba Dados na seção Metas", async () => {
@@ -544,6 +581,19 @@ describe("CampanhaManager", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/desligue "Perguntar no agendamento"/);
     expect(screen.getByText("Opção com respostas")).toBeInTheDocument();
     expect(document.querySelector("[aria-current='step']")).toHaveTextContent("Metas");
+  });
+
+  it("400 em customGoals.metas.0.perguntar (sem consentimento de saúde): mensagem fixa no interruptor, na seção Metas", async () => {
+    load();
+    svc.updateCampanha.mockRejectedValue(new ApiError("Dados inválidos", 400, "VALIDATION_ERROR", { "customGoals.metas.0.perguntar": "Consentimento de saúde ausente" }));
+    renderManager();
+    await openData(/Metas/);
+    fireEvent.change(screen.getByLabelText("Meta de O-"), { target: { value: "50" } });
+    await openData(/Identificação/);
+    fireEvent.click(screen.getByRole("button", { name: /Salvar dados/ }));
+    expect(await screen.findByText("Para perguntar no agendamento é preciso ter o consentimento de saúde publicado em Configurações.")).toBeInTheDocument();
+    expect(screen.queryByText("Consentimento de saúde ausente")).not.toBeInTheDocument();
+    expect(screen.getByText(/nunca para triagem individual/)).toBeInTheDocument();
   });
 
   it("erro de campo da meta no servidor abre a seção Metas mesmo estando em outra", async () => {

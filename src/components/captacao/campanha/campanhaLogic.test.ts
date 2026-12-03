@@ -5,7 +5,7 @@ import { describeCepFill, formatZip, mergeCepAddress } from "../addressLogic";
 import { services, units } from "../testFixtures";
 import {
   aggregateIndicators, barWidth, campanhaActionError, campanhaHref, clearedFieldErrors, diffPayload, errorsOfStep, errorsUpToStep, fieldId, firstErrorStep,
-  addressPartsOf, GOALS_IN_USE_MESSAGE, isoToZonedLocal, offerNotice, periodLabel, parseCampanhaId, parseDecimal, parseInt0, prefillToAgendaForm, reviewWarnings, splitServerError, splitUrls,
+  addressPartsOf, GOALS_IN_USE_MESSAGE, HEALTH_CONSENT_REQUIRED_MESSAGE, isoToZonedLocal, offerNotice, periodLabel, parseCampanhaId, parseDecimal, parseInt0, prefillToAgendaForm, reviewWarnings, splitServerError, splitUrls,
   stepOfField, stepsWithErrors, clearPartnerPatch, currentInheritedAddress, inheritableAddress, locationTypePatch, selectPartnerPatch, unitAddressValues, unitPatch, withInheritedAddress, CAMPANHA_STEP_FIELDS, statusActions, suggestCode, summarizeForm, toForm, toPayload, validateCampanhaForm, zonedLocalToIso, type CampanhaForm,
 } from "./campanhaLogic";
 import { makeCampanha, makeListItem } from "./testFixtures";
@@ -267,6 +267,15 @@ describe("splitServerError", () => {
     expect(r.summary).toBe(GOALS_IN_USE_MESSAGE);
     expect(r.summary).toMatch(/desligue "Perguntar no agendamento"/);
     expect(Object.keys(r.known)).toEqual(["customGoals.metas.0.opcoes"]);
+  });
+  it("400 em customGoals.*.perguntar (sem consentimento de saúde vigente): mensagem fixa no campo, nome do back ignorado", () => {
+    const r = splitServerError(new ApiError("x", 400, "VALIDATION_ERROR", {
+      "customGoals.metas.0.perguntar": "texto do back", "customGoals.situacoes.1.perguntar": "outro", "customGoals.metas.0.nome": "Nome inválido",
+    }));
+    expect(r.known["customGoals.metas.0.perguntar"]).toBe(HEALTH_CONSENT_REQUIRED_MESSAGE);
+    expect(r.known["customGoals.situacoes.1.perguntar"]).toBe(HEALTH_CONSENT_REQUIRED_MESSAGE);
+    expect(r.known["customGoals.metas.0.nome"]).toBe("Nome inválido");
+    expect(HEALTH_CONSENT_REQUIRED_MESSAGE).toBe("Para perguntar no agendamento é preciso ter o consentimento de saúde publicado em Configurações.");
   });
   it("conflito de nome nas metas mostra a mensagem do servidor", () => {
     const r = splitServerError(new ApiError("Nome já usado por outra meta", 409, "CUSTOM_GOALS_NAME_CONFLICT", { "customGoals.metas.1.nome": "Nome repetido" }));

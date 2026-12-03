@@ -19,14 +19,14 @@ const goals: CampaignDetail["goals"] = {
 
 const goalsProgress: CampaignDetail["goalsProgress"] = {
   metas: [{
-    id: 7, nome: "Tipo sanguíneo", semMeta: { opcoes: 1, realizado: 3 }, semResposta: 20,
+    id: 7, nome: "Tipo sanguíneo", semMeta: { opcoes: 1, realizado: 3, suppressed: false }, semResposta: 20,
     opcoes: [
-      { id: 70, nome: "O-", realizado: 10, meta: 40, pct: 25, prioritaria: true },
-      { id: 71, nome: "A+", realizado: 60, meta: 60, pct: 100, prioritaria: false },
-      { id: 72, nome: "B+", realizado: 3, meta: null, pct: null, prioritaria: false },
+      { id: 70, nome: "O-", realizado: 10, meta: 40, pct: 25, prioritaria: true, suppressed: false },
+      { id: 71, nome: "A+", realizado: 60, meta: 60, pct: 100, prioritaria: false, suppressed: false },
+      { id: 72, nome: "B+", realizado: 3, meta: null, pct: null, prioritaria: false, suppressed: false },
     ],
   }],
-  situacoes: [{ id: 9, nome: "Primeira doação", realizado: 30, meta: 50, pct: 60 }],
+  situacoes: [{ id: 9, nome: "Primeira doação", realizado: 30, meta: 50, pct: 60, suppressed: false }],
 };
 
 /** Detalhe de campanha mínimo e válido para os testes (ativa, 01 a 30/11/2026, unidade 1 / serviço 10). */

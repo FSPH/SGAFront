@@ -85,6 +85,17 @@ describe("MetasEditor", () => {
     expect(screen.queryByLabelText("Texto da pergunta")).toBeNull();
   });
 
+  it("aviso fixo de saúde só aparece com 'Perguntar' ligado e erro 400 aparece no interruptor", () => {
+    const initial = { metas: [{ ...newMeta(), nome: "Tipo", perguntar: false }], situacoes: [] };
+    const err = { "customGoals.metas.0.perguntar": "Para perguntar no agendamento é preciso ter o consentimento de saúde publicado em Configurações." };
+    render(<Harness initial={initial} errors={err} />);
+    expect(screen.queryByText(/nunca para triagem individual/)).toBeNull();
+    expect(screen.getByText(/consentimento de saúde publicado em Configurações/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Perguntar no agendamento")).toHaveAttribute("aria-invalid", "true");
+    fireEvent.click(screen.getByLabelText("Perguntar no agendamento"));
+    expect(screen.getByText("Perguntas de saúde servem só para contagem agregada da campanha, nunca para triagem individual.")).toBeInTheDocument();
+  });
+
   it("situações: nome, meta opcional, pergunta com respostas Sim · Não e remoção", () => {
     render(<Harness />);
     click(/Adicionar situação/);

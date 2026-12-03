@@ -387,15 +387,15 @@ const CampaignSituacaoSchema = z.object({ id: z.number(), nome: z.string(), meta
 export const CampaignGoalsSchema = z.object({ metas: z.array(CampaignMetaSchema), situacoes: z.array(CampaignSituacaoSchema) });
 export type CampaignGoals = z.infer<typeof CampaignGoalsSchema>;
 
-const OpcaoProgressSchema = z.object({ id: z.number(), nome: z.string(), realizado: z.number(), meta: nullableNum, pct: nullableNum, prioritaria: z.boolean() });
+const OpcaoProgressSchema = z.object({ id: z.number(), nome: z.string(), realizado: nullableNum, meta: nullableNum, pct: nullableNum, prioritaria: z.boolean(), suppressed: z.boolean() });
 const MetaProgressSchema = z.object({
   id: z.number(),
   nome: z.string(),
   opcoes: z.array(OpcaoProgressSchema),
-  semMeta: z.object({ opcoes: z.number(), realizado: z.number() }),
-  semResposta: z.number(),
+  semMeta: z.object({ opcoes: z.number(), realizado: nullableNum, suppressed: z.boolean() }),
+  semResposta: nullableNum,
 });
-const SituacaoProgressSchema = z.object({ id: z.number(), nome: z.string(), realizado: z.number(), meta: nullableNum, pct: nullableNum });
+const SituacaoProgressSchema = z.object({ id: z.number(), nome: z.string(), realizado: nullableNum, meta: nullableNum, pct: nullableNum, suppressed: z.boolean() });
 /** Realizado (compareceram) por opção e situação: só agregados. */
 const GoalsProgressSchema = z.object({ metas: z.array(MetaProgressSchema), situacoes: z.array(SituacaoProgressSchema) });
 

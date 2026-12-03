@@ -198,6 +198,59 @@ describe("AgendarFluxo: perguntas da campanha", () => {
     expect(svc.book.mock.calls[1][1].campaignAnswers).toEqual({ metas: { "1": 11 }, situacoes: {} });
   });
 
+  it("opcionais: texto 'Responder é opcional' e 'Prefiro não informar' (obrigatória não tem); escolher e limpar não envia a chave", async () => {
+    withQuestions();
+    svc.book.mockResolvedValue(makeBooking());
+    renderFlow();
+    await pickSlot();
+    expect(within(screen.getByRole("group", { name: /Qual seu tipo sanguíneo/ })).queryByText("Responder é opcional")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("radiogroup", { name: "Qual seu tipo sanguíneo?" })).queryByRole("radio", { name: "Prefiro não informar" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: /primeira doação/ })).getByText("Responder é opcional")).toBeInTheDocument();
+    expect(screen.getAllByText("Responder é opcional")).toHaveLength(2);
+    await fillValid();
+    fireEvent.click(radio("Qual seu tipo sanguíneo?", "A+"));
+    fireEvent.click(radio("É a sua primeira doação?", "Não"));
+    fireEvent.click(radio("É a sua primeira doação?", "Prefiro não informar"));
+    expect(radio("É a sua primeira doação?", "Prefiro não informar")).toBeChecked();
+    expect(radio("É a sua primeira doação?", "Não")).not.toBeChecked();
+    fireEvent.click(radio("Já doou plaquetas?", "Sim"));
+    fireEvent.click(radio("Já doou plaquetas?", "Prefiro não informar"));
+    expect(radio("Já doou plaquetas?", "Sim")).not.toBeChecked();
+    submit();
+    await screen.findByText("Agendamento realizado");
+    expect(svc.book.mock.calls[0][1].campaignAnswers).toEqual({ metas: { "1": 11 }, situacoes: {} });
+  });
+
+  it("escolher uma opção depois de 'Prefiro não informar' desmarca o 'Prefiro'", async () => {
+    withQuestions();
+    renderFlow();
+    await pickSlot();
+    fireEvent.click(radio("Já doou plaquetas?", "Prefiro não informar"));
+    fireEvent.click(radio("Já doou plaquetas?", "Não"));
+    expect(radio("Já doou plaquetas?", "Prefiro não informar")).not.toBeChecked();
+    expect(radio("Já doou plaquetas?", "Não")).toBeChecked();
+  });
+
+  it("com perguntas da campanha e requiresHealthConsent: mostra o texto, exige o aceite e envia healthConsent:true; 400 mostra a mensagem", async () => {
+    svc.getAgenda.mockResolvedValue(makePublicAgenda({ campaignQuestions, confirmation: "NOTIFY_ONLY", requiresHealthConsent: true, healthConsentText: "Autorizo o uso agregado dos dados de saúde." }));
+    svc.book.mockRejectedValueOnce(new ApiError("x", 400, "VALIDATION_ERROR", { healthConsent: "Consentimento de saúde obrigatório" }));
+    renderFlow();
+    await pickSlot();
+    expect(screen.getByText(/Autorizo o uso agregado dos dados de saúde/)).toBeInTheDocument();
+    await fillValid();
+    fireEvent.click(radio("Qual seu tipo sanguíneo?", "O-"));
+    submit();
+    expect(await screen.findByText("É necessário consentir com o uso dos dados de saúde")).toBeInTheDocument();
+    expect(svc.book).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /dados de saúde/ }));
+    submit();
+    expect(await screen.findByText("Consentimento de saúde obrigatório")).toBeInTheDocument();
+    svc.book.mockResolvedValue(makeBooking());
+    submit();
+    await screen.findByText("Agendamento realizado");
+    expect(svc.book.mock.calls[1][1].healthConsent).toBe(true);
+  });
+
   it("sem campaignQuestions: não mostra a seção nem envia campaignAnswers", async () => {
     svc.book.mockResolvedValue(makeBooking());
     renderFlow();

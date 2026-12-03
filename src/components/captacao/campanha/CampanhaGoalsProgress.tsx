@@ -10,6 +10,10 @@ type Tone = "priority" | "normal" | "done";
 const BAR: Record<Tone, string> = { priority: "[&>div]:bg-red-600", normal: "[&>div]:bg-blue-600", done: "[&>div]:bg-green-600" };
 const n = (v: number) => v.toLocaleString("pt-BR");
 
+const SUPPRESSED_LABEL = "menos de 5, ocultado para proteger a privacidade";
+/** Contagem oculta pelo back (k-anonimato): "<5" visual, com texto acessível por extenso. */
+const Suppressed: React.FC = () => <span aria-label={SUPPRESSED_LABEL} role="img">{"<5"}</span>;
+
 /** Cor da barra: atingida (>= 100%) vence; senão prioritária (vermelho) ou normal (azul). */
 const goalTone = (pct: number | null, priority: boolean): Tone => (pct != null && pct >= 100 ? "done" : priority ? "priority" : "normal");
 
@@ -21,6 +25,17 @@ const LEGEND: { tone: Tone; label: string }[] = [
 
 const Chip: React.FC<{ className: string; children: React.ReactNode }> = ({ className, children }) => (
   <span className={cn("inline-flex h-5 items-center rounded-full px-2 text-[11px] font-extrabold", className)}>{children}</span>
+);
+
+/** Célula suprimida: sem barra nem pct (não dá para calcular "Atingida" com valor oculto). Mostra o alvo, se houver. */
+const SuppressedRow: React.FC<{ name: string; meta: number | null; priority: boolean }> = ({ name, meta, priority }) => (
+  <li className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+    <span className="flex items-center gap-2 font-bold text-slate-800">
+      {name}
+      {priority && <Chip className="bg-red-50 text-red-700">prioritária</Chip>}
+    </span>
+    <span className="tabular-nums text-slate-700"><Suppressed />{meta != null ? ` de ${n(meta)}` : " · sem meta definida"}</span>
+  </li>
 );
 
 const GoalBar: React.FC<{ name: string; realizado: number; meta: number; pct: number | null; priority: boolean }> = ({ name, realizado, meta, pct, priority }) => {
@@ -49,6 +64,7 @@ interface Props {
 /** Card "Metas da campanha": progresso das metas personalizadas e das situações prioritárias (só agregados, sem dado pessoal). */
 export const CampanhaGoalsProgress: React.FC<Props> = ({ campanha, onEditGoals }) => {
   const { goals, goalsProgress: progress, indicators } = campanha;
+  const hasSuppressed = progress.metas.some((m) => m.semMeta.suppressed || m.semResposta == null || m.opcoes.some((o) => o.suppressed)) || progress.situacoes.some((s) => s.suppressed);
   const empty = progress.metas.length === 0 && progress.situacoes.length === 0;
   return (
     <section aria-labelledby="campanha-goals-h" className="flex flex-col gap-3.5 rounded-[14px] border border-border bg-card px-[18px] py-4">
@@ -79,7 +95,7 @@ export const CampanhaGoalsProgress: React.FC<Props> = ({ campanha, onEditGoals }
                 const def = goals.metas.find((g) => g.id === m.id);
                 const withGoal = m.opcoes.filter((o) => o.meta != null);
                 const noGoal = m.opcoes.filter((o) => o.meta == null);
-                const answered = m.opcoes.reduce((sum, o) => sum + o.realizado, 0);
+                const answered = m.opcoes.some((o) => o.suppressed) ? null : m.opcoes.reduce((sum, o) => sum + (o.realizado ?? 0), 0);
                 return (
                   <li key={m.id} className="flex flex-col gap-2.5 rounded-xl border border-border bg-white p-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -88,16 +104,24 @@ export const CampanhaGoalsProgress: React.FC<Props> = ({ campanha, onEditGoals }
                         {def?.perguntar ? "Pergunta no agendamento" : "Registro da equipe"}
                       </Chip>
                     </div>
-                    <p className="text-xs text-slate-600">
-                      {n(answered)} de {n(indicators.attended)} participantes com resposta{m.semResposta > 0 ? ` · ${n(m.semResposta)} sem resposta` : ""}
-                    </p>
+                    {answered != null && m.semResposta != null && (
+                      <p className="text-xs text-slate-600">
+                        {n(answered)} de {n(indicators.attended)} participantes com resposta{m.semResposta > 0 ? ` · ${n(m.semResposta)} sem resposta` : ""}
+                      </p>
+                    )}
                     {withGoal.length > 0 && (
                       <ul aria-label={`Progresso de ${m.nome}`} className="flex flex-col gap-2.5">
-                        {withGoal.map((o) => <GoalBar key={o.id} name={o.nome} realizado={o.realizado} meta={o.meta!} pct={o.pct} priority={o.prioritaria} />)}
+                        {withGoal.map((o) => (o.suppressed || o.realizado == null
+                          ? <SuppressedRow key={o.id} name={o.nome} meta={o.meta} priority={o.prioritaria} />
+                          : <GoalBar key={o.id} name={o.nome} realizado={o.realizado} meta={o.meta!} pct={o.pct} priority={o.prioritaria} />))}
                       </ul>
                     )}
                     {noGoal.length > 0 && (
-                      <p className="text-xs text-slate-600">Sem meta definida: {noGoal.map((o) => `${o.nome} ${n(o.realizado)}`).join(" · ")}</p>
+                      <p className="text-xs text-slate-600">
+                        Sem meta definida: {noGoal.map((o, i) => (
+                          <React.Fragment key={o.id}>{i > 0 && " · "}{o.nome} {o.suppressed || o.realizado == null ? <Suppressed /> : n(o.realizado)}</React.Fragment>
+                        ))}
+                      </p>
                     )}
                   </li>
                 );
@@ -109,7 +133,9 @@ export const CampanhaGoalsProgress: React.FC<Props> = ({ campanha, onEditGoals }
             <section aria-label="Situações prioritárias" className="flex flex-col gap-2.5 rounded-xl border border-[#FECACA] bg-red-50/40 p-3.5">
               <h4 className="text-sm font-extrabold text-slate-800">Situações prioritárias ({progress.situacoes.length})</h4>
               <ul className="flex flex-col gap-2.5">
-                {progress.situacoes.map((s) => s.meta != null ? (
+                {progress.situacoes.map((s) => s.suppressed || s.realizado == null ? (
+                  <SuppressedRow key={s.id} name={s.nome} meta={s.meta} priority />
+                ) : s.meta != null ? (
                   <GoalBar key={s.id} name={s.nome} realizado={s.realizado} meta={s.meta} pct={s.pct} priority />
                 ) : (
                   <li key={s.id} className="flex items-center justify-between gap-2 text-[13px]">
@@ -119,6 +145,9 @@ export const CampanhaGoalsProgress: React.FC<Props> = ({ campanha, onEditGoals }
                 ))}
               </ul>
             </section>
+          )}
+          {hasSuppressed && (
+            <p className="text-xs text-slate-500">Contagens abaixo de 5 pessoas ficam ocultas para proteger a privacidade dos participantes.</p>
           )}
         </>
       )}

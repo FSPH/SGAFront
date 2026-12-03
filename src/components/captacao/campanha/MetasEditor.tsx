@@ -43,17 +43,23 @@ const QuestionFields: React.FC<{
   /** Respostas exibidas na prévia. */
   answers: string[];
 }> = ({ path, ask, text, errors, onAsk, onText, required, answers }) => {
-  const switchId = `${fieldId(path)}-perguntar`;
+  const askPath = `${path}.perguntar`;
+  const switchId = fieldId(askPath);
   const textPath = `${path}.perguntaTexto`;
   const textId = fieldId(textPath);
   return (
     <div className="flex flex-col gap-2.5 border-t border-slate-100 pt-3">
       <div className="flex items-center gap-2.5">
-        <Switch id={switchId} checked={ask} onCheckedChange={onAsk} />
+        <Switch id={switchId} checked={ask} aria-invalid={errors[askPath] ? true : undefined} aria-describedby={errors[askPath] ? `${switchId}-err` : undefined} onCheckedChange={onAsk} />
         <Label htmlFor={switchId} className={labelCls}>Perguntar no agendamento</Label>
       </div>
+      <Err id={`${switchId}-err`} message={errors[askPath]} />
       {ask && (
         <>
+          <p role="note" className="flex items-start gap-2 text-xs text-slate-600">
+            <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            Perguntas de saúde servem só para contagem agregada da campanha, nunca para triagem individual.
+          </p>
           <div className="space-y-1.5">
             <Label htmlFor={textId} className={labelCls}>Texto da pergunta</Label>
             <Input id={textId} value={text} maxLength={G.perguntaTexto} placeholder="Ex.: Qual é o seu tipo sanguíneo?" aria-invalid={errors[textPath] ? true : undefined}

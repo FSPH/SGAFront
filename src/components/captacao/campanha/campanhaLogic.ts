@@ -573,9 +573,14 @@ export interface CampanhaServerError {
 export const GOALS_IN_USE_MESSAGE =
   "Há metas, opções ou situações que já têm respostas registradas e não podem ser removidas. Mantenha-as e desligue \"Perguntar no agendamento\" para parar de coletar essa resposta.";
 
+/** Perguntar no agendamento coleta dado de saúde: sem o consentimento de saúde vigente o back recusa (400 em `customGoals.*.perguntar`). */
+export const HEALTH_CONSENT_REQUIRED_MESSAGE = "Para perguntar no agendamento é preciso ter o consentimento de saúde publicado em Configurações.";
+const isAskPath = (k: string) => /^customGoals\.(metas|situacoes)\.\d+\.perguntar$/.test(k);
+
 export function splitServerError(err: unknown): CampanhaServerError {
   const code = err instanceof ApiError ? err.code : undefined;
-  const entries = err instanceof ApiError && err.fields ? Object.entries(err.fields) : [];
+  const entries = (err instanceof ApiError && err.fields ? Object.entries(err.fields) : [])
+    .map(([k, v]): [string, string] => [k, isAskPath(k) ? HEALTH_CONSENT_REQUIRED_MESSAGE : v]);
   const known = Object.fromEntries(entries.filter(([k]) => stepOfField(k) !== undefined));
   const unknown = entries.filter(([k]) => stepOfField(k) === undefined).map(([, v]) => v);
   const hasKnown = Object.keys(known).length > 0;

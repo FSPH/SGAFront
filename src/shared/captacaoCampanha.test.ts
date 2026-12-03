@@ -20,8 +20,20 @@ describe("respostas das campanhas (zod)", () => {
     const parsed = CampaignDetailSchema.parse(makeCampanha());
     expect(parsed.goals.metas[0]).toMatchObject({ nome: "Tipo sanguíneo", tipoResposta: "LISTA", perguntar: true });
     expect(parsed.goals.metas[0].opcoes.map((o) => o.nome)).toEqual(["O-", "A+", "B+"]);
-    expect(parsed.goalsProgress.metas[0].semMeta).toEqual({ opcoes: 1, realizado: 3 });
+    expect(parsed.goalsProgress.metas[0].semMeta).toEqual({ opcoes: 1, realizado: 3, suppressed: false });
     expect(parsed.goalsProgress.situacoes[0]).toMatchObject({ realizado: 30, meta: 50, pct: 60 });
+  });
+
+  it("aceita progresso suprimido (null) e rejeita sem o flag suppressed", () => {
+    const base = makeCampanha();
+    const sup = { ...base, goalsProgress: {
+      metas: [{ id: 7, nome: "T", semMeta: { opcoes: 1, realizado: null, suppressed: true }, semResposta: null,
+        opcoes: [{ id: 70, nome: "O-", realizado: null, meta: 4, pct: null, prioritaria: false, suppressed: true }] }],
+      situacoes: [{ id: 9, nome: "G", realizado: null, meta: null, pct: null, suppressed: true }],
+    } };
+    expect(CampaignDetailSchema.safeParse(sup).success).toBe(true);
+    const bad = { ...sup, goalsProgress: { ...sup.goalsProgress, situacoes: [{ id: 9, nome: "G", realizado: 1, meta: null, pct: null }] } };
+    expect(CampaignDetailSchema.safeParse(bad).success).toBe(false);
   });
 
   it("rejeita detalhe sem goals/goalsProgress e tipo de resposta fora do domínio", () => {
