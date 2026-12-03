@@ -1,10 +1,12 @@
+@import "@fontsource-variable/manrope";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
+    /* Identidade do protótipo "SGA": fundo #F4F6FA, cards brancos, azul #2563EB, slate. */
+    --background: 220 33% 97%;
     --foreground: 222 47% 11%;
     --card: 0 0% 100%;
     --card-foreground: 222 47% 11%;
@@ -12,18 +14,22 @@
     --popover-foreground: 222 47% 11%;
     --primary: 221 83% 53%;
     --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 11%;
+    --secondary: 214 100% 96%;
+    --secondary-foreground: 224 76% 48%;
     --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
-    --accent: 210 40% 96%;
-    --accent-foreground: 222 47% 11%;
-    --destructive: 0 84% 60%;
+    --muted-foreground: 215 19% 35%;
+    --accent: 214 100% 96%;
+    --accent-foreground: 224 76% 48%;
+    --destructive: 0 72% 51%;
     --destructive-foreground: 210 40% 98%;
+    --success: 142 76% 36%;
+    --success-foreground: 0 0% 100%;
+    --warning: 32 95% 44%;
+    --warning-foreground: 0 0% 100%;
     --border: 214 32% 91%;
-    --input: 214 32% 91%;
+    --input: 213 27% 84%;
     --ring: 221 83% 53%;
-    --radius: 0.5rem;
+    --radius: 0.875rem;
     --chart-1: 221 83% 53%;
     --chart-2: 142 76% 36%;
     --chart-3: 262 83% 58%;
@@ -82,7 +88,7 @@
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: "Inter Variable", "Inter", system-ui, sans-serif;
+    font-family: "Manrope Variable", Manrope, system-ui, sans-serif;
   }
 
   button:not([disabled]),
