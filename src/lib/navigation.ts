@@ -1,7 +1,9 @@
 import {
-  LayoutGrid, Headphones, Ticket, CalendarCheck, CalendarPlus, Flag, Users, Smartphone, Tv, SlidersHorizontal, type LucideIcon,
+  LayoutGrid, Headphones, Ticket, Columns3, Clock, LineChart, CalendarCheck, CalendarPlus, Flag, Users, Building2, Package, GitBranch,
+  DoorOpen, Star, Smartphone, Tv, SlidersHorizontal, type LucideIcon,
 } from 'lucide-react'
 import { CAPTACAO_ATTENDANCE_PATH, CAPTACAO_MANAGEMENT_PATH, RECEPCAO_PATH } from '@/utils/routePermissions'
+import { ADMIN_ROUTES } from '@/lib/adminRoutes'
 
 export type NavItem = {
   to: string
@@ -17,9 +19,12 @@ export type NavGroup = {
   items: NavItem[]
 }
 
+/** As telas de administração exigem a permissão "/admin" (a permissão libera por prefixo, não o contrário). */
+const ADMIN = '/admin'
+
 /**
  * Fonte única dos itens de menu (sidebar e drawer mobile). Não duplicar em componentes.
- * Seguem os grupos do protótipo; entram aqui as telas que já existem como rota.
+ * Mesmos grupos e nomes do protótipo.
  */
 export const NAV_GROUPS: NavGroup[] = [
   {
@@ -28,6 +33,14 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: '/quick-access', label: 'Painel', icon: LayoutGrid },
       { to: '/operator', label: 'Atendimento', icon: Headphones },
       { to: RECEPCAO_PATH, label: 'Recepção', icon: Ticket },
+    ],
+  },
+  {
+    label: 'Acompanhamento',
+    items: [
+      { to: ADMIN_ROUTES.fluxo, label: 'Fluxo de senhas', icon: Columns3, access: ADMIN },
+      { to: ADMIN_ROUTES.historico, label: 'Histórico', icon: Clock, access: ADMIN },
+      { to: ADMIN_ROUTES.analytics, label: 'Analytics', icon: LineChart, access: ADMIN },
     ],
   },
   {
@@ -40,11 +53,21 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    label: 'Cadastros',
+    items: [
+      { to: ADMIN_ROUTES.unidades, label: 'Unidades', icon: Building2, access: ADMIN },
+      { to: ADMIN_ROUTES.servicos, label: 'Serviços', icon: Package, access: ADMIN },
+      { to: ADMIN_ROUTES.fluxos, label: 'Fluxos de atendimento', icon: GitBranch, access: ADMIN },
+      { to: ADMIN_ROUTES.salas, label: 'Salas e guichês', icon: DoorOpen, access: ADMIN },
+      { to: ADMIN_ROUTES.prioridades, label: 'Prioridades', icon: Star, access: ADMIN },
+    ],
+  },
+  {
     label: 'Dispositivos e sistema',
     items: [
-      { to: '/totem-selection', label: 'Totens', icon: Smartphone },
-      { to: '/display', label: 'Painéis de TV', icon: Tv },
-      { to: '/admin', label: 'Administração', icon: SlidersHorizontal },
+      { to: ADMIN_ROUTES.totens, label: 'Totens', icon: Smartphone, access: ADMIN },
+      { to: ADMIN_ROUTES.paineis, label: 'Painéis de TV', icon: Tv, access: ADMIN },
+      { to: ADMIN_ROUTES.configuracoes, label: 'Configurações', icon: SlidersHorizontal, access: ADMIN },
     ],
   },
 ]

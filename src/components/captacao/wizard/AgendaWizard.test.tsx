@@ -126,7 +126,7 @@ describe("AgendaWizard", () => {
       const warning = await screen.findByRole("region", { name: /Consentimento \(LGPD\) incompleto/ });
       expect(warning).toHaveTextContent(/aviso de privacidade global/);
       const link = within(warning).getByRole("link", { name: /Abrir Admin > Configurações/ });
-      expect(link).toHaveAttribute("href", "#/admin?tab=settings");
+      expect(link).toHaveAttribute("href", "#/admin/configuracoes");
       expect(link).toHaveAttribute("target", "_blank");
       expect(screen.getByRole("button", { name: /Publicar agenda/ })).toBeDisabled();
       expect(screen.getByText(/Para publicar, ajuste antes/)).toBeInTheDocument();

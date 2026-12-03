@@ -108,7 +108,7 @@ describe("QuestionnaireEditor", () => {
     expect(screen.getByText(/Publicação bloqueada: falta o consentimento de dados de saúde global/)).toBeInTheDocument();
     expect(screen.getByRole("note")).toHaveTextContent(/consentimento de dados de saúde global/);
     const link = screen.getByRole("link", { name: /Abrir Configurações/ });
-    expect(link).toHaveAttribute("href", "#/admin?tab=settings");
+    expect(link).toHaveAttribute("href", "#/admin/configuracoes");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
   });

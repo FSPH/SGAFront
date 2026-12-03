@@ -1,6 +1,5 @@
 import React from "react";
-import { Navbar } from "@/components/layout/Navbar";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { AppShell } from "@/components/layout/AppShell";
 
 interface CaptacaoShellProps {
   title: string;
@@ -10,13 +9,5 @@ interface CaptacaoShellProps {
   actions?: React.ReactNode;
 }
 
-/** Casca das telas do módulo Captação: sidebar + fundo #F4F6FA + cabeçalho do protótipo. */
-export const CaptacaoShell: React.FC<CaptacaoShellProps> = ({ title, subtitle, children, actions }) => (
-  <div className="min-h-screen bg-background md:pl-60 pt-16 md:pt-0 text-foreground">
-    <Navbar />
-    <main className="max-w-7xl mx-auto px-3 sm:px-8 py-6 space-y-5">
-      <PageHeader title={title} subtitle={subtitle} actions={actions} />
-      {children}
-    </main>
-  </div>
-);
+/** Casca das telas do módulo Captação (mesma casca de todas as telas com menu lateral). */
+export const CaptacaoShell: React.FC<CaptacaoShellProps> = (props) => <AppShell {...props} />;

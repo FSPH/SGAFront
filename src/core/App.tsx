@@ -3,7 +3,11 @@ import TotemPage from "@/pages/Totem";
 import DisplayPage from "@/pages/Display";
 import DisplayPanelsListPage from "@/pages/DisplayPanelsList";
 import OperatorPage from "@/pages/Operator";
-import AdminPage from "@/pages/Admin";
+import {
+  AdminIndexRedirect, AdminFluxoPage, AdminHistoricoPage, AdminAnalyticsPage, AdminUnidadesPage, AdminServicosPage, AdminFluxosPage,
+  AdminSalasPage, AdminPrioridadesPage, AdminTotensPage, AdminPaineisPage, AdminConfiguracoesPage,
+} from "@/pages/admin/AdminPages";
+import { ADMIN_ROUTES } from "@/lib/adminRoutes";
 import WorkflowManagerPage from "@/pages/WorkflowManager";
 import TicketViewPage from "@/pages/TicketView";
 import TotemsListPage from "@/pages/TotemsList";
@@ -141,7 +145,18 @@ export default function App() {
           <Route path="/display" element={<DisplayPanelsListPage />} />
           <Route path="/display/:panelId" element={<DisplayPage />} />
           <Route path="/operator" element={<ProtectedRoute requiredPath="/operator"><OperatorPage /></ProtectedRoute>} />
-          <Route path="/admin" element={<ProtectedRoute requiredPath="/admin"><AdminPage /></ProtectedRoute>} />
+          <Route path="/admin" element={<ProtectedRoute requiredPath="/admin"><AdminIndexRedirect /></ProtectedRoute>} />
+          <Route path={ADMIN_ROUTES.fluxo} element={<ProtectedRoute requiredPath="/admin"><AdminFluxoPage /></ProtectedRoute>} />
+          <Route path={ADMIN_ROUTES.historico} element={<ProtectedRoute requiredPath="/admin"><AdminHistoricoPage /></ProtectedRoute>} />
+          <Route path={ADMIN_ROUTES.analytics} element={<ProtectedRoute requiredPath="/admin"><AdminAnalyticsPage /></ProtectedRoute>} />
+          <Route path={ADMIN_ROUTES.unidades} element={<ProtectedRoute requiredPath="/admin"><AdminUnidadesPage /></ProtectedRoute>} />
+          <Route path={ADMIN_ROUTES.servicos} element={<ProtectedRoute requiredPath="/admin"><AdminServicosPage /></ProtectedRoute>} />
+          <Route path={ADMIN_ROUTES.fluxos} element={<ProtectedRoute requiredPath="/admin"><AdminFluxosPage /></ProtectedRoute>} />
+          <Route path={ADMIN_ROUTES.salas} element={<ProtectedRoute requiredPath="/admin"><AdminSalasPage /></ProtectedRoute>} />
+          <Route path={ADMIN_ROUTES.prioridades} element={<ProtectedRoute requiredPath="/admin"><AdminPrioridadesPage /></ProtectedRoute>} />
+          <Route path={ADMIN_ROUTES.totens} element={<ProtectedRoute requiredPath="/admin"><AdminTotensPage /></ProtectedRoute>} />
+          <Route path={ADMIN_ROUTES.paineis} element={<ProtectedRoute requiredPath="/admin"><AdminPaineisPage /></ProtectedRoute>} />
+          <Route path={ADMIN_ROUTES.configuracoes} element={<ProtectedRoute requiredPath="/admin"><AdminConfiguracoesPage /></ProtectedRoute>} />
           <Route path="/admin/totems" element={<TotemsListPage />} />
           <Route path="/workflows" element={<ProtectedRoute requiredPath="/workflows"><WorkflowManagerPage /></ProtectedRoute>} />
           <Route path={RECEPCAO_PATH} element={<ProtectedRoute requiredPath={RECEPCAO_PATH}><RecepcaoPage /></ProtectedRoute>} />

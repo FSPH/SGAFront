@@ -692,7 +692,7 @@ export function consentErrorMessage(e: unknown): string | null {
 }
 
 /** Rota (HashRouter) da aba Configurações do Admin, onde fica o consentimento global. */
-export const ADMIN_CONSENT_HREF = "#/admin?tab=settings";
+export const ADMIN_CONSENT_HREF = "#/admin/configuracoes";
 
 export const toPayload = (f: FormState): AgendaInput => ({
   name: f.name.trim(),

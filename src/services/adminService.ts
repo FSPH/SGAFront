@@ -11,14 +11,6 @@ export type { ActiveTicketDTO, MoveTicketResponse };
 export type MoveDirection = MoveTicketRequest["direction"];
 
 export const adminService = {
-  getStats: (params?: { from?: string; to?: string; unitId?: number }) => {
-    const query = new URLSearchParams();
-    if (params?.from) query.append("from", params.from);
-    if (params?.to) query.append("to", params.to);
-    if (params?.unitId) query.append("unitId", params.unitId.toString());
-    return apiClient<Stats>(`/api/dashboard/summary?${query.toString()}`);
-  },
-
   getTickets: (params?: { page?: number; limit?: number; search?: string; unitId?: number; from?: string; to?: string }) => {
     const query = new URLSearchParams();
     if (params?.page) query.append("page", params.page.toString());
@@ -55,14 +47,6 @@ export const adminService = {
     const parsed = MoveTicketResponseSchema.safeParse(raw);
     if (!parsed.success) throw new Error("Resposta inválida da movimentação");
     return parsed.data;
-  },
-
-  getPerformanceStats:(params?: { from?: string; to?: string; unitId?: number }) => {
-    const query = new URLSearchParams();
-    if (params?.from) query.append("from", params.from);
-    if (params?.to) query.append("to", params.to);
-    if (params?.unitId) query.append("unitId", params.unitId.toString());
-    return apiClient<PerformanceData[]>(`/api/dashboard/performance?${query.toString()}`);
   },
 
   getUnits: () => apiClient<Unit[]>("/api/admin/units"),

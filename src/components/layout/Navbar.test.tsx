@@ -68,16 +68,46 @@ describe("Navbar - itens por permissão (Captação)", () => {
 });
 
 describe("Navbar - grupos e rótulos do protótipo", () => {
-  it("mostra grupo sem rótulo, Captação e Dispositivos e sistema; esconde seções vazias", () => {
-    renderAt("/", ["/quick-access", "/operator", "/captacao", "/admin", "/totem-selection"]);
-    expect(desktop().getByText("Captação")).toBeInTheDocument();
-    expect(desktop().getByText("Dispositivos e sistema")).toBeInTheDocument();
-    expect(desktop().getByRole("link", { name: "Painel" })).toHaveAttribute("href", "/quick-access");
-    expect(desktop().getByRole("link", { name: "Totens" })).toHaveAttribute("href", "/totem-selection");
+  it("administrador vê todos os grupos e telas, com os nomes do protótipo e nas rotas próprias", () => {
+    renderAt("/", ["/admin"]);
+    const groups = ["Acompanhamento", "Captação", "Cadastros", "Dispositivos e sistema"];
+    groups.forEach((g) => expect(desktop().getByText(g)).toBeInTheDocument());
+    const expected: Record<string, string> = {
+      "Fluxo de senhas": "/admin/fluxo", "Histórico": "/admin/historico", "Analytics": "/admin/analytics",
+      "Unidades": "/admin/unidades", "Serviços": "/admin/servicos", "Fluxos de atendimento": "/admin/fluxos",
+      "Salas e guichês": "/admin/salas", "Prioridades": "/admin/prioridades",
+      "Totens": "/admin/totens", "Painéis de TV": "/admin/paineis", "Configurações": "/admin/configuracoes",
+    };
+    for (const [label, href] of Object.entries(expected)) {
+      expect(desktop().getByRole("link", { name: label })).toHaveAttribute("href", href);
+    }
+    expect(desktop().queryByRole("link", { name: "Administração" })).not.toBeInTheDocument();
+  });
+
+  it("ordem dos itens igual à do protótipo", () => {
+    renderAt("/", ["/admin"]);
+    expect(desktop().getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Recepção",
+      "Fluxo de senhas", "Histórico", "Analytics",
+      "Agendados do dia", "Agendas", "Campanhas", "Parceiros",
+      "Unidades", "Serviços", "Fluxos de atendimento", "Salas e guichês", "Prioridades",
+      "Totens", "Painéis de TV", "Configurações",
+    ]);
+  });
+
+  it("fluxo e fluxos são itens diferentes: o ativo é por segmento da rota", () => {
+    renderAt("/admin/fluxos", ["/admin"]);
+    expect(desktop().getByRole("link", { name: "Fluxos de atendimento" })).toHaveAttribute("aria-current", "page");
+    expect(desktop().getByRole("link", { name: "Fluxo de senhas" })).not.toHaveAttribute("aria-current");
     cleanup();
+    renderAt("/admin/fluxo", ["/admin"]);
+    expect(desktop().getByRole("link", { name: "Fluxo de senhas" })).toHaveAttribute("aria-current", "page");
+    expect(desktop().getByRole("link", { name: "Fluxos de atendimento" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("sem permissão de administrador esconde Acompanhamento, Cadastros e Dispositivos", () => {
     renderAt("/", ["/operator"]);
-    expect(desktop().queryByText("Captação")).not.toBeInTheDocument();
-    expect(desktop().queryByText("Dispositivos e sistema")).not.toBeInTheDocument();
+    ["Acompanhamento", "Captação", "Cadastros", "Dispositivos e sistema"].forEach((g) => expect(desktop().queryByText(g)).not.toBeInTheDocument());
   });
 
   it("ordem do primeiro grupo: Painel, Atendimento, Recepção", () => {

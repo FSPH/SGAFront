@@ -73,7 +73,8 @@ export function Navbar() {
     return NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter(allowed) })).filter((group) => group.items.length > 0)
   }, [permissions, permissionsLoaded])
 
-  const isActive = (path: string) => (path === '/' ? location.pathname === '/' : location.pathname.startsWith(path))
+  // Por segmento: "/admin/fluxo" não pode ficar ativo em "/admin/fluxos".
+  const isActive = (path: string) => (path === '/' ? location.pathname === '/' : location.pathname === path || location.pathname.startsWith(`${path}/`))
 
   /** Grupos com rótulo + itens; compartilhado entre sidebar e drawer. */
   const renderGroups = (onNavigate?: () => void) =>
