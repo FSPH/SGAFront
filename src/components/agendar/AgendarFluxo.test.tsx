@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
 vi.mock("@/services/captacaoPublicService", () => ({
@@ -81,6 +81,132 @@ describe("AgendarFluxo: campanha da agenda", () => {
     renderFlow();
     await screen.findByRole("button", { name: /12 de novembro/ });
     expect(screen.queryByRole("region", { name: "Campanha" })).not.toBeInTheDocument();
+  });
+});
+
+describe("AgendarFluxo: perguntas da campanha", () => {
+  const campaignQuestions = {
+    metas: [
+      { id: 1, text: "Qual seu tipo sanguíneo?", type: "LISTA" as const, required: true, options: [{ id: 10, label: "O-" }, { id: 11, label: "A+" }] },
+      { id: 3, text: "É a sua primeira doação?", type: "SIM_NAO" as const, required: false, options: [{ id: 30, label: "Sim" }, { id: 31, label: "Não" }] },
+    ],
+    situacoes: [{ id: 5, text: "Já doou plaquetas?" }],
+  };
+  const withQuestions = () => svc.getAgenda.mockResolvedValue(makePublicAgenda({ campaignQuestions, confirmation: "NOTIFY_ONLY" }));
+  const radio = (group: string, name: string) =>
+    within(screen.getByRole("radiogroup", { name: group })).getByRole("radio", { name });
+
+  it("renderiza a seção com obrigatórias marcadas e situações como Sim/Não", async () => {
+    withQuestions();
+    renderFlow();
+    await pickSlot();
+    expect(screen.getByRole("heading", { name: "Perguntas da campanha" })).toBeInTheDocument();
+    expect(screen.getByText("As marcadas com * são obrigatórias.")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: /Qual seu tipo sanguíneo\?/ })).toHaveTextContent("Qual seu tipo sanguíneo? *");
+    expect(screen.getByRole("group", { name: /primeira doação/ })).not.toHaveTextContent("*");
+    expect(radio("Qual seu tipo sanguíneo?", "O-")).toBeInTheDocument();
+    expect(radio("Já doou plaquetas?", "Sim")).toBeInTheDocument();
+    expect(radio("Já doou plaquetas?", "Não")).toBeInTheDocument();
+  });
+
+  it("meta obrigatória sem resposta bloqueia o envio, sinaliza o campo e foca a pergunta", async () => {
+    withQuestions();
+    renderFlow();
+    await pickSlot();
+    await fillValid();
+    submit();
+    expect(await screen.findByText("Resposta obrigatória")).toBeInTheDocument();
+    expect(svc.book).not.toHaveBeenCalled();
+    expect(radio("Qual seu tipo sanguíneo?", "O-")).toHaveAttribute("aria-invalid", "true");
+    await waitFor(() => expect(radio("Qual seu tipo sanguíneo?", "O-")).toHaveFocus());
+    fireEvent.click(radio("Qual seu tipo sanguíneo?", "O-"));
+    expect(screen.queryByText("Resposta obrigatória")).not.toBeInTheDocument();
+  });
+
+  it("envia campaignAnswers: meta -> opção e situação Sim/Não; sem escolha na situação não envia a chave", async () => {
+    withQuestions();
+    svc.book.mockResolvedValue(makeBooking());
+    renderFlow();
+    await pickSlot();
+    await fillValid();
+    fireEvent.click(radio("Qual seu tipo sanguíneo?", "A+"));
+    fireEvent.click(radio("É a sua primeira doação?", "Não"));
+    submit();
+    await screen.findByText("Agendamento realizado");
+    expect(svc.book.mock.calls[0][1].campaignAnswers).toEqual({ metas: { "1": 11, "3": 31 }, situacoes: {} });
+  });
+
+  it("situação marcada Sim envia true; Não envia false", async () => {
+    withQuestions();
+    svc.book.mockResolvedValue(makeBooking());
+    renderFlow();
+    await pickSlot();
+    await fillValid();
+    fireEvent.click(radio("Qual seu tipo sanguíneo?", "O-"));
+    fireEvent.click(radio("Já doou plaquetas?", "Sim"));
+    submit();
+    await screen.findByText("Agendamento realizado");
+    expect(svc.book.mock.calls[0][1].campaignAnswers).toEqual({ metas: { "1": 10 }, situacoes: { "5": true } });
+    cleanup();
+    svc.book.mockClear();
+    renderFlow();
+    await pickSlot();
+    await fillValid();
+    fireEvent.click(radio("Qual seu tipo sanguíneo?", "O-"));
+    fireEvent.click(radio("Já doou plaquetas?", "Sim"));
+    fireEvent.click(radio("Já doou plaquetas?", "Não"));
+    submit();
+    await screen.findByText("Agendamento realizado");
+    expect(svc.book.mock.calls[0][1].campaignAnswers?.situacoes).toEqual({ "5": false });
+  });
+
+  it("400 com campaign_meta_<id> / campaign_situacao_<id> marca a pergunta correspondente", async () => {
+    withQuestions();
+    svc.book.mockRejectedValue(new ApiError("x", 400, "VALIDATION_ERROR", { campaign_meta_1: "Opção inválida", campaign_situacao_5: "Pergunta inválida" }));
+    renderFlow();
+    await pickSlot();
+    await fillValid();
+    fireEvent.click(radio("Qual seu tipo sanguíneo?", "O-"));
+    submit();
+    expect(await screen.findByText("Opção inválida")).toBeInTheDocument();
+    expect(screen.getByText("Pergunta inválida")).toBeInTheDocument();
+    expect(radio("Qual seu tipo sanguíneo?", "O-")).toHaveAttribute("aria-invalid", "true");
+    expect(radio("Já doou plaquetas?", "Sim")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("409 AGENDA_CHANGED recarrega a agenda: pergunta removida some e a opção velha não é reenviada", async () => {
+    withQuestions();
+    svc.book.mockRejectedValueOnce(new ApiError("x", 409, "AGENDA_CHANGED"));
+    renderFlow();
+    await pickSlot();
+    await fillValid();
+    fireEvent.click(radio("Qual seu tipo sanguíneo?", "O-"));
+    svc.getAgenda.mockResolvedValue(makePublicAgenda({
+      confirmation: "NOTIFY_ONLY",
+      campaignQuestions: { metas: [{ ...campaignQuestions.metas[0], options: [{ id: 11, label: "A+" }] }], situacoes: [] },
+    }));
+    submit();
+    expect(await screen.findByText(/agenda foi atualizada/)).toBeInTheDocument();
+    expect(svc.getAgenda).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.queryByRole("radio", { name: "O-" })).not.toBeInTheDocument());
+    submit();
+    expect(await screen.findByText("Resposta obrigatória")).toBeInTheDocument();
+    fireEvent.click(radio("Qual seu tipo sanguíneo?", "A+"));
+    svc.book.mockResolvedValue(makeBooking());
+    submit();
+    await screen.findByText("Agendamento realizado");
+    expect(svc.book.mock.calls[1][1].campaignAnswers).toEqual({ metas: { "1": 11 }, situacoes: {} });
+  });
+
+  it("sem campaignQuestions: não mostra a seção nem envia campaignAnswers", async () => {
+    svc.book.mockResolvedValue(makeBooking());
+    renderFlow();
+    await pickSlot();
+    expect(screen.queryByRole("heading", { name: "Perguntas da campanha" })).not.toBeInTheDocument();
+    await fillValid();
+    submit();
+    await screen.findByText("Agendamento realizado");
+    expect(svc.book.mock.calls[0][1]).not.toHaveProperty("campaignAnswers");
   });
 });
 

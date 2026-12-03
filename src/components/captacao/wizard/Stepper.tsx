@@ -20,6 +20,8 @@ interface StepperProps {
   navLabel?: string;
   /** Etapas com erro de validação (ícone, texto para leitor de tela e borda vermelha); ignora a etapa atual, que mostra os erros nos campos. */
   invalidSteps?: ReadonlySet<number>;
+  /** Marca as etapas anteriores como concluídas (visto). Desligue em navegação por seções (sem sequência). */
+  showDone?: boolean;
 }
 
 const NO_INVALID: ReadonlySet<number> = new Set();
@@ -32,11 +34,12 @@ export const Stepper: React.FC<StepperProps> = ({
   steps, current, maxReached, onSelect,
   navLabel = "Etapas da agenda",
   invalidSteps = NO_INVALID,
+  showDone = true,
 }) => (
   <nav aria-label={navLabel} className="flex w-full flex-none flex-col gap-0.5 rounded-[14px] border border-border bg-card p-2.5 lg:sticky lg:top-4 lg:w-[236px] lg:self-start">
     <ol className="flex flex-col gap-0.5">
       {steps.map((step, i) => {
-        const done = i < current;
+        const done = showDone && i < current;
         const isCurrent = i === current;
         const reachable = i <= maxReached && !isCurrent;
         const invalid = !isCurrent && invalidSteps.has(i);

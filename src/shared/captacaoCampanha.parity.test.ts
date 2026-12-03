@@ -4,23 +4,27 @@ import { existsSync } from "fs";
 import { join } from "path";
 import { pathToFileURL } from "url";
 import {
-  BLOOD_TYPES, CAMPAIGN_ACTION_TYPES, CAMPAIGN_AUDIENCE_KINDS, CAMPAIGN_CODE_RE, CAMPAIGN_LIMITS, CAMPAIGN_LOCATION_TYPES, CAMPAIGN_STATUSES,
+  BLOOD_TYPES, CAMPAIGN_ACTION_TYPES, GOAL_LIMITS, META_RESPONSE_TYPES, SIM_NAO_OPTIONS, CAMPAIGN_AUDIENCE_KINDS, CAMPAIGN_CODE_RE, CAMPAIGN_LIMITS, CAMPAIGN_LOCATION_TYPES, CAMPAIGN_STATUSES,
   CAMPAIGN_TRANSITIONS, CampaignIndicatorsSchema, campaignBlocksOffer, campaignInvariantErrors, isHttpsUrl,
   type CampaignInvariantState,
 } from "./captacaoCampanha";
 import { LIMITS } from "./captacao";
+import { ACTION_TYPE_LIMITS, ActionTypeDtoSchema, type ActionTypeInput } from "./captacaoTipoAcao";
 import { toForm, toPayload, validateCampanhaForm, type CampanhaForm } from "@/components/captacao/campanha/campanhaLogic";
+import { newOpcao, withResponseType, type GoalsForm, type MetaForm } from "@/components/captacao/campanha/campanhaGoals";
 import { makeCampanha } from "@/components/captacao/campanha/testFixtures";
 
 /**
- * Paridade front -> back do contrato das Campanhas. O front espelha à mão SGABack/src/shared/captacaoCampanha.ts; aqui
+ * Paridade front -> back do contrato das Campanhas. O front espelha à mão SGABack/src/modules/captacao/domain/captacaoCampanha.ts; aqui
  * importamos o arquivo REAL do back e comparamos domínios, limites, invariantes e, principalmente, que o corpo que o
  * formulário monta (toPayload) passa no schema `strict` do back (mesmo modelo de agendarLogic.parity.test.ts). Sem o
  * SGABack ao lado (repos separados no CI) a suíte é pulada.
  */
-const BACK_FILE = join(process.cwd(), "..", "SGABack", "src", "shared", "captacaoCampanha.ts");
-const BACK_CAPTACAO = join(process.cwd(), "..", "SGABack", "src", "shared", "captacao.ts");
-const hasBack = existsSync(BACK_FILE) && existsSync(BACK_CAPTACAO);
+const BACK_FILE = join(process.cwd(), "..", "SGABack", "src", "modules", "captacao", "domain", "captacaoCampanha.ts");
+const BACK_TIPO_ACAO = join(process.cwd(), "..", "SGABack", "src", "modules", "captacao", "domain", "captacaoTipoAcao.ts");
+const BACK_METAS = join(process.cwd(), "..", "SGABack", "src", "modules", "captacao", "domain", "captacaoMetas.ts");
+const BACK_CAPTACAO = join(process.cwd(), "..", "SGABack", "src", "modules", "captacao", "domain", "captacao.ts");
+const hasBack = existsSync(BACK_FILE) && existsSync(BACK_METAS) && existsSync(BACK_CAPTACAO) && existsSync(BACK_TIPO_ACAO);
 
 type Safe = { safeParse: (v: unknown) => { success: boolean; error?: { issues: { path: (string | number)[]; message: string }[] } } };
 type Back = {
@@ -38,17 +42,23 @@ type Back = {
   campaignBlocksOffer: (c: unknown, today: string, now: Date) => boolean;
   campaignIndicators: (g: { goalDonors: number; goalAppointments: number | null }, c: { totalAgendas: number; byStatus: Record<string, number> }) => unknown;
 };
-type BackCaptacao = { LIMITS: { campaign: Record<string, unknown>; age: unknown; adultAge: number } };
+type BackCaptacao = { LIMITS: { campaign: Record<string, unknown>; age: unknown; adultAge: number; actionType: unknown } };
+type BackMetas = { GOAL_LIMITS: Record<string, number>; META_RESPONSE_TYPES: readonly string[]; SIM_NAO_OPTIONS: readonly string[] };
+type BackTipoAcao = { ActionTypeInputSchema: Safe; ActionTypeUpdateSchema: Safe };
 
 const PARTNER = { id: 5, name: "Escola", active: true };
 const valid = (p: Partial<CampanhaForm> = {}): CampanhaForm => ({ ...toForm(makeCampanha()), ...p });
 
-describe.skipIf(!hasBack)("espelho do front (shared/captacaoCampanha.ts) x contrato real do back", () => {
+describe.runIf(hasBack)("espelho do front (shared/captacaoCampanha.ts) x contrato real do back", () => {
   let back: Back;
   let backCap: BackCaptacao;
+  let backTipo: BackTipoAcao;
+  let backMetas: BackMetas;
   beforeAll(async () => {
     back = (await import(/* @vite-ignore */ pathToFileURL(BACK_FILE).href)) as Back;
     backCap = (await import(/* @vite-ignore */ pathToFileURL(BACK_CAPTACAO).href)) as BackCaptacao;
+    backTipo = (await import(/* @vite-ignore */ pathToFileURL(BACK_TIPO_ACAO).href)) as BackTipoAcao;
+    backMetas = (await import(/* @vite-ignore */ pathToFileURL(BACK_METAS).href)) as BackMetas;
   });
 
   describe("domínios, limites e transições", () => {
@@ -138,7 +148,7 @@ describe.skipIf(!hasBack)("espelho do front (shared/captacaoCampanha.ts) x contr
     it("o corpo mínimo (só obrigatórios, opcionais vazios) também passa", () => {
       const min = toForm(null);
       const f: CampanhaForm = {
-        ...min, name: "Coleta", slug: "coleta", campaignCode: "COLETA-1", actionType: "OUTRO", startsOn: "2026-11-01", endsOn: "2026-11-02",
+        ...min, name: "Coleta", slug: "coleta", campaignCode: "COLETA-1", actionTypeId: "1", actionTypeName: "Outro", startsOn: "2026-11-01", endsOn: "2026-11-02",
         unitId: "1", serviceId: "10", goalDonors: "10",
       };
       expect(validateCampanhaForm(f)).toEqual({});
@@ -193,13 +203,74 @@ describe.skipIf(!hasBack)("espelho do front (shared/captacaoCampanha.ts) x contr
       expect(parse(f).success, `back: ${why(f).join("; ")}`).toBe(ok);
     });
 
-    it("meta por tipo sanguíneo: 0 é aceito; acima do teto é recusado nos dois lados", () => {
-      const f = valid();
-      for (const [v, ok] of [["0", true], ["1000000", true], ["1000001", false]] as const) {
-        const g = { ...f, goalByBloodType: { ...f.goalByBloodType, "B+": v } };
-        expect(Object.keys(validateCampanhaForm(g)).length === 0).toBe(ok);
-        expect(parse(g).success).toBe(ok);
-      }
+    describe("metas personalizadas (customGoals)", () => {
+      const g0 = valid().customGoals;
+      const meta0 = (m: Partial<MetaForm>) => ({ ...g0.metas[0], ...m });
+      const goals = (g: Partial<GoalsForm>) => valid({ customGoals: { ...g0, ...g } });
+      const oneMeta = (m: Partial<MetaForm>) => goals({ metas: [meta0(m)] });
+      const opts = (n: number) => Array.from({ length: n }, (_, i) => ({ ...newOpcao(`Opção ${i}`) }));
+      const manyMetas = (n: number) => Array.from({ length: n }, (_, i) => meta0({ id: null, nome: `Meta ${i}`, opcoes: [newOpcao("A"), newOpcao("B")] }));
+      const manySituacoes = (n: number) => Array.from({ length: n }, (_, i) => ({ ...g0.situacoes[0], id: null, nome: `Situação ${i}` }));
+
+      it("limites e domínios espelham o back", () => {
+        expect(GOAL_LIMITS).toEqual(backMetas.GOAL_LIMITS);
+        expect([...META_RESPONSE_TYPES]).toEqual([...backMetas.META_RESPONSE_TYPES]);
+        expect([...SIM_NAO_OPTIONS]).toEqual([...backMetas.SIM_NAO_OPTIONS]);
+      });
+
+      const goalCases: [string, () => CampanhaForm, boolean][] = [
+        ["sem metas nem situações", () => goals({ metas: [], situacoes: [] }), true],
+        ["nome da meta com 60", () => oneMeta({ nome: "n".repeat(60) }), true],
+        ["nome da meta com 61", () => oneMeta({ nome: "n".repeat(61) }), false],
+        ["nome da meta vazio", () => oneMeta({ nome: "  " }), false],
+        ["alvo da opção no teto", () => oneMeta({ opcoes: [{ ...newOpcao("A"), meta: "100000" }, newOpcao("B")] }), true],
+        ["alvo da opção acima do teto", () => oneMeta({ opcoes: [{ ...newOpcao("A"), meta: "100001" }, newOpcao("B")] }), false],
+        ["alvo da opção zero", () => oneMeta({ opcoes: [{ ...newOpcao("A"), meta: "0" }, newOpcao("B")] }), false],
+        ["pergunta sem texto", () => oneMeta({ perguntar: true, perguntaTexto: " " }), false],
+        ["pergunta com texto de 200", () => oneMeta({ perguntar: true, perguntaTexto: "p".repeat(200) }), true],
+        ["pergunta com texto de 201", () => oneMeta({ perguntar: true, perguntaTexto: "p".repeat(201) }), false],
+        ["obrigatória sem perguntar", () => oneMeta({ perguntar: false, obrigatoria: true }), false],
+        ["lista sem opções", () => oneMeta({ perguntar: false, opcoes: [] }), false],
+        ["lista com uma opção e pergunta", () => oneMeta({ perguntar: true, perguntaTexto: "Qual?", opcoes: [newOpcao("A")] }), false],
+        ["lista com uma opção sem pergunta", () => oneMeta({ perguntar: false, opcoes: [newOpcao("A")] }), true],
+        ["opção repetida sem acento/caixa", () => oneMeta({ opcoes: [newOpcao("Árvore"), newOpcao("arvore")] }), false],
+        ["30 opções", () => oneMeta({ opcoes: opts(30) }), true],
+        ["31 opções", () => oneMeta({ opcoes: opts(31) }), false],
+        ["Sim ou não com as opções fixas", () => oneMeta(withResponseType(meta0({}), "SIM_NAO")), true],
+        ["10 metas", () => goals({ metas: manyMetas(10) }), true],
+        ["11 metas", () => goals({ metas: manyMetas(11) }), false],
+        ["nomes de meta repetidos", () => goals({ metas: [meta0({ id: null, nome: "Tipo" }), meta0({ id: null, nome: "tipo" })] }), false],
+        ["10 situações", () => goals({ situacoes: manySituacoes(10) }), true],
+        ["11 situações", () => goals({ situacoes: manySituacoes(11) }), false],
+        ["nome da situação com 81", () => goals({ situacoes: [{ ...g0.situacoes[0], nome: "s".repeat(81) }] }), false],
+        ["situação com pergunta sem texto", () => goals({ situacoes: [{ ...g0.situacoes[0], perguntar: true, perguntaTexto: "" }] }), false],
+        ["situação com alvo acima do teto", () => goals({ situacoes: [{ ...g0.situacoes[0], meta: "100001" }] }), false],
+      ];
+      it.each(goalCases)("%s", (_n, make, ok) => {
+        const f = make();
+        expect(Object.keys(validateCampanhaForm(f)).length === 0, `front: ${JSON.stringify(validateCampanhaForm(f))}`).toBe(ok);
+        expect(parse(f).success, `back: ${why(f).join("; ")}`).toBe(ok);
+      });
+
+      it("os caminhos de erro do front são os mesmos do back (erros por campo)", () => {
+        const paths = (f: CampanhaForm) => ({
+          front: Object.keys(validateCampanhaForm(f)).filter((k) => k.startsWith("customGoals")).sort(),
+          back: [...new Set((parse(f).error?.issues ?? []).map((i) => i.path.join(".")))].sort(),
+        });
+        // Regras de formato do campo (o zod do back as acusa primeiro) e regras entre campos (superRefine) vêm em rodadas separadas.
+        const format = paths(oneMeta({ nome: "", opcoes: [{ ...newOpcao("A"), meta: "0" }, newOpcao("B")] }));
+        expect(format.front).toEqual(format.back);
+        expect(format.front).toEqual(["customGoals.metas.0.nome", "customGoals.metas.0.opcoes.0.meta"]);
+        const cross = paths(oneMeta({ perguntar: true, perguntaTexto: "", opcoes: [newOpcao("Repetida"), newOpcao("repetida")] }));
+        expect(cross.front).toEqual(cross.back);
+        expect(cross.front).toEqual(["customGoals.metas.0.opcoes.1.nome", "customGoals.metas.0.perguntaTexto"]);
+      });
+
+      it("o corpo manda as colunas legadas neutras e o back não as exige preenchidas", () => {
+        const body = toPayload(valid());
+        expect(body).toMatchObject({ goalByBloodType: null, priorityBloodTypes: [] });
+        expect(body.customGoals.metas[0].opcoes.map((o) => o.nome)).toEqual(["O-", "A+", "B+"]);
+      });
     });
 
     it("requiredFields: null e as escolhas válidas passam; 'OFF' explícito e campo desconhecido são recusados pelo back", () => {
@@ -243,6 +314,44 @@ describe.skipIf(!hasBack)("espelho do front (shared/captacaoCampanha.ts) x contr
       expect(back.CampaignUpdateSchema.safeParse({ name: "Novo", publicText: null, goalFirstTimePct: null }).success).toBe(true);
       expect(back.CampaignUpdateSchema.safeParse({ status: "ACTIVE" }).success).toBe(false);
       for (const status of CAMPAIGN_STATUSES) expect(back.CampaignStatusPatchSchema.safeParse({ status }).success).toBe(true);
+    });
+  });
+
+  describe("tipos de ação", () => {
+    it("ACTION_TYPE_LIMITS == LIMITS.actionType do back", () => {
+      expect(ACTION_TYPE_LIMITS).toEqual(backCap.LIMITS.actionType);
+    });
+
+    const inputs: [string, ActionTypeInput, boolean][] = [
+      ["só o nome", { nome: "Feira" }, true],
+      ["nome + descrição + ativo", { nome: "Feira", descricao: "Em escolas", ativo: false }, true],
+      ["descrição nula", { nome: "Feira", descricao: null }, true],
+      ["nome curto", { nome: "F" }, false],
+      ["nome com 60", { nome: "n".repeat(60) }, true],
+      ["nome com 61", { nome: "n".repeat(61) }, false],
+      ["descrição com 300", { nome: "Feira", descricao: "d".repeat(300) }, true],
+      ["descrição com 301", { nome: "Feira", descricao: "d".repeat(301) }, false],
+    ];
+    it.each(inputs)("corpo de POST/PATCH aceito/recusado igual ao back: %s", (_n, body, ok) => {
+      expect(backTipo.ActionTypeInputSchema.safeParse(body).success).toBe(ok);
+      expect(backTipo.ActionTypeUpdateSchema.safeParse(body).success).toBe(ok);
+    });
+
+    it("PATCH parcial (ativo) e campo desconhecido (strict)", () => {
+      expect(backTipo.ActionTypeUpdateSchema.safeParse({ ativo: false }).success).toBe(true);
+      expect(backTipo.ActionTypeUpdateSchema.safeParse({ nome: "Feira", id: 1 }).success).toBe(false);
+    });
+
+    it("o corpo da campanha usa actionTypeId e o back recusa o legado actionType (strict)", () => {
+      const body = toPayload(valid());
+      expect(body).toMatchObject({ actionTypeId: 2 });
+      expect(body).not.toHaveProperty("actionType");
+      expect(back.CampaignInputSchema.safeParse({ ...body, actionType: "MUTIRAO" }).success).toBe(false);
+    });
+
+    it("ActionTypeDto do front aceita a forma do back", () => {
+      const dto = { id: 1, nome: "Feira", descricao: null, ativo: true, campaignCount: 0, createdAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z" };
+      expect(ActionTypeDtoSchema.safeParse(dto).success).toBe(true);
     });
   });
 

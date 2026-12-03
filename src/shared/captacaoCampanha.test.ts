@@ -16,6 +16,21 @@ describe("respostas das campanhas (zod)", () => {
     expect(parsed.indicators.progress.donors.pct).toBe(50);
   });
 
+  it("detalhe traz metas personalizadas, situações e o progresso agregado", () => {
+    const parsed = CampaignDetailSchema.parse(makeCampanha());
+    expect(parsed.goals.metas[0]).toMatchObject({ nome: "Tipo sanguíneo", tipoResposta: "LISTA", perguntar: true });
+    expect(parsed.goals.metas[0].opcoes.map((o) => o.nome)).toEqual(["O-", "A+", "B+"]);
+    expect(parsed.goalsProgress.metas[0].semMeta).toEqual({ opcoes: 1, realizado: 3 });
+    expect(parsed.goalsProgress.situacoes[0]).toMatchObject({ realizado: 30, meta: 50, pct: 60 });
+  });
+
+  it("rejeita detalhe sem goals/goalsProgress e tipo de resposta fora do domínio", () => {
+    expect(CampaignDetailSchema.safeParse({ ...makeCampanha(), goals: undefined }).success).toBe(false);
+    expect(CampaignDetailSchema.safeParse({ ...makeCampanha(), goalsProgress: undefined }).success).toBe(false);
+    const goals = makeCampanha().goals;
+    expect(CampaignDetailSchema.safeParse({ ...makeCampanha(), goals: { ...goals, metas: [{ ...goals.metas[0], tipoResposta: "TEXTO" }] } }).success).toBe(false);
+  });
+
   it("rejeita status, tipo sanguíneo e tipo de ação fora do domínio", () => {
     expect(CampaignDetailSchema.safeParse({ ...makeCampanha(), effectiveStatus: "PAUSING" }).success).toBe(false);
     expect(CampaignDetailSchema.safeParse({ ...makeCampanha(), priorityBloodTypes: ["Z+"] }).success).toBe(false);

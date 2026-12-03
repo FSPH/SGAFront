@@ -15,7 +15,7 @@ import { SlotPicker } from "./SlotPicker";
 import { TurnstileWidget } from "./TurnstileWidget";
 import { turnstileSiteKey } from "./turnstileConfig";
 import {
-  buildBookingInput, dayWindow, describeBookingError, describeReadError, donorRecoveryAvailable, emptyForm, fieldMode, formatSlotLong, hasNextWindow, todayInTz,
+  buildBookingInput, dayWindow, describeBookingError, describeReadError, donorRecoveryAvailable, emptyForm, fieldMode, formatSlotLong, hasNextWindow, isCampaignErrorKey, todayInTz,
   validateForm, type FormErrors, type FormState,
 } from "./agendarLogic";
 import { cardCls, primaryBtn, secondaryBtn } from "./styles";
@@ -115,6 +115,7 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
       for (const k of Object.keys(patch)) {
         delete next[k];
         if (k === "answers") for (const key of Object.keys(next)) if (key.startsWith("q:")) delete next[key];
+        if (k === "campaign") for (const key of Object.keys(next)) if (isCampaignErrorKey(key)) delete next[key];
       }
       return next;
     });
@@ -154,7 +155,7 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
       showBanner("Confira os campos destacados e tente novamente.");
       const first = Object.keys(found)[0];
       window.setTimeout(() => {
-        const id = first === "name" ? "donor-name" : first === "consent" ? "consent-privacy" : first.startsWith("q:") ? `q-${first.slice(2)}` : first === "email" ? "donor-email" : first === "phone" ? "donor-phone" : first === "cpf" ? "donor-cpf" : first === "birthDate" ? "donor-birth" : first === "healthConsent" ? "consent-health" : first === "guardianConsent" ? "consent-guardian" : "";
+        const id = first === "name" ? "donor-name" : first === "consent" ? "consent-privacy" : first.startsWith("q:") ? `q-${first.slice(2)}` : isCampaignErrorKey(first) ? first : first === "email" ? "donor-email" : first === "phone" ? "donor-phone" : first === "cpf" ? "donor-cpf" : first === "birthDate" ? "donor-birth" : first === "healthConsent" ? "consent-health" : first === "guardianConsent" ? "consent-guardian" : "";
         if (id) document.getElementById(id)?.focus();
       }, 0);
       return;

@@ -7,10 +7,11 @@ import { formatDateISO } from "@/lib/format";
 import type { Service, Unit } from "@/services/adminService";
 import { captacaoService } from "@/services/captacaoService";
 import {
-  CAMPAIGN_ACTION_TYPES, CAMPAIGN_ACTION_TYPE_LABEL, CAMPAIGN_STATUSES, CAMPAIGN_STATUS_LABEL,
-  type CampaignActionType, type CampaignListResponse, type CampaignStatus,
+  CAMPAIGN_STATUSES, CAMPAIGN_STATUS_LABEL,
+  type CampaignListResponse, type CampaignStatus,
 } from "@/shared/captacaoCampanha";
 import { errorMessage } from "../captacaoLogic";
+import { useActionTypes } from "../tipos/useActionTypes";
 import { CampanhaExportButton } from "./CampanhaExportButton";
 import { CampanhaStatusBadge, GoalProgress } from "./CampanhaBits";
 import { campanhaAlerts } from "./campanhaAlerts";
@@ -32,13 +33,14 @@ export const CampanhaList: React.FC<CampanhaListProps> = ({ units, services }) =
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<CampaignStatus | "">("");
-  const [typeFilter, setTypeFilter] = useState<CampaignActionType | "">("");
+  const [typeFilter, setTypeFilter] = useState("");
   const [unitFilter, setUnitFilter] = useState("");
   const [serviceFilter, setServiceFilter] = useState("");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
   const navigate = useNavigate();
+  const { types: actionTypes } = useActionTypes();
 
   // Busca só vai ao servidor com 2+ caracteres (o back recusa menos que isso) e depois de uma pausa na digitação.
   useEffect(() => {
@@ -54,7 +56,7 @@ export const CampanhaList: React.FC<CampanhaListProps> = ({ units, services }) =
     setError(null);
     try {
       setData(await captacaoService.listCampanhas({
-        status: statusFilter || undefined, actionType: typeFilter || undefined,
+        status: statusFilter || undefined, actionTypeId: typeFilter ? Number(typeFilter) : undefined,
         unitId: unitFilter ? Number(unitFilter) : undefined, serviceId: serviceFilter ? Number(serviceFilter) : undefined,
         q: debouncedSearch || undefined, page, limit: PAGE_SIZE,
       }));
@@ -112,9 +114,9 @@ export const CampanhaList: React.FC<CampanhaListProps> = ({ units, services }) =
           {CAMPAIGN_STATUSES.map((s) => <option key={s} value={s}>{CAMPAIGN_STATUS_LABEL[s]}</option>)}
         </select>
         <label htmlFor="camp-f-type" className="sr-only">Tipo de ação</label>
-        <select id="camp-f-type" className={pillCls} value={typeFilter} onChange={(e) => withPageReset(setTypeFilter)(e.target.value as CampaignActionType | "")}>
+        <select id="camp-f-type" className={pillCls} value={typeFilter} onChange={(e) => withPageReset(setTypeFilter)(e.target.value)}>
           <option value="">Todos os tipos de ação</option>
-          {CAMPAIGN_ACTION_TYPES.map((t) => <option key={t} value={t}>{CAMPAIGN_ACTION_TYPE_LABEL[t]}</option>)}
+          {actionTypes.map((t) => <option key={t.id} value={t.id}>{t.nome}{t.ativo ? "" : " (inativo)"}</option>)}
         </select>
         <label htmlFor="camp-f-unit" className="sr-only">Unidade</label>
         <select id="camp-f-unit" className={pillCls} value={unitFilter} onChange={(e) => { setUnitFilter(e.target.value); setServiceFilter(""); setPage(1); }}>
@@ -165,7 +167,7 @@ export const CampanhaList: React.FC<CampanhaListProps> = ({ units, services }) =
                     <span className="text-xs text-slate-600">{c.campaignCode} · {formatDateISO(c.startsOn)} a {formatDateISO(c.endsOn)} · {unitName(c.unitId)} · {serviceName(c.serviceId)}</span>
                     {alertCount > 0 && <span className="self-start rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-800">{alertCount} alerta{alertCount > 1 ? "s" : ""}</span>}
                   </span>
-                  <span className="text-slate-700">{CAMPAIGN_ACTION_TYPE_LABEL[c.actionType]}</span>
+                  <span className="text-slate-700">{c.actionTypeName}</span>
                   <span><CampanhaStatusBadge status={c.effectiveStatus} /></span>
                   <span>{c.indicators.totalAgendas}</span>
                   <span>{c.indicators.scheduled}</span>

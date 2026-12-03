@@ -65,7 +65,7 @@ describe("páginas das campanhas", () => {
   it("/captacao/campanhas/:id abre a gestão pela URL; id inválido mostra 'não encontrada'", async () => {
     svc.getCampanha.mockResolvedValue(makeCampanha());
     setup("/captacao/campanhas/3");
-    expect(await screen.findByRole("tab", { name: /Dados/ })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("tab", { name: /Visão geral/ })).toHaveAttribute("aria-selected", "true");
     expect(svc.getCampanha).toHaveBeenCalledWith(3);
     fireEvent.click(screen.getByRole("button", { name: /Campanhas/ }));
     expect(where()).toBe("/captacao/campanhas");

@@ -15,6 +15,10 @@ import {
   PartnerDeleteResultSchema, PartnerDtoSchema, PartnerListResponseSchema,
   type PartnerDto, type PartnerInput, type PartnerListFilters, type PartnerListResponse, type PartnerUpdate,
 } from "@/shared/captacaoParceiro";
+import {
+  ActionTypeDeleteResultSchema, ActionTypeDtoSchema, ActionTypeListResponseSchema,
+  type ActionTypeDto, type ActionTypeInput, type ActionTypeListResponse, type ActionTypeUpdate,
+} from "@/shared/captacaoTipoAcao";
 import { z } from "zod";
 
 /** Admin da Captação (`/api/admin/captacao`, só administradores). */
@@ -184,4 +188,12 @@ export const captacaoService = {
   updateParceiro: (id: number, data: PartnerUpdate): Promise<PartnerDto> => request(`/parceiros/${id}`, PartnerDtoSchema, json("PUT", data)),
   /** Com campanhas vinculadas o parceiro é inativado; sem, é apagado. */
   deleteParceiro: (id: number) => request(`/parceiros/${id}`, PartnerDeleteResultSchema, json("DELETE")),
+
+  /** Tipos de ação (só Gestão): lista todos, inclusive inativos; quem filtra os ativos é o chamador. */
+  listActionTypes: (): Promise<ActionTypeListResponse> => request("/tipos-acao", ActionTypeListResponseSchema),
+  /** 409 ACTION_TYPE_CONFLICT (`fields.nome`; o corpo traz o tipo existente em `existing`). */
+  createActionType: (data: ActionTypeInput): Promise<ActionTypeDto> => request("/tipos-acao", ActionTypeDtoSchema, json("POST", data)),
+  updateActionType: (id: number, data: ActionTypeUpdate): Promise<ActionTypeDto> => request(`/tipos-acao/${id}`, ActionTypeDtoSchema, json("PATCH", data)),
+  /** 409 TYPE_IN_USE (`campaignCount` no corpo): tipo usado por campanhas só pode ser desativado. */
+  deleteActionType: (id: number) => request(`/tipos-acao/${id}`, ActionTypeDeleteResultSchema, json("DELETE")),
 };

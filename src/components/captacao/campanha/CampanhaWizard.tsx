@@ -6,6 +6,8 @@ import type { Service, Unit } from "@/services/adminService";
 import { captacaoService } from "@/services/captacaoService";
 import type { CampaignDetail } from "@/shared/captacaoCampanha";
 import { Stepper } from "../wizard/Stepper";
+import { CampanhaTips } from "./CampanhaTips";
+import { DATA_TIPS } from "./campanhaTipTexts";
 import {
   AudienceStep, BudgetStep, GoalsStep, IdentificationStep, LocationStep, PeriodStep, PromotionStep,
 } from "./CampanhaSteps";
@@ -28,7 +30,7 @@ interface CampanhaWizardProps {
 }
 
 const LAST = CAMPANHA_STEPS.length - 1;
-const primaryBtn = "bg-gradient-to-r from-emerald-600 to-teal-700 text-white font-black min-h-[44px] rounded-xl hover:opacity-95";
+const primaryBtn = "h-10 rounded-full px-5 font-bold";
 
 /**
  * Assistente de nova campanha. Diferente da agenda, nada é gravado antes do fim: as etapas acumulam estado local e a
@@ -123,13 +125,16 @@ export const CampanhaWizard: React.FC<CampanhaWizardProps> = ({ units, services,
             <Button type="button" className={primaryBtn} onClick={() => { const d = draft.resume(); if (d) replaceForm(d); }}>
               <RotateCcw aria-hidden="true" /> Retomar rascunho
             </Button>
-            <Button type="button" variant="outline" className="min-h-[44px] rounded-xl" onClick={() => { if (confirmDiscard) draft.discard(); else setConfirmDiscard(true); }}>
+            <Button type="button" variant="outline" className="h-10 rounded-full px-[18px] font-bold" onClick={() => { if (confirmDiscard) draft.discard(); else setConfirmDiscard(true); }}>
               {confirmDiscard ? "Confirmar descarte" : "Descartar rascunho"}
             </Button>
           </div>
         </section>
       )}
 
+      {(draft.saved || draft.offered) && (
+        <p className="inline-flex h-6 w-fit items-center rounded-full bg-slate-100 px-3 text-xs font-extrabold text-slate-700">Rascunho salvo neste navegador</p>
+      )}
       <div className="flex flex-col items-start gap-4 lg:flex-row">
       <Stepper steps={CAMPANHA_STEPS} current={step} maxReached={maxReached} invalidSteps={invalidSteps} onSelect={(i) => goTo(i)}
         navLabel="Etapas da campanha" />
@@ -141,6 +146,7 @@ export const CampanhaWizard: React.FC<CampanhaWizardProps> = ({ units, services,
         </p>
       )}
 
+      {!isFinal && <CampanhaTips tips={DATA_TIPS[step]} />}
       <div className="flex flex-col gap-4 rounded-[14px] border border-border bg-card p-5">
         {step === STEP.identificacao && <IdentificationStep form={form} errors={errors} patch={patch} onName={setName} onSlug={setSlug} onCode={setCode} />}
         {step === STEP.periodo && <PeriodStep form={form} errors={errors} patch={patch} />}
@@ -151,7 +157,8 @@ export const CampanhaWizard: React.FC<CampanhaWizardProps> = ({ units, services,
         {step === STEP.orcamento && <BudgetStep form={form} errors={errors} patch={patch} />}
         {isFinal && (
           <section aria-labelledby="campanha-review-h" className="space-y-4">
-            <h3 id="campanha-review-h" className="text-base font-black text-slate-800">Revisão</h3>
+            <h3 id="campanha-review-h" className="text-base font-extrabold text-slate-800">Revisão</h3>
+            <p className="-mt-3 text-xs text-slate-600">Confira os dados antes de criar. Dá para voltar e editar qualquer seção.</p>
             <p role="note" className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
               <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
               A campanha é criada como <strong className="mx-1">rascunho</strong>: as agendas vinculadas só vão ao ar depois que você a ativar, e apenas dentro do período.

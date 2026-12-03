@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/apiClient";
 import {
   DONOR_NAME_RE, LAST_SLOTS_THRESHOLD, LIMITS, isValidCpf,
-  type PublicAgenda, type PublicAnswerValue, type PublicBookingInput, type PublicQuestion,
+  type PublicAgenda, type PublicAnswerValue, type PublicBookingInput, type PublicCampaignAnswers, type PublicQuestion,
 } from "@/shared/captacao";
 
 // ─── Datas (sempre "YYYY-MM-DD" do fuso da agenda; sem deslocamento pelo fuso do navegador) ─────────────────
@@ -104,6 +104,8 @@ export interface FormState {
   birthDate: string;
   /** Respostas cruas: BOOLEAN "true"/"false"; MULTI lista; demais texto. */
   answers: Record<string, string | string[]>;
+  /** Respostas das perguntas da campanha (meta -> opção; situação -> sim/não). Ausente = sem resposta. */
+  campaign: PublicCampaignAnswers;
   consent: boolean;
   healthConsent: boolean;
   guardianConsent: boolean;
@@ -114,12 +116,16 @@ export interface FormState {
 }
 
 export const emptyForm = (): FormState => ({
-  name: "", email: "", phone: "", cpf: "", birthDate: "", answers: {},
+  name: "", email: "", phone: "", cpf: "", birthDate: "", answers: {}, campaign: { metas: {}, situacoes: {} },
   consent: false, healthConsent: false, guardianConsent: false, saveProfile: false, contact_ref: "",
 });
 
 export type FormErrors = Record<string, string>;
 export const questionErrorKey = (key: string) => `q:${key}`;
+/** Chaves de erro das perguntas da campanha: as MESMAS que o back devolve em `fields` (campaign_meta_<id>, campaign_situacao_<id>). */
+export const campaignMetaKey = (id: number) => `campaign_meta_${id}`;
+export const campaignSituacaoKey = (id: number) => `campaign_situacao_${id}`;
+export const isCampaignErrorKey = (key: string) => key.startsWith("campaign_");
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -210,6 +216,12 @@ export function validateForm(agenda: PublicAgenda, form: FormState, slotDate: st
     if (msg) e[questionErrorKey(q.key)] = msg;
   }
 
+  for (const m of agenda.campaignQuestions?.metas ?? []) {
+    // Opção que sumiu numa agenda recarregada conta como sem resposta.
+    const chosen = form.campaign.metas[String(m.id)];
+    if (m.required && !m.options.some((o) => o.id === chosen)) e[campaignMetaKey(m.id)] = "Resposta obrigatória";
+  }
+
   if (!form.consent) e.consent = "É necessário aceitar o aviso de privacidade";
   if (agenda.requiresHealthConsent && !form.healthConsent) e.healthConsent = "É necessário consentir com o uso dos dados de saúde";
   if (needsGuardian(agenda, form.birthDate, slotDate) && !form.guardianConsent) {
@@ -227,6 +239,22 @@ function answerValue(q: PublicQuestion, raw: string | string[] | undefined): Pub
     case "MULTI_CHOICE": return Array.isArray(raw) ? raw : [raw];
     default: return Array.isArray(raw) ? raw[0] : raw;
   }
+}
+
+/** Só respostas a perguntas que a agenda exibe (ids que sobraram de uma agenda recarregada são descartados); undefined se não houver nenhuma. */
+function campaignAnswersFor(agenda: PublicAgenda, form: FormState): PublicCampaignAnswers | undefined {
+  const questions = agenda.campaignQuestions;
+  if (!questions) return undefined;
+  const out: PublicCampaignAnswers = { metas: {}, situacoes: {} };
+  for (const m of questions.metas) {
+    const v = form.campaign.metas[String(m.id)];
+    if (v !== undefined && m.options.some((o) => o.id === v)) out.metas[String(m.id)] = v;
+  }
+  for (const s of questions.situacoes) {
+    const v = form.campaign.situacoes[String(s.id)];
+    if (v !== undefined) out.situacoes[String(s.id)] = v;
+  }
+  return Object.keys(out.metas).length || Object.keys(out.situacoes).length ? out : undefined;
 }
 
 /** Corpo do POST: só chaves que a agenda pede (o back é strict) e sem campos vazios. */
@@ -252,6 +280,8 @@ export function buildBookingInput(
     consent: true,
     consentVersion: agenda.consentVersion ?? "",
   };
+  const campaign = campaignAnswersFor(agenda, form);
+  if (campaign) input.campaignAnswers = campaign;
   if (agenda.requiresHealthConsent) input.healthConsent = form.healthConsent;
   if (needsGuardian(agenda, form.birthDate, slotDate)) input.guardianConsent = form.guardianConsent;
   if (agenda.requiresCaptcha && captchaToken) input.captchaToken = captchaToken;

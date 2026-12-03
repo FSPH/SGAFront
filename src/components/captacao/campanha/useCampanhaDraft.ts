@@ -40,10 +40,15 @@ export function useCampanhaDraft({ enabled, form, dirty, storage }: Options) {
     return parsed;
   });
   const cleared = useRef(false);
+  // Já existe rascunho gravado (neste ou em outro momento): alimenta o selo "Rascunho salvo neste navegador".
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     if (!enabled || !dirty || offered || cleared.current) return;
-    const t = setTimeout(() => store.set(serializeDraft(form, Date.now(), uid)), DRAFT_SAVE_DEBOUNCE_MS);
+    const t = setTimeout(() => {
+      store.set(serializeDraft(form, Date.now(), uid));
+      if (store !== noopDraftStorage) setSaved(true);
+    }, DRAFT_SAVE_DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [enabled, dirty, offered, form, store, uid]);
 
@@ -56,6 +61,7 @@ export function useCampanhaDraft({ enabled, form, dirty, storage }: Options) {
 
   const discard = useCallback(() => {
     setOffered(null);
+    setSaved(false);
     store.remove();
   }, [store]);
 
@@ -63,8 +69,9 @@ export function useCampanhaDraft({ enabled, form, dirty, storage }: Options) {
   const clear = useCallback(() => {
     cleared.current = true;
     setOffered(null);
+    setSaved(false);
     store.remove();
   }, [store]);
 
-  return { offered, resume, discard, clear };
+  return { offered, saved, resume, discard, clear };
 }

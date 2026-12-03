@@ -5,6 +5,7 @@ import { LIMITS, type PublicAgenda, type PublicQuestion } from "@/shared/captaca
 import {
   emailMode, fieldMode, needsGuardian, profileSaveStatus, questionErrorKey, todayInTz, type FormErrors, type FormState,
 } from "./agendarLogic";
+import { CampaignQuestionsSection } from "./CampaignQuestionsSection";
 import { cardCls, focusRing, inputCls, labelCls } from "./styles";
 
 interface DonorFormProps {
@@ -237,6 +238,13 @@ export const DonorForm: React.FC<DonorFormProps> = ({ agenda, form, errors, slot
           />
         )}
       </section>
+
+      {agenda.campaignQuestions && (
+        <CampaignQuestionsSection
+          questions={agenda.campaignQuestions} value={form.campaign} errors={errors}
+          onChange={(campaign) => onChange({ campaign })}
+        />
+      )}
 
       {agenda.questionario && agenda.questionario.perguntas.length > 0 && (
         <section aria-labelledby="form-q-title" className={`${cardCls} p-4 sm:p-5 space-y-4`}>

@@ -1,9 +1,9 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const navigate = vi.fn();
 vi.mock("react-router", () => ({ useNavigate: () => navigate }));
-vi.mock("@/services/captacaoService", () => ({ captacaoService: { listCampanhas: vi.fn() } }));
+vi.mock("@/services/captacaoService", () => ({ captacaoService: { listCampanhas: vi.fn(), listActionTypes: vi.fn() } }));
 
 import { captacaoService } from "@/services/captacaoService";
 import { ApiError } from "@/lib/apiClient";
@@ -14,6 +14,8 @@ import { makeListItem } from "./testFixtures";
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const list = vi.mocked(captacaoService.listCampanhas);
+const tipo = (id: number, nome: string, ativo = true) => ({ id, nome, descricao: null, ativo, campaignCount: 1, createdAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z" });
+beforeEach(() => vi.mocked(captacaoService.listActionTypes).mockResolvedValue({ items: [tipo(2, "Mutirão"), tipo(6, "Estoque crítico"), tipo(9, "Antigo", false)], total: 3 }));
 const page = (items = [makeListItem()], total = items.length, p = 1) => ({ items, total, page: p, limit: 12 });
 const renderList = () => render(<CampanhaList units={units} services={services} />);
 
@@ -21,7 +23,7 @@ describe("CampanhaList", () => {
   it("lista as campanhas em tabela com status efetivo, tipo, unidade, período e progresso da meta", async () => {
     list.mockResolvedValue(page([
       makeListItem(),
-      makeListItem({ id: 4, name: "Estoque Crítico", campaignCode: "CRITICO", status: "ACTIVE", effectiveStatus: "ENDED", actionType: "ESTOQUE_CRITICO", unitId: 2, serviceId: 20 }),
+      makeListItem({ id: 4, name: "Estoque Crítico", campaignCode: "CRITICO", status: "ACTIVE", effectiveStatus: "ENDED", actionTypeId: 6, actionTypeName: "Estoque crítico", unitId: 2, serviceId: 20 }),
     ]));
     renderList();
     const cards = within(await screen.findByRole("list", { name: "Campanhas" })).getAllByRole("listitem");
@@ -50,12 +52,13 @@ describe("CampanhaList", () => {
     list.mockResolvedValue(page());
     renderList();
     await screen.findByRole("list", { name: "Campanhas" });
-    expect(list).toHaveBeenLastCalledWith({ status: undefined, actionType: undefined, unitId: undefined, serviceId: undefined, q: undefined, page: 1, limit: 12 });
+    expect(list).toHaveBeenLastCalledWith({ status: undefined, actionTypeId: undefined, unitId: undefined, serviceId: undefined, q: undefined, page: 1, limit: 12 });
 
     fireEvent.change(screen.getByLabelText("Situação"), { target: { value: "PAUSED" } });
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ status: "PAUSED", page: 1 })));
-    fireEvent.change(screen.getByLabelText("Tipo de ação"), { target: { value: "MUTIRAO" } });
-    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ status: "PAUSED", actionType: "MUTIRAO" })));
+    await screen.findByRole("option", { name: "Antigo (inativo)" });
+    fireEvent.change(screen.getByLabelText("Tipo de ação"), { target: { value: "2" } });
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ status: "PAUSED", actionTypeId: 2 })));
     fireEvent.change(screen.getByLabelText("Unidade"), { target: { value: "2" } });
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ unitId: 2 })));
     // Só serviços da unidade escolhida.
@@ -64,7 +67,7 @@ describe("CampanhaList", () => {
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ unitId: 2, serviceId: 20 })));
 
     fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
-    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ status: undefined, actionType: undefined, unitId: undefined, serviceId: undefined, q: undefined, page: 1, limit: 12 }));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ status: undefined, actionTypeId: undefined, unitId: undefined, serviceId: undefined, q: undefined, page: 1, limit: 12 }));
   });
 
   it("busca por nome/código só vai ao servidor com 2+ letras, depois de uma pausa", async () => {

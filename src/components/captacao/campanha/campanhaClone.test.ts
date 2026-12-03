@@ -13,6 +13,12 @@ describe("campanhaClone", () => {
     expect(f.unitId).toBe("1");
     expect([f.internalNotes, f.budgetPlanned, f.budgetActual]).toEqual(["", "", ""]);
   });
+  it("metas e situações são copiadas sem os ids da campanha de origem", () => {
+    const f = cloneToForm(makeCampanha());
+    expect(f.customGoals.metas[0]).toMatchObject({ id: null, nome: "Tipo sanguíneo" });
+    expect(f.customGoals.metas[0].opcoes.map((o) => [o.id, o.nome, o.meta])).toEqual([[null, "O-", "40"], [null, "A+", "60"], [null, "B+", ""]]);
+    expect(f.customGoals.situacoes[0]).toMatchObject({ id: null, nome: "Primeira doação", meta: "50" });
+  });
   it("trunca o nome no limite", () => {
     expect(cloneName("x".repeat(200))).toHaveLength(150);
   });

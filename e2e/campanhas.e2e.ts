@@ -30,6 +30,10 @@ async function escolher(page: Page, combo: string, opcao: string | RegExp) {
   await page.getByRole('option', { name: opcao }).click();
 }
 
+/** Id do tipo de ação semeado "Mutirão" (a campanha aponta para o tipo por actionTypeId). */
+const tipoMutiraoId = async (api: ReturnType<typeof adminApi>): Promise<number> =>
+  ((await api.get('/api/admin/captacao/tipos-acao')).items as any[]).find((t) => t.nome === 'Mutirão').id;
+
 /** Percorre as etapas 1 a 7 só com os obrigatórios e para na revisão (etapa 8). */
 async function preencherAteRevisao(page: Page, d: Dados, opts: { metaO?: string } = {}) {
   await page.goto('about:blank'); // só trocar o hash não remonta o assistente
@@ -38,7 +42,7 @@ async function preencherAteRevisao(page: Page, d: Dados, opts: { metaO?: string 
   await page.getByLabel(/^Nome da campanha/).fill(d.name);
   await page.getByLabel(/^Identificador/).fill(d.slug); // o slug e o código são sugeridos do nome; aqui são fixados
   await page.getByLabel(/^Código da campanha/).fill(d.code);
-  await escolher(page, 'Tipo de ação *', 'Mutirão');
+  await page.getByRole('radio', { name: 'Mutirão' }).click();
   await proximo(page);
 
   await etapa(page, 2, 'Período e inscrição');
@@ -52,8 +56,14 @@ async function preencherAteRevisao(page: Page, d: Dados, opts: { metaO?: string 
   await proximo(page);
 
   await etapa(page, 4, 'Metas');
-  await page.getByLabel(/Meta de doadores/).fill('50');
-  if (opts.metaO) await page.getByLabel('Tipo O-').fill(opts.metaO);
+  await page.getByLabel(/Meta de participantes/).fill('50');
+  if (opts.metaO) {
+    // meta personalizada "Tipo sanguíneo" com uma opção O- (substitui o antigo campo fixo por tipo sanguíneo)
+    await page.getByRole('button', { name: /Criar meta/ }).click();
+    await page.getByLabel('Nome do campo').fill('Tipo sanguíneo');
+    await page.getByLabel('Nome da opção 1').fill('O-');
+    await page.getByLabel('Meta de O-').fill(opts.metaO);
+  }
   await proximo(page);
 
   await etapa(page, 5, 'Público');
@@ -84,7 +94,7 @@ test.describe('campanhas', () => {
     let campanhaId: number | undefined;
     let agendaId: number | undefined;
     try {
-      // meta por tipo sanguíneo preenchida de propósito neste teste; o caso sem meta (goalByBloodType null) tem teste próprio abaixo
+      // meta personalizada preenchida de propósito neste teste; o caso sem metas tem teste próprio abaixo
       await preencherAteRevisao(page, d, { metaO: '5' });
 
       // revisão: resumo do que foi digitado e o aviso de que nasce como rascunho
@@ -108,7 +118,7 @@ test.describe('campanhas', () => {
       expect(criada, 'campanha gravada').toBeTruthy();
       campanhaId = criada.id;
       expect(criada).toMatchObject({
-        status: 'DRAFT', slug: d.slug, campaignCode: d.code, actionType: 'MUTIRAO', startsOn: d.start, endsOn: d.end, goalDonors: 50, goalByBloodType: { 'O-': 5 },
+        status: 'DRAFT', slug: d.slug, campaignCode: d.code, actionTypeName: 'Mutirão', startsOn: d.start, endsOn: d.end, goalDonors: 50,
       });
       expect(`${campanhaId}`).toBe(/campanhas\/(\d+)$/.exec(page.url())![1]);
 
@@ -159,7 +169,7 @@ test.describe('campanhas', () => {
     const unit = (await api.get('/api/admin/units')).find((u: any) => u.name === SEED.unit);
     const service = (await api.get('/api/admin/services')).find((s: any) => s.name === SEED.service);
     const criada = await api.post('/api/admin/captacao/campanhas', {
-      name: d.name, slug: d.slug, campaignCode: d.code, actionType: 'MUTIRAO', startsOn: d.start, endsOn: d.end,
+      name: d.name, slug: d.slug, campaignCode: d.code, actionTypeId: await tipoMutiraoId(api), startsOn: d.start, endsOn: d.end,
       timezone: 'America/Sao_Paulo', unitId: unit.id, serviceId: service.id, locationType: 'UNIDADE_FIXA', goalDonors: 10,
     });
     try {
@@ -197,7 +207,7 @@ test.describe('campanhas', () => {
     const unit = (await api.get('/api/admin/units')).find((u: any) => u.name === SEED.unit);
     const service = (await api.get('/api/admin/services')).find((s: any) => s.name === SEED.service);
     const base = await api.post('/api/admin/captacao/campanhas', {
-      name: existente.name, slug: existente.slug, campaignCode: existente.code, actionType: 'MUTIRAO', startsOn: existente.start, endsOn: existente.end,
+      name: existente.name, slug: existente.slug, campaignCode: existente.code, actionTypeId: await tipoMutiraoId(api), startsOn: existente.start, endsOn: existente.end,
       timezone: 'America/Sao_Paulo', unitId: unit.id, serviceId: service.id, locationType: 'UNIDADE_FIXA', goalDonors: 10,
     });
     try {
@@ -211,7 +221,7 @@ test.describe('campanhas', () => {
 
       // etapa 2: fim antes do início não avança
       await page.getByLabel(/^Nome da campanha/).fill(outro.name);
-      await escolher(page, 'Tipo de ação *', 'Mutirão');
+      await page.getByRole('radio', { name: 'Mutirão' }).click();
       await proximo(page);
       await etapa(page, 2, 'Período e inscrição');
       await page.getByLabel(/^Início/).fill(dataEmDias(10));

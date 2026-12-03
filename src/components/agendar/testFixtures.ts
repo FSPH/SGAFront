@@ -37,6 +37,7 @@ export const makePublicAgenda = (p: Partial<PublicAgenda> = {}): PublicAgenda =>
   healthConsentText: null,
   questionario: null,
   campaign: null,
+  campaignQuestions: null,
   ...p,
 });
 

@@ -6,8 +6,10 @@ import { isoToZonedLocal } from "./campanhaLogic";
 
 export const ENDING_SOON_DAYS = 3;
 export const BOOKING_CLOSING_HOURS = 48;
-/** Fração do esperado linear abaixo da qual o ritmo de doadores gera alerta. */
-export const PACE_TOLERANCE = 0.8;
+/** Taxa de comparecimento (%) abaixo da qual o alerta de queda dispara. */
+export const ATTENDANCE_ALERT_PCT = 75;
+/** Participantes (compareceram + faltaram) mínimos para avaliar a taxa de comparecimento (evita ruído com poucos casos). */
+export const MIN_ATTENDANCE_SAMPLE = 5;
 /** Dias decorridos mínimos para avaliar o ritmo (evita ruído no primeiro dia). */
 export const MIN_DAYS_FOR_PACE = 2;
 
@@ -20,6 +22,8 @@ export interface CampanhaAlert {
   id: string;
   tone: CampanhaAlertTone;
   message: string;
+  /** Título curto (ex.: "ritmo abaixo do necessário"); sem ele a tela mostra só o rótulo do tom e a mensagem. */
+  title?: string;
 }
 
 export type AlertCampaign = Pick<CampaignDto, "effectiveStatus" | "startsOn" | "endsOn" | "timezone" | "goalDonors"> &
@@ -84,6 +88,7 @@ export function campanhaPace(c: AlertCampaign, now: Date): CampanhaPace {
 interface AlertRule {
   id: string;
   tone: CampanhaAlertTone;
+  title?: string;
   /** Devolve a mensagem quando a regra dispara; null caso contrário. */
   check: (c: AlertCampaign, now: Date, clock: CampanhaClock) => string | null;
 }
@@ -107,13 +112,22 @@ const RULES: readonly AlertRule[] = [
     },
   },
   {
-    id: "donors-pace", tone: "danger",
-    check: (c, _now, k) => {
+    id: "donors-pace", tone: "danger", title: "ritmo abaixo do necessário",
+    check: (c, now, k) => {
       if (c.effectiveStatus !== "ACTIVE" || k.elapsedDays < MIN_DAYS_FOR_PACE || c.goalDonors <= 0) return null;
-      const expected = (c.goalDonors * k.elapsedDays) / k.totalDays;
-      const value = c.indicators.progress.donors.value;
-      return value < expected * PACE_TOLERANCE
-        ? `Ritmo de doadores abaixo do necessário: ${value.toLocaleString("pt-BR")} compareceram; o esperado até hoje seria cerca de ${Math.round(expected).toLocaleString("pt-BR")}.`
+      const { perDay, neededPerDay } = campanhaPace(c, now);
+      if (perDay === null || neededPerDay === null || perDay >= neededPerDay) return null;
+      const n = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+      return `Para bater a meta são precisos ${n(neededPerDay)} participantes por dia; o ritmo atual é ${n(perDay)}.`;
+    },
+  },
+  {
+    id: "attendance-drop", tone: "warn", title: "taxa de comparecimento em queda",
+    check: (c, now) => {
+      if (c.effectiveStatus !== "ACTIVE" || c.indicators.attended + c.indicators.noShow < MIN_ATTENDANCE_SAMPLE) return null;
+      const { attendancePct } = campanhaPace(c, now);
+      return attendancePct !== null && attendancePct < ATTENDANCE_ALERT_PCT
+        ? `Compareceram ${attendancePct}% de quem tinha horário até agora (abaixo de ${ATTENDANCE_ALERT_PCT}%). Vale reforçar os lembretes.`
         : null;
     },
   },
@@ -129,6 +143,6 @@ export function campanhaAlerts(c: AlertCampaign, now: Date): CampanhaAlert[] {
   const clock = campanhaClock(c, now);
   return RULES.flatMap((r) => {
     const message = r.check(c, now, clock);
-    return message ? [{ id: r.id, tone: r.tone, message }] : [];
+    return message ? [{ id: r.id, tone: r.tone, message, ...(r.title ? { title: r.title } : {}) }] : [];
   });
 }

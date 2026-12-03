@@ -248,4 +248,37 @@ describe("captacaoService: campanhas", () => {
     await expect(captacaoService.getCampanha(3)).rejects.toThrow("não corresponde ao formato esperado");
     spy.mockRestore();
   });
+  describe("tipos de ação", () => {
+    const tipo = { id: 4, nome: "Mutirão", descricao: null, ativo: true, campaignCount: 2, createdAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z" };
+
+    it("lista, cria, edita (PATCH) e exclui nas rotas /tipos-acao", async () => {
+      vi.mocked(apiClient).mockResolvedValue({ items: [tipo], total: 1 });
+      expect((await captacaoService.listActionTypes()).items[0].nome).toBe("Mutirão");
+      expect(apiClient).toHaveBeenLastCalledWith("/api/admin/captacao/tipos-acao", undefined);
+
+      vi.mocked(apiClient).mockResolvedValue(tipo);
+      await captacaoService.createActionType({ nome: "Mutirão", descricao: "x" });
+      expect(apiClient).toHaveBeenLastCalledWith("/api/admin/captacao/tipos-acao", { method: "POST", body: JSON.stringify({ nome: "Mutirão", descricao: "x" }) });
+      await captacaoService.updateActionType(4, { ativo: false });
+      expect(apiClient).toHaveBeenLastCalledWith("/api/admin/captacao/tipos-acao/4", { method: "PATCH", body: JSON.stringify({ ativo: false }) });
+
+      vi.mocked(apiClient).mockResolvedValue({ success: true });
+      await captacaoService.deleteActionType(4);
+      expect(apiClient).toHaveBeenLastCalledWith("/api/admin/captacao/tipos-acao/4", { method: "DELETE" });
+    });
+
+    it("propaga os 409 (ACTION_TYPE_CONFLICT e TYPE_IN_USE) com código e corpo intactos; resposta fora do contrato é recusada", async () => {
+      const conflict = Object.assign(new Error("x"), { status: 409, code: "ACTION_TYPE_CONFLICT", body: { existing: tipo } });
+      vi.mocked(apiClient).mockRejectedValue(conflict);
+      await expect(captacaoService.createActionType({ nome: "Mutirão" })).rejects.toBe(conflict);
+      const inUse = Object.assign(new Error("x"), { status: 409, code: "TYPE_IN_USE", body: { campaignCount: 2 } });
+      vi.mocked(apiClient).mockRejectedValue(inUse);
+      await expect(captacaoService.deleteActionType(4)).rejects.toBe(inUse);
+
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.mocked(apiClient).mockResolvedValue({ items: [{ id: 1 }], total: 1 });
+      await expect(captacaoService.listActionTypes()).rejects.toThrow("não corresponde ao formato esperado");
+      spy.mockRestore();
+    });
+  });
 });

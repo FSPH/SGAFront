@@ -4,9 +4,10 @@
  * (rua, número, bairro, cidade...) SÃO persistidos, assim como o restante do formulário. Observações internas e orçamento
  * NÃO são persistidos.
  */
-import { BLOOD_TYPES, CAMPAIGN_LIMITS as L } from "@/shared/captacaoCampanha";
+import { CAMPAIGN_LIMITS as L } from "@/shared/captacaoCampanha";
 import { CONFIGURABLE_DONOR_FIELDS } from "@/shared/captacao";
 import { CAMPANHA_DRAFT_KEY_PREFIX } from "@/utils/campanhaDraftPurge";
+import { shapeGoalsForm } from "./campanhaGoals";
 import { toForm, type CampanhaForm, type PartnerSelection } from "./campanhaLogic";
 
 export const DRAFT_VERSION = 1;
@@ -82,14 +83,11 @@ function shapeForm(raw: unknown): CampanhaForm | null {
       if (v === null) out.partner = null;
       else if (isRecord(v) && typeof v.id === "number" && typeof v.name === "string" && typeof v.active === "boolean") out.partner = { id: v.id, name: v.name, active: v.active };
       else return null;
-    } else if (key === "goalByBloodType") {
-      if (!isRecord(v)) return null;
-      const goals: Record<string, string> = {};
-      for (const t of BLOOD_TYPES) {
-        const g = v[t];
-        if (typeof g !== "string") return null;
-        goals[t] = g;
-      }
+    } else if (key === "customGoals") {
+      // Rascunho anterior às metas personalizadas: sem a chave, nenhuma meta. Presente, precisa ter o formato completo.
+      if (v === undefined) { out[key] = sample; continue; }
+      const goals = shapeGoalsForm(v);
+      if (!goals) return null;
       out[key] = goals;
     } else if (key === "requiredFields") {
       // Rascunho anterior ao campo: sem a chave, vale o padrão. Presente, precisa ser um record completo de escolhas válidas.
@@ -102,9 +100,6 @@ function shapeForm(raw: unknown): CampanhaForm | null {
         choices[f] = c;
       }
       out[key] = choices;
-    } else if (key === "priorityBloodTypes") {
-      if (!Array.isArray(v) || !v.every((t) => (BLOOD_TYPES as readonly unknown[]).includes(t))) return null;
-      out[key] = [...v];
     } else if (typeof v !== typeof sample) {
       return null;
     } else {
