@@ -6,7 +6,7 @@ vi.mock("@/services/adminService", () => ({
 }));
 
 import { adminService } from "@/services/adminService";
-import { TicketDetailsModal } from "./TicketDetailsModal";
+import { TicketDetailsAside } from "./TicketDetailsAside";
 import type { Ticket, TicketTimelineDTO } from "@/shared/types";
 
 const getTimeline = vi.mocked(adminService.getTicketTimeline);
@@ -27,12 +27,12 @@ const timeline = (p: Partial<TicketTimelineDTO> = {}): TicketTimelineDTO => ({
   ticket_id: 7, summary, steps: [], events: [], ...p,
 });
 
-const open = () => render(<TicketDetailsModal ticket={ticket} isOpen onClose={() => {}} />);
+const open = () => render(<TicketDetailsAside ticket={ticket} onClose={() => {}} />);
 
 beforeEach(() => getTimeline.mockReset());
 afterEach(cleanup);
 
-describe("TicketDetailsModal - rastreabilidade", () => {
+describe("TicketDetailsAside - rastreabilidade", () => {
   it("mostra loading e depois resumo, etapas e eventos em pt-BR com '+X min'", async () => {
     getTimeline.mockResolvedValue(timeline({
       steps: [{ step: 1, step_name: "Triagem", entered_at: null, called_at: null, started_at: null, ended_at: null, start_operator: { id: 1, name: "Ana" }, end_operator: null, room_name: "Sala 1", wait_min: 12, response_min: 2, paused_min: 3, gross_service_min: 68, net_service_min: 65, recalls: 1, anomalous: true }],
@@ -53,11 +53,29 @@ describe("TicketDetailsModal - rastreabilidade", () => {
     expect(screen.queryByText("estimado")).not.toBeInTheDocument();
   });
 
-  it("não expõe PII (customer_name) na rastreabilidade", async () => {
+  it("o nome do usuário aparece nos dados da senha, mas nunca dentro da rastreabilidade", async () => {
     getTimeline.mockResolvedValue(timeline());
     open();
     await screen.findByText("Resumo");
-    expect(screen.queryByText(/Fulano Secreto/)).not.toBeInTheDocument();
+    expect(screen.getByText("Fulano Secreto")).toBeInTheDocument();
+    const trace = document.querySelector("section[aria-labelledby=ticket-timeline-title]") as HTMLElement;
+    expect(trace.textContent).not.toMatch(/Fulano Secreto/);
+  });
+
+  it("mostra os dados da senha (unidade, serviço, sala, tipo e horários) e recolhe pelo botão", async () => {
+    getTimeline.mockResolvedValue(timeline());
+    const onClose = vi.fn();
+    render(<TicketDetailsAside ticket={{ ...ticket, notes: "obs importante" } as Ticket} onClose={onClose} />);
+    expect(screen.getByRole("complementary", { name: "Detalhes do atendimento" })).toBeInTheDocument();
+    expect(screen.getByText("Unidade X")).toBeInTheDocument();
+    expect(screen.getByText("Coleta")).toBeInTheDocument();
+    expect(screen.getByText("Sala 1")).toBeInTheDocument();
+    expect(screen.getByText("Normal")).toBeInTheDocument();
+    expect(screen.getByText("Concluído")).toBeInTheDocument();
+    expect(screen.getByText("obs importante")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Recolher painel" }));
+    expect(onClose).toHaveBeenCalled();
+    await screen.findByText("Resumo");
   });
 
   it("legacy (sem eventos): sintetiza marcos com selo 'estimado'", async () => {
@@ -85,7 +103,7 @@ describe("TicketDetailsModal - rastreabilidade", () => {
 
   it("vazio: sem eventos nem datas, mostra mensagem amigável", async () => {
     getTimeline.mockResolvedValue(timeline());
-    render(<TicketDetailsModal ticket={{ ...ticket, called_at: null, started_at: null, finished_at: null, created_at: "" } as Ticket} isOpen onClose={() => {}} />);
+    render(<TicketDetailsAside ticket={{ ...ticket, called_at: null, started_at: null, finished_at: null, created_at: "" } as Ticket} onClose={() => {}} />);
     expect(await screen.findByText("Nenhum evento registrado para esta senha.")).toBeInTheDocument();
   });
 });

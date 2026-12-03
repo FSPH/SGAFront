@@ -11,12 +11,13 @@ export type { ActiveTicketDTO, MoveTicketResponse };
 export type MoveDirection = MoveTicketRequest["direction"];
 
 export const adminService = {
-  getTickets: (params?: { page?: number; limit?: number; search?: string; unitId?: number; from?: string; to?: string }) => {
+  getTickets: (params?: { page?: number; limit?: number; search?: string; unitId?: number; serviceId?: number; from?: string; to?: string }) => {
     const query = new URLSearchParams();
     if (params?.page) query.append("page", params.page.toString());
     if (params?.limit) query.append("limit", params.limit.toString());
     if (params?.search) query.append("search", params.search);
     if (params?.unitId) query.append("unitId", params.unitId.toString());
+    if (params?.serviceId) query.append("serviceId", params.serviceId.toString());
     if (params?.from) query.append("from", params.from);
     if (params?.to) query.append("to", params.to);
     return apiClient<{ tickets: Ticket[]; total: number; pages: number }>(`/api/admin/tickets?${query.toString()}`);

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 
 vi.mock("@/components/layout/Navbar", () => ({ Navbar: () => <nav aria-label="menu" /> }));
@@ -13,7 +13,7 @@ vi.mock("@/components/admin/AdminServices", () => ({ AdminServices: () => <p>cad
 vi.mock("@/components/admin/AdminRooms", () => ({ AdminRooms: () => <p>cad-salas</p> }));
 vi.mock("@/components/admin/AdminSettings", () => ({ AdminSettings: () => <p>cad-config</p> }));
 vi.mock("@/components/admin/AdminPriorities", () => ({ AdminPriorities: () => <p>cad-prioridades</p> }));
-vi.mock("@/components/admin/AdminTickets", () => ({ AdminTickets: (p: { unitId?: number }) => <p>historico unit={String(p.unitId)}</p> }));
+vi.mock("@/components/admin/AdminTickets", () => ({ AdminTickets: (p: { unitId?: number; serviceId?: number; search?: string; from?: string; to?: string }) => <p>historico unit={String(p.unitId)} service={String(p.serviceId)} q={p.search} range={p.from && p.to ? "sim" : "nao"}</p> }));
 vi.mock("@/components/admin/AdminTicketFlow", () => ({ AdminTicketFlow: (p: { selectedUnit?: number; onTotal?: (n: number) => void; onUnitChange?: (id?: number) => void }) => <div><p>fluxo unit={String(p.selectedUnit)}</p><button onClick={() => p.onTotal?.(3)}>total</button><button onClick={() => p.onUnitChange?.(1)}>unidade-1</button></div> }));
 vi.mock("@/components/admin/AdminDisplayPanels", () => ({ default: () => <p>cad-paineis</p> }));
 vi.mock("@/components/admin/AdminWorkflows", () => ({ default: () => <p>cad-fluxos</p> }));
@@ -58,11 +58,28 @@ describe("telas de administração (antes abas de /admin)", () => {
     data.value = { ...data.value, units: [{ id: 1, name: "HEMOSE" }] };
   });
 
-  it("Histórico filtra pela unidade escolhida e tem período", () => {
+  it("Histórico: filtros de unidade, serviço e busca; período abre em Hoje e o personalizado só vale ao aplicar", () => {
+    data.value = { ...data.value, services: [{ id: 4, name: "Doação", unit_id: 1 }, { id: 5, name: "Outra", unit_id: 2 }] as never };
     at(<AdminHistoricoPage />);
+    expect(screen.getByText("historico unit=undefined service=undefined q= range=sim")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hoje" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.change(screen.getByLabelText("Unidade"), { target: { value: "1" } });
-    expect(screen.getByText("historico unit=1")).toBeInTheDocument();
-    expect(screen.getByLabelText("Data inicial")).toBeInTheDocument();
+    expect(within(screen.getByLabelText("Serviço")).queryByRole("option", { name: "Outra" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Serviço"), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Buscar por senha, usuário ou serviço"), { target: { value: "maria" } });
+    expect(screen.getByText("historico unit=1 service=4 q=maria range=sim")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Personalizado" }));
+    expect(screen.getByText(/range=nao/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2026-12-01" } });
+    fireEvent.change(screen.getByLabelText("Data final"), { target: { value: "2026-12-02" } });
+    expect(screen.getByText(/range=nao/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    expect(screen.getByText(/range=sim/)).toBeInTheDocument();
+    expect(screen.getByText("Período personalizado aplicado.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Semana" }));
+    expect(screen.getByText(/range=sim/)).toBeInTheDocument();
+    data.value = { ...data.value, services: [] };
   });
 
   it("/admin leva para a tela da antiga aba pedida, ou para o Analytics", () => {

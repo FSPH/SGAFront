@@ -14,6 +14,7 @@ import { AdminTickets } from '@/components/admin/AdminTickets';
 import { AdminTicketFlow } from '@/components/admin/AdminTicketFlow';
 import AdminTotems from '@/pages/AdminTotems';
 import { adminPathForTab } from '@/lib/adminRoutes';
+import { HISTORY_PERIODS, customRange, periodRange, type HistoryPeriod } from '@/lib/historyPeriod';
 import type { Unit } from '@/services/adminService';
 
 const pillSelect = 'h-10 rounded-full border border-input bg-white px-3.5 text-[13px] font-bold';
@@ -52,18 +53,59 @@ export function AdminFluxoPage() {
 }
 
 export function AdminHistoricoPage() {
-  const { units } = useAdminData();
+  const { units, services } = useAdminData();
   const [unit, setUnit] = useState<number | undefined>();
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+  const [service, setService] = useState<number | undefined>();
+  const [search, setSearch] = useState('');
+  const [period, setPeriod] = useState<HistoryPeriod>('hoje');
+  const [custom, setCustom] = useState({ fromDate: '', fromTime: '00:00', toDate: '', toTime: '23:59' });
+  const [applied, setApplied] = useState<{ from: string; to: string } | null>(null);
+  // O intervalo de "hoje/semana/mês/semestre" é calculado ao escolher (não a cada render, para não refazer a busca).
+  const [range, setRange] = useState(() => periodRange('hoje'));
+
+  const pick = (p: HistoryPeriod) => {
+    setPeriod(p);
+    if (p !== 'pers') setRange(periodRange(p));
+  };
+  const apply = () => setApplied(customRange(custom.fromDate, custom.fromTime, custom.toDate, custom.toTime));
+  const effective = period === 'pers' ? applied ?? undefined : range;
+  const unitServices = services.filter((sv) => unit == null || sv.unit_id == null || sv.unit_id === unit);
+
   return (
-    <AppShell title="Histórico" subtitle="Todas as senhas do período, com quem iniciou e quem finalizou cada atendimento." actions={<UnitSelect units={units} value={unit} onChange={setUnit} />}>
-      <div className="flex flex-wrap items-center gap-2">
-        <input aria-label="Data inicial" type="date" className={pillSelect} value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-        <span className="text-xs font-bold text-muted-foreground">até</span>
-        <input aria-label="Data final" type="date" className={pillSelect} value={toDate} onChange={(e) => setToDate(e.target.value)} />
+    <AppShell title="Histórico" subtitle="Todas as senhas do período, com quem iniciou e quem finalizou cada atendimento. Clique numa linha para ver o caminho completo da senha pelas etapas.">
+      <p className="-mt-2 text-xs text-muted-foreground"><strong>Espera:</strong> da emissão ao chamado. <strong>Atendimento:</strong> do chamado ao encaminhamento ou finalização.</p>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <UnitSelect units={units} value={unit} onChange={(id) => { setUnit(id); setService(undefined); }} />
+        <select aria-label="Serviço" className={pillSelect} value={service ?? ''} onChange={(e) => setService(e.target.value ? Number(e.target.value) : undefined)}>
+          <option value="">Todos os serviços</option>
+          {unitServices.map((sv) => <option key={sv.id} value={sv.id}>{sv.name}</option>)}
+        </select>
+        <input type="search" aria-label="Buscar por senha, usuário ou serviço" placeholder="Buscar por senha, usuário ou serviço..." value={search}
+          onChange={(e) => setSearch(e.target.value)} className="h-10 min-w-[220px] flex-1 rounded-full border border-input bg-white px-4 text-[13.5px]" />
+        <div role="group" aria-label="Período" className="flex rounded-full border border-input bg-white p-[3px]">
+          {HISTORY_PERIODS.map((p) => (
+            <button key={p.key} type="button" aria-pressed={period === p.key} onClick={() => pick(p.key)}
+              className={`h-8 whitespace-nowrap rounded-full px-3.5 text-[13px] font-bold ${period === p.key ? 'bg-primary text-primary-foreground' : 'text-slate-700'}`}>
+              {p.label}
+            </button>
+          ))}
+        </div>
       </div>
-      <AdminTickets unitId={unit} fromDate={fromDate} toDate={toDate} />
+      {period === 'pers' && (
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          {applied && <span className="mr-auto text-[12.5px] text-muted-foreground">Período personalizado aplicado.</span>}
+          <span className="flex h-9 items-center gap-2 rounded-full border border-input bg-white px-3 text-[13px] font-bold">
+            De
+            <input aria-label="Data inicial" type="date" value={custom.fromDate} onChange={(e) => setCustom({ ...custom, fromDate: e.target.value })} className="border-none bg-transparent" />
+            <input aria-label="Hora inicial" type="time" value={custom.fromTime} onChange={(e) => setCustom({ ...custom, fromTime: e.target.value })} className="border-none bg-transparent" />
+            até
+            <input aria-label="Data final" type="date" value={custom.toDate} onChange={(e) => setCustom({ ...custom, toDate: e.target.value })} className="border-none bg-transparent" />
+            <input aria-label="Hora final" type="time" value={custom.toTime} onChange={(e) => setCustom({ ...custom, toTime: e.target.value })} className="border-none bg-transparent" />
+          </span>
+          <button type="button" onClick={apply} className="h-9 rounded-full bg-slate-900 px-3.5 text-[12.5px] font-bold text-white">Aplicar</button>
+        </div>
+      )}
+      <AdminTickets unitId={unit} serviceId={service} search={search} from={effective?.from} to={effective?.to} />
     </AppShell>
   );
 }
