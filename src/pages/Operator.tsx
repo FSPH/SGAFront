@@ -1,20 +1,5 @@
 import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -22,10 +7,16 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Navbar } from "@/components/layout/Navbar";
 import { FinishDecisionDialog } from "@/components/operator/FinishDecisionDialog";
+import { RoomPicker, type RoomGroupVM, type RoomCardVM } from "@/components/operator/RoomPicker";
+import { OperatorTopbar, OperatorKpis } from "@/components/operator/OperatorTopbar";
+import { ActiveTicketCard, EmptyAttendance } from "@/components/operator/ActiveTicketCard";
+import { QueuePanel } from "@/components/operator/QueuePanel";
+import { OutOfOrderDialog } from "@/components/operator/OutOfOrderDialog";
+import { CancelReasonDialog } from "@/components/operator/CancelReasonDialog";
+import { OUT_OF_ORDER_OPTIONS, type HistoryItem, type OutOfOrderCode } from "@/components/operator/operatorView";
 import { OccupancyPrivacyNotice } from "@/components/OccupancyPrivacyNotice";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { useRoomOccupancy } from "@/hooks/useRoomOccupancy";
@@ -43,35 +34,15 @@ import type { Room as SharedRoom } from "@/shared/types";
 import { apiClient, ApiError } from "@/lib/apiClient";
 import { hasActiveTicketOf, operatorActionErrorMessage } from "@/lib/operatorActions";
 import {
-  Phone,
-  Pause,
-  Send,
-  UserX,
-  CheckCircle,
-  Star,
-  User,
   Loader2,
-  Wifi,
-  WifiOff,
-  Users,
-  TrendingUp,
-  Activity,
-  Timer,
   PlayCircle,
-  Building2,
-  Briefcase,
-  BookOpen,
-  ArrowLeft,
   Clock,
   AlertTriangle,
 } from "lucide-react";
-import { useNavigate } from "react-router";
 import { useAlert } from "@/hooks/useAlert";
 import { getUserId, getUserFullName } from "@/utils/authHelpers";
 import { parseServerDate } from "@/utils/serverTime";
 import { isAdminUser } from "@/utils/routePermissions";
-import { PriorityBadge } from "@/components/PriorityBadge";
-import { priorityLabel } from "@/utils/ticketPrint";
 
 interface Unit {
   id: number;
@@ -128,7 +99,6 @@ interface CurrentTicket extends QueueTicket {
 const ROOMS_SAFETY_POLL_MS = 30000;
 
 export default function Operator() {
-  const navigate = useNavigate();
   const [units, setUnits] = useState<Unit[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -137,6 +107,7 @@ export default function Operator() {
   const [currentTickets, setCurrentTickets] = useState<CurrentTicket[]>([]);
   const [activeTicketId, setActiveTicketId] = useState<number | null>(null);
   const [queue, setQueue] = useState<QueueTicket[]>([]);
+  const [nextTicketId, setNextTicketId] = useState<number | null>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
@@ -155,6 +126,9 @@ export default function Operator() {
   const [cancelReasons, setCancelReasons] = useState<{ id: number; label: string }[]>([]);
   const [selectedCancelReasonId, setSelectedCancelReasonId] = useState<number | null>(null);
   const [cancelReasonOther, setCancelReasonOther] = useState("");
+  const [pickedRoomId, setPickedRoomId] = useState<number | null>(null);
+  const [outOfOrderId, setOutOfOrderId] = useState<number | null>(null);
+  const [outOfOrderNotice, setOutOfOrderNotice] = useState("");
   const { showAlert, alertModal } = useAlert();
   const operatorUserId = getUserId();
   const operatorUserIdStr = operatorUserId !== null ? String(operatorUserId) : null;
@@ -216,6 +190,7 @@ export default function Operator() {
     onLeaveRoom: () => {
       setCurrentTickets([]);
       setQueue([]);
+      setNextTicketId(null);
       setHistory([]);
     },
   });
@@ -392,6 +367,7 @@ export default function Operator() {
         setNotes("");
       }
       setQueue(Array.isArray(data.queue) ? data.queue : []);
+      setNextTicketId(typeof data.next_ticket_id === "number" ? data.next_ticket_id : null);
       setHistory(Array.isArray(data.history) ? data.history : []);
 
       if (data.stats) {
@@ -450,7 +426,7 @@ export default function Operator() {
     }
   }
 
-  async function handleCallSpecific(ticketId: number) {
+  async function handleCallSpecific(ticketId: number, outOfOrderReason?: string) {
     if (!selectedRoom) return;
     const roomData = rooms.find((r) => r.id === selectedRoom);
     // Como no servidor: só senhas em curso (chamada/em atendimento) contam; pausadas não ocupam a capacidade
@@ -470,10 +446,14 @@ export default function Operator() {
         `/api/operator/tickets/${ticketId}/call`,
         {
           method: "POST",
-          body: JSON.stringify({ room_id: selectedRoom }),
+          body: JSON.stringify({ room_id: selectedRoom, ...(outOfOrderReason ? { out_of_order_reason: outOfOrderReason } : {}) }),
         },
       );
       if (data.success) {
+        if (outOfOrderReason) {
+          const label = OUT_OF_ORDER_OPTIONS.find((o) => o.code === outOfOrderReason)?.label ?? "";
+          setOutOfOrderNotice(`${data.ticket?.ticket_number ?? "Senha"} chamada fora da ordem (${label}). A chamada foi registrada no histórico.`);
+        }
         fetchState();
       } else if (data.error) {
         showAlert({
@@ -620,11 +600,8 @@ export default function Operator() {
           `/api/operator/rooms/${selectedRoom}/cancel-reasons`
         );
         setCancelReasons(Array.isArray(reasons) ? reasons : []);
-        if (Array.isArray(reasons) && reasons.length > 0) {
-          setSelectedCancelReasonId(reasons[0].id);
-        } else {
-          setSelectedCancelReasonId(-1); // -1 = Outros
-        }
+        // Com motivos catalogados o operador precisa escolher um; sem catálogo só existe "Outros" (-1).
+        setSelectedCancelReasonId(Array.isArray(reasons) && reasons.length > 0 ? null : -1);
       } catch {
         setCancelReasons([]);
         setSelectedCancelReasonId(-1);
@@ -692,12 +669,15 @@ export default function Operator() {
     return `${mins}:${secs.toString().padStart(2, "0")}`;
   };
 
-  // ---- Tela de configuração inicial ----
-  if (!selectedRoom) {
-    const filteredServices = selectedUnit
-      ? services.filter((s) => s.unit_id === selectedUnit)
-      : [];
+  const handleEnterRoom = (asAdmin: boolean) => {
+    if (pickedRoomId == null) return;
+    void handleSelectRoom(pickedRoomId);
+    if (asAdmin) setPickedRoomId(null);
+  };
 
+  // ---- Tela de escolha do local ----
+  if (!selectedRoom) {
+    const filteredServices = selectedUnit ? services.filter((s) => s.unit_id === selectedUnit) : [];
     const filteredRooms = selectedUnit
       ? rooms
         .filter((r) => r.unit_id === selectedUnit)
@@ -705,241 +685,79 @@ export default function Operator() {
         .sort((a, b) => a.name.localeCompare(b.name))
       : [];
 
-    // Agrupa as salas pelas etapas do workflow do serviço (quando houver workflow)
-    type RoomGroup = { label: string; rooms: typeof filteredRooms };
-    const roomGroups: RoomGroup[] = [];
+    const cardFor = (room: Room): RoomCardVM => {
+      const maxOperators = room.max_operators ?? 1;
+      // Apenas ocupantes que ainda detêm a vaga (online ou reconectando)
+      const occupants = (room.occupants ?? []).filter((o) => o.active ?? o.online);
+      const activeCount = getOccupiedCount(room);
+      const isMeOccupant = occupants.some((o) => String(o.operator_id) === String(operatorUserId));
+      const status = getRoomOccupancyStatus(room);
+      const isInactive = status === "inactive";
+      const isFull = status === "full" && !isMeOccupant;
+      const enterable = canEnterRoom(status, isFull, isAdminUser());
+      const names = occupants
+        .map((o) => (o.operator_name ? o.operator_name.trim().split(" ").slice(0, 2).join(" ") : `Operador #${o.operator_id}`))
+        .filter(Boolean);
+      const waitingStart = room.active_ticket?.status === "called";
+      const inService = room.active_ticket?.status === "in_service";
+
+      let badge = "Livre";
+      let tone: RoomCardVM["tone"] = "livre";
+      if (isInactive) { badge = "Inativa"; tone = "inat"; }
+      else if (isFull) {
+        tone = waitingStart ? "uso" : "ocup";
+        badge = inService ? "Em atendimento" : waitingStart ? "Aguardando iniciar" : maxOperators > 1 ? `Cheia (${activeCount}/${maxOperators})` : "Ocupada";
+      } else if (activeCount > 0) { badge = "Em uso"; tone = "uso"; }
+
+      const ticketNumber = room.active_ticket && "ticket_number" in room.active_ticket ? String((room.active_ticket as { ticket_number?: string }).ticket_number ?? "") : "";
+      return {
+        id: room.id,
+        name: room.name,
+        badge,
+        tone,
+        services: room.services && room.services.length > 0 ? room.services.map((sv: { name: string }) => sv.name).join(", ") : "Qualquer serviço",
+        extra: ticketNumber ? `Senha ${ticketNumber}` : names.join(", "),
+        occupancy: `${activeCount}/${maxOperators}`,
+        blocked: !enterable,
+        override: isFull && enterable,
+      };
+    };
+
+    // Agrupa as salas pelas etapas do fluxo do serviço (quando houver)
+    const groups: RoomGroupVM[] = [];
     if (serviceWorkflow && serviceWorkflow.steps.length > 0) {
-      // Salas que fazem parte do workflow
-      const roomsInWorkflow = new Set<number>();
-      serviceWorkflow.steps
-        .slice()
-        .sort((a, b) => a.step_order - b.step_order)
-        .forEach((step) => {
-          const stepRoomIds = new Set(step.rooms.map((r) => r.id));
-          const stepRooms = filteredRooms.filter((r) => stepRoomIds.has(r.id));
-          stepRooms.forEach((r) => roomsInWorkflow.add(r.id));
-          if (stepRooms.length > 0) {
-            roomGroups.push({ label: `Etapa ${step.step_order}: ${step.name}`, rooms: stepRooms });
-          }
-        });
-      // Salas do serviço que não estão em nenhuma etapa do workflow
-      const ungrouped = filteredRooms.filter((r) => !roomsInWorkflow.has(r.id));
-      if (ungrouped.length > 0) {
-        roomGroups.push({ label: 'Outras Salas', rooms: ungrouped });
-      }
+      const inWorkflow = new Set<number>();
+      serviceWorkflow.steps.slice().sort((a, b) => a.step_order - b.step_order).forEach((step) => {
+        const ids = new Set(step.rooms.map((r) => r.id));
+        const stepRooms = filteredRooms.filter((r) => ids.has(r.id));
+        stepRooms.forEach((r) => inWorkflow.add(r.id));
+        if (stepRooms.length > 0) groups.push({ label: `Etapa ${step.step_order}: ${step.name}`, rooms: stepRooms.map(cardFor) });
+      });
+      const rest = filteredRooms.filter((r) => !inWorkflow.has(r.id));
+      if (rest.length > 0) groups.push({ label: "Outras salas", rooms: rest.map(cardFor) });
     } else {
-      // Sem workflow, exibe todas as salas em um único grupo sem label
-      roomGroups.push({ label: '', rooms: filteredRooms });
+      groups.push({ label: "", rooms: filteredRooms.map(cardFor) });
     }
 
     return (
-      <div className="fixed inset-0 top-16 md:top-0 md:left-64 bg-background text-foreground font-sans overflow-y-auto select-none flex items-center justify-center p-3 sm:p-6 md:p-8">
+      <div className="min-h-screen bg-background text-foreground md:pl-60 pt-16 md:pt-0">
         <Navbar />
-
-        <button
-          onClick={() => navigate("/")}
-          className="absolute top-3 left-3 sm:top-6 sm:left-6 text-slate-500 hover:text-blue-600 transition-colors flex items-center gap-2 z-50 px-3 py-2 bg-white hover:bg-white border border-border rounded-xl shadow-sm"
-        >
-          <ArrowLeft className="w-4 h-4 shrink-0" />
-          <span className="font-black text-[10px] tracking-widest uppercase">
-            Voltar
-          </span>
-        </button>
-
-        <div className="max-w-2xl w-full my-auto relative z-10">
-          <Card className="border border-border shadow-sm bg-card overflow-visible rounded-2xl">
-            <CardHeader className="text-center bg-card border-b border-border py-6 sm:py-8 px-4 sm:px-6 rounded-t-3xl">
-              <div className="flex justify-center mb-3 sm:mb-4">
-                <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-blue-50/60 border border-blue-200/40 flex items-center justify-center shadow-sm">
-                  <User className="w-6 h-6 sm:w-8 sm:h-8 text-blue-600" />
-                </div>
-              </div>
-              <CardTitle className="text-xl sm:text-2xl font-black tracking-tight text-slate-800">
-                Painel do Operador
-              </CardTitle>
-              <CardDescription className="text-slate-500 text-xs font-bold uppercase tracking-wider mt-1">
-                Configure seu local de trabalho para iniciar
-              </CardDescription>
-            </CardHeader>
-
-            <CardContent className="p-6 md:p-8 space-y-6">
-              {/* STEP 1 - Unidade */}
-              <div className="space-y-3 bg-blue-50/40 p-4 rounded-xl border border-blue-100/50">
-                <div className="flex items-center gap-3 mb-1">
-                  <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-md">
-                    <span className="text-sm font-black">1</span>
-                  </div>
-                  <label className="text-sm font-black text-slate-700 uppercase tracking-wider">
-                    Selecione a Unidade
-                  </label>
-                </div>
-                <Select
-                  value={selectedUnit?.toString() || ""}
-                  onValueChange={(value) => {
-                    setSelectedUnit(parseInt(value));
-                    setSelectedService(null);
-                  }}
-                >
-                  <SelectTrigger className="relative h-12 text-sm w-full border border-blue-200/80 hover:border-blue-400 focus:border-blue-500 transition-all bg-white pl-12 rounded-xl">
-                    <Building2 className="absolute left-4 w-5 h-5 text-blue-500" />
-                    <SelectValue placeholder="Escolha a unidade" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {units.map((unit) => (
-                      <SelectItem key={unit.id} value={unit.id.toString()} className="text-sm py-3 cursor-pointer">
-                        {unit.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* STEP 2 - Serviço */}
-              {selectedUnit && (
-                <div className="animate-in fade-in slide-in-from-top-4 duration-300 space-y-3 bg-accent/50 p-4 rounded-xl border border-primary/20">
-                  <div className="flex items-center gap-3 mb-1">
-                    <div className="w-8 h-8 rounded-lg bg-purple-600 text-white flex items-center justify-center shadow-md">
-                      <span className="text-sm font-black">2</span>
-                    </div>
-                    <label className="text-sm font-black text-slate-700 uppercase tracking-wider">
-                      Selecione o Serviço
-                    </label>
-                  </div>
-                  <Select
-                    value={selectedService?.toString() || ""}
-                    onValueChange={(value) => {
-                      setSelectedService(parseInt(value));
-                    }}
-                  >
-                    <SelectTrigger className="relative h-12 text-sm w-full border border-indigo-200/80 hover:border-indigo-400 focus:border-indigo-500 transition-all bg-white pl-12 rounded-xl">
-                      <Briefcase className="absolute left-4 w-5 h-5 text-indigo-500" />
-                      <SelectValue placeholder="Escolha o serviço" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {filteredServices.map((service) => (
-                        <SelectItem key={service.id} value={service.id.toString()} className="text-sm py-3 cursor-pointer">
-                          {service.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-
-              {/* STEP 3 - Sala */}
-              {selectedService && (
-                <div className="animate-in fade-in slide-in-from-top-4 duration-300 space-y-3 bg-accent/50 p-4 rounded-xl border border-primary/20">
-                  <div className="flex items-center gap-3 mb-1">
-                    <div className="w-8 h-8 rounded-lg bg-primary text-white flex items-center justify-center shadow-md">
-                      <span className="text-sm font-black">3</span>
-                    </div>
-                    <label className="text-sm font-black text-slate-700 uppercase tracking-wider">
-                      Selecione a Sala/Guichê
-                    </label>
-                  </div>
-                  {filteredRooms.length === 0 ? (
-                    <p className="text-sm text-slate-500 italic mt-4 text-center">Nenhuma sala configurada para este serviço.</p>
-                  ) : (
-                    <div className="mt-4 space-y-5">
-                      {roomGroups.map((group, gi) => (
-                        <div key={gi}>
-                          {group.label && (
-                            <div className="text-[10px] font-black text-secondary-foreground uppercase tracking-widest mb-2 flex items-center gap-2">
-                              <span className="h-px flex-1 bg-border" />
-                              {group.label}
-                              <span className="h-px flex-1 bg-border" />
-                            </div>
-                          )}
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                            {group.rooms.map((room) => {
-                              const maxOperators = room.max_operators ?? 1;
-                              // Apenas ocupantes que ainda detêm a vaga (online ou reconectando)
-                              const occupants = (room.occupants ?? []).filter((o) => o.active ?? o.online);
-                              const activeCount = getOccupiedCount(room);
-                              const isMeOccupant = occupants.some(
-                                (o) => String(o.operator_id) === String(operatorUserId)
-                              );
-                              const occupancyStatus = getRoomOccupancyStatus(room);
-                              const isInactive = occupancyStatus === 'inactive';
-                              const isFull = occupancyStatus === 'full' && !isMeOccupant;
-                              const adminOverride = isFull && canEnterRoom(occupancyStatus, isFull, isAdminUser());
-                              const isWaiting = room.active_ticket?.status === 'called';
-                              const inService = room.active_ticket?.status === 'in_service';
-
-                              let statusColor = "bg-white border-primary/30 text-secondary-foreground hover:border-primary hover:bg-accent hover:shadow-md";
-                              let statusText = "🟢 Livre";
-                              let serviceText = room.services && room.services.length > 0
-                                ? room.services.map((s: any) => s.name).join(", ")
-                                : "Qualquer serviço";
-
-                              const occupantNames = occupants
-                                .map((o) =>
-                                  o.operator_name
-                                    ? o.operator_name.trim().split(' ').slice(0, 2).join(' ')
-                                    : `Operador #${o.operator_id}`
-                                )
-                                .filter(Boolean);
-
-                              if (isInactive) {
-                                statusColor = "bg-slate-100 border-slate-200 text-slate-500 opacity-70 cursor-not-allowed";
-                                statusText = "⚫ Inativa";
-                              } else if (isFull) {
-                                if (inService) {
-                                  statusColor = "bg-rose-50 border-rose-200 text-rose-700 opacity-70 cursor-not-allowed";
-                                  statusText = "🔴 Em Atendimento";
-                                } else if (isWaiting) {
-                                  statusColor = "bg-amber-50 border-amber-200 text-amber-700 opacity-70 cursor-not-allowed";
-                                  statusText = "🟡 Aguardando Iniciar";
-                                } else {
-                                  statusColor = "bg-rose-50 border-rose-200 text-rose-700 opacity-70 cursor-not-allowed";
-                                  statusText = maxOperators > 1 ? `🔴 Cheia (${activeCount}/${maxOperators})` : "🔴 Ocupada";
-                                }
-
-                                if (room.active_ticket?.service_name) {
-                                  serviceText = `Servindo: ${room.active_ticket.service_name}`;
-                                }
-                              } else if (activeCount > 0) {
-                                statusColor = "bg-amber-50/80 border-amber-200 text-amber-800 hover:border-amber-400 hover:bg-amber-50 hover:shadow-md";
-                                statusText = maxOperators > 1
-                                  ? `🟡 ${activeCount}/${maxOperators} ocupando`
-                                  : "🟡 Em uso";
-                              }
-
-                              if (adminOverride) statusColor = statusColor.replace(" cursor-not-allowed", "");
-
-                              return (
-                                <button
-                                  key={room.id}
-                                  disabled={!canEnterRoom(occupancyStatus, isFull, isAdminUser())}
-                                  onClick={() => handleSelectRoom(room.id!)}
-                                  className={`flex flex-col items-start p-3 sm:p-4 rounded-xl border-2 transition-all text-left group ${statusColor}`}
-                                >
-                                  <span className="font-black text-sm sm:text-base mb-1">{room.name}</span>
-                                  <span className="text-xs font-bold">{statusText}</span>
-                                  {adminOverride && (
-                                    <span className="text-[10px] font-black text-indigo-700 mt-0.5">Entrar como administrador</span>
-                                  )}
-                                  {occupantNames.length > 0 && (
-                                    <span className="text-[10px] font-semibold text-slate-600 mt-0.5 truncate max-w-full">
-                                      👤 {occupantNames.join(', ')}
-                                    </span>
-                                  )}
-                                  <span className="text-[10px] sm:text-xs font-medium uppercase tracking-wider opacity-80 mt-auto pt-2 line-clamp-2">
-                                    {serviceText}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
+        <main className="mx-auto max-w-[1400px] px-3 py-7 sm:px-8">
+          <RoomPicker
+            units={units}
+            services={filteredServices}
+            unitId={selectedUnit}
+            serviceId={selectedService}
+            onUnit={(id) => { setSelectedUnit(id); setSelectedService(null); setPickedRoomId(null); }}
+            onService={(id) => { setSelectedService(id); setPickedRoomId(null); }}
+            groups={groups}
+            pickedId={pickedRoomId}
+            onPick={setPickedRoomId}
+            isAdmin={isAdminUser()}
+            onEnter={() => handleEnterRoom(false)}
+            onEnterAsAdmin={() => handleEnterRoom(true)}
+          />
+        </main>
         {alertModal}
       </div>
     );
@@ -950,747 +768,166 @@ export default function Operator() {
   const selectedUnitData = units.find((u) => u.id === selectedUnit);
   const selectedServiceData = services.find((s) => s.id === selectedService);
   const priorityCount = queue.filter((t) => t.is_priority === 1).length;
+  const absentCount = (history as HistoryItem[]).filter((h) => h.status === "absent").length;
+  const avgLabel = sessionStats.avgTime > 0 ? `${Math.max(1, Math.round(sessionStats.avgTime / 60))} min` : "—";
+  const serverNow = now - serverTimeOffset;
+  const stepName = serviceWorkflow?.steps.find((st) => st.rooms.some((r) => r.id === selectedRoom))?.name ?? null;
+  const active = currentTickets.find((t) => t.id === activeTicketId);
+  const outOfOrderTicket = queue.find((t) => t.id === outOfOrderId) ?? null;
+  const nextTicket = queue.find((t) => t.id === nextTicketId) ?? null;
+
+  // Cooldown de 15s do "Rechamar" (called_at + offset do servidor), sem persistir nada no navegador.
+  let recallSeconds = 0;
+  if (active?.called_at) {
+    const diff = serverNow - parseServerDate(active.called_at);
+    if (diff >= 0 && diff < 15000) recallSeconds = Math.ceil((15000 - diff) / 1000);
+  }
+  // Cronômetro: em atendimento/pausa usa o tempo do serviço; chamada, o tempo desde a chamada.
+  const elapsedSeconds = active?.status === "called" && active.called_at ? Math.max(0, Math.floor((serverNow - parseServerDate(active.called_at)) / 1000)) : serviceTime;
+  const primaryAction = () => {
+    if (!active) return;
+    if (active.status === "in_service") void handlePause();
+    else if (active.status === "paused") setShowResumeDialog(true);
+    else void handleStartService();
+  };
 
   return (
-    // Layout responsivo — rola em telas menores / notebooks com DPI alto e fixa em monitores amplos
-    <div className="fixed inset-0 top-16 md:top-0 md:left-64 bg-background text-foreground font-sans select-none flex flex-col overflow-y-auto lg:overflow-hidden custom-scrollbar">
+    <div className="min-h-screen bg-background text-foreground md:pl-60 pt-16 md:pt-0">
       <Navbar />
+      <main className="mx-auto flex max-w-[1400px] flex-col gap-4 px-3 py-6 sm:px-8">
+        <OperatorTopbar
+          roomName={selectedRoomData?.name ?? "Atendimento"}
+          context={[selectedServiceData?.name, selectedUnitData?.name].filter(Boolean).join(" · ")}
+          connected={isConnected}
+          notice={<OccupancyPrivacyNotice className="mt-1 max-w-xl text-left" />}
+          onChangeRoom={() => {
+            void leaveRoom().then((left) => {
+              if (!left) return; // senha em atendimento: segue na sala
+              setSelectedService(null);
+              setSelectedUnit(null);
+              setPickedRoomId(null);
+            });
+          }}
+        />
 
-      {/* Container principal — flex coluna */}
-      <div className="relative z-10 flex flex-col min-h-full lg:h-full p-2 sm:p-3 gap-2 sm:gap-3">
-        <div className="max-w-7xl w-full mx-auto flex flex-col gap-2 sm:gap-3 flex-1 min-h-0">
+        <OperatorKpis waiting={queue.length} priority={priorityCount} mine={sessionStats.total} avg={avgLabel} absent={absentCount} />
 
-          {/* ── Header ── */}
-          <div className="flex flex-col xl:flex-row items-center justify-between bg-card rounded-2xl p-2.5 sm:p-3 border border-border shadow-sm gap-2 shrink-0">
-            <div className="flex flex-col md:flex-row items-center gap-2.5 sm:gap-3 text-center md:text-left">
-              <div className="w-8 h-8 rounded-lg bg-blue-50/60 border border-blue-200/40 flex items-center justify-center shrink-0">
-                <User className="w-4 h-4 text-blue-600" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex flex-col md:flex-row items-center gap-1 md:gap-2">
-                  <h1 className="text-sm sm:text-base md:text-lg font-black text-slate-800 tracking-tight truncate">
-                    Painel Operador {getUserFullName() ? `- ${getUserFullName()}` : ''}
-                  </h1>
-                  {isConnected ? (
-                    <div className="flex items-center gap-1 bg-accent0/10 text-primary px-2 py-0.5 rounded-full text-[8px] font-black border border-primary/30 shadow-sm shrink-0 uppercase">
-                      <Wifi className="w-2.5 h-2.5" /> Conectado
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-1 bg-red-500/10 text-red-600 px-2 py-0.5 rounded-full text-[8px] font-black border border-red-200 animate-pulse shadow-sm shrink-0 uppercase">
-                      <WifiOff className="w-2.5 h-2.5" /> Offline
-                    </div>
-                  )}
-                </div>
-                <div className="text-slate-500 mt-0.5 text-[10px] sm:text-[11px] md:text-xs flex flex-wrap justify-center md:justify-start items-center gap-x-1.5 font-bold opacity-90 uppercase">
-                  <span className="text-blue-700">{selectedUnitData?.name}</span>
-                  <span className="opacity-40">/</span>
-                  <span className="text-indigo-700">{selectedServiceData?.name}</span>
-                  <Badge className="bg-indigo-50 border border-indigo-200/40 text-indigo-700 text-[8px] px-1.5 py-0.5 font-bold h-auto shrink-0 shadow-sm">
-                    {selectedRoomData?.name}
-                  </Badge>
-                </div>
-                <OccupancyPrivacyNotice className="mt-1 max-w-xl justify-center md:justify-start text-left" />
-              </div>
-            </div>
+        <div className="flex flex-col items-stretch gap-4 lg:flex-row">
+          {currentTickets.length > 0 ? (
+            <ActiveTicketCard
+              tickets={currentTickets}
+              activeId={activeTicketId}
+              onActive={setActiveTicketId}
+              stepName={stepName}
+              elapsed={formatTime(elapsedSeconds)}
+              recallSeconds={recallSeconds}
+              loading={loading}
+              notes={notes}
+              onNotes={setNotes}
+              onPrimary={primaryAction}
+              onRecall={handleRecall}
+              onAbsent={handleMarkAbsent}
+              onForward={() => setShowFinishDecision(true)}
+            />
+          ) : (
+            <EmptyAttendance waiting={queue.length} />
+          )}
 
-            <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  void leaveRoom().then((left) => {
-                    if (left) navigate('/quick-access');
-                  });
-                }}
-                className="h-7.5 px-2.5 text-[9px] font-black border border-border bg-white hover:bg-slate-100 text-slate-600 transition-all active:scale-95 uppercase tracking-wider shadow-sm rounded-lg"
-                title="Voltar para a tela anterior"
-              >
-                <ArrowLeft className="w-3 h-3 mr-1.5" /> Voltar
-              </Button>
-
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  void leaveRoom().then((left) => {
-                    if (!left) return; // senha em atendimento: segue na sala
-                    setSelectedService(null);
-                    setSelectedUnit(null);
-                  });
-                }}
-                className="h-7.5 px-2.5 text-[9px] font-black border border-border bg-white hover:bg-white text-slate-600 transition-all active:scale-95 uppercase tracking-wider shadow-sm rounded-lg"
-              >
-                <Activity className="w-3 h-3 mr-1.5" /> Trocar Local
-              </Button>
-
-              <Dialog>
-                <DialogTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="h-7.5 w-7.5 rounded-full border border-border bg-white hover:bg-white text-slate-600"
-                  >
-                    <span className="text-[10px] font-black">?</span>
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
-                  <DialogHeader>
-                    <DialogTitle className="text-2xl font-bold flex items-center gap-2">
-                      <BookOpen className="w-6 h-6 text-blue-600" /> Manual do Operador
-                    </DialogTitle>
-                    <DialogDescription>
-                      Guia completo para utilizar o sistema de atendimento
-                    </DialogDescription>
-                  </DialogHeader>
-                  <div className="prose prose-sm max-w-none mt-4">
-                    <h3 className="text-xl font-bold text-slate-900 mb-3">🎯 Guia Rápido</h3>
-                    <div className="space-y-4 mb-6">
-                      <div className="bg-white border border-slate-200 rounded-lg p-4">
-                        <h4 className="font-bold text-slate-900 mb-2">1. Chamar Próxima Senha</h4>
-                        <p className="text-slate-600 text-sm">
-                          Clique em "Chamar Próximo" para chamar a senha mais prioritária da fila.
-                        </p>
-                      </div>
-                      <div className="bg-white border border-slate-200 rounded-lg p-4">
-                        <h4 className="font-bold text-slate-900 mb-2">2. Gerenciar Atendimento</h4>
-                        <p className="text-slate-600 text-sm">
-                          Use "Iniciar" para começar o tempo, "Pausar" para interrupções (requer
-                          justificativa ao retomar) e "Finalizar" para concluir.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </DialogContent>
-              </Dialog>
-            </div>
-          </div>
-
-          {/* ── Stats Cards ── */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 shrink-0">
-            {[
-              { label: "Em Espera", value: queue.length, icon: Users, bg: "bg-blue-100", text: "text-blue-600" },
-              { label: "Prioritários", value: priorityCount, icon: Star, bg: "bg-amber-100", text: "text-amber-600" },
-              { label: "Meus Atendimentos", value: sessionStats.total, icon: TrendingUp, bg: "bg-accent", text: "text-primary" },
-              { label: "Tempo Médio", value: formatTime(sessionStats.avgTime), icon: Timer, bg: "bg-purple-100", text: "text-purple-600" },
-            ].map((stat, idx) => (
-              <Card key={idx} className="border border-border shadow-sm bg-card rounded-xl">
-                <CardContent className="p-2.5 flex items-center gap-3">
-                  <div className={`w-10 h-10 rounded-xl ${stat.bg} flex items-center justify-center shrink-0`}>
-                    <stat.icon className={`w-5 h-5 ${stat.text}`} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest truncate leading-none mb-1">
-                      {stat.label}
-                    </p>
-                    <p className={`text-base font-black ${stat.text} leading-none tracking-tight`}>
-                      {stat.value}
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-
-          {/* ── Corpo principal: atendimento + fila/histórico ── */}
-          {/* min-h-0 + flex-1 fazem este bloco ocupar o espaço restante sem crescer além */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 flex-1 min-h-0 overflow-hidden">
-
-            {/* Coluna esquerda — Atendimento */}
-            <div className="lg:col-span-2 flex flex-col min-h-0 overflow-hidden">
-              {currentTickets.length > 0 ? (
-                <Card className="border border-border shadow-sm bg-card rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
-                  <CardHeader className="bg-card border-b border-border py-2 px-3 md:px-4 shrink-0">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between mb-1 gap-1.5">
-                      <CardTitle className="text-base flex items-center gap-2 text-slate-800 font-black">
-                        <div className="w-7 h-7 rounded-lg bg-blue-50/60 border border-blue-200/40 flex items-center justify-center shrink-0">
-                          <Phone className="w-4 h-4 text-blue-600" />
-                        </div>
-                        <span className="truncate">Atendimento em Andamento</span>
-                      </CardTitle>
-                      {activeTicketId &&
-                        currentTickets.find((t) => t.id === activeTicketId)?.status === "in_service" && (
-                          <div className="flex items-center justify-center gap-1 bg-accent border border-primary/30 px-2 py-1 rounded-full shrink-0">
-                            <Timer className="w-3.5 h-3.5 text-primary animate-pulse" />
-                            <span className="text-xs font-bold text-secondary-foreground">
-                              {formatTime(serviceTime)}
-                            </span>
-                          </div>
-                        )}
-                    </div>
-                    <div className="flex gap-1.5 overflow-x-auto pb-1">
-                      {currentTickets.map((ticket) => (
-                        <button
-                          key={ticket.id}
-                          onClick={() => setActiveTicketId(ticket.id)}
-                          className={`px-2.5 py-1.5 rounded-t-lg font-black text-[10px] md:text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap ${activeTicketId === ticket.id
-                            ? "bg-white text-secondary-foreground border border-border"
-                            : "bg-slate-100/50 text-slate-500 hover:bg-slate-100"
-                            }`}
-                        >
-                          <span>{ticket.ticket_number}</span>
-                          {ticket.is_priority === 1 && (
-                            <Star
-                              className="w-3 h-3 fill-amber-500 text-amber-500"
-                              aria-label={priorityLabel({ isPriority: true, priorityType: ticket.priority_type ?? null, priorityName: ticket.priority_name }) ?? undefined}
-                            />
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  </CardHeader>
-
-                  {/* Área de conteúdo do atendimento — sem scroll, tudo comprimido */}
-                  <CardContent className="pt-2 pb-2 px-3 bg-white/40 flex-1 min-h-0 overflow-hidden">
-                    {(() => {
-                      const currentTicket = currentTickets.find((t) => t.id === activeTicketId);
-                      if (!currentTicket)
-                        return (
-                          <div className="flex items-center justify-center h-full text-slate-400 font-bold">
-                            Selecione um atendimento
-                          </div>
-                        );
-
-                      // Cooldown de 15s do "Rechamar" calculado com o horário do servidor
-                      // (called_at + offset), sem persistir nada no navegador.
-                      let timeUntilRecall = 0;
-                      if (currentTicket.called_at) {
-                        const diff = now - serverTimeOffset - parseServerDate(currentTicket.called_at);
-                        if (diff >= 0 && diff < 15000) {
-                          timeUntilRecall = Math.ceil((15000 - diff) / 1000);
-                        }
-                      }
-                      const isRecallDisabled = loading || timeUntilRecall > 0;
-
-                      return (
-                        <div className="h-full flex flex-col gap-2">
-
-                          {/* ── Cabeçalho compacto do ticket ── */}
-                          <div className="flex items-center justify-between pb-2 border-b border-border shrink-0 gap-3">
-                            <div className="flex items-center gap-3 min-w-0">
-                              {/* Número + badge de status inline */}
-                              <div
-                                className="text-3xl md:text-4xl font-black tracking-tight shrink-0"
-                                style={{ color: currentTicket.color }}
-                              >
-                                {currentTicket.ticket_number}
-                              </div>
-                              <div className="min-w-0">
-                                <div className="text-sm md:text-base font-black text-slate-700 truncate leading-tight">
-                                  {currentTicket.service_name}
-                                </div>
-                                {currentTicket.customer_name && (
-                                  <div className="text-[11px] font-bold text-slate-500 truncate mt-0.5">
-                                    {currentTicket.customer_name}
-                                  </div>
-                                )}
-                                {/* Status badge inline */}
-                                <div className="flex gap-1.5 mt-1 flex-wrap">
-                                  {currentTicket.status === "in_service" && (
-                                    <span className="inline-flex items-center gap-1.5 bg-accent border border-primary/30 text-secondary-foreground px-2.5 py-0.5 rounded-full text-[10px] font-black">
-                                      <PlayCircle className="w-3.5 h-3.5" /> Em atendimento
-                                    </span>
-                                  )}
-                                  {currentTicket.status === "absent" && (
-                                    <span className="inline-flex items-center gap-1.5 bg-rose-50 border border-rose-200 text-rose-700 px-2.5 py-0.5 rounded-full text-[10px] font-black">
-                                      <UserX className="w-3.5 h-3.5" /> Ausente
-                                    </span>
-                                  )}
-                                  {currentTicket.status === "paused" && (
-                                    <span className="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-200 text-amber-700 px-2.5 py-0.5 rounded-full text-[10px] font-black">
-                                      <Pause className="w-3.5 h-3.5" /> Pausado
-                                    </span>
-                                  )}
-                                  {currentTicket.status === "called" && (
-                                    <span className="inline-flex items-center gap-1.5 bg-blue-50 border border-blue-200 text-blue-700 px-2.5 py-0.5 rounded-full text-[10px] font-black">
-                                      <Phone className="w-3.5 h-3.5" /> Chamado
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                            <PriorityBadge ticket={currentTicket} size="md" className="shrink-0" />
-                          </div>
-
-                          {/* ── Botões de ação — sempre 3 colunas alinhadas ── */}
-                          <div className="shrink-0">
-                            <div className="grid grid-cols-3 gap-1.5">
-                              {/* Coluna 1: Ação Principal (Iniciar / Pausar / Retomar) */}
-                              {currentTicket.status === "called" || currentTicket.status === "absent" ? (
-                                <Button
-                                  onClick={handleStartService}
-                                  disabled={loading}
-                                  className="h-10 text-[9px] md:text-[10px] bg-primary hover:bg-primary/90 text-white font-black shadow-md transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
-                                >
-                                  <CheckCircle className="w-3.5 h-3.5 shrink-0" />
-                                  <span className="truncate leading-tight">Iniciar</span>
-                                </Button>
-                              ) : currentTicket.status === "in_service" ? (
-                                <Button
-                                  onClick={handlePause}
-                                  disabled={loading}
-                                  variant="outline"
-                                  className="h-10 text-[9px] md:text-[10px] border border-amber-200 hover:border-amber-400 text-amber-700 font-black hover:bg-amber-50 bg-white transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
-                                >
-                                  <Pause className="w-3.5 h-3.5 shrink-0" />
-                                  <span className="truncate leading-tight">Pausar</span>
-                                </Button>
-                              ) : currentTicket.status === "paused" ? (
-                                <Button
-                                  onClick={() => setShowResumeDialog(true)}
-                                  disabled={loading}
-                                  variant="outline"
-                                  className="h-10 text-[9px] md:text-[10px] border border-primary/40 hover:border-primary text-secondary-foreground font-black hover:bg-accent bg-white transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
-                                >
-                                  <PlayCircle className="w-3.5 h-3.5 shrink-0" />
-                                  <span className="truncate leading-tight">Retomar</span>
-                                </Button>
-                              ) : (
-                                <Button
-                                  onClick={handleStartService}
-                                  disabled={loading}
-                                  className="h-10 text-[9px] md:text-[10px] bg-primary hover:bg-primary/90 text-white font-black shadow-md transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
-                                >
-                                  <CheckCircle className="w-3.5 h-3.5 shrink-0" />
-                                  <span className="truncate leading-tight">Iniciar</span>
-                                </Button>
-                              )}
-
-                              {/* Coluna 2: Rechamar */}
-                              <Button
-                                onClick={handleRecall}
-                                disabled={isRecallDisabled || currentTicket.status === "in_service" || currentTicket.status === "paused"}
-                                variant="outline"
-                                className="h-10 text-[9px] md:text-[10px] border border-blue-200 hover:border-blue-400 text-blue-700 font-black hover:bg-blue-50 bg-white transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5 disabled:opacity-40"
-                              >
-                                <Phone className="w-3.5 h-3.5 shrink-0" />
-                                <span className="truncate leading-tight">
-                                  {timeUntilRecall > 0 ? `${timeUntilRecall}s` : "Rechamar"}
-                                </span>
-                              </Button>
-
-                              {/* Coluna 3: Ausente */}
-                              <Button
-                                onClick={handleMarkAbsent}
-                                disabled={loading || currentTicket.status === "absent"}
-                                variant="outline"
-                                className="h-10 text-[9px] md:text-[10px] border border-red-200 hover:border-red-400 text-red-600 font-black hover:bg-red-50 bg-white transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5 disabled:opacity-40"
-                              >
-                                <UserX className="w-3.5 h-3.5 shrink-0" />
-                                <span className="truncate leading-tight">Ausente</span>
-                              </Button>
-                            </div>
-                          </div>
-
-                          {/* ── Observações (Histórico e Nova Anotação) ── */}
-                          <div className="bg-white rounded-xl p-2.5 border border-border flex flex-col h-[300px] shrink-0 gap-2">
-                            <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">
-                              Histórico de Observações
-                            </label>
-                            
-                            <div className="flex-1 overflow-y-auto text-xs text-slate-600 bg-slate-50/50 rounded-lg p-2 border border-slate-100 whitespace-pre-wrap">
-                              {currentTicket.notes ? currentTicket.notes : <span className="italic text-slate-400">Nenhuma observação anterior.</span>}
-                            </div>
-                            
-                            <label className="block text-[10px] font-black text-slate-400 mt-1 uppercase tracking-widest shrink-0">
-                              Nova Observação
-                            </label>
-                            <Textarea
-                              value={notes}
-                              onChange={(e) => setNotes(e.target.value)}
-                              placeholder="Digite sua anotação aqui..."
-                              className="h-[80px] shrink-0 resize-none border border-slate-200 focus:border-blue-400 bg-white/80 rounded-xl text-xs py-1.5 px-2.5"
-                            />
-                          </div>
-
-                          {/* Espaçador flexível para empurrar o botão Finalizar para o rodapé */}
-                          <div className="flex-1 min-h-0" />
-
-                          {/* ── Finalizar / Encaminhar — botão robusto ── */}
-                          <Button
-                            onClick={() => setShowFinishDecision(true)}
-                            disabled={loading || (currentTicket.status !== "in_service" && currentTicket.status !== "paused")}
-                            className="w-full h-11 text-sm font-black bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg transition-all active:scale-95 rounded-xl shrink-0 disabled:opacity-50 disabled:grayscale"
-                          >
-                            {loading ? (
-                              <Loader2 className="mr-2 w-5 h-5 animate-spin" />
-                            ) : (
-                              <Send className="mr-2 w-5 h-5" />
-                            )}
-                            {currentTicket.has_next_step ? "Encaminhar Atendimento" : "Finalizar Atendimento"}
-                          </Button>
-                        </div>
-                      );
-                    })()}
-                  </CardContent>
-                </Card>
-              ) : (
-                /* Estado vazio — nenhum ticket em atendimento */
-                <Card className="border border-border shadow-sm bg-card rounded-2xl flex-1 flex flex-col items-center justify-center text-center">
-                  <div className="w-20 h-20 rounded-2xl bg-blue-50/60 border border-blue-200/40 flex items-center justify-center mb-6 shadow-sm">
-                    <Phone className="w-10 h-10 text-blue-500 animate-pulse" />
-                  </div>
-                  <h3 className="text-2xl md:text-3xl font-black mb-3 text-slate-800 tracking-tight">
-                    Pronto para Atender?
-                  </h3>
-                  <p className="text-slate-500 text-base md:text-lg mb-8 font-medium">
-                    {queue.length > 0 ? (
-                      <span className="flex items-center justify-center gap-2 text-slate-500 font-bold uppercase tracking-wider text-xs">
-                        Há{" "}
-                        <span className="text-blue-600 font-black text-lg">{queue.length}</span>{" "}
-                        pessoas na fila
-                      </span>
-                    ) : (
-                      "Fila de espera vazia no momento"
-                    )}
-                  </p>
-                  <Button
-                    onClick={handleCallNext}
-                    disabled={loading || queue.length === 0}
-                    className="h-16 px-8 md:px-12 text-lg bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-black rounded-xl shadow-lg hover:scale-105 active:scale-95 transition-all disabled:opacity-50 disabled:grayscale"
-                  >
-                    <Phone className="mr-3 w-5 h-5" /> Chamar Próximo
-                  </Button>
-                </Card>
-              )}
-            </div>
-
-            {/* Coluna direita — Fila + Histórico */}
-            <div className="lg:col-span-1 flex flex-col gap-3 min-h-0 overflow-hidden">
-
-              {/* Fila de Espera — flex-1, scroll interno */}
-              <Card className="border border-border shadow-sm bg-card rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
-                <CardHeader className="bg-card border-b border-border py-2.5 px-4 shrink-0">
-                  <CardTitle className="text-sm font-black flex items-center justify-between text-slate-800 uppercase tracking-wider">
-                    <div className="flex items-center gap-2">
-                      <Users className="w-4 h-4 text-indigo-500" />
-                      <span>Fila de Espera</span>
-                    </div>
-                    <Badge className="bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold shadow-sm px-2 py-0.5">
-                      {queue.length}
-                    </Badge>
-                  </CardTitle>
-                </CardHeader>
-                {/* overflow-y-auto aqui — apenas esta área rola */}
-                <CardContent className="p-2.5 overflow-y-auto space-y-2 flex-1 min-h-0">
-                  {queue.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center h-full py-8 text-slate-300">
-                      <Users className="w-12 h-12 mb-2 opacity-20" />
-                      <p className="text-sm font-black uppercase tracking-widest text-slate-400">Fila vazia</p>
-                    </div>
-                  ) : (
-                    queue.map((ticket) => (
-                      <div
-                        key={ticket.id}
-                        className="p-3 rounded-xl border border-border bg-card hover:bg-white flex items-center justify-between shadow-sm hover:shadow-md transition-all"
-                        style={{ borderLeft: `4px solid ${ticket.color}` }}
-                      >
-                        <div className="min-w-0">
-                          <div className="text-lg font-black tracking-tight leading-none mb-1" style={{ color: ticket.color }}>
-                            {ticket.ticket_number}
-                          </div>
-                          {ticket.customer_name && (
-                            <div className="text-[11px] font-black text-slate-700 uppercase tracking-tight truncate max-w-[130px] mb-0.5">
-                              {ticket.customer_name}
-                            </div>
-                          )}
-                          <div className="text-[10px] font-black text-slate-400 uppercase tracking-wider truncate">
-                            {ticket.service_name}
-                          </div>
-                          <PriorityBadge ticket={ticket} size="sm" className="mt-1" />
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {ticket.status !== "absent" && (
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              onClick={() => handleCallSpecific(ticket.id)}
-                              disabled={loading}
-                              aria-label={`Chamar senha ${ticket.ticket_number}`}
-                              className="h-9 w-9 rounded-full text-blue-500 hover:bg-blue-50 hover:text-blue-600 border border-border"
-                            >
-                              <Phone className="w-4 h-4" />
-                            </Button>
-                          )}
-                          {ticket.status === "absent" && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleRecallTicket(ticket.id)}
-                              disabled={loading}
-                              className="h-8 px-2.5 text-[10px] font-black text-blue-700 border-blue-200 hover:bg-blue-50 rounded-lg"
-                            >
-                              Rechamar
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </CardContent>
-              </Card>
-
-              {/* Histórico Recente — flex-1, scroll interno */}
-              <Card className="border border-border shadow-sm bg-card rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
-                <CardHeader className="bg-card border-b border-border py-2.5 px-4 shrink-0">
-                  <CardTitle className="text-sm font-black flex items-center gap-2 text-slate-800 uppercase tracking-wider">
-                    <Activity className="w-4 h-4 text-slate-400" />
-                    <span>Histórico Recente</span>
-                  </CardTitle>
-                </CardHeader>
-                {/* overflow-y-auto aqui — apenas esta área rola */}
-                <CardContent className="p-2.5 overflow-y-auto space-y-2 flex-1 min-h-0">
-                  {history.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center h-full py-8 text-slate-300">
-                      <Activity className="w-12 h-12 mb-2 opacity-20" />
-                      <p className="text-sm font-black uppercase tracking-widest text-slate-400">Sem registros</p>
-                    </div>
-                  ) : (
-                    history.map((h, i) => (
-                      <div
-                        key={i}
-                        className="flex items-center justify-between p-3 rounded-xl bg-card border border-border hover:bg-white transition-colors shadow-sm"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-black text-slate-700 text-base tracking-tight leading-none mb-0.5">
-                            {h.ticket_number}
-                          </div>
-                          <div className="text-[10px] font-bold text-slate-400 uppercase truncate">
-                            {h.service_name}
-                          </div>
-                          <PriorityBadge ticket={h} size="sm" className="mt-1" />
-                        </div>
-                        <div className="text-right shrink-0 flex flex-col items-end gap-1">
-                          {h.status === "absent" && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleRecallTicket(h.id)}
-                              disabled={loading}
-                              className="h-7 px-2 text-[10px] font-black text-blue-700 border-blue-200 hover:bg-blue-50 rounded-md"
-                            >
-                              Rechamar
-                            </Button>
-                          )}
-                          <Badge
-                            variant="secondary"
-                            className={`font-black text-[9px] uppercase px-2 py-0.5 rounded-md border-0 ${
-                              (h._display_status || h.status) === "finished" || (h._display_status || h.status) === "step_done"
-                                ? "bg-accent text-secondary-foreground"
-                                : (h._display_status || h.status) === "unfit"
-                                  ? "bg-amber-50 text-amber-700"
-                                  : (h._display_status || h.status) === "cancelled"
-                                    ? "bg-slate-100 text-slate-600"
-                                    : "bg-rose-50 text-rose-700"
-                            }`}
-                          >
-                            {(h._display_status || h.status) === "finished" || (h._display_status || h.status) === "step_done"
-                              ? "Concluído"
-                              : (h._display_status || h.status) === "unfit"
-                                ? "Inapto"
-                                : (h._display_status || h.status) === "cancelled"
-                                  ? "Cancelado"
-                                  : "Ausente"}
-                          </Badge>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-          <div className="text-[9px] text-slate-400 font-bold uppercase tracking-widest text-center shrink-0 leading-none pb-2">
-            &copy; 2026 Alltech Sistemas. Todos os direitos reservados.
-          </div>
-
+          <QueuePanel
+            queue={queue}
+            nextId={nextTicketId}
+            history={history as HistoryItem[]}
+            nowMs={serverNow}
+            loading={loading}
+            notice={outOfOrderNotice}
+            onCallNext={handleCallNext}
+            onCallOutOfOrder={setOutOfOrderId}
+            onRecall={handleRecallTicket}
+          />
         </div>
-      </div>
+      </main>
+
+      <OutOfOrderDialog
+        open={outOfOrderTicket !== null}
+        ticket={outOfOrderTicket ? { number: outOfOrderTicket.ticket_number, name: outOfOrderTicket.customer_name } : null}
+        next={nextTicket ? { number: nextTicket.ticket_number, name: nextTicket.customer_name, priorityName: nextTicket.priority_name } : null}
+        loading={loading}
+        onCancel={() => setOutOfOrderId(null)}
+        onConfirm={(reason: OutOfOrderCode) => {
+          const id = outOfOrderId;
+          setOutOfOrderId(null);
+          if (id !== null) void handleCallSpecific(id, reason);
+        }}
+      />
 
       {/* Dialog de justificativa para retomar */}
       <Dialog open={showResumeDialog} onOpenChange={setShowResumeDialog}>
-        <DialogContent className="sm:max-w-md bg-white border border-slate-200 shadow-2xl p-6 rounded-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl font-bold text-gray-800">
-              <div className="w-10 h-10 rounded-lg bg-green-50 border border-green-200 flex items-center justify-center">
-                <PlayCircle className="w-5 h-5 text-green-600" />
-              </div>
-              Justificar Retomada
+        <DialogContent className="rounded-[20px] p-6 sm:max-w-md">
+          <DialogHeader className="text-left">
+            <DialogTitle className="flex items-center gap-2 text-[19px] font-extrabold">
+              <PlayCircle className="size-5 text-primary" aria-hidden="true" /> Justificar retomada
             </DialogTitle>
-            <DialogDescription className="text-slate-400 font-bold uppercase tracking-wider text-[10px] pt-2">
-              Informe o motivo da pausa. Esta justificativa é obrigatória.
-            </DialogDescription>
+            <DialogDescription className="text-[13px]">Informe o motivo da pausa. Esta justificativa é obrigatória.</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4">
-            <Textarea
-              placeholder="Ex: Fui buscar documentos, consulta técnica..."
-              value={resumeReason}
-              onChange={(e) => setResumeReason(e.target.value)}
-              className="min-h-[100px] text-sm border focus:border-green-500 rounded-xl"
-              autoFocus
-            />
-            <div className="flex justify-end gap-3 pt-2">
-              <Button
-                variant="ghost"
-                onClick={() => setShowResumeDialog(false)}
-                className="font-bold text-xs uppercase tracking-wider"
-              >
-                Cancelar
-              </Button>
-              <Button
-                onClick={handleResume}
-                className="bg-primary hover:bg-primary/90 text-white font-black h-12 rounded-xl text-xs uppercase tracking-wider"
-                disabled={!resumeReason.trim() || loading}
-              >
-                {loading ? (
-                  <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                ) : (
-                  <PlayCircle className="w-4 h-4 mr-2" />
-                )}
-                Confirmar e Retomar
-              </Button>
-            </div>
+          <Textarea
+            placeholder="Ex: Fui buscar documentos, consulta técnica..."
+            value={resumeReason}
+            onChange={(e) => setResumeReason(e.target.value)}
+            className="min-h-[100px] rounded-xl text-sm"
+            autoFocus
+          />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setShowResumeDialog(false)} className="h-10 rounded-full border border-input bg-white px-[18px] text-[13px] font-bold">Cancelar</button>
+            <button type="button" onClick={handleResume} disabled={!resumeReason.trim() || loading}
+              className="flex h-10 items-center gap-2 rounded-full bg-primary px-5 text-[13.5px] font-extrabold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50">
+              {loading && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+              Confirmar e retomar
+            </button>
           </div>
         </DialogContent>
       </Dialog>
 
-      {/* Dialog de decisão ao finalizar: passar para frente ou cancelar */}
+      {/* Passo 1 ao encaminhar: passar para frente ou finalizar */}
       <FinishDecisionDialog
         open={showFinishDecision}
         onOpenChange={setShowFinishDecision}
-        ticketNumber={currentTickets.find((t) => t.id === activeTicketId)?.ticket_number}
-        hasNextStep={currentTickets.find((t) => t.id === activeTicketId)?.has_next_step}
+        ticketNumber={active?.ticket_number}
+        hasNextStep={active?.has_next_step}
         loading={loading}
         onProceed={handleFinish}
         onCancel={openCancelDialog}
       />
 
-      {/* Dialog de justificativa para cancelar */}
-      <Dialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
-        <DialogContent className="sm:max-w-md bg-white border border-slate-200 shadow-2xl p-6 rounded-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl font-bold text-rose-600">
-              <div className="w-10 h-10 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center">
-                <UserX className="w-5 h-5 text-rose-600" />
-              </div>
-              Cancelar Atendimento
-            </DialogTitle>
-            <DialogDescription className="text-slate-500 font-bold uppercase tracking-wider text-[10px] pt-2">
-              {cancelReasons.length > 0
-                ? "Selecione o motivo do cancelamento."
-                : "Informe o motivo do cancelamento deste atendimento."}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            {/* Lista de motivos pre-definidos */}
-            {cancelReasons.length > 0 && (
-              <div className="space-y-2">
-                {cancelReasons.map((reason) => (
-                  <label
-                    key={reason.id}
-                    className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
-                      selectedCancelReasonId === reason.id
-                        ? "bg-rose-50 border-rose-300"
-                        : "bg-white border-slate-100 hover:border-rose-200 hover:bg-rose-50/40"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="cancel_reason"
-                      value={reason.id}
-                      checked={selectedCancelReasonId === reason.id}
-                      onChange={() => setSelectedCancelReasonId(reason.id)}
-                      className="w-4 h-4 text-rose-600 border-rose-300 focus:ring-rose-500 shrink-0"
-                    />
-                    <span className="text-sm font-semibold text-slate-700">{reason.label}</span>
-                  </label>
-                ))}
-                {/* Opcao Outros */}
-                <label
-                  className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
-                    selectedCancelReasonId === -1
-                      ? "bg-rose-50 border-rose-300"
-                      : "bg-white border-slate-100 hover:border-rose-200 hover:bg-rose-50/40"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="cancel_reason"
-                    value="-1"
-                    checked={selectedCancelReasonId === -1}
-                    onChange={() => setSelectedCancelReasonId(-1)}
-                    className="w-4 h-4 text-rose-600 border-rose-300 focus:ring-rose-500 shrink-0"
-                  />
-                  <span className="text-sm font-semibold text-slate-500 italic">Outros...</span>
-                </label>
-              </div>
-            )}
-            {/* Campo livre: aparece quando nao ha motivos ou quando Outros e selecionado */}
-            {(cancelReasons.length === 0 || selectedCancelReasonId === -1) && (
-              <Textarea
-                placeholder="Descreva o motivo do cancelamento..."
-                value={cancelReasonOther}
-                onChange={(e) => setCancelReasonOther(e.target.value)}
-                className="min-h-[90px] text-sm border-rose-200 focus:border-rose-400 bg-rose-50/50 rounded-xl text-rose-900 placeholder:text-rose-300"
-                autoFocus
-              />
-            )}
-            <div className="flex justify-end gap-3 pt-2">
-              <Button
-                variant="ghost"
-                onClick={() => setShowCancelDialog(false)}
-                className="font-bold text-xs uppercase tracking-wider text-slate-600 hover:bg-slate-100"
-              >
-                Voltar
-              </Button>
-              <Button
-                onClick={handleCancel}
-                className="bg-rose-600 hover:bg-rose-700 text-white font-black h-12 rounded-xl text-xs uppercase tracking-wider shadow-md"
-                disabled={(
-                  (cancelReasons.length === 0 || selectedCancelReasonId === -1) && !cancelReasonOther.trim()
-                ) || selectedCancelReasonId === null || loading}
-              >
-                {loading ? (
-                  <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                ) : (
-                  <UserX className="w-4 h-4 mr-2" />
-                )}
-                Confirmar Cancelamento
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      {/* Passo 2: motivo da finalização */}
+      <CancelReasonDialog
+        open={showCancelDialog}
+        ticketLabel={active ? `Senha ${active.ticket_number}${active.customer_name ? ` · ${active.customer_name}` : ""}` : undefined}
+        reasons={cancelReasons}
+        selectedId={selectedCancelReasonId}
+        other={cancelReasonOther}
+        loading={loading}
+        onSelect={setSelectedCancelReasonId}
+        onOther={setCancelReasonOther}
+        onBack={() => { setShowCancelDialog(false); setShowFinishDecision(true); }}
+        onConfirm={handleCancel}
+      />
 
       {idleWarning && (
-        <div
-          role="alert"
-          aria-live="assertive"
-          className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-1.5rem)] max-w-md flex items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-3 shadow-xl"
-        >
-          <Clock className="w-6 h-6 text-amber-600 shrink-0" aria-hidden="true" />
+        <div role="alert" aria-live="assertive" className="fixed top-3 left-1/2 z-[60] flex w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-3 shadow-xl">
+          <Clock className="size-6 shrink-0 text-amber-600" aria-hidden="true" />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-black text-amber-900">Você ainda está aí?</p>
             <p className="text-xs font-medium text-amber-800">Sua vaga nesta sala será liberada por inatividade.</p>
           </div>
-          <Button
-            size="sm"
-            onClick={confirmPresence}
-            className="bg-amber-600 hover:bg-amber-700 text-white font-black text-xs rounded-lg shrink-0"
-          >
+          <Button size="sm" onClick={confirmPresence} className="shrink-0 rounded-lg bg-amber-600 text-xs font-black text-white hover:bg-amber-700">
             Estou aqui
           </Button>
         </div>
       )}
       {connectionWarning && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-1.5rem)] max-w-md flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 shadow-lg"
-        >
-          <AlertTriangle className="w-5 h-5 text-red-600 shrink-0" aria-hidden="true" />
-          <p className="text-xs font-bold text-red-800">
-            Conexão instável com o servidor. Sua vaga na sala pode expirar se a conexão não voltar.
-          </p>
+        <div role="status" aria-live="polite" className="fixed bottom-3 left-1/2 z-[60] flex w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 shadow-lg">
+          <AlertTriangle className="size-5 shrink-0 text-red-600" aria-hidden="true" />
+          <p className="text-xs font-bold text-red-800">Conexão instável com o servidor. Sua vaga na sala pode expirar se a conexão não voltar.</p>
         </div>
       )}
 

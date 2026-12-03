@@ -1,6 +1,5 @@
 import { useRef } from "react";
-import { ArrowRightCircle, Loader2, XCircle } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Loader2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -18,14 +17,14 @@ interface FinishDecisionDialogProps {
   loading?: boolean;
   /** Segue o fluxo atual de finalizar (mesma chamada de antes). */
   onProceed: () => void;
-  /** Abre o diálogo de cancelamento com motivo obrigatório. */
+  /** Abre o diálogo de motivo (finalizar sem passar para a próxima etapa). */
   onCancel: () => void;
 }
 
 /**
- * Diálogo de decisão ao finalizar: evita que senhas canceladas sejam passadas
+ * Primeiro passo do encerramento: evita que senhas finalizadas sejam passadas
  * para frente (e vice-versa). O foco inicial fica em "Voltar" para que Enter
- * nunca cancele nem avance por acidente.
+ * nunca finalize nem avance por acidente.
  */
 export function FinishDecisionDialog({
   open,
@@ -43,66 +42,53 @@ export function FinishDecisionDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="sm:max-w-xl bg-white border border-slate-200 shadow-2xl p-6 rounded-2xl"
+        className="flex flex-col gap-4 rounded-[20px] p-6 sm:max-w-[600px]"
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           backRef.current?.focus();
         }}
       >
-        <DialogHeader>
-          <DialogTitle className="text-xl font-bold text-slate-800 leading-snug">
-            O que deseja fazer com esta senha?
-          </DialogTitle>
-          <DialogDescription className="text-slate-500 text-sm">
-            {ticketNumber ? `Senha ${ticketNumber}. ` : ""}Escolha com atenção: cancelar não envia a senha para a próxima etapa.
+        <DialogHeader className="text-left">
+          <DialogTitle className="text-[19px] font-extrabold leading-snug">O que deseja fazer com este atendimento?</DialogTitle>
+          <DialogDescription className="text-[13px] text-muted-foreground">
+            {ticketNumber ? `Senha ${ticketNumber}. ` : ""}Escolha com atenção: finalizar encerra o atendimento aqui, sem enviar a senha para a próxima etapa.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Button
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button
             type="button"
             onClick={onProceed}
             disabled={loading}
-            className="h-auto min-h-[44px] whitespace-normal flex flex-col items-start gap-2 p-4 text-left rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md"
+            className="flex min-h-11 flex-col gap-1.5 rounded-[14px] border-2 border-primary bg-accent/60 p-4 text-left text-foreground disabled:opacity-60"
           >
-            <span className="flex items-center gap-2 font-black text-sm">
-              {loading ? (
-                <Loader2 className="w-5 h-5 animate-spin shrink-0" />
-              ) : (
-                <ArrowRightCircle className="w-5 h-5 shrink-0" />
-              )}
+            <strong className="flex items-center gap-2 text-sm">
+              {loading && <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" />}
               {copy.label}
-            </span>
-            <span className="text-xs font-medium text-white/90">{copy.description}</span>
-          </Button>
+            </strong>
+            <span className="text-[12.5px] text-muted-foreground">{copy.description}</span>
+          </button>
 
-          <Button
+          <button
             type="button"
-            variant="outline"
             onClick={onCancel}
             disabled={loading}
-            className="h-auto min-h-[44px] whitespace-normal flex flex-col items-start gap-2 p-4 text-left rounded-xl border border-red-200 hover:border-red-400 text-red-700 hover:bg-red-50 bg-white"
+            className="flex min-h-11 flex-col gap-1.5 rounded-[14px] border border-red-300 bg-white p-4 text-left text-destructive disabled:opacity-60"
           >
-            <span className="flex items-center gap-2 font-black text-sm">
-              <XCircle className="w-5 h-5 shrink-0" />
-              Cancelar atendimento
-            </span>
-            <span className="text-xs font-semibold text-red-700">
-              A senha NÃO segue para a próxima etapa. Será pedido o motivo.
-            </span>
-          </Button>
+            <strong className="text-sm">Finalizar atendimento</strong>
+            <span className="text-[12.5px]">A senha não segue para a próxima etapa. Será pedido o motivo.</span>
+          </button>
         </div>
 
         <div className="flex justify-end">
-          <Button
+          <button
             ref={backRef}
             type="button"
-            variant="ghost"
             onClick={() => onOpenChange(false)}
-            className="min-h-[44px] font-bold text-xs uppercase tracking-wider text-slate-600 hover:bg-slate-100"
+            className="h-10 rounded-full border border-input bg-white px-[18px] text-[13px] font-bold"
           >
             Voltar
-          </Button>
+          </button>
         </div>
       </DialogContent>
     </Dialog>
