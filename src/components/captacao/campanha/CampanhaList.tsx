@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { ChevronLeft, ChevronRight, Copy, Megaphone, Plus, Search, Settings2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Megaphone, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AsyncBlock } from "@/components/analytics/AsyncBlock";
 import { formatDateISO } from "@/lib/format";
@@ -10,9 +10,7 @@ import {
   CAMPAIGN_ACTION_TYPES, CAMPAIGN_ACTION_TYPE_LABEL, CAMPAIGN_STATUSES, CAMPAIGN_STATUS_LABEL,
   type CampaignActionType, type CampaignListResponse, type CampaignStatus,
 } from "@/shared/captacaoCampanha";
-import { badge } from "../AgendaStatusBadge";
 import { errorMessage } from "../captacaoLogic";
-import { fieldCls, smallLabelCls } from "../fieldStyles";
 import { CampanhaExportButton } from "./CampanhaExportButton";
 import { CampanhaStatusBadge, GoalProgress } from "./CampanhaBits";
 import { campanhaAlerts } from "./campanhaAlerts";
@@ -25,7 +23,8 @@ interface CampanhaListProps {
 
 const PAGE_SIZE = 12;
 const SEARCH_DEBOUNCE_MS = 300;
-const tile = "rounded-xl border border-slate-200 bg-white/70 backdrop-blur-md p-3";
+const tile = "flex flex-col gap-2 rounded-[14px] border border-border bg-card p-4";
+const pillCls = "h-10 rounded-full border border-input bg-white px-3.5 text-[13px] font-bold";
 
 /** "Campanhas": lista paginada com filtros, indicadores agregados e progresso da meta; criar e abrir a gestão. */
 export const CampanhaList: React.FC<CampanhaListProps> = ({ units, services }) => {
@@ -80,146 +79,122 @@ export const CampanhaList: React.FC<CampanhaListProps> = ({ units, services }) =
   const withPageReset = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(1); };
   const clearFilters = () => { setStatusFilter(""); setTypeFilter(""); setUnitFilter(""); setServiceFilter(""); setSearch(""); setDebouncedSearch(""); setPage(1); };
 
+  const GRID = "lg:grid lg:grid-cols-[2fr_1.2fr_0.9fr_0.8fr_0.8fr_1.6fr_0.8fr] lg:gap-2.5";
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap justify-between items-center gap-3">
-        <div>
-          <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight">Campanhas de Captação</h3>
-          <p className="text-xs text-slate-600 font-medium mt-0.5">
-            Ações de captação com período, metas e agendas próprias. {data ? `${data.total} campanha${data.total !== 1 ? "s" : ""}.` : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <CampanhaExportButton items={items} label="Exportar CSV das campanhas desta página" />
-          <button type="button" onClick={openCreate}
-          className="flex items-center gap-2 px-4 py-2 min-h-[44px] bg-gradient-to-r from-emerald-600 to-teal-700 text-white text-sm font-black rounded-xl shadow-sm hover:-translate-y-0.5 active:scale-95 transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
-          <Plus className="w-4 h-4" aria-hidden="true" /> Nova campanha
-        </button>
-        </div>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <CampanhaExportButton items={items} label="Exportar CSV das campanhas desta página" />
+        <Button type="button" onClick={openCreate} className="h-[42px] rounded-full px-5 text-sm font-bold">
+          <Plus aria-hidden="true" /> Nova campanha
+        </Button>
       </div>
 
-      <div role="search" aria-label="Filtrar campanhas" className="flex flex-wrap items-end gap-3 bg-white/70 backdrop-blur-md p-3 rounded-2xl border border-slate-200/50 shadow-sm">
-        <div className="w-full sm:w-56">
-          <label htmlFor="camp-f-q" className={smallLabelCls}>Buscar por nome ou código</label>
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-            <input id="camp-f-q" type="search" className={`${fieldCls} pl-8`} value={search} placeholder="Mín. 2 letras" onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
-          </div>
-        </div>
-        <div className="w-40">
-          <label htmlFor="camp-f-status" className={smallLabelCls}>Situação</label>
-          <select id="camp-f-status" className={fieldCls} value={statusFilter} onChange={(e) => withPageReset(setStatusFilter)(e.target.value as CampaignStatus | "")}>
-            <option value="">Todas</option>
-            {CAMPAIGN_STATUSES.map((s) => <option key={s} value={s}>{CAMPAIGN_STATUS_LABEL[s]}</option>)}
-          </select>
-        </div>
-        <div className="w-48">
-          <label htmlFor="camp-f-type" className={smallLabelCls}>Tipo de ação</label>
-          <select id="camp-f-type" className={fieldCls} value={typeFilter} onChange={(e) => withPageReset(setTypeFilter)(e.target.value as CampaignActionType | "")}>
-            <option value="">Todos</option>
-            {CAMPAIGN_ACTION_TYPES.map((t) => <option key={t} value={t}>{CAMPAIGN_ACTION_TYPE_LABEL[t]}</option>)}
-          </select>
-        </div>
-        <div className="w-48">
-          <label htmlFor="camp-f-unit" className={smallLabelCls}>Unidade</label>
-          <select id="camp-f-unit" className={fieldCls} value={unitFilter} onChange={(e) => { setUnitFilter(e.target.value); setServiceFilter(""); setPage(1); }}>
-            <option value="">Todas</option>
-            {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-          </select>
-        </div>
-        <div className="w-48">
-          <label htmlFor="camp-f-service" className={smallLabelCls}>Serviço</label>
-          <select id="camp-f-service" className={fieldCls} value={serviceFilter} onChange={(e) => withPageReset(setServiceFilter)(e.target.value)}>
-            <option value="">Todos</option>
-            {filterServices.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-        </div>
+      {data && items.length > 0 && (
+        <dl aria-label="Indicadores desta página" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className={tile}><dt className="text-[13px] font-bold text-muted-foreground">Campanhas ativas</dt>
+            <dd className="text-[26px] font-extrabold leading-none tabular-nums">{totals.active}<span className="text-sm font-bold text-muted-foreground"> de {totals.campaigns}</span></dd></div>
+          <div className={tile}><dt className="text-[13px] font-bold text-muted-foreground">Agendas vinculadas</dt>
+            <dd className="text-[26px] font-extrabold leading-none tabular-nums">{totals.agendas}</dd></div>
+          <div className={tile}><dt className="text-[13px] font-bold text-muted-foreground">Agendados</dt>
+            <dd className="text-[26px] font-extrabold leading-none tabular-nums">{totals.scheduled}</dd></div>
+          <div className={tile}><dt className="text-[13px] font-bold text-muted-foreground">Participantes x meta</dt>
+            <dd className="text-[26px] font-extrabold leading-none tabular-nums">{totals.attended}<span className="text-sm font-bold text-muted-foreground"> / {totals.goalDonors}{totals.donorsPct != null ? ` (${totals.donorsPct}%)` : ""}</span></dd></div>
+        </dl>
+      )}
+
+      <div role="search" aria-label="Filtrar campanhas" className="flex flex-wrap items-center gap-2.5">
+        <label htmlFor="camp-f-q" className="sr-only">Buscar por nome ou código</label>
+        <input id="camp-f-q" type="search" className="h-10 min-w-[240px] flex-1 rounded-full border border-input bg-white px-4 text-[13px]" value={search} placeholder="Buscar por nome ou código" onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+        <label htmlFor="camp-f-status" className="sr-only">Situação</label>
+        <select id="camp-f-status" className={pillCls} value={statusFilter} onChange={(e) => withPageReset(setStatusFilter)(e.target.value as CampaignStatus | "")}>
+          <option value="">Todas as situações</option>
+          {CAMPAIGN_STATUSES.map((s) => <option key={s} value={s}>{CAMPAIGN_STATUS_LABEL[s]}</option>)}
+        </select>
+        <label htmlFor="camp-f-type" className="sr-only">Tipo de ação</label>
+        <select id="camp-f-type" className={pillCls} value={typeFilter} onChange={(e) => withPageReset(setTypeFilter)(e.target.value as CampaignActionType | "")}>
+          <option value="">Todos os tipos de ação</option>
+          {CAMPAIGN_ACTION_TYPES.map((t) => <option key={t} value={t}>{CAMPAIGN_ACTION_TYPE_LABEL[t]}</option>)}
+        </select>
+        <label htmlFor="camp-f-unit" className="sr-only">Unidade</label>
+        <select id="camp-f-unit" className={pillCls} value={unitFilter} onChange={(e) => { setUnitFilter(e.target.value); setServiceFilter(""); setPage(1); }}>
+          <option value="">Todas as unidades</option>
+          {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+        </select>
+        <label htmlFor="camp-f-service" className="sr-only">Serviço</label>
+        <select id="camp-f-service" className={pillCls} value={serviceFilter} onChange={(e) => withPageReset(setServiceFilter)(e.target.value)}>
+          <option value="">Todos os serviços</option>
+          {filterServices.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
         {hasFilters && (
-          <Button type="button" variant="ghost" className="min-h-[44px] sm:min-h-9" onClick={clearFilters}>Limpar filtros</Button>
+          <Button type="button" variant="ghost" className="h-10 rounded-full font-bold text-secondary-foreground" onClick={clearFilters}>Limpar filtros</Button>
         )}
       </div>
 
       <AsyncBlock loading={loading && !data} error={error} onRetry={() => void load()} skeletonClassName="h-40">
         {data && items.length === 0 ? (
           hasFilters ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white/50 p-8 text-center text-sm text-slate-600">
+            <div className="rounded-[14px] border border-dashed border-border bg-card p-8 text-center text-sm text-slate-600">
               Nenhuma campanha para os filtros selecionados.
             </div>
           ) : (
-            <div className="bg-white/70 backdrop-blur-md rounded-2xl border-2 border-dashed border-emerald-200/60 p-12 text-center">
-              <div className="w-20 h-20 mx-auto rounded-full bg-emerald-100 flex items-center justify-center mb-4">
-                <Megaphone className="w-10 h-10 text-emerald-700" aria-hidden="true" />
+            <div className="rounded-[14px] border-2 border-dashed border-border bg-card p-12 text-center">
+              <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-accent">
+                <Megaphone className="size-8 text-primary" aria-hidden="true" />
               </div>
-              <h4 className="text-xl font-black text-slate-800 mb-2">Nenhuma campanha ainda</h4>
-              <p className="text-slate-600 text-sm font-medium mb-6">Crie uma campanha para organizar um mutirão ou coleta com período, metas e agendas próprias.</p>
-              <button type="button" onClick={openCreate}
-                className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] bg-gradient-to-r from-emerald-600 to-teal-700 text-white text-sm font-black rounded-xl shadow-sm hover:-translate-y-0.5 transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
-                <Plus className="w-4 h-4" aria-hidden="true" /> Criar primeira campanha
-              </button>
+              <h4 className="mb-2 text-xl font-extrabold">Nenhuma campanha ainda</h4>
+              <p className="mb-6 text-sm text-slate-600">Crie uma campanha para organizar um mutirão ou coleta com período, metas e agendas próprias.</p>
+              <Button type="button" onClick={openCreate} className="h-11 rounded-full px-5 font-bold">
+                <Plus aria-hidden="true" /> Criar primeira campanha
+              </Button>
             </div>
           )
         ) : data ? (
-          <div className={`space-y-4 ${loading ? "opacity-60" : ""}`} aria-busy={loading || undefined}>
-            <dl aria-label="Indicadores desta página" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className={tile}><dt className="text-[11px] font-black uppercase tracking-wider text-slate-600">Campanhas ativas</dt>
-                <dd className="text-2xl font-black tabular-nums text-slate-800">{totals.active}<span className="text-sm font-bold text-slate-600"> de {totals.campaigns}</span></dd></div>
-              <div className={tile}><dt className="text-[11px] font-black uppercase tracking-wider text-slate-600">Agendas vinculadas</dt>
-                <dd className="text-2xl font-black tabular-nums text-slate-800">{totals.agendas}</dd></div>
-              <div className={tile}><dt className="text-[11px] font-black uppercase tracking-wider text-slate-600">Agendados</dt>
-                <dd className="text-2xl font-black tabular-nums text-slate-800">{totals.scheduled}</dd></div>
-              <div className={tile}><dt className="text-[11px] font-black uppercase tracking-wider text-slate-600">Doadores x meta</dt>
-                <dd className="text-2xl font-black tabular-nums text-slate-800">{totals.attended}<span className="text-sm font-bold text-slate-600"> / {totals.goalDonors}{totals.donorsPct != null ? ` (${totals.donorsPct}%)` : ""}</span></dd></div>
-            </dl>
-
-            <ul className="grid grid-cols-1 md:grid-cols-2 gap-4" aria-label="Campanhas">
+          <section aria-label="Tabela de campanhas" className={`rounded-[14px] border border-border bg-card px-4 pb-2.5 pt-1.5 ${loading ? "opacity-60" : ""}`} aria-busy={loading || undefined}>
+            <div aria-hidden="true" className={`hidden py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-slate-500 ${GRID}`}>
+              <span>Campanha</span><span>Tipo de ação</span><span>Situação</span><span>Agendas</span><span>Agendados</span><span>Participantes (compareceram)</span><span className="text-center">Ações</span>
+            </div>
+            <ul aria-label="Campanhas" className="flex flex-col">
               {items.map((c) => {
                 const alertCount = campanhaAlerts(c, new Date()).length;
+                const donors = c.indicators.progress.donors;
                 return (
-                <li key={c.id} className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-4 sm:p-5 hover:shadow-md transition-all flex flex-col justify-between gap-4">
-                  <div className="min-w-0 space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <h4 className="font-black text-slate-800 text-sm sm:text-base leading-tight break-words">{c.name}</h4>
-                        <p className="text-xs font-mono text-slate-600 truncate">{c.campaignCode}</p>
-                      </div>
-                      <CampanhaStatusBadge status={c.effectiveStatus} />
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      <span className={`${badge} bg-violet-50 text-violet-800 border-violet-100 max-w-[200px] truncate`}>{CAMPAIGN_ACTION_TYPE_LABEL[c.actionType]}</span>
-                      <span className={`${badge} bg-indigo-50 text-indigo-800 border-indigo-100 max-w-[180px] truncate`}>{unitName(c.unitId)}</span>
-                      <span className={`${badge} bg-sky-50 text-sky-800 border-sky-100 max-w-[180px] truncate`}>{serviceName(c.serviceId)}</span>
-                      {alertCount > 0 && <span className={`${badge} bg-amber-50 text-amber-900 border-amber-300`}>{alertCount} alerta{alertCount > 1 ? "s" : ""}</span>}
-                    </div>
-                    <p className="text-xs text-slate-600">
-                      {formatDateISO(c.startsOn)} a {formatDateISO(c.endsOn)} · {c.indicators.totalAgendas} agenda{c.indicators.totalAgendas !== 1 ? "s" : ""} · {c.indicators.scheduled} agendado{c.indicators.scheduled !== 1 ? "s" : ""}
-                    </p>
-                    <GoalProgress label="Doadores (compareceram)" value={c.indicators.progress.donors.value} goal={c.indicators.progress.donors.goal} pct={c.indicators.progress.donors.pct} />
-                  </div>
-                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100/80">
-                    <Button type="button" size="sm" variant="outline" className="min-h-[44px] sm:min-h-8" onClick={() => navigate(campanhaCloneHref(c.id))} aria-label={`Duplicar campanha ${c.name}`}>
+                <li key={c.id} className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-100 py-3 text-[13.5px] first:border-t-0 ${GRID}`}>
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <strong className="break-words">{c.name}</strong>
+                    <span className="text-xs text-slate-600">{c.campaignCode} · {formatDateISO(c.startsOn)} a {formatDateISO(c.endsOn)} · {unitName(c.unitId)} · {serviceName(c.serviceId)}</span>
+                    {alertCount > 0 && <span className="self-start rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-800">{alertCount} alerta{alertCount > 1 ? "s" : ""}</span>}
+                  </span>
+                  <span className="text-slate-700">{CAMPAIGN_ACTION_TYPE_LABEL[c.actionType]}</span>
+                  <span><CampanhaStatusBadge status={c.effectiveStatus} /></span>
+                  <span>{c.indicators.totalAgendas}</span>
+                  <span>{c.indicators.scheduled}</span>
+                  <span className="min-w-0"><GoalProgress label="Doadores (compareceram)" value={donors.value} goal={donors.goal} pct={donors.pct} compact /></span>
+                  <span className="flex items-center justify-center gap-1.5">
+                    <Button type="button" variant="outline" className="h-[30px] rounded-full px-3 text-xs font-bold" onClick={() => navigate(campanhaCloneHref(c.id))} aria-label={`Duplicar campanha ${c.name}`}>
                       <Copy aria-hidden="true" /> Duplicar
                     </Button>
-                    <Button type="button" size="sm" className="min-h-[44px] sm:min-h-8" onClick={() => navigate(campanhaPath(c.id))} aria-label={`Gerenciar campanha ${c.name}`}>
-                      <Settings2 aria-hidden="true" /> Gerenciar
+                    <Button type="button" variant="outline" className="h-[30px] rounded-full border-primary bg-accent px-3 text-xs font-bold text-secondary-foreground hover:bg-accent/70" onClick={() => navigate(campanhaPath(c.id))} aria-label={`Gerenciar campanha ${c.name}`}>
+                      Abrir
                     </Button>
-                  </div>
+                  </span>
                 </li>
                 );
               })}
             </ul>
 
             {totalPages > 1 && (
-              <nav aria-label="Paginação das campanhas" className="flex items-center justify-center gap-3">
-                <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
+              <nav aria-label="Paginação das campanhas" className="flex items-center justify-end gap-2 pb-0.5 pt-3">
+                <span className="mr-auto text-xs font-bold text-slate-700" aria-live="polite">Página {data.page} de {totalPages}</span>
+                <Button type="button" variant="outline" className="h-8 rounded-full px-3 text-[12.5px] font-bold" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
                   <ChevronLeft aria-hidden="true" /> Anterior
                 </Button>
-                <span className="text-sm font-bold text-slate-700" aria-live="polite">Página {data.page} de {totalPages}</span>
-                <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" disabled={page >= totalPages || loading} onClick={() => setPage((p) => p + 1)}>
+                <Button type="button" variant="outline" className="h-8 rounded-full px-3 text-[12.5px] font-bold" disabled={page >= totalPages || loading} onClick={() => setPage((p) => p + 1)}>
                   Próxima <ChevronRight aria-hidden="true" />
                 </Button>
               </nav>
             )}
-          </div>
+          </section>
         ) : null}
       </AsyncBlock>
     </div>

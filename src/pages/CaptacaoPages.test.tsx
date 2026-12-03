@@ -35,10 +35,10 @@ const setup = (path: string) => {
 };
 
 describe("páginas da Captação", () => {
-  it("/captacao/agendas lista as agendas (Criar agendamento)", async () => {
+  it("/captacao/agendas lista as agendas", async () => {
     vi.mocked(captacaoService.listAgendas).mockResolvedValue([makeAgenda()]);
     setup("/captacao/agendas");
-    expect(screen.getByRole("heading", { level: 1, name: "Criar agendamento" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Agendas de captação" })).toBeInTheDocument();
     expect(await screen.findByRole("list", { name: "Agendas" })).toBeInTheDocument();
   });
 

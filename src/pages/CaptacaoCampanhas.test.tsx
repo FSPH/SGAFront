@@ -56,7 +56,7 @@ describe("páginas das campanhas", () => {
   it("/captacao/campanhas lista as campanhas", async () => {
     svc.listCampanhas.mockResolvedValue({ items: [makeListItem()], total: 1, page: 1, limit: 12 });
     setup("/captacao/campanhas");
-    expect(screen.getByRole("heading", { level: 1, name: "Campanhas" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Campanhas de captação" })).toBeInTheDocument();
     expect(await screen.findByRole("list", { name: "Campanhas" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Gerenciar campanha Mutirão de Verão" }));
     expect(where()).toBe("/captacao/campanhas/3");

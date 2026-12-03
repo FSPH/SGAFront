@@ -30,7 +30,7 @@ type TabKey = "data" | "rules" | "blocks" | "questionnaire" | "preview" | "appoi
 type EditableTab = "data" | "rules" | "blocks" | "questionnaire";
 const NO_DIRTY: Record<EditableTab, boolean> = { data: false, rules: false, blocks: false, questionnaire: false };
 
-const tabCls = "data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-4 py-2.5 rounded-lg flex-shrink-0 font-bold text-slate-600";
+const tabCls = "h-8 flex-none flex-shrink-0 rounded-full border border-input bg-white px-3 text-[12.5px] font-bold text-slate-700 data-[state=active]:border-primary data-[state=active]:bg-accent data-[state=active]:text-secondary-foreground data-[state=active]:shadow-none";
 
 /** Configuração de uma agenda: dados, horários, bloqueios, questionário, pré-visualização e agendamentos. */
 export const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, units, services, onBack }) => {
@@ -128,7 +128,7 @@ export const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, units, s
       <AsyncBlock loading={loading && !agenda} error={error} onRetry={load} skeletonClassName="h-64">
         {agenda && (
           <Tabs value={tab} onValueChange={selectTab} className="space-y-4">
-            <TabsList className="w-full bg-white/70 backdrop-blur-md border border-slate-200/50 rounded-xl p-1 h-auto flex flex-nowrap overflow-x-auto justify-start gap-1 custom-scrollbar">
+            <TabsList className="h-auto w-full flex-wrap justify-start gap-2 rounded-none bg-transparent p-0">
               <TabsTrigger value="data" className={tabCls}><FileText className="w-4 h-4 mr-1.5" aria-hidden="true" />Dados</TabsTrigger>
               <TabsTrigger value="rules" className={tabCls}><Clock className="w-4 h-4 mr-1.5" aria-hidden="true" />Horários</TabsTrigger>
               <TabsTrigger value="blocks" className={tabCls}><CalendarX className="w-4 h-4 mr-1.5" aria-hidden="true" />Bloqueios</TabsTrigger>

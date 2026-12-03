@@ -18,7 +18,7 @@ const page = (items = [makeListItem()], total = items.length, p = 1) => ({ items
 const renderList = () => render(<CampanhaList units={units} services={services} />);
 
 describe("CampanhaList", () => {
-  it("lista as campanhas em cards com status efetivo, tipo, unidade, período e progresso da meta", async () => {
+  it("lista as campanhas em tabela com status efetivo, tipo, unidade, período e progresso da meta", async () => {
     list.mockResolvedValue(page([
       makeListItem(),
       makeListItem({ id: 4, name: "Estoque Crítico", campaignCode: "CRITICO", status: "ACTIVE", effectiveStatus: "ENDED", actionType: "ESTOQUE_CRITICO", unitId: 2, serviceId: 20 }),
@@ -28,7 +28,7 @@ describe("CampanhaList", () => {
     expect(cards).toHaveLength(2);
     expect(within(cards[0]).getByText("Ativa")).toBeInTheDocument();
     expect(within(cards[0]).getByText("Mutirão")).toBeInTheDocument();
-    expect(within(cards[0]).getByText("Hemocentro")).toBeInTheDocument();
+    expect(cards[0]).toHaveTextContent("Hemocentro");
     expect(within(cards[0]).getByText(/01\/11\/2026 a 30\/11\/2026/)).toBeInTheDocument();
     expect(within(cards[0]).getByRole("progressbar", { name: /Doadores \(compareceram\): 150 de 300 \(50%\)/ })).toBeInTheDocument();
     // O badge usa o status EFETIVO: ACTIVE com período vencido aparece como Encerrada.

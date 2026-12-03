@@ -209,6 +209,23 @@ describe("DayAppointments", () => {
     expect(await screen.findByText("Nenhum agendamento hoje.")).toBeInTheDocument();
   });
 
+  it("clicar num quadro de resumo filtra pela situação, mantém as contagens e clicar de novo limpa", async () => {
+    vi.mocked(captacaoService.listDayAppointments).mockResolvedValueOnce(page([
+      item(), item({ id: 2 }), item({ id: 3, status: "COMPARECEU" }),
+    ]));
+    render(<DayAppointments units={units} canManage />);
+    const counters = await screen.findByLabelText("Resumo por situação");
+    vi.mocked(captacaoService.listDayAppointments).mockResolvedValueOnce(page([item({ id: 3, status: "COMPARECEU" })]));
+    fireEvent.click(within(counters).getByRole("button", { name: /Compareceram/ }));
+    await waitFor(() => expect(captacaoService.listDayAppointments).toHaveBeenLastCalledWith(expect.objectContaining({ status: "COMPARECEU" })));
+    expect(within(counters).getByRole("button", { name: /Compareceram/ })).toHaveAttribute("aria-pressed", "true");
+    // com filtro ativo os outros quadros mantêm a contagem da última carga sem filtro
+    expect(counters).toHaveTextContent(/Agendados2/);
+    vi.mocked(captacaoService.listDayAppointments).mockResolvedValueOnce(page([item(), item({ id: 2 }), item({ id: 3, status: "COMPARECEU" })]));
+    fireEvent.click(within(counters).getByRole("button", { name: /Compareceram/ }));
+    await waitFor(() => expect(captacaoService.listDayAppointments).toHaveBeenLastCalledWith(expect.objectContaining({ status: undefined })));
+  });
+
   it("check-in fora do dia mostra mensagem clara (OUTSIDE_ATTENDANCE_DAY)", async () => {
     vi.mocked(captacaoService.listDayAppointments).mockResolvedValue(page([item()]));
     vi.mocked(captacaoService.setAttendance).mockRejectedValue(new ApiError("x", 409, "OUTSIDE_ATTENDANCE_DAY"));

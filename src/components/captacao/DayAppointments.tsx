@@ -37,11 +37,12 @@ interface DayAppointmentsProps {
   autoFocusSearch?: boolean;
 }
 
-const COUNTERS: { label: string; match: (s: AppointmentStatus) => boolean }[] = [
-  { label: "Agendados", match: (s) => s === "AGENDADO" },
-  { label: "Compareceram", match: (s) => s === "COMPARECEU" },
-  { label: "Pendentes de confirmação", match: (s) => s === "PENDENTE_CONFIRMACAO" },
-  { label: "Faltou", match: (s) => s === "FALTOU" },
+/** Quadros de resumo: cada um filtra a lista pela situação (clicar de novo limpa o filtro). */
+const COUNTERS: { label: string; status: AppointmentStatus }[] = [
+  { label: "Agendados", status: "AGENDADO" },
+  { label: "Compareceram", status: "COMPARECEU" },
+  { label: "Pendentes de confirmação", status: "PENDENTE_CONFIRMACAO" },
+  { label: "Faltou", status: "FALTOU" },
 ];
 
 /** Selo de chegada fora do horário: ícone + texto (não depende de cor). Só informa; o check-in continua liberado. */
@@ -68,6 +69,8 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
   /** O calendário serve para escolher a data: o nível Atendimento só vê hoje, então só tem a lista. */
   const view: DayView = canManage ? storedView : "list";
   const [data, setData] = useState<AdminDayAppointmentPage | null>(null);
+  /** Contagem por situação da última carga SEM filtro de situação (com filtro ativo, os outros quadros manteriam 0). */
+  const [counts, setCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ id: number; timezone: string } | null>(null);
@@ -88,7 +91,13 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
     setError(null);
     const filters = { date: canManage ? date || undefined : undefined, unitId: unitId ? Number(unitId) : undefined, status: status || undefined, page, limit: PAGE_SIZE };
     try {
-      setData(q ? await captacaoService.searchDayAppointments(q, filters) : await captacaoService.listDayAppointments(filters));
+      const res = q ? await captacaoService.searchDayAppointments(q, filters) : await captacaoService.listDayAppointments(filters);
+      setData(res);
+      if (!status) {
+        const next: Record<string, number> = {};
+        for (const a of res.items) next[a.status] = (next[a.status] ?? 0) + 1;
+        setCounts(next);
+      }
     } catch (e) {
       setError(attendanceErrorMessage(e, "Não foi possível carregar os agendamentos do dia."));
     } finally {
@@ -171,15 +180,19 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
   return (
     <div className="space-y-4">
       {data && view === "list" && (
-        <dl aria-label="Resumo por situação" className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {COUNTERS.map((c) => (
-            <div key={c.label} className="flex items-center justify-between rounded-[14px] border border-border bg-card px-4 py-3.5">
-              <dt className="text-[13px] font-bold text-muted-foreground">{c.label}</dt>
-              <dd className="text-[26px] font-extrabold tabular-nums">{data.items.filter((a) => c.match(a.status)).length}</dd>
-            </div>
-          ))}
-          {data.total > data.items.length && <p className="col-span-full text-xs text-muted-foreground">Contagem desta página ({data.items.length} de {data.total}).</p>}
-        </dl>
+        <div aria-label="Resumo por situação" role="group" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {COUNTERS.map((c) => {
+            const on = status === c.status;
+            return (
+              <button key={c.label} type="button" aria-pressed={on} onClick={() => { setStatus(on ? "" : c.status); setPage(1); }}
+                className={`flex items-center justify-between rounded-[14px] px-4 py-3.5 text-left ${on ? "border-2 border-primary bg-accent/60" : "border border-border bg-card"}`}>
+                <span className="text-[13px] font-bold text-muted-foreground">{c.label}</span>
+                <strong className="text-[26px] tabular-nums">{counts[c.status] ?? 0}</strong>
+              </button>
+            );
+          })}
+          {data.total > data.items.length && <p className="col-span-full text-xs text-muted-foreground">Contagem desta página ({data.items.length} de {data.total}). Clique num quadro para filtrar a lista por essa situação.</p>}
+        </div>
       )}
 
       <div role="search" aria-label="Filtrar agendados do dia" className="flex flex-wrap items-end gap-2.5">

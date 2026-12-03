@@ -15,7 +15,7 @@ export default function CaptacaoAgendasPage() {
   const agendaId = parseAgendaId(id);
 
   return (
-    <CaptacaoShell title="Criar agendamento" subtitle="Agendas de captação de doadores">
+    <CaptacaoShell title="Agendas de captação" subtitle="Horários que o site da instituição oferece aos usuários.">
       <AsyncBlock loading={loading} error={error} skeletonClassName="h-40">
         {id !== undefined && agendaId == null ? (
           <AgendaNotFound />

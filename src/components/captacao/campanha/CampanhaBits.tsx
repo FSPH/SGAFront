@@ -6,11 +6,11 @@ import { badge } from "../AgendaStatusBadge";
 import { barWidth, type OfferNotice } from "./campanhaLogic";
 
 const STATUS_STYLE: Record<CampaignStatus, string> = {
-  ACTIVE: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  DRAFT: "bg-amber-50 text-amber-900 border-amber-300",
-  PAUSED: "bg-sky-50 text-sky-900 border-sky-200",
-  ENDED: "bg-slate-100 text-slate-700 border-slate-300",
-  CANCELLED: "bg-red-50 text-red-800 border-red-200",
+  ACTIVE: "bg-green-100 text-green-800 border-transparent",
+  DRAFT: "bg-amber-100 text-amber-800 border-transparent",
+  PAUSED: "bg-amber-100 text-amber-800 border-transparent",
+  ENDED: "bg-slate-100 text-slate-700 border-transparent",
+  CANCELLED: "bg-red-100 text-red-800 border-transparent",
 };
 
 /** Selo do status. Passe o status EFETIVO (ACTIVE/PAUSED com período vencido já aparece como Encerrada). */
@@ -25,20 +25,24 @@ interface ProgressProps {
   pct: number | null;
   /** Texto quando não há meta. */
   noGoalText?: string;
+  /** Linha compacta (tabela): barra e resumo lado a lado, sem o rótulo. */
+  compact?: boolean;
 }
 
 /** Barra de progresso da meta. A meta é só indicador: o percentual real pode passar de 100% (a barra enche até 100). */
-export const GoalProgress: React.FC<ProgressProps> = ({ label, value, goal, pct, noGoalText = "Sem meta definida" }) => {
+export const GoalProgress: React.FC<ProgressProps> = ({ label, value, goal, pct, noGoalText = "Sem meta definida", compact = false }) => {
   const summary = goal != null && pct != null ? `${value.toLocaleString("pt-BR")} de ${goal.toLocaleString("pt-BR")} (${pct}%)` : `${value.toLocaleString("pt-BR")} · ${noGoalText}`;
   return (
-    <div className="space-y-1">
-      <div className="flex items-baseline justify-between gap-2 text-xs">
-        <span className="font-bold text-slate-700">{label}</span>
-        <span className="font-black tabular-nums text-slate-800">{summary}</span>
-      </div>
-      <Progress value={barWidth(pct)} aria-label={`${label}: ${summary}`}
-        className="h-2 bg-emerald-100 [&>div]:bg-gradient-to-r [&>div]:from-emerald-600 [&>div]:to-teal-700" />
-      {pct != null && pct > 100 && <p className="text-[11px] font-bold text-emerald-800">Meta superada.</p>}
+    <div className={compact ? "flex items-center gap-2.5" : "space-y-1"}>
+      {!compact && (
+        <div className="flex items-baseline justify-between gap-2 text-xs">
+          <span className="font-bold text-slate-700">{label}</span>
+          <span className="font-black tabular-nums text-slate-800">{summary}</span>
+        </div>
+      )}
+      <Progress value={barWidth(pct)} aria-label={`${label}: ${summary}`} className="h-2 flex-1 bg-slate-100 [&>div]:bg-primary" />
+      {compact && <span className="whitespace-nowrap text-[12.5px] font-bold tabular-nums">{summary}</span>}
+      {pct != null && pct > 100 && <p className="text-[11px] font-bold text-green-800">Meta superada.</p>}
     </div>
   );
 };
