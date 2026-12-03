@@ -416,11 +416,21 @@ export const SlaStepsResponseSchema = z.object({
 });
 export type SlaStepsResponse = z.infer<typeof SlaStepsResponseSchema>;
 
+const CountedSchema = z.object({ id: z.number(), name: z.string(), count: z.number() });
+
 export const SlaOperatorSchema = z.object({
   operatorId: z.number(),
   name: z.string(),
   response: StatSchema,
   service: StatSchema,
+  /** Atividade do período (ausentes em respostas de servidores antigos). */
+  calls: z.number().optional(),
+  absent: z.number().optional(),
+  cancelled: z.number().optional(),
+  pauses: z.number().optional(),
+  pausedMinutes: z.number().optional(),
+  byService: z.array(CountedSchema).optional(),
+  byRoom: z.array(CountedSchema).optional(),
 });
 export type SlaOperator = z.infer<typeof SlaOperatorSchema>;
 
