@@ -370,7 +370,7 @@ interface AudienceProps extends CampanhaStepProps {
   onViewAgendas?: () => void;
   /**
    * PONTO DE EXTENSÃO: conteúdo extra do bloco "Quem pode participar" (ex.: link de convite do público fechado). Renderizado logo
-   * abaixo dos cartões Aberto/Fechado; ainda sem uso (a UI do link virá em outra tarefa).
+   * abaixo dos cartões Aberto/Fechado (usado: cartão do link de convite na edição e nota no assistente).
    */
   audienceExtra?: React.ReactNode;
 }

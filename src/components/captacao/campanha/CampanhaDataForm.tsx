@@ -13,6 +13,7 @@ import {
 import {
   CAMPANHA_STEPS, CAMPANHA_STEP as STEP, diffPayload, firstErrorStep, focusFirstError, splitServerError, stepsWithErrors, toForm, toPayload, validateCampanhaForm,
 } from "./campanhaLogic";
+import { CampanhaInviteCard, InviteNote } from "./CampanhaInviteCard";
 import { useCampanhaForm } from "./useCampanhaForm";
 
 interface CampanhaDataFormProps {
@@ -83,6 +84,16 @@ export const CampanhaDataForm: React.FC<CampanhaDataFormProps> = ({ campanha, un
     }
   };
 
+  /** Link de convite: só com público Fechado JÁ gravado (o token nasce do que está salvo). */
+  const savedClosed = campanha.audienceKind === "FECHADO_PARCEIRO";
+  const audienceExtra = form.audienceKind === "FECHADO_PARCEIRO"
+    ? (savedClosed
+      ? <CampanhaInviteCard campaignId={campanha.id} campaignName={campanha.name} />
+      : <InviteNote>O link de convite é gerado depois de salvar a campanha com público Fechado.</InviteNote>)
+    : savedClosed
+      ? <InviteNote>Ao salvar com público Aberto, o link de convite atual deixa de funcionar e a campanha passa a aparecer na página pública de agendamento.</InviteNote>
+      : null;
+
   const discard = () => { setForm(baseline); setErrors({}); setGeneralError(null); };
   const hide = (n: number) => step !== n;
 
@@ -106,7 +117,7 @@ export const CampanhaDataForm: React.FC<CampanhaDataFormProps> = ({ campanha, un
           <LocationStep form={form} errors={errors} patch={patch} units={units} services={services} locked={campanha.agendas.length > 0} />
         </div>
         <div className={card} hidden={hide(STEP.metas)}><GoalsStep form={form} errors={errors} patch={patch} /></div>
-        <div className={card} hidden={hide(STEP.publico)}><AudienceStep form={form} errors={errors} patch={patch} onViewAgendas={onViewAgendas} /></div>
+        <div className={card} hidden={hide(STEP.publico)}><AudienceStep form={form} errors={errors} patch={patch} onViewAgendas={onViewAgendas} audienceExtra={audienceExtra} /></div>
         <div className={card} hidden={hide(STEP.divulgacao)}><PromotionStep form={form} errors={errors} patch={patch} /></div>
         <div className={card} hidden={hide(STEP.orcamento)}><BudgetStep form={form} errors={errors} patch={patch} /></div>
 

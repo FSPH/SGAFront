@@ -28,12 +28,17 @@ const STEPS = [
 
 interface AgendarFluxoProps {
   slug: string;
+  /**
+   * Token do convite de uma campanha FECHADA: vai em `?c=` na agenda e na disponibilidade e em `inviteToken` no POST.
+   * Nunca é exibido, logado nem guardado (só props/closures em memória).
+   */
+  inviteToken?: string;
   /** Notifica o título (nome da agenda) para o cabeçalho da página. */
   onAgendaLoaded?: (agenda: PublicAgenda) => void;
 }
 
 /** Fluxo do doador: data/horário -> dados + consentimentos (+ CAPTCHA) -> comprovante. Nada é guardado em storage. */
-export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded }) => {
+export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, inviteToken, onAgendaLoaded }) => {
   const [agenda, setAgenda] = useState<PublicAgenda | null>(null);
   const [agendaState, setAgendaState] = useState<"loading" | "ready" | "notfound" | "error">("loading");
   const [agendaError, setAgendaError] = useState<string | null>(null);
@@ -64,7 +69,7 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
   const loadAgenda = useCallback(async (silent = false) => {
     if (!silent) setAgendaState("loading");
     try {
-      const a = await captacaoPublicService.getAgenda(slug);
+      const a = await captacaoPublicService.getAgenda(slug, inviteToken);
       setAgenda(a);
       setAgendaState("ready");
       onAgendaLoaded?.(a);
@@ -77,7 +82,7 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
       }
       return null;
     }
-  }, [slug, onAgendaLoaded]);
+  }, [slug, inviteToken, onAgendaLoaded]);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void loadAgenda(); }, [loadAgenda]);
@@ -93,7 +98,7 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setAvailLoading(true);
     setAvailError(null);
-    captacaoPublicService.getAvailability(agenda.slug, window31.from, window31.to)
+    captacaoPublicService.getAvailability(agenda.slug, window31.from, window31.to, inviteToken)
       .then((a) => { if (!cancelled) setAvailability(a); })
       .catch((e) => { if (!cancelled) setAvailError(describeReadError(e, "Não foi possível carregar os horários.")); })
       .finally(() => { if (!cancelled) setAvailLoading(false); });
@@ -164,7 +169,7 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
     setSubmitting(true);
     setBanner(null);
     try {
-      const res = await captacaoPublicService.book(agenda.slug, buildBookingInput(agenda, form, selectedSlot.start, slotDate, captchaToken));
+      const res = await captacaoPublicService.book(agenda.slug, buildBookingInput(agenda, form, selectedSlot.start, slotDate, captchaToken), inviteToken);
       // Dado pessoal sai da memória do formulário; só o comprovante (e o manageToken, uma vez) permanece no estado.
       setForm(emptyForm());
       setResult(res);

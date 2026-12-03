@@ -17,6 +17,8 @@ vi.mock("@/services/captacaoPublicService", () => ({
     getAgenda: vi.fn(),
     getAvailability: vi.fn(),
     getAppointment: vi.fn(),
+    getInvite: vi.fn(),
+    resolveInviteShortCode: vi.fn(),
   },
 }));
 // As páginas administrativas não fazem parte desta verificação.
@@ -29,7 +31,7 @@ vi.mock("@/pages/WorkflowManager", () => ({ default: () => null }));
 import { captacaoPublicService } from "@/services/captacaoPublicService";
 import { ApiError } from "@/lib/apiClient";
 import App from "@/core/App";
-import { TOKEN } from "@/components/agendar/testFixtures";
+import { INVITE_TOKEN, TOKEN } from "@/components/agendar/testFixtures";
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -53,7 +55,7 @@ describe("rotas públicas /agendar: sem sessão e sem redirecionar ao login", ()
     window.location.hash = "#/agendar/doacao-centro";
     render(<App />);
     expect(await screen.findByText("Agenda não encontrada")).toBeInTheDocument();
-    expect(captacaoPublicService.getAgenda).toHaveBeenCalledWith("doacao-centro");
+    expect(captacaoPublicService.getAgenda).toHaveBeenCalledWith("doacao-centro", undefined);
     expect(restoreSession).not.toHaveBeenCalled();
     expect(getSaLoginUrl).not.toHaveBeenCalled();
   });
@@ -66,6 +68,25 @@ describe("rotas públicas /agendar: sem sessão e sem redirecionar ao login", ()
     expect(captacaoPublicService.getAgenda).not.toHaveBeenCalled();
     expect(restoreSession).not.toHaveBeenCalled();
     expect(getSaLoginUrl).not.toHaveBeenCalled();
+  });
+
+  it("/#/convite/:slug?c= abre o convite (sem login, token lido do hash) e /#/c/:code redireciona para ele", async () => {
+    vi.mocked(captacaoPublicService.getInvite).mockResolvedValue({ state: "CLOSED" });
+    window.location.hash = `#/convite/igreja-central?c=${INVITE_TOKEN}`;
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "As inscrições desta campanha foram encerradas" })).toBeInTheDocument();
+    expect(captacaoPublicService.getInvite).toHaveBeenCalledWith("igreja-central", INVITE_TOKEN);
+    expect(restoreSession).not.toHaveBeenCalled();
+    expect(getSaLoginUrl).not.toHaveBeenCalled();
+    cleanup();
+
+    vi.mocked(captacaoPublicService.resolveInviteShortCode).mockResolvedValue({ slug: "igreja-central", token: INVITE_TOKEN });
+    vi.mocked(captacaoPublicService.getInvite).mockClear();
+    window.location.hash = "#/c/ABCD2345";
+    render(<App />);
+    await vi.waitFor(() => expect(captacaoPublicService.getInvite).toHaveBeenCalledWith("igreja-central", INVITE_TOKEN));
+    expect(window.location.hash).toBe(`#/convite/igreja-central?c=${INVITE_TOKEN}`);
+    expect(restoreSession).not.toHaveBeenCalled();
   });
 
   it("uma rota protegida ainda tenta restaurar a sessão (contraprova)", async () => {

@@ -215,7 +215,7 @@ describe("AgendarFluxo: data e horário", () => {
     renderFlow();
     expect(await screen.findByRole("button", { name: /12 de novembro/ })).toBeEnabled();
     expect(screen.getByRole("button", { name: /11 de novembro.*sem horários/ })).toBeDisabled();
-    expect(svc.getAvailability).toHaveBeenCalledWith("doacao-centro", "2026-11-10", "2026-12-10");
+    expect(svc.getAvailability).toHaveBeenCalledWith("doacao-centro", "2026-11-10", "2026-12-10", undefined);
     fireEvent.click(screen.getByRole("button", { name: /12 de novembro/ }));
     expect(await screen.findByRole("button", { name: "09:00, 2 de 5 vagas" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "09:30, 9 de 10 vagas" })).toBeInTheDocument();
@@ -243,9 +243,9 @@ describe("AgendarFluxo: data e horário", () => {
     svc.getAgenda.mockResolvedValue(makePublicAgenda({ maxAdvanceDays: 60 }));
     renderFlow();
     await screen.findByRole("button", { name: /12 de novembro/ });
-    expect(svc.getAvailability).toHaveBeenLastCalledWith("doacao-centro", "2026-11-10", "2026-12-10");
+    expect(svc.getAvailability).toHaveBeenLastCalledWith("doacao-centro", "2026-11-10", "2026-12-10", undefined);
     fireEvent.click(screen.getByRole("button", { name: "Próximos dias" }));
-    await waitFor(() => expect(svc.getAvailability).toHaveBeenLastCalledWith("doacao-centro", "2026-12-11", "2027-01-09"));
+    await waitFor(() => expect(svc.getAvailability).toHaveBeenLastCalledWith("doacao-centro", "2026-12-11", "2027-01-09", undefined));
   });
 });
 
@@ -360,7 +360,7 @@ describe("AgendarFluxo: envio e resposta", () => {
       donor: { name: "Joana Souza", email: "joana@exemplo.com" },
       consent: true,
       consentVersion: "G-3",
-    }));
+    }), undefined);
     expect(screen.queryByText("joana@exemplo.com")).not.toBeInTheDocument();
   });
 

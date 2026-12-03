@@ -17,6 +17,8 @@ import ForbiddenPage from "@/pages/Forbidden";
 import AgendarPage from "@/pages/Agendar";
 import AgendarAgendaPage from "@/pages/AgendarAgenda";
 import AgendarAgendamentoPage from "@/pages/AgendarAgendamento";
+import ConvitePage from "@/pages/Convite";
+import ConviteCurtoPage from "@/pages/ConviteCurto";
 
 import { ErrorBoundary } from "@/core/ErrorBoundary";
 import { useEffect, useState } from 'react';
@@ -25,7 +27,7 @@ import { restoreSession, getSaLoginUrl } from '@/utils/authHelpers';
 import { syncPermissions } from '@/utils/authPermissions';
 import { useSessionManager } from '@/shared/composables/useSessionManager';
 import { readKey } from '@/utils/storage';
-import { isPublicPath } from '@/utils/publicRoutes';
+import { hashRedirectTarget, isPublicPath } from '@/utils/publicRoutes';
 import { CAPTACAO_ATTENDANCE_PATH, CAPTACAO_MANAGEMENT_PATH, RECEPCAO_PATH, captacaoAccess, hasRoutePermission } from '@/utils/routePermissions';
 import { Navigate, useLocation } from 'react-router';
 import CaptacaoAgendasPage from "@/pages/CaptacaoAgendas";
@@ -96,13 +98,11 @@ export default function App() {
       const rawPath = window.location.pathname || '/';
       const rawHash = window.location.hash ? window.location.hash.replace(/^#\/?/, '/') : '';
 
-      // If user navigated directly to a path like /display/1 without hash, redirect to /#/display/1
-      if (rawPath !== '/' && !window.location.hash) {
-        const isPublicRawPath = isPublicPath(rawPath);
-        if (isPublicRawPath) {
-          window.location.replace(`${window.location.origin}/#${rawPath}${window.location.search}`);
-          return;
-        }
+      // Caminho público sem hash (/display/1, /convite/x?c=...): vai para /#/... preservando a query (ver hashRedirectTarget).
+      const redirect = hashRedirectTarget(window.location);
+      if (redirect) {
+        window.location.replace(redirect);
+        return;
       }
 
       const path = rawHash ? (rawHash.startsWith('/') ? rawHash : '/' + rawHash) : rawPath;
@@ -178,6 +178,8 @@ export default function App() {
           <Route path="/agendar" element={<AgendarPage />} />
           <Route path="/agendar/agendamento/:token" element={<AgendarAgendamentoPage />} />
           <Route path="/agendar/:slug" element={<AgendarAgendaPage />} />
+          <Route path="/convite/:slug" element={<ConvitePage />} />
+          <Route path="/c/:code" element={<ConviteCurtoPage />} />
         </Routes>
 
       </Router>

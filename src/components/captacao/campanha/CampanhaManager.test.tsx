@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 const navigate = vi.fn();
 vi.mock("react-router", () => ({ useNavigate: () => navigate }));
 vi.mock("@/services/captacaoService", () => ({
-  captacaoService: { getCampanha: vi.fn(), updateCampanha: vi.fn(), setCampanhaStatus: vi.fn(), deleteCampanha: vi.fn(), listAgendas: vi.fn(), listActionTypes: vi.fn(), linkCampanhaAgenda: vi.fn(), unlinkCampanhaAgenda: vi.fn() },
+  captacaoService: { getCampanha: vi.fn(), updateCampanha: vi.fn(), setCampanhaStatus: vi.fn(), deleteCampanha: vi.fn(), listAgendas: vi.fn(), listActionTypes: vi.fn(), linkCampanhaAgenda: vi.fn(), unlinkCampanhaAgenda: vi.fn(), getCampaignInvite: vi.fn() },
 }));
 
 import { captacaoService } from "@/services/captacaoService";
@@ -564,6 +564,35 @@ describe("CampanhaManager", () => {
     await openData(/Público/);
     fireEvent.click(screen.getByRole("button", { name: "Ver agendas vinculadas" }));
     expect(screen.getByRole("tab", { name: /Agendas vinculadas/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  describe("seção Público: link de convite", () => {
+    const closed = () => makeCampanha({ audienceKind: "FECHADO_PARCEIRO", partner: { id: 5, name: "Igreja Central", active: true } });
+    const inviteDto = { enabled: true, url: "https://x.org/convite/mutirao?c=" + "T".repeat(43), shortUrl: null, shortCode: null, rotatedAt: null, partnerName: "Igreja Central", partnerEmailAvailable: true };
+
+    it("público Fechado gravado mostra o cartão; passar para Aberto o esconde e avisa que o link anterior será invalidado", async () => {
+      load(closed());
+      svc.getCampaignInvite.mockResolvedValue(inviteDto);
+      renderManager();
+      await openData(/Público/);
+      expect(await screen.findByRole("heading", { name: /Link de convite para o parceiro/ })).toBeInTheDocument();
+      expect(svc.getCampaignInvite).toHaveBeenCalledWith(3);
+      fireEvent.click(screen.getByRole("radio", { name: /Aberto/ }));
+      expect(screen.queryByRole("heading", { name: /Link de convite para o parceiro/ })).toBeNull();
+      expect(screen.getByText(/o link de convite atual deixa de funcionar/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("radio", { name: /Fechado/ }));
+      expect(await screen.findByRole("heading", { name: /Link de convite para o parceiro/ })).toBeInTheDocument();
+    });
+
+    it("campanha aberta gravada: sem cartão; marcar Fechado mostra só a nota (o link nasce ao salvar)", async () => {
+      load();
+      renderManager();
+      await openData(/Público/);
+      expect(screen.queryByRole("heading", { name: /Link de convite para o parceiro/ })).toBeNull();
+      fireEvent.click(screen.getByRole("radio", { name: /Fechado/ }));
+      expect(screen.getByText("O link de convite é gerado depois de salvar a campanha com público Fechado.")).toBeInTheDocument();
+      expect(svc.getCampaignInvite).not.toHaveBeenCalled();
+    });
   });
 
   it("Descartar alterações volta ao que foi carregado", async () => {

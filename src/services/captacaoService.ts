@@ -11,6 +11,7 @@ import {
   CampaignDetailSchema, CampaignGeneratedAgendaSchema, CampaignListResponseSchema,
   type CampaignDetail, type CampaignGeneratedAgenda, type CampaignInput, type CampaignListFilters, type CampaignListResponse, type CampaignStatus, type CampaignUpdate,
 } from "@/shared/captacaoCampanha";
+import { CampaignInviteSchema, InviteEmailQueuedSchema, type CampaignInvite } from "@/shared/captacaoConvite";
 import {
   PartnerDeleteResultSchema, PartnerDtoSchema, PartnerListResponseSchema,
   type PartnerDto, type PartnerInput, type PartnerListFilters, type PartnerListResponse, type PartnerUpdate,
@@ -177,6 +178,14 @@ export const captacaoService = {
   /** Desvincula a agenda da campanha (idempotente; `campanhaId` volta null). */
   unlinkCampanhaAgenda: (id: number, agendaId: number): Promise<CampaignGeneratedAgenda> =>
     request(`/campanhas/${id}/agendas/${agendaId}`, CampaignGeneratedAgendaSchema, json("DELETE")),
+
+  /** Link de convite da campanha FECHADA. `enabled: false` nas demais; `url`/`shortUrl` nulos sem origem pública no servidor. */
+  getCampaignInvite: (id: number): Promise<CampaignInvite> => request(`/campanhas/${id}/convite`, CampaignInviteSchema),
+  /** "Gerar novo link": o anterior deixa de valer. 409 CAMPAIGN_NOT_CLOSED. */
+  rotateCampaignInvite: (id: number): Promise<CampaignInvite> => request(`/campanhas/${id}/convite/novo`, CampaignInviteSchema, json("POST")),
+  /** Enfileira o e-mail ao coordenador do parceiro. 400 `fields.partnerEmail`, 409 CAMPAIGN_NOT_CLOSED, 503 MAILER_DISABLED, 429 EMAIL_RECIPIENT_LIMIT. */
+  sendCampaignInviteEmail: (id: number): Promise<{ queued: true }> =>
+    request(`/campanhas/${id}/convite/enviar-email`, InviteEmailQueuedSchema, json("POST")),
 
   /** Parceiros (só Gestão). `active` filtra por situação; sem ele vêm todos. */
   listParceiros: (filters: PartnerListFilters = {}): Promise<PartnerListResponse> =>

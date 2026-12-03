@@ -272,6 +272,11 @@ describe("CampanhaWizard", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Fechado/ }));
     // o seletor de parceiro aparece na etapa Público assim que o público é fechado
     expect(screen.getByRole("combobox", { name: /^Parceiro/ })).toBeInTheDocument();
+    // sem link ainda: só a nota (o token nasce depois de criar)
+    expect(screen.getByText("O link de convite é gerado depois de criar a campanha.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /Aberto/ }));
+    expect(screen.queryByText("O link de convite é gerado depois de criar a campanha.")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: /Fechado/ }));
     next();
     expect(await screen.findByText("Público fechado exige um parceiro")).toBeInTheDocument();
     // a etapa não avança

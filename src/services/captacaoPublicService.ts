@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { apiClient } from "@/lib/apiClient";
+import { ApiError, apiClient } from "@/lib/apiClient";
 import {
   MANAGE_TOKEN_RE,
   PublicAgendaListSchema, PublicAgendaSchema, PublicAppointmentSchema, PublicAvailabilitySchema, PublicBookingResponseSchema,
@@ -9,10 +9,16 @@ import {
   type PublicAgenda, type PublicAgendaList, type PublicAppointment, type PublicAvailability, type PublicBookingInput,
   type PublicBookingResponse, type PublicConfirmResponse, type PublicFilters,
 } from "@/shared/captacao";
+import {
+  INVITE_SHORT_CODE_RE, INVITE_TOKEN_RE, InviteShortResolveSchema, PublicInviteResponseSchema,
+  type InviteShortResolve, type PublicInviteResponse,
+} from "@/shared/captacaoConvite";
 
 /**
  * API pública da Captação (`/api/public/captacao`): doador anônimo, sem login.
  * - SEMPRE `skipAuthRedirect: true` (um 401/503 nunca pode mandar o cidadão ao login do SGA) e sem cookies.
+ * - O token do convite (campanha fechada) vai em `?c=` (GET) ou `inviteToken` (corpo do POST), sempre validado antes de ir à rede;
+ *   `redactUrlForLog` já remove a query de mensagens e logs.
  * - O token de consulta vai só no caminho e nunca em log, query string ou storage; o log traz apenas
  *   caminho do campo e código do zod.
  */
@@ -53,6 +59,9 @@ function tokenPath(token: string, action = ""): string {
   return `/agendamentos/${token}${action}`;
 }
 
+/** `?c=<token>` das agendas de campanha fechada (sem token a query some e o back responde 404 genérico). */
+const inviteQuery = (inviteToken?: string) => query({ c: inviteToken });
+
 export interface PublicAgendaFilters {
   serviceId?: number;
   unitId?: number;
@@ -64,11 +73,26 @@ export const captacaoPublicService = {
   listAgendas: (f: PublicAgendaFilters = {}): Promise<PublicAgendaList> =>
     request(`/agendas${query({ serviceId: f.serviceId, unitId: f.unitId, limit: f.limit, cursor: f.cursor })}`, PublicAgendaListSchema),
   getFilters: (): Promise<PublicFilters> => request("/filtros", PublicFiltersSchema),
-  getAgenda: (slug: string): Promise<PublicAgenda> => request(slugPath(slug), PublicAgendaSchema),
-  getAvailability: (slug: string, from: string, to: string): Promise<PublicAvailability> =>
-    request(`${slugPath(slug)}/disponibilidade${query({ from, to })}`, PublicAvailabilitySchema),
-  book: (slug: string, input: PublicBookingInput): Promise<PublicBookingResponse> =>
-    request(`${slugPath(slug)}/agendamentos`, PublicBookingResponseSchema, post(input)),
+  getAgenda: (slug: string, inviteToken?: string): Promise<PublicAgenda> =>
+    request(`${slugPath(slug)}${inviteQuery(inviteToken)}`, PublicAgendaSchema),
+  getAvailability: (slug: string, from: string, to: string, inviteToken?: string): Promise<PublicAvailability> =>
+    request(`${slugPath(slug)}/disponibilidade${query({ from, to, c: inviteToken })}`, PublicAvailabilitySchema),
+  book: (slug: string, input: PublicBookingInput, inviteToken?: string): Promise<PublicBookingResponse> =>
+    request(`${slugPath(slug)}/agendamentos`, PublicBookingResponseSchema, post(inviteToken ? { ...input, inviteToken } : input)),
+
+  /**
+   * Página do convite da campanha fechada. Token mal formado => REPLACED sem ir à rede (o back responde igual: sem enumeração).
+   * O back responde 200 em todos os estados.
+   */
+  getInvite: async (slug: string, token: string): Promise<PublicInviteResponse> => {
+    if (!INVITE_TOKEN_RE.test(token)) return { state: "REPLACED" };
+    return request(`/convite/${encodeURIComponent(slug)}${query({ c: token })}`, PublicInviteResponseSchema);
+  },
+  /** Link curto -> `{ slug, token }`. 404 (ApiError) para código inexistente ou convite trocado. */
+  resolveInviteShortCode: async (code: string): Promise<InviteShortResolve> => {
+    if (!INVITE_SHORT_CODE_RE.test(code)) throw new ApiError("Convite indisponível", 404);
+    return request(`/convite-curto/${code}`, InviteShortResolveSchema);
+  },
 
   getAppointment: (token: string): Promise<PublicAppointment> => request(tokenPath(token), PublicAppointmentSchema),
   confirm: (token: string): Promise<PublicConfirmResponse> => request(tokenPath(token, "/confirmar"), PublicConfirmResponseSchema, post()),

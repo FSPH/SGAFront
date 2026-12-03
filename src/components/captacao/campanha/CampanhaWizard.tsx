@@ -11,6 +11,7 @@ import { DATA_TIPS } from "./campanhaTipTexts";
 import {
   AudienceStep, BudgetStep, GoalsStep, IdentificationStep, LocationStep, PeriodStep, PromotionStep,
 } from "./CampanhaSteps";
+import { InviteNote } from "./CampanhaInviteCard";
 import {
   CAMPANHA_STEPS, CAMPANHA_STEP as STEP, errorsOfStep, errorsUpToStep, firstErrorStep, focusFirstError, reviewWarnings, splitServerError, stepsWithErrors,
   summarizeForm, toForm, toPayload, validateCampanhaForm, type CampanhaForm,
@@ -152,7 +153,8 @@ export const CampanhaWizard: React.FC<CampanhaWizardProps> = ({ units, services,
         {step === STEP.periodo && <PeriodStep form={form} errors={errors} patch={patch} />}
         {step === STEP.local && <LocationStep form={form} errors={errors} patch={patch} units={units} services={services} inheritOnMount />}
         {step === STEP.metas && <GoalsStep form={form} errors={errors} patch={patch} />}
-        {step === STEP.publico && <AudienceStep form={form} errors={errors} patch={patch} />}
+        {step === STEP.publico && <AudienceStep form={form} errors={errors} patch={patch}
+          audienceExtra={form.audienceKind === "FECHADO_PARCEIRO" ? <InviteNote>O link de convite é gerado depois de criar a campanha.</InviteNote> : null} />}
         {step === STEP.divulgacao && <PromotionStep form={form} errors={errors} patch={patch} />}
         {step === STEP.orcamento && <BudgetStep form={form} errors={errors} patch={patch} />}
         {isFinal && (
