@@ -136,6 +136,20 @@ describe("Navbar - Captação por nível", () => {
   });
 });
 
+describe("Navbar - grupos", () => {
+  it("agrupa os itens por seção e esconde seções sem itens permitidos", () => {
+    renderAt("/", ["/operator", "/captacao", "/admin"]);
+    expect(screen.getByText("Operação")).toBeInTheDocument();
+    expect(screen.getByText("Captação", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByText("Sistema")).toBeInTheDocument();
+    cleanup();
+    renderAt("/", ["/operator"]);
+    expect(screen.getByText("Operação")).toBeInTheDocument();
+    expect(screen.queryByText("Sistema")).not.toBeInTheDocument();
+    expect(screen.queryByText("Captação", { selector: "span" })).not.toBeInTheDocument();
+  });
+});
+
 describe("Navbar - Recepção", () => {
   it("fica entre Totem e Captação para quem tem os três", () => {
     renderAt("/", ["/totem-selection", "/recepcao", "/captacao"]);
