@@ -11,7 +11,7 @@ vi.mock("@/asssets/logos/logo-sga.png", () => ({ default: "logo.png" }));
 
 import { Navbar } from "./Navbar";
 
-beforeEach(() => { nav.cached = true; nav.sync = undefined; nav.name = "Mestre Silva"; });
+beforeEach(() => { nav.cached = true; nav.sync = undefined; nav.name = "Mestre Silva"; window.localStorage.clear(); });
 afterEach(() => { cleanup(); nav.perms = []; vi.clearAllMocks(); });
 
 const renderAt = (path: string, perms: unknown[]) => {
@@ -90,7 +90,7 @@ describe("Navbar - grupos e rótulos do protótipo", () => {
       "Recepção",
       "Fluxo de senhas", "Histórico", "Analytics",
       "Agendados do dia", "Agendas", "Campanhas", "Parceiros",
-      "Unidades", "Serviços", "Fluxos de atendimento", "Salas e guichês", "Prioridades",
+      "Unidades", "Salas e guichês", "Serviços", "Fluxos de atendimento", "Prioridades",
       "Totens", "Painéis de TV", "Configurações",
     ]);
   });
@@ -206,5 +206,58 @@ describe("Navbar - Recepção", () => {
     renderAt("/recepcao", ["/recepcao"]);
     openDrawer();
     expect(screen.getAllByRole("link", { name: "Recepção" })).toHaveLength(2);
+  });
+});
+
+describe("Navbar - recolher e grupos", () => {
+  it("recolher mostra só ícones (com nome acessível), reserva a largura menor e lembra no navegador", () => {
+    renderAt("/captacao/atendimento", ["/admin"]);
+    expect(screen.getByRole("button", { name: "Recolher menu" })).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Recolher menu" }));
+    expect(screen.getByRole("button", { name: "Expandir menu" })).toHaveAttribute("aria-expanded", "false");
+    const link = desktop().getByRole("link", { name: "Agendados do dia" });
+    expect(link).toHaveAttribute("aria-current", "page");
+    expect(link.textContent).toBe("");
+    expect(desktop().queryByText("Captação")).not.toBeInTheDocument();
+    expect(document.documentElement.style.getPropertyValue("--sidebar-w")).toBe("4.75rem");
+    expect(JSON.parse(window.localStorage.getItem("sga.menu") as string).recolhido).toBe(true);
+    cleanup();
+    renderAt("/", ["/admin"]);
+    expect(screen.getByRole("button", { name: "Expandir menu" })).toBeInTheDocument();
+  });
+
+  it("expandir de novo volta à largura cheia", () => {
+    window.localStorage.setItem("sga.menu", JSON.stringify({ recolhido: true, fechados: {} }));
+    renderAt("/", ["/admin"]);
+    fireEvent.click(screen.getByRole("button", { name: "Expandir menu" }));
+    expect(document.documentElement.style.getPropertyValue("--sidebar-w")).toBe("15rem");
+    expect(desktop().getByText("Cadastros")).toBeInTheDocument();
+  });
+
+  it("grupo com rótulo fecha e abre; o estado é salvo; grupo com a tela atual mostra o ponto quando fechado", () => {
+    renderAt("/admin/unidades", ["/admin"]);
+    const header = desktop().getByRole("button", { name: /Cadastros/ });
+    expect(header).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(header);
+    expect(header).toHaveAttribute("aria-expanded", "false");
+    expect(desktop().queryByRole("link", { name: "Unidades" })).not.toBeInTheDocument();
+    expect(header.querySelector(".bg-primary")).toBeTruthy();
+    expect(JSON.parse(window.localStorage.getItem("sga.menu") as string).fechados).toEqual({ Cadastros: true });
+    fireEvent.click(header);
+    expect(desktop().getByRole("link", { name: "Unidades" })).toBeInTheDocument();
+  });
+
+  it("estado salvo com grupo fechado é respeitado ao abrir; o primeiro grupo (sem rótulo) nunca fecha", () => {
+    window.localStorage.setItem("sga.menu", JSON.stringify({ recolhido: false, fechados: { Acompanhamento: true } }));
+    renderAt("/", ["/admin", "/operator"]);
+    expect(desktop().queryByRole("link", { name: "Analytics" })).not.toBeInTheDocument();
+    expect(desktop().getByRole("link", { name: "Atendimento" })).toBeInTheDocument();
+  });
+
+  it("outra aba do navegador que muda o menu sincroniza esta", () => {
+    renderAt("/", ["/admin"]);
+    window.localStorage.setItem("sga.menu", JSON.stringify({ recolhido: true, fechados: {} }));
+    fireEvent(window, new StorageEvent("storage", { key: "sga.menu" }));
+    expect(screen.getByRole("button", { name: "Expandir menu" })).toBeInTheDocument();
   });
 });

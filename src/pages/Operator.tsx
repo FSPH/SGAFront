@@ -740,7 +740,7 @@ export default function Operator() {
     }
 
     return (
-      <div className="min-h-screen bg-background text-foreground md:pl-60 pt-16 md:pt-0">
+      <div className="min-h-screen bg-background text-foreground md:pl-[var(--sidebar-w,15rem)] pt-16 md:pt-0">
         <Navbar />
         <main className="mx-auto max-w-[1400px] px-3 py-7 sm:px-8">
           <RoomPicker
@@ -792,7 +792,7 @@ export default function Operator() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground md:pl-60 pt-16 md:pt-0">
+    <div className="min-h-screen bg-background text-foreground md:pl-[var(--sidebar-w,15rem)] pt-16 md:pt-0">
       <Navbar />
       <main className="mx-auto flex max-w-[1400px] flex-col gap-4 px-3 py-6 sm:px-8">
         <OperatorTopbar

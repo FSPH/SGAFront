@@ -14,7 +14,7 @@ interface AppShellProps {
 
 /** Casca das telas com menu lateral: fundo #F4F6FA, menu de 240px e cabeçalho do protótipo. */
 export const AppShell: React.FC<AppShellProps> = ({ title, subtitle, actions, titleAside, children }) => (
-  <div className="min-h-screen bg-background md:pl-60 pt-16 md:pt-0 text-foreground">
+  <div className="min-h-screen bg-background md:pl-[var(--sidebar-w,15rem)] pt-16 md:pt-0 text-foreground">
     <Navbar />
     <main className="max-w-[1400px] mx-auto px-3 sm:px-8 py-6 space-y-5">
       <PageHeader title={title} subtitle={subtitle} actions={actions} titleAside={titleAside} />

@@ -56,9 +56,9 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Cadastros',
     items: [
       { to: ADMIN_ROUTES.unidades, label: 'Unidades', icon: Building2, access: ADMIN },
+      { to: ADMIN_ROUTES.salas, label: 'Salas e guichês', icon: DoorOpen, access: ADMIN },
       { to: ADMIN_ROUTES.servicos, label: 'Serviços', icon: Package, access: ADMIN },
       { to: ADMIN_ROUTES.fluxos, label: 'Fluxos de atendimento', icon: GitBranch, access: ADMIN },
-      { to: ADMIN_ROUTES.salas, label: 'Salas e guichês', icon: DoorOpen, access: ADMIN },
       { to: ADMIN_ROUTES.prioridades, label: 'Prioridades', icon: Star, access: ADMIN },
     ],
   },
