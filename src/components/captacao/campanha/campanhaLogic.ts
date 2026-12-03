@@ -377,14 +377,14 @@ export function validateCampanhaForm(f: CampanhaForm): Record<string, string> {
 // ─── Etapas do assistente ───────────────────────────────────────────────────
 
 export const CAMPANHA_STEPS = [
-  { id: "identificacao", label: "Identificação" },
-  { id: "periodo", label: "Período e inscrição" },
-  { id: "local", label: "Local" },
-  { id: "metas", label: "Metas" },
-  { id: "publico", label: "Público" },
-  { id: "divulgacao", label: "Divulgação" },
-  { id: "orcamento", label: "Orçamento e notas" },
-  { id: "revisao", label: "Revisão" },
+  { id: "identificacao", label: "Identificação", description: "Nome, código e tipo" },
+  { id: "periodo", label: "Período e inscrição", description: "Quando atende e inscreve" },
+  { id: "local", label: "Local", description: "Unidade, serviço e endereço" },
+  { id: "metas", label: "Metas", description: "Quanto se espera atender" },
+  { id: "publico", label: "Público", description: "Quem pode se inscrever" },
+  { id: "divulgacao", label: "Divulgação", description: "Texto público e origem" },
+  { id: "orcamento", label: "Orçamento e notas", description: "Orçamento e notas" },
+  { id: "revisao", label: "Revisão", description: "Conferir e criar" },
 ] as const;
 
 export const CAMPANHA_STEP = {

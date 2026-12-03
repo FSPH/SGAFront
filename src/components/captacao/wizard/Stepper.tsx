@@ -1,10 +1,12 @@
 import React from "react";
 import { AlertTriangle, Check } from "lucide-react";
-import { Progress } from "@/components/ui/progress";
+import { cn } from "@/lib/utils";
 
 export interface StepperStep {
   id: string;
   label: string;
+  /** Linha de apoio sob o nome da etapa (protótipo). */
+  description?: string;
 }
 
 interface StepperProps {
@@ -16,69 +18,65 @@ interface StepperProps {
   onSelect: (index: number) => void;
   /** `aria-label` da navegação (padrão: wizard de agenda do admin). */
   navLabel?: string;
-  /** `aria-label` da barra de progresso. */
-  progressLabel?: string;
   /** Etapas com erro de validação (ícone, texto para leitor de tela e borda vermelha); ignora a etapa atual, que mostra os erros nos campos. */
   invalidSteps?: ReadonlySet<number>;
 }
 
 const NO_INVALID: ReadonlySet<number> = new Set();
 
-/** Barra de passos do wizard: etapa atual com `aria-current="step"`; só as já liberadas são clicáveis. */
+/**
+ * Etapas do assistente em coluna fixa à esquerda (protótipo): círculo numerado, nome e descrição. A atual leva
+ * `aria-current="step"` e a barra azul; as já liberadas são clicáveis; as concluídas mostram o visto.
+ */
 export const Stepper: React.FC<StepperProps> = ({
   steps, current, maxReached, onSelect,
   navLabel = "Etapas da agenda",
-  progressLabel = "Progresso do cadastro da agenda",
   invalidSteps = NO_INVALID,
-}) => {
-  const percent = Math.round(((current + 1) / steps.length) * 100);
-  return (
-    <nav aria-label={navLabel} className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-xs font-black uppercase tracking-wider text-slate-700" aria-live="polite">
-          Etapa {current + 1} de {steps.length}: {steps[current]?.label}
-        </p>
-      </div>
-      <Progress value={percent} aria-label={progressLabel} className="h-2 bg-emerald-100 [&>div]:bg-gradient-to-r [&>div]:from-emerald-600 [&>div]:to-teal-700" />
-      <ol className="flex gap-1 overflow-x-auto pb-1 custom-scrollbar">
-        {steps.map((step, i) => {
-          const done = i < current;
-          const isCurrent = i === current;
-          const reachable = i <= maxReached && !isCurrent;
-          const invalid = !isCurrent && invalidSteps.has(i);
-          const cls = `flex items-center gap-2 min-h-[44px] px-3 rounded-xl border text-xs font-bold whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-            isCurrent
-              ? "bg-gradient-to-r from-emerald-600 to-teal-700 text-white border-transparent shadow-sm"
-              : done
-                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                : "bg-white/70 text-slate-600 border-slate-200"
-          } ${invalid ? "!border-red-500 !border-2" : ""}`;
-          const content = (
-            <>
-              <span aria-hidden="true" className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-black ${isCurrent ? "bg-white/25" : done ? "bg-emerald-600 text-white" : "bg-slate-100"}`}>
-                {done ? <Check className="w-3 h-3" /> : i + 1}
-              </span>
-              <span>{step.label}</span>
-              {done && <span className="sr-only"> (concluída)</span>}
-              {invalid && (
-                <>
-                  <AlertTriangle aria-hidden="true" className="w-4 h-4 text-red-600" />
-                  <span className="sr-only"> (com erro)</span>
-                </>
-              )}
-            </>
-          );
-          return (
-            <li key={step.id} className="shrink-0">
-              {reachable ? (
-                <button type="button" className={`${cls} hover:bg-emerald-100`} onClick={() => onSelect(i)}>{content}</button>
-              ) : (
-                <span className={`${cls} ${isCurrent ? "" : "opacity-70"}`} aria-current={isCurrent ? "step" : undefined}>{content}</span>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
-  );
-};
+}) => (
+  <nav aria-label={navLabel} className="flex w-full flex-none flex-col gap-0.5 rounded-[14px] border border-border bg-card p-2.5 lg:sticky lg:top-4 lg:w-[236px] lg:self-start">
+    <ol className="flex flex-col gap-0.5">
+      {steps.map((step, i) => {
+        const done = i < current;
+        const isCurrent = i === current;
+        const reachable = i <= maxReached && !isCurrent;
+        const invalid = !isCurrent && invalidSteps.has(i);
+        const cls = cn(
+          "flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left",
+          isCurrent ? "bg-accent text-secondary-foreground shadow-[inset_3px_0_0_hsl(var(--primary))]" : "bg-white text-slate-700",
+          reachable && "hover:bg-muted",
+          invalid && "outline outline-2 outline-red-500",
+        );
+        const content = (
+          <>
+            <span aria-hidden="true" className={cn(
+              "flex size-6 flex-none items-center justify-center rounded-full text-[11.5px] font-extrabold text-white",
+              isCurrent ? "bg-primary" : done ? "bg-green-600" : "bg-slate-400",
+            )}>
+              {done ? <Check className="size-3.5" /> : i + 1}
+            </span>
+            <span className="flex min-w-0 flex-col gap-px">
+              <span className="text-[13px] font-bold">{step.label}</span>
+              {step.description && <span className="text-[11.5px] font-medium text-slate-500">{step.description}</span>}
+            </span>
+            {done && <span className="sr-only"> (concluída)</span>}
+            {invalid && (
+              <>
+                <AlertTriangle aria-hidden="true" className="ml-auto size-4 flex-none text-red-600" />
+                <span className="sr-only"> (com erro)</span>
+              </>
+            )}
+          </>
+        );
+        return (
+          <li key={step.id}>
+            {reachable ? (
+              <button type="button" className={cls} onClick={() => onSelect(i)}>{content}</button>
+            ) : (
+              <span className={cn(cls, !isCurrent && "opacity-70")} aria-current={isCurrent ? "step" : undefined}>{content}</span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  </nav>
+);

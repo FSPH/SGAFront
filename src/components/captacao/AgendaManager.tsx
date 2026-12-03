@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, ArrowLeft, CalendarX, ClipboardList, Clock, Eye, FileText, Users } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AsyncBlock } from "@/components/analytics/AsyncBlock";
@@ -30,7 +30,7 @@ type TabKey = "data" | "rules" | "blocks" | "questionnaire" | "preview" | "appoi
 type EditableTab = "data" | "rules" | "blocks" | "questionnaire";
 const NO_DIRTY: Record<EditableTab, boolean> = { data: false, rules: false, blocks: false, questionnaire: false };
 
-const tabCls = "h-8 flex-none flex-shrink-0 rounded-full border border-input bg-white px-3 text-[12.5px] font-bold text-slate-700 data-[state=active]:border-primary data-[state=active]:bg-accent data-[state=active]:text-secondary-foreground data-[state=active]:shadow-none";
+const tabCls = "h-[38px] flex-1 rounded-[10px] border-0 bg-transparent px-3 text-[13.5px] font-bold text-slate-600 data-[state=active]:bg-accent data-[state=active]:text-secondary-foreground data-[state=active]:shadow-none";
 
 /** Configuração de uma agenda: dados, horários, bloqueios, questionário, pré-visualização e agendamentos. */
 export const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, units, services, onBack }) => {
@@ -42,7 +42,7 @@ export const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, units, s
   const globalConsent = useGlobalConsent();
   const [tab, setTab] = useState<TabKey>("data");
   const [dirty, setDirty] = useState<Record<EditableTab, boolean>>(NO_DIRTY);
-  const { confirm, alertModal } = useAlert();
+  const { confirm, showAlert, alertModal } = useAlert();
   const unitName = units.find((u) => u.id === agenda?.unitId)?.name ?? `Unidade #${agenda?.unitId}`;
   const serviceName = services.find((s) => s.id === agenda?.serviceId)?.name ?? `Serviço #${agenda?.serviceId}`;
   // Callbacks estáveis: os editores desfazem o "sujo" ao desmontar quando a identidade muda.
@@ -91,24 +91,37 @@ export const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, units, s
 
   const onSaved = (a: Agenda) => { setAgenda(a); setRevision((r) => r + 1); };
 
+  const remove = () => {
+    if (!agenda) return;
+    confirm("Excluir agenda?", `A agenda "${agenda.name}" e sua configuração serão removidas. Agendas com agendamentos não podem ser excluídas; inative-as.`, async () => {
+      try {
+        await captacaoService.deleteAgenda(agenda.id);
+        onBack();
+      } catch (e) {
+        showAlert({ title: "Não foi possível excluir", description: errorMessage(e), type: "error" });
+      }
+    });
+  };
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" onClick={() => guard(anyDirty, onBack)}>
-            <ArrowLeft aria-hidden="true" /> Agendas
-          </Button>
-          {agenda && (
-            <div className="min-w-0">
-              <h3 className="text-lg font-black text-slate-800 tracking-tight flex flex-wrap items-center gap-2">
-                <span className="break-words">{agenda.name}</span> <AgendaStatusBadge status={agenda.status} />
-              </h3>
-              <p className="text-xs text-slate-600">{unitName} · {serviceName} · /{agenda.slug}</p>
-              {agenda.campanhaId != null && <div className="mt-1"><CampanhaNameLink campanhaId={agenda.campanhaId} agendaName={agenda.name} /></div>}
-            </div>
-          )}
+      <Button type="button" variant="outline" className="h-[34px] self-start rounded-full px-3.5 text-[13px] font-bold" onClick={() => guard(anyDirty, onBack)}>
+        <ArrowLeft aria-hidden="true" /> Agendas
+      </Button>
+      {agenda && (
+        <div className="flex flex-wrap items-end gap-2.5">
+          <div className="mr-auto flex min-w-0 flex-col gap-1">
+            <h1 className="flex flex-wrap items-center gap-2.5 text-2xl font-extrabold sm:text-[28px]">
+              <span className="break-words">{agenda.name}</span> <AgendaStatusBadge status={agenda.status} />
+            </h1>
+            <p className="text-sm text-muted-foreground">{unitName} · {serviceName} · /{agenda.slug} · {agenda.slotCapacity} vaga(s) por horário · até {agenda.maxAdvanceDays} dias</p>
+            {agenda.campanhaId != null && <div><CampanhaNameLink campanhaId={agenda.campanhaId} agendaName={agenda.name} /></div>}
+          </div>
+          <a href={`#/agendar/${agenda.slug}`} target="_blank" rel="noopener noreferrer"
+            className="flex h-10 items-center rounded-full border border-input bg-white px-4 text-[13px] font-bold text-foreground hover:bg-muted">Ver no site</a>
+          <Button type="button" variant="outline" className="h-10 rounded-full border-red-300 px-4 text-[13px] font-bold text-destructive" onClick={remove}>Excluir agenda</Button>
         </div>
-      </div>
+      )}
 
       {agenda && agendaOfflineReasons(agenda).length > 0 && (
         <div role="alert" className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
@@ -128,13 +141,13 @@ export const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, units, s
       <AsyncBlock loading={loading && !agenda} error={error} onRetry={load} skeletonClassName="h-64">
         {agenda && (
           <Tabs value={tab} onValueChange={selectTab} className="space-y-4">
-            <TabsList className="h-auto w-full flex-wrap justify-start gap-2 rounded-none bg-transparent p-0">
-              <TabsTrigger value="data" className={tabCls}><FileText className="w-4 h-4 mr-1.5" aria-hidden="true" />Dados</TabsTrigger>
-              <TabsTrigger value="rules" className={tabCls}><Clock className="w-4 h-4 mr-1.5" aria-hidden="true" />Horários</TabsTrigger>
-              <TabsTrigger value="blocks" className={tabCls}><CalendarX className="w-4 h-4 mr-1.5" aria-hidden="true" />Bloqueios</TabsTrigger>
-              <TabsTrigger value="questionnaire" className={tabCls}><ClipboardList className="w-4 h-4 mr-1.5" aria-hidden="true" />Questionário</TabsTrigger>
-              <TabsTrigger value="preview" className={tabCls}><Eye className="w-4 h-4 mr-1.5" aria-hidden="true" />Pré-visualização</TabsTrigger>
-              <TabsTrigger value="appointments" className={tabCls}><Users className="w-4 h-4 mr-1.5" aria-hidden="true" />Agendamentos</TabsTrigger>
+            <TabsList className="h-auto w-full justify-start gap-1 rounded-[14px] border border-border bg-card p-1">
+              <TabsTrigger value="data" className={tabCls}>Dados</TabsTrigger>
+              <TabsTrigger value="rules" className={tabCls}>Horários</TabsTrigger>
+              <TabsTrigger value="blocks" className={tabCls}>Bloqueios</TabsTrigger>
+              <TabsTrigger value="questionnaire" className={tabCls}>Questionário</TabsTrigger>
+              <TabsTrigger value="preview" className={tabCls}>Pré-visualização</TabsTrigger>
+              <TabsTrigger value="appointments" className={tabCls}>Agendamentos</TabsTrigger>
             </TabsList>
             {/* Editores com rascunho local ficam montados (só ocultos) para não perder alterações ao trocar de aba. */}
             <TabsContent value="data" forceMount className="data-[state=inactive]:hidden">

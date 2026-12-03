@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, Info, Pencil, RotateCcw } from "lucide-react";
+import { AlertTriangle, Info, Pencil, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAlert } from "@/hooks/useAlert";
 import type { Service, Unit } from "@/services/adminService";
@@ -112,7 +112,7 @@ export const CampanhaWizard: React.FC<CampanhaWizardProps> = ({ units, services,
   const sections = useMemo(() => (isFinal ? summarizeForm(form, units, services) : []), [isFinal, form, units, services]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {draft.offered && (
         <section aria-label="Rascunho salvo" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
           <p className="flex items-start gap-2">
@@ -124,22 +124,24 @@ export const CampanhaWizard: React.FC<CampanhaWizardProps> = ({ units, services,
               <RotateCcw aria-hidden="true" /> Retomar rascunho
             </Button>
             <Button type="button" variant="outline" className="min-h-[44px] rounded-xl" onClick={() => { if (confirmDiscard) draft.discard(); else setConfirmDiscard(true); }}>
-              {confirmDiscard ? "Confirmar descarte" : "Descartar"}
+              {confirmDiscard ? "Confirmar descarte" : "Descartar rascunho"}
             </Button>
           </div>
         </section>
       )}
 
+      <div className="flex flex-col items-start gap-4 lg:flex-row">
       <Stepper steps={CAMPANHA_STEPS} current={step} maxReached={maxReached} invalidSteps={invalidSteps} onSelect={(i) => goTo(i)}
-        navLabel="Etapas da campanha" progressLabel="Progresso do cadastro da campanha" />
+        navLabel="Etapas da campanha" />
 
+      <div className="flex w-full min-w-0 flex-1 flex-col gap-3.5">
       {generalError && (
         <p role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-800">
           <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" /> {generalError}
         </p>
       )}
 
-      <div className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-4 sm:p-6 space-y-4">
+      <div className="flex flex-col gap-4 rounded-[14px] border border-border bg-card p-5">
         {step === STEP.identificacao && <IdentificationStep form={form} errors={errors} patch={patch} onName={setName} onSlug={setSlug} onCode={setCode} />}
         {step === STEP.periodo && <PeriodStep form={form} errors={errors} patch={patch} />}
         {step === STEP.local && <LocationStep form={form} errors={errors} patch={patch} units={units} services={services} inheritOnMount />}
@@ -183,22 +185,24 @@ export const CampanhaWizard: React.FC<CampanhaWizardProps> = ({ units, services,
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button type="button" variant="ghost" className="min-h-[44px]" onClick={cancel} disabled={saving}>Cancelar</Button>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" className="min-h-[44px] rounded-xl" disabled={step === 0 || saving} onClick={() => goTo(step - 1)}>
-            <ArrowLeft aria-hidden="true" /> Voltar
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" className="h-10 rounded-full px-[18px] font-bold" disabled={step === 0 || saving} onClick={() => goTo(step - 1)}
+          style={step === 0 ? { visibility: "hidden" } : undefined}>
+          Voltar
+        </Button>
+        <span aria-live="polite" className="ml-auto text-[12.5px] text-slate-600">Etapa {step + 1} de {CAMPANHA_STEPS.length}: {CAMPANHA_STEPS[step].label}</span>
+        <Button type="button" variant="outline" className="h-10 rounded-full px-[18px] font-bold" onClick={cancel} disabled={saving}>Descartar</Button>
+        {isFinal ? (
+          <Button type="button" className="h-10 rounded-full px-5 font-bold" disabled={saving} aria-busy={saving || undefined} onClick={() => void submit()}>
+            {saving ? "Criando…" : "Criar campanha"}
           </Button>
-          {isFinal ? (
-            <Button type="button" className={primaryBtn} disabled={saving} aria-busy={saving || undefined} onClick={() => void submit()}>
-              <Check aria-hidden="true" /> {saving ? "Criando…" : "Criar campanha"}
-            </Button>
-          ) : (
-            <Button type="button" className={primaryBtn} disabled={saving} onClick={next}>
-              Avançar <ArrowRight aria-hidden="true" />
-            </Button>
-          )}
-        </div>
+        ) : (
+          <Button type="button" className="h-10 rounded-full px-5 font-bold" disabled={saving} onClick={next}>
+            Continuar
+          </Button>
+        )}
+      </div>
+      </div>
       </div>
       {alertModal}
     </div>

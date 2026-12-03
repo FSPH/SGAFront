@@ -28,7 +28,7 @@ vi.mocked(captacaoService.listParceiros).mockResolvedValue({ items: [], total: 0
 const renderWizard = (onDone = vi.fn(), onCancel = vi.fn()) =>
   render(<CampanhaWizard units={units} services={services} onDone={onDone} onCancel={onCancel} />);
 
-const next = () => fireEvent.click(screen.getByRole("button", { name: /Avançar/ }));
+const next = () => fireEvent.click(screen.getByRole("button", { name: /Continuar/ }));
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const pick = async (trigger: string, option: string) => {
   fireEvent.keyDown(screen.getByRole("combobox", { name: trigger }), { key: "ArrowDown" });
@@ -264,10 +264,10 @@ describe("CampanhaWizard", () => {
   it("cancelar sem dados sai direto; com dados pede confirmação", async () => {
     const onCancel = vi.fn();
     renderWizard(vi.fn(), onCancel);
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
     expect(onCancel).toHaveBeenCalledTimes(1);
     type(/Nome da campanha/, "Algo");
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
     expect(onCancel).toHaveBeenCalledTimes(1);
     fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
     expect(onCancel).toHaveBeenCalledTimes(2);
@@ -350,7 +350,7 @@ describe("CampanhaWizard", () => {
     it("Descartar remove o rascunho", () => {
       seed();
       renderWizard();
-      fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
+      fireEvent.click(screen.getByRole("button", { name: "Descartar rascunho" }));
       expect(localStorage.getItem(KEY)).not.toBeNull(); // ainda pede confirmação
       fireEvent.click(screen.getByRole("button", { name: "Confirmar descarte" }));
       expect(localStorage.getItem(KEY)).toBeNull();
@@ -379,7 +379,7 @@ describe("CampanhaWizard", () => {
       seed();
       const onCancel = vi.fn();
       renderWizard(vi.fn(), onCancel);
-      fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+      fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
       expect(onCancel).toHaveBeenCalled();
       expect(localStorage.getItem(KEY)).toBeNull();
       cleanup();

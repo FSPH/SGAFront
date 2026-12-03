@@ -132,7 +132,7 @@ describe("AgendaWizard", () => {
       expect(screen.getByText(/Para publicar, ajuste antes/)).toBeInTheDocument();
 
       fireEvent.click(screen.getByLabelText(/Manter como rascunho/));
-      fireEvent.click(screen.getByRole("button", { name: /Salvar agenda/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Criar agenda/ }));
       await waitFor(() => expect(onDone).toHaveBeenCalled());
       expect(vi.mocked(captacaoService.updateAgenda).mock.calls[0][1]).toMatchObject({ status: "DRAFT" });
     });
@@ -519,7 +519,7 @@ describe("AgendaWizard", () => {
   it("cancelar chama onCancel", () => {
     const onCancel = vi.fn();
     renderWizard(null, vi.fn(), onCancel);
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
     expect(onCancel).toHaveBeenCalled();
   });
 

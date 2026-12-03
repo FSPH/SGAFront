@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { AlertTriangle, ArrowLeft, ArrowRight, CalendarX2, Info, Loader2, Megaphone, Send } from "lucide-react";
-import { Stepper } from "@/components/captacao/wizard/Stepper";
+import { StepperBar } from "@/components/captacao/wizard/StepperBar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/apiClient";
 import { formatDateISO } from "@/lib/format";
@@ -236,7 +236,7 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
   const done = step === 2;
   return (
     <div className="space-y-5">
-      <Stepper
+      <StepperBar
         steps={STEPS}
         current={step}
         // Concluído: não dá para voltar e reenviar o mesmo formulário.
