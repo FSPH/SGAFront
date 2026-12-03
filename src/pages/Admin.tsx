@@ -144,7 +144,7 @@ export default function Admin() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 md:pl-64 pt-16 md:pt-0 text-slate-800 font-sans relative overflow-hidden select-none">
+    <div className="min-h-screen bg-slate-50 md:pl-60 pt-16 md:pt-0 text-slate-800 font-sans relative overflow-hidden select-none">
       {/* Background gradients */}
       <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0 pointer-events-none">
         <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-sky-100/40 rounded-full blur-[130px]" />

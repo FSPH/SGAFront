@@ -2,16 +2,16 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
-const nav = vi.hoisted(() => ({ perms: [] as unknown[], cached: true, sync: undefined as undefined | (() => Promise<unknown>) }));
+const nav = vi.hoisted(() => ({ perms: [] as unknown[], cached: true, sync: undefined as undefined | (() => Promise<unknown>), name: "Mestre Silva" }));
 vi.mock("@/utils/storage", () => ({ readKey: vi.fn(() => (nav.cached ? nav.perms : [])) }));
 vi.mock("@/utils/authPermissions", () => ({ syncPermissions: vi.fn(() => (nav.sync ? nav.sync() : Promise.resolve(nav.perms))) }));
 const logout = vi.hoisted(() => vi.fn());
-vi.mock("@/utils/authHelpers", () => ({ logoutRedirect: logout }));
+vi.mock("@/utils/authHelpers", () => ({ logoutRedirect: logout, getUserFullName: () => nav.name }));
 vi.mock("@/asssets/logos/logo-sga.png", () => ({ default: "logo.png" }));
 
 import { Navbar } from "./Navbar";
 
-beforeEach(() => { nav.cached = true; nav.sync = undefined; });
+beforeEach(() => { nav.cached = true; nav.sync = undefined; nav.name = "Mestre Silva"; });
 afterEach(() => { cleanup(); nav.perms = []; vi.clearAllMocks(); });
 
 const renderAt = (path: string, perms: unknown[]) => {
@@ -19,112 +19,131 @@ const renderAt = (path: string, perms: unknown[]) => {
   return render(<MemoryRouter initialEntries={[path]}><Navbar /></MemoryRouter>);
 };
 
-const openDrawer = () => fireEvent.click(document.querySelector("nav button") as HTMLElement);
+const desktop = () => within(screen.getByRole("navigation", { name: "Menu principal" }));
+const openDrawer = () => fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }));
 
-describe("Navbar - Captação por nível", () => {
-  it("gestão vê os dois subitens e marca o atual com aria-current", () => {
+describe("Navbar - itens por permissão (Captação)", () => {
+  it("gestão vê os quatro itens da Captação (e a Recepção, que o nível libera) e marca o atual com aria-current", () => {
     renderAt("/captacao/atendimento", ["/captacao"]);
-    expect(screen.getByRole("link", { name: "Captação" })).toHaveAttribute("href", "/captacao");
-    expect(screen.getByRole("link", { name: "Criar agendamento" })).not.toHaveAttribute("aria-current");
-    expect(screen.getByRole("link", { name: "Agendados do dia" })).toHaveAttribute("aria-current", "page");
-    expect(screen.queryByRole("link", { name: "Administração" })).not.toBeInTheDocument();
+    const links = desktop().getAllByRole("link").map((l) => l.textContent);
+    expect(links).toEqual(["Recepção", "Agendados do dia", "Agendas", "Campanhas", "Parceiros"]);
+    expect(desktop().getByRole("link", { name: "Agendados do dia" })).toHaveAttribute("aria-current", "page");
+    expect(desktop().getByRole("link", { name: "Agendas" })).not.toHaveAttribute("aria-current");
+    expect(desktop().queryByRole("link", { name: "Administração" })).not.toBeInTheDocument();
   });
 
-  it("gestão vê o subitem Campanhas (rota própria) e ele fica ativo em qualquer tela da campanha", () => {
+  it("Campanhas fica ativo em qualquer tela da campanha; Agendas em /captacao/agendas/nova", () => {
     renderAt("/captacao/campanhas/3/agenda/nova", ["/captacao"]);
-    const campanhas = screen.getByRole("link", { name: "Campanhas" });
-    expect(campanhas).toHaveAttribute("href", "/captacao/campanhas");
-    expect(campanhas).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Criar agendamento" })).not.toHaveAttribute("aria-current");
-    expect(screen.getByRole("link", { name: "Agendados do dia" })).not.toHaveAttribute("aria-current");
-    expect(within(screen.getByRole("list", { name: "Subitens de Captação" })).getAllByRole("link").map((l) => l.textContent))
-      .toEqual(["Criar agendamento", "Campanhas", "Parceiros", "Agendados do dia"]);
+    expect(desktop().getByRole("link", { name: "Campanhas" })).toHaveAttribute("aria-current", "page");
+    expect(desktop().getByRole("link", { name: "Campanhas" })).toHaveAttribute("href", "/captacao/campanhas");
+    expect(desktop().getByRole("link", { name: "Agendas" })).not.toHaveAttribute("aria-current");
+    cleanup();
+    renderAt("/captacao/agendas/nova", ["/captacao"]);
+    expect(desktop().getByRole("link", { name: "Agendas" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("atendimento NÃO vê Campanhas (só gestão); aliases de gestão veem", () => {
+  it("atendimento só vê Agendados do dia; aliases de gestão veem todos", () => {
     renderAt("/captacao/atendimento", ["/captacao/atendimento"]);
-    expect(screen.queryByRole("link", { name: "Campanhas" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Parceiros" })).not.toBeInTheDocument();
+    expect(desktop().getByRole("link", { name: "Agendados do dia" })).toBeInTheDocument();
+    expect(desktop().queryByRole("link", { name: "Agendas" })).not.toBeInTheDocument();
+    expect(desktop().queryByRole("link", { name: "Campanhas" })).not.toBeInTheDocument();
+    expect(desktop().queryByRole("link", { name: "Parceiros" })).not.toBeInTheDocument();
     cleanup();
     renderAt("/captacao/campanhas", ["/capitacao"]);
-    expect(screen.getByRole("link", { name: "Campanhas" })).toBeInTheDocument();
+    expect(desktop().getByRole("link", { name: "Campanhas" })).toBeInTheDocument();
     cleanup();
     renderAt("/captacao/campanhas", ["/administrador"]);
-    expect(screen.getByRole("link", { name: "Campanhas" })).toBeInTheDocument();
-  });
-
-  it("menu mobile também lista Campanhas", () => {
-    renderAt("/captacao/campanhas", ["/captacao"]);
-    openDrawer();
-    expect(screen.getAllByRole("link", { name: "Campanhas" })).toHaveLength(2);
-  });
-
-  it("atendimento só vê Agendados do dia e o item aponta direto para o atendimento", () => {
-    renderAt("/captacao/atendimento", ["/captacao/atendimento"]);
-    expect(screen.getByRole("link", { name: "Captação" })).toHaveAttribute("href", "/captacao/atendimento");
-    expect(screen.getByRole("link", { name: "Agendados do dia" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Criar agendamento" })).not.toBeInTheDocument();
-  });
-
-  it("aliases /capitacao e /administrador dão gestão; /capitacao/atendimento dá atendimento; sem permissão não vê", () => {
-    renderAt("/captacao/agendas", ["/capitacao"]);
-    expect(screen.getByRole("link", { name: "Criar agendamento" })).toBeInTheDocument();
-    cleanup();
-    renderAt("/captacao/agendas", ["/administrador"]);
-    expect(screen.getByRole("link", { name: "Criar agendamento" })).toBeInTheDocument();
+    expect(desktop().getByRole("link", { name: "Campanhas" })).toBeInTheDocument();
     cleanup();
     renderAt("/captacao/atendimento", ["/capitacao/atendimento"]);
-    expect(screen.queryByRole("link", { name: "Criar agendamento" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Agendados do dia" })).toBeInTheDocument();
+    expect(desktop().getByRole("link", { name: "Agendados do dia" })).toBeInTheDocument();
+    expect(desktop().queryByRole("link", { name: "Agendas" })).not.toBeInTheDocument();
+  });
+
+  it("sem permissão da Captação não mostra o grupo", () => {
+    renderAt("/", ["/operator"]);
+    expect(desktop().queryByText("Captação")).not.toBeInTheDocument();
+    expect(desktop().getByRole("link", { name: "Atendimento" })).toHaveAttribute("href", "/operator");
+  });
+});
+
+describe("Navbar - grupos e rótulos do protótipo", () => {
+  it("mostra grupo sem rótulo, Captação e Dispositivos e sistema; esconde seções vazias", () => {
+    renderAt("/", ["/quick-access", "/operator", "/captacao", "/admin", "/totem-selection"]);
+    expect(desktop().getByText("Captação")).toBeInTheDocument();
+    expect(desktop().getByText("Dispositivos e sistema")).toBeInTheDocument();
+    expect(desktop().getByRole("link", { name: "Painel" })).toHaveAttribute("href", "/quick-access");
+    expect(desktop().getByRole("link", { name: "Totens" })).toHaveAttribute("href", "/totem-selection");
     cleanup();
-    renderAt("/captacao", ["/operator"]);
-    expect(screen.queryByRole("link", { name: "Captação" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Painel do Operador" })).toBeInTheDocument();
+    renderAt("/", ["/operator"]);
+    expect(desktop().queryByText("Captação")).not.toBeInTheDocument();
+    expect(desktop().queryByText("Dispositivos e sistema")).not.toBeInTheDocument();
   });
 
-  it("recolhe os subitens fora do módulo", () => {
-    renderAt("/admin", ["/captacao", "/admin"]);
-    expect(screen.getByRole("link", { name: "Captação" })).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Subitens de Captação" })).not.toBeInTheDocument();
+  it("ordem do primeiro grupo: Painel, Atendimento, Recepção", () => {
+    renderAt("/", ["/quick-access", "/operator", "/recepcao"]);
+    expect(desktop().getAllByRole("link").map((l) => l.textContent)).toEqual(["Painel", "Atendimento", "Recepção"]);
+  });
+});
+
+describe("Navbar - usuário", () => {
+  it("cartão com iniciais, nome e perfil; sair chama o logout (desktop e drawer)", () => {
+    renderAt("/", ["/admin"]);
+    expect(screen.getByText("MS")).toBeInTheDocument();
+    expect(screen.getByText("Mestre Silva")).toBeInTheDocument();
+    expect(screen.getByText("Administrador")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+    openDrawer();
+    fireEvent.click(screen.getAllByRole("button", { name: "Sair" })[1]);
+    expect(logout).toHaveBeenCalledTimes(2);
   });
 
-  it("menu mobile: abre, expande os subitens, fecha ao navegar e fecha pelo overlay/botão", () => {
+  it("perfil Operador e nome ausente usam valores padrão", () => {
+    nav.name = "";
+    renderAt("/", ["/operator"]);
+    expect(screen.getByText("Operador")).toBeInTheDocument();
+    expect(screen.getByText("Usuário")).toBeInTheDocument();
+    expect(screen.getByText("U")).toBeInTheDocument();
+  });
+
+  it("nome de uma palavra gera uma inicial", () => {
+    nav.name = "Maria";
+    renderAt("/", ["/operator"]);
+    expect(screen.getByText("M")).toBeInTheDocument();
+  });
+});
+
+describe("Navbar - menu mobile", () => {
+  it("abre, lista os mesmos itens, fecha ao navegar e fecha pelo overlay e pelo botão", () => {
     renderAt("/captacao/agendas", ["/captacao"]);
     openDrawer();
-    expect(screen.getAllByRole("list", { name: "Subitens de Captação" })).toHaveLength(2);
     expect(screen.getByText("Menu")).toBeInTheDocument();
-    const links = screen.getAllByRole("link", { name: "Agendados do dia" });
-    fireEvent.click(links[links.length - 1]);
-    expect(screen.getAllByRole("list", { name: "Subitens de Captação" })).toHaveLength(1);
+    const mobile = within(screen.getByRole("navigation", { name: "Menu principal (celular)" }));
+    expect(mobile.getAllByRole("link").map((l) => l.textContent)).toEqual(["Recepção", "Agendados do dia", "Agendas", "Campanhas", "Parceiros"]);
+    fireEvent.click(mobile.getByRole("link", { name: "Parceiros" }));
     expect(screen.queryByText("Menu")).not.toBeInTheDocument();
 
     openDrawer();
     fireEvent.click(screen.getByText("Menu").closest(".fixed.inset-0") as HTMLElement);
     expect(screen.queryByText("Menu")).not.toBeInTheDocument();
     openDrawer();
-    openDrawer();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar menu" }));
     expect(screen.queryByText("Menu")).not.toBeInTheDocument();
   });
+});
 
-  it("sair do sistema chama o logout (desktop e drawer)", () => {
-    renderAt("/captacao/agendas", ["/captacao"]);
-    fireEvent.click(screen.getByRole("button", { name: /Sair do Sistema/ }));
-    openDrawer();
-    fireEvent.click(screen.getAllByRole("button", { name: /Sair do Sistema/ })[1]);
-    expect(logout).toHaveBeenCalledTimes(2);
-  });
-
+describe("Navbar - carregamento das permissões", () => {
   it("sem permissões em cache sincroniza com o barramento; falha só avisa e não quebra", async () => {
     nav.cached = false;
     nav.sync = async () => ["/captacao"];
     renderAt("/captacao/agendas", ["/captacao"]);
-    expect(await screen.findByRole("link", { name: "Captação" })).toBeInTheDocument();
+    expect(await desktop().findByRole("link", { name: "Agendas" })).toBeInTheDocument();
     cleanup();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     nav.sync = async () => { throw new Error("offline"); };
     renderAt("/captacao/agendas", []);
     await waitFor(() => expect(warn).toHaveBeenCalled());
-    expect(screen.queryByRole("link", { name: "Captação" })).not.toBeInTheDocument();
+    expect(desktop().queryByRole("link", { name: "Agendas" })).not.toBeInTheDocument();
     warn.mockRestore();
   });
 
@@ -132,41 +151,25 @@ describe("Navbar - Captação por nível", () => {
     nav.cached = false;
     nav.sync = () => new Promise(() => {});
     renderAt("/", ["/captacao"]);
-    expect(screen.queryByRole("link", { name: "Captação" })).not.toBeInTheDocument();
-  });
-});
-
-describe("Navbar - grupos", () => {
-  it("agrupa os itens por seção e esconde seções sem itens permitidos", () => {
-    renderAt("/", ["/operator", "/captacao", "/admin"]);
-    expect(screen.getByText("Operação")).toBeInTheDocument();
-    expect(screen.getByText("Captação", { selector: "span" })).toBeInTheDocument();
-    expect(screen.getByText("Sistema")).toBeInTheDocument();
-    cleanup();
-    renderAt("/", ["/operator"]);
-    expect(screen.getByText("Operação")).toBeInTheDocument();
-    expect(screen.queryByText("Sistema")).not.toBeInTheDocument();
-    expect(screen.queryByText("Captação", { selector: "span" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Agendas" })).not.toBeInTheDocument();
   });
 });
 
 describe("Navbar - Recepção", () => {
-  it("fica entre Totem e Captação para quem tem os três", () => {
-    renderAt("/", ["/totem-selection", "/recepcao", "/captacao"]);
-    const labels = screen.getAllByRole("link").map((l) => l.textContent).filter((t) => ["Totem", "Recepção", "Captação"].includes(t ?? ""));
-    expect(labels).toEqual(["Totem", "Recepção", "Captação"]);
-    expect(screen.getByRole("link", { name: "Recepção" })).toHaveAttribute("href", "/recepcao");
+  it("fica entre Atendimento e o fim do primeiro grupo, apontando para /recepcao", () => {
+    renderAt("/", ["/operator", "/recepcao"]);
+    expect(desktop().getByRole("link", { name: "Recepção" })).toHaveAttribute("href", "/recepcao");
   });
 
   it("aparece com a permissão própria ou com atendimento/gestão; não para outros perfis", () => {
     renderAt("/", ["/recepcao"]);
-    expect(screen.getByRole("link", { name: "Recepção" })).toBeInTheDocument();
+    expect(desktop().getByRole("link", { name: "Recepção" })).toBeInTheDocument();
     cleanup();
     renderAt("/", ["/captacao/atendimento"]);
-    expect(screen.getByRole("link", { name: "Recepção" })).toBeInTheDocument();
+    expect(desktop().getByRole("link", { name: "Recepção" })).toBeInTheDocument();
     cleanup();
     renderAt("/", ["/operator"]);
-    expect(screen.queryByRole("link", { name: "Recepção" })).not.toBeInTheDocument();
+    expect(desktop().queryByRole("link", { name: "Recepção" })).not.toBeInTheDocument();
   });
 
   it("também aparece no menu mobile", () => {
