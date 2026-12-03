@@ -35,11 +35,18 @@ export function AdminIndexRedirect() {
 }
 
 export function AdminFluxoPage() {
-  const { units } = useAdminData();
+  const { units, services } = useAdminData();
   const [unit, setUnit] = useState<number | undefined>();
+  const [total, setTotal] = useState<number | null>(null);
+  // A lista exige uma unidade: já abre na primeira (como o protótipo).
+  const chosen = unit ?? units[0]?.id;
   return (
-    <AppShell title="Fluxo de senhas" subtitle="Segure e arraste uma senha para outra etapa do fluxo. Se preferir, use Voltar e Pular no cartão." actions={<UnitSelect units={units} value={unit} onChange={setUnit} />}>
-      <AdminTicketFlow selectedUnit={unit} />
+    <AppShell
+      title="Fluxo de senhas"
+      titleAside={total !== null ? <span className="rounded-full bg-accent px-3 py-1 text-[13px] font-extrabold text-secondary-foreground">{total} {total === 1 ? 'senha ativa' : 'senhas ativas'}</span> : null}
+      subtitle="Segure e arraste uma senha para outra etapa do fluxo. Se preferir, use Voltar e Pular no cartão."
+    >
+      <AdminTicketFlow selectedUnit={chosen} units={units} services={services} onUnitChange={setUnit} onTotal={setTotal} />
     </AppShell>
   );
 }

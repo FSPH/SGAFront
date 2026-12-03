@@ -14,7 +14,7 @@ vi.mock("@/components/admin/AdminRooms", () => ({ AdminRooms: () => <p>cad-salas
 vi.mock("@/components/admin/AdminSettings", () => ({ AdminSettings: () => <p>cad-config</p> }));
 vi.mock("@/components/admin/AdminPriorities", () => ({ AdminPriorities: () => <p>cad-prioridades</p> }));
 vi.mock("@/components/admin/AdminTickets", () => ({ AdminTickets: (p: { unitId?: number }) => <p>historico unit={String(p.unitId)}</p> }));
-vi.mock("@/components/admin/AdminTicketFlow", () => ({ AdminTicketFlow: (p: { selectedUnit?: number }) => <p>fluxo unit={String(p.selectedUnit)}</p> }));
+vi.mock("@/components/admin/AdminTicketFlow", () => ({ AdminTicketFlow: (p: { selectedUnit?: number; onTotal?: (n: number) => void; onUnitChange?: (id?: number) => void }) => <div><p>fluxo unit={String(p.selectedUnit)}</p><button onClick={() => p.onTotal?.(3)}>total</button><button onClick={() => p.onUnitChange?.(1)}>unidade-1</button></div> }));
 vi.mock("@/components/admin/AdminDisplayPanels", () => ({ default: () => <p>cad-paineis</p> }));
 vi.mock("@/components/admin/AdminWorkflows", () => ({ default: () => <p>cad-fluxos</p> }));
 vi.mock("@/pages/AdminTotems", () => ({ default: () => <p>cad-totens</p> }));
@@ -46,12 +46,19 @@ describe("telas de administração (antes abas de /admin)", () => {
     expect(screen.getByRole("navigation", { name: "menu" })).toBeInTheDocument();
   });
 
-  it("Fluxo de senhas e Histórico filtram pela unidade escolhida", () => {
+  it("Fluxo de senhas abre na primeira unidade, mostra o selo de total e troca de unidade", () => {
+    data.value = { ...data.value, units: [{ id: 7, name: "HEMOSE" }, { id: 8, name: "Lagarto" }] };
     at(<AdminFluxoPage />);
-    expect(screen.getByText("fluxo unit=undefined")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Unidade"), { target: { value: "1" } });
+    expect(screen.getByText("fluxo unit=7")).toBeInTheDocument();
+    expect(screen.queryByText(/senhas ativas/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("total"));
+    expect(screen.getByText("3 senhas ativas")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("unidade-1"));
     expect(screen.getByText("fluxo unit=1")).toBeInTheDocument();
-    cleanup();
+    data.value = { ...data.value, units: [{ id: 1, name: "HEMOSE" }] };
+  });
+
+  it("Histórico filtra pela unidade escolhida e tem período", () => {
     at(<AdminHistoricoPage />);
     fireEvent.change(screen.getByLabelText("Unidade"), { target: { value: "1" } });
     expect(screen.getByText("historico unit=1")).toBeInTheDocument();

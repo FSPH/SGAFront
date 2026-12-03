@@ -18,3 +18,11 @@ export const WAIT_STYLE: Record<'normal' | 'warn' | 'critical', string> = {
 export function statusStyle(status: string) {
   return STATUS_STYLE[status] ?? STATUS_STYLE.waiting;
 }
+
+/** Cor do ponto e do selo de cada situação (protótipo: cinza, azul, verde, âmbar). */
+export const STATUS_DOT: Record<string, { dot: string; chip: string }> = {
+  waiting: { dot: 'bg-slate-500', chip: 'bg-slate-100 text-slate-700' },
+  called: { dot: 'bg-primary', chip: 'bg-accent text-secondary-foreground' },
+  in_service: { dot: 'bg-green-600', chip: 'bg-green-100 text-green-800' },
+  paused: { dot: 'bg-amber-600', chip: 'bg-amber-100 text-amber-800' },
+};
