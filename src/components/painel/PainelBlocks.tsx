@@ -142,3 +142,43 @@ export function PainelRitmo({ rhythm }: { rhythm: LiveDashboard["rhythm"] }) {
     </section>
   );
 }
+
+/** Atendimentos concluídos hoje por sala/guichê, com tempo médio (chamada até a conclusão). */
+export function PainelAtendimentosPorSala({ rooms }: { rooms: LiveDashboard["rooms"] }) {
+  const total = rooms.reduce((n, r) => n + r.attended, 0);
+  const rows = [...rooms].sort((a, b) => b.attended - a.attended || a.name.localeCompare(b.name, "pt-BR"));
+  const top = Math.max(1, ...rows.map((r) => r.attended));
+  return (
+    <Section title="Atendimentos realizados por sala" aside={<span className="text-[12.5px] text-muted-foreground">{total} concluídos hoje</span>}>
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nenhuma sala cadastrada.</p>
+      ) : (
+        <table className="w-full text-[13px]">
+          <thead>
+            <tr className="text-left text-[11px] font-extrabold uppercase tracking-[0.06em] text-muted-foreground">
+              <th scope="col" className="py-2 pr-2">Sala</th>
+              <th scope="col" className="py-2 pr-2">Atendimentos</th>
+              <th scope="col" className="py-2 text-right">Tempo médio</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className="border-t border-border">
+                <th scope="row" className="py-2 pr-2 text-left font-bold">{r.name}</th>
+                <td className="py-2 pr-2">
+                  <span className="flex items-center gap-2">
+                    <strong className="w-6 tabular-nums">{r.attended}</strong>
+                    <span aria-hidden="true" className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
+                      <span className="block h-full rounded-full bg-primary" style={{ width: `${(r.attended / top) * 100}%` }} />
+                    </span>
+                  </span>
+                </td>
+                <td className="py-2 text-right tabular-nums text-slate-700">{r.avgServiceMin === null ? "—" : min(r.avgServiceMin)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Section>
+  );
+}

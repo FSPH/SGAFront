@@ -20,9 +20,9 @@ const live: LiveDashboard = {
   kpis: { waiting: 12, waitingPriority: 3, inService: 7, calledNow: 2, avgWaitMin: 8, targetMin: 15, maxWait: { minutes: 34, ticketNumber: "DS-012", serviceName: "Triagem", aboveTarget: true }, finished: 148, finishedPct: 96, absent: 6, absentLastHour: 2 },
   stages: [{ serviceId: 1, name: "Triagem clínica", waiting: 6, inService: 3, avgWaitMin: 13, maxWaitMin: 34, roomsOpen: 3, roomsTotal: 3, level: "acima" }],
   rooms: [
-    { id: 1, name: "Triagem 1", state: "at", line: "Joana · DS-015" },
-    { id: 2, name: "Triagem 3", state: "pausa", line: "Em pausa há 12 min" },
-    { id: 3, name: "Consultório 1", state: "fech", line: "Sem operador" },
+    { id: 1, name: "Triagem 1", state: "at", line: "Joana · DS-015", attended: 31, avgServiceMin: 9 },
+    { id: 2, name: "Triagem 3", state: "pausa", line: "Em pausa há 12 min", attended: 12, avgServiceMin: null },
+    { id: 3, name: "Consultório 1", state: "fech", line: "Sem operador", attended: 0, avgServiceMin: null },
   ],
   alerts: [{ kind: "crit", title: "2 senhas acima da meta de espera", text: "DS-012 (34 min)", target: "fila" }],
   rhythm: { emitted: 167, finished: 148, withinTargetPct: 91, series: [{ at: "2026-10-19T10:00:00Z", emitted: 10, finished: 4 }, { at: "2026-10-19T11:00:00Z", emitted: 167, finished: 148 }] },
@@ -49,6 +49,18 @@ describe("Painel (QuickAccess)", () => {
     expect(screen.getByText("1 abertas · 0 livres · 1 em pausa")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "91% das senhas chamadas dentro da meta" })).toBeInTheDocument();
     expect(screen.getByText(/atualizado às/)).toBeInTheDocument();
+  });
+
+  it("tabela de atendimentos por sala: concluídos hoje, ordenados, com tempo médio", async () => {
+    renderPage();
+    const table = (await screen.findByText("Atendimentos realizados por sala")).closest("section")!.querySelector("table")!;
+    const rows = within(table).getAllByRole("row").slice(1).map((r) => r.textContent);
+    expect(rows[0]).toContain("Triagem 1");
+    expect(rows[0]).toContain("31");
+    expect(rows[0]).toContain("9 min");
+    expect(rows[2]).toContain("Consultório 1");
+    expect(rows[2]).toContain("—");
+    expect(screen.getByText("43 concluídos hoje")).toBeInTheDocument();
   });
 
   it("atalhos respeitam a permissão do usuário", async () => {
@@ -109,7 +121,7 @@ describe("Painel (QuickAccess)", () => {
     renderPage();
     expect(await screen.findByText("Nada fora do normal agora.")).toBeInTheDocument();
     expect(screen.getByText("Nenhuma etapa com movimento hoje.")).toBeInTheDocument();
-    expect(screen.getByText("Nenhuma sala cadastrada.")).toBeInTheDocument();
+    expect(screen.getAllByText("Nenhuma sala cadastrada.")).toHaveLength(2);
     expect(screen.getByText("ninguém aguardando")).toBeInTheDocument();
     expect(screen.getByText("sem meta definida")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Sem senhas avaliadas contra a meta" })).toBeInTheDocument();

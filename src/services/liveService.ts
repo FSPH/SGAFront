@@ -34,7 +34,14 @@ export const LiveDashboardSchema = z.object({
     }),
   ),
   rooms: z.array(
-    z.object({ id: z.number(), name: z.string(), state: z.enum(["at", "livre", "pausa", "fech"]), line: z.string() }),
+    z.object({
+      id: z.number(),
+      name: z.string(),
+      state: z.enum(["at", "livre", "pausa", "fech"]),
+      line: z.string(),
+      attended: z.number(),
+      avgServiceMin: z.number().nullable(),
+    }),
   ),
   alerts: z.array(
     z.object({ kind: z.enum(["crit", "aviso", "info"]), title: z.string(), text: z.string(), target: z.enum(["fila", "salas", "agendados"]) }),
