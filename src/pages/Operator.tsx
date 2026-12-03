@@ -24,6 +24,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Navbar } from "@/components/layout/Navbar";
 import { FinishDecisionDialog } from "@/components/operator/FinishDecisionDialog";
 import { OccupancyPrivacyNotice } from "@/components/OccupancyPrivacyNotice";
 import { useWebSocket } from "@/hooks/useWebSocket";
@@ -732,16 +733,12 @@ export default function Operator() {
     }
 
     return (
-      <div className="fixed inset-0 bg-slate-50 text-slate-800 font-sans overflow-y-auto select-none flex items-center justify-center p-3 sm:p-6 md:p-8">
-        <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0 pointer-events-none">
-          <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-sky-100/40 rounded-full blur-[130px]" />
-          <div className="absolute top-[25%] right-[-10%] w-[45%] h-[45%] bg-teal-50/30 rounded-full blur-[120px]" />
-          <div className="absolute bottom-[-10%] left-[20%] w-[50%] h-[50%] bg-indigo-100/30 rounded-full blur-[140px]" />
-        </div>
+      <div className="fixed inset-0 top-16 md:top-0 md:left-64 bg-background text-foreground font-sans overflow-y-auto select-none flex items-center justify-center p-3 sm:p-6 md:p-8">
+        <Navbar />
 
         <button
           onClick={() => navigate("/")}
-          className="absolute top-3 left-3 sm:top-6 sm:left-6 text-slate-500 hover:text-blue-600 transition-colors flex items-center gap-2 z-50 px-3 py-2 bg-white/60 hover:bg-white border border-slate-200/50 rounded-xl backdrop-blur-sm shadow-sm"
+          className="absolute top-3 left-3 sm:top-6 sm:left-6 text-slate-500 hover:text-blue-600 transition-colors flex items-center gap-2 z-50 px-3 py-2 bg-white hover:bg-white border border-border rounded-xl shadow-sm"
         >
           <ArrowLeft className="w-4 h-4 shrink-0" />
           <span className="font-black text-[10px] tracking-widest uppercase">
@@ -750,8 +747,8 @@ export default function Operator() {
         </button>
 
         <div className="max-w-2xl w-full my-auto relative z-10">
-          <Card className="border border-slate-200/55 shadow-2xl bg-white/70 backdrop-blur-md overflow-visible rounded-3xl">
-            <CardHeader className="text-center bg-gradient-to-r from-blue-50/80 to-indigo-50/80 border-b border-slate-200/50 py-6 sm:py-8 px-4 sm:px-6 rounded-t-3xl">
+          <Card className="border border-border shadow-sm bg-card overflow-visible rounded-2xl">
+            <CardHeader className="text-center bg-card border-b border-border py-6 sm:py-8 px-4 sm:px-6 rounded-t-3xl">
               <div className="flex justify-center mb-3 sm:mb-4">
                 <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-blue-50/60 border border-blue-200/40 flex items-center justify-center shadow-sm">
                   <User className="w-6 h-6 sm:w-8 sm:h-8 text-blue-600" />
@@ -783,7 +780,7 @@ export default function Operator() {
                     setSelectedService(null);
                   }}
                 >
-                  <SelectTrigger className="relative h-12 text-sm w-full border border-blue-200/80 hover:border-blue-400 focus:border-blue-500 transition-all bg-white/60 pl-12 rounded-xl">
+                  <SelectTrigger className="relative h-12 text-sm w-full border border-blue-200/80 hover:border-blue-400 focus:border-blue-500 transition-all bg-white pl-12 rounded-xl">
                     <Building2 className="absolute left-4 w-5 h-5 text-blue-500" />
                     <SelectValue placeholder="Escolha a unidade" />
                   </SelectTrigger>
@@ -799,7 +796,7 @@ export default function Operator() {
 
               {/* STEP 2 - Serviço */}
               {selectedUnit && (
-                <div className="animate-in fade-in slide-in-from-top-4 duration-300 space-y-3 bg-indigo-50/40 p-4 rounded-xl border border-indigo-100/50">
+                <div className="animate-in fade-in slide-in-from-top-4 duration-300 space-y-3 bg-accent/50 p-4 rounded-xl border border-primary/20">
                   <div className="flex items-center gap-3 mb-1">
                     <div className="w-8 h-8 rounded-lg bg-purple-600 text-white flex items-center justify-center shadow-md">
                       <span className="text-sm font-black">2</span>
@@ -814,7 +811,7 @@ export default function Operator() {
                       setSelectedService(parseInt(value));
                     }}
                   >
-                    <SelectTrigger className="relative h-12 text-sm w-full border border-indigo-200/80 hover:border-indigo-400 focus:border-indigo-500 transition-all bg-white/60 pl-12 rounded-xl">
+                    <SelectTrigger className="relative h-12 text-sm w-full border border-indigo-200/80 hover:border-indigo-400 focus:border-indigo-500 transition-all bg-white pl-12 rounded-xl">
                       <Briefcase className="absolute left-4 w-5 h-5 text-indigo-500" />
                       <SelectValue placeholder="Escolha o serviço" />
                     </SelectTrigger>
@@ -831,9 +828,9 @@ export default function Operator() {
 
               {/* STEP 3 - Sala */}
               {selectedService && (
-                <div className="animate-in fade-in slide-in-from-top-4 duration-300 space-y-3 bg-emerald-50/40 p-4 rounded-xl border border-emerald-100/50">
+                <div className="animate-in fade-in slide-in-from-top-4 duration-300 space-y-3 bg-accent/50 p-4 rounded-xl border border-primary/20">
                   <div className="flex items-center gap-3 mb-1">
-                    <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-md">
+                    <div className="w-8 h-8 rounded-lg bg-primary text-white flex items-center justify-center shadow-md">
                       <span className="text-sm font-black">3</span>
                     </div>
                     <label className="text-sm font-black text-slate-700 uppercase tracking-wider">
@@ -847,10 +844,10 @@ export default function Operator() {
                       {roomGroups.map((group, gi) => (
                         <div key={gi}>
                           {group.label && (
-                            <div className="text-[10px] font-black text-emerald-700 uppercase tracking-widest mb-2 flex items-center gap-2">
-                              <span className="h-px flex-1 bg-emerald-200/60" />
+                            <div className="text-[10px] font-black text-secondary-foreground uppercase tracking-widest mb-2 flex items-center gap-2">
+                              <span className="h-px flex-1 bg-border" />
                               {group.label}
-                              <span className="h-px flex-1 bg-emerald-200/60" />
+                              <span className="h-px flex-1 bg-border" />
                             </div>
                           )}
                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -869,7 +866,7 @@ export default function Operator() {
                               const isWaiting = room.active_ticket?.status === 'called';
                               const inService = room.active_ticket?.status === 'in_service';
 
-                              let statusColor = "bg-white border-emerald-200 text-emerald-700 hover:border-emerald-500 hover:bg-emerald-50 hover:shadow-md";
+                              let statusColor = "bg-white border-primary/30 text-secondary-foreground hover:border-primary hover:bg-accent hover:shadow-md";
                               let statusText = "🟢 Livre";
                               let serviceText = room.services && room.services.length > 0
                                 ? room.services.map((s: any) => s.name).join(", ")
@@ -956,20 +953,15 @@ export default function Operator() {
 
   return (
     // Layout responsivo — rola em telas menores / notebooks com DPI alto e fixa em monitores amplos
-    <div className="fixed inset-0 bg-slate-50 text-slate-800 font-sans select-none flex flex-col overflow-y-auto lg:overflow-hidden custom-scrollbar">
-      {/* Gradientes de fundo */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
-        <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-sky-100/40 rounded-full blur-[130px]" />
-        <div className="absolute top-[25%] right-[-10%] w-[45%] h-[45%] bg-teal-50/30 rounded-full blur-[120px]" />
-        <div className="absolute bottom-[-10%] left-[20%] w-[50%] h-[50%] bg-indigo-100/30 rounded-full blur-[140px]" />
-      </div>
+    <div className="fixed inset-0 top-16 md:top-0 md:left-64 bg-background text-foreground font-sans select-none flex flex-col overflow-y-auto lg:overflow-hidden custom-scrollbar">
+      <Navbar />
 
       {/* Container principal — flex coluna */}
       <div className="relative z-10 flex flex-col min-h-full lg:h-full p-2 sm:p-3 gap-2 sm:gap-3">
         <div className="max-w-7xl w-full mx-auto flex flex-col gap-2 sm:gap-3 flex-1 min-h-0">
 
           {/* ── Header ── */}
-          <div className="flex flex-col xl:flex-row items-center justify-between bg-white/70 backdrop-blur-md rounded-2xl p-2.5 sm:p-3 border border-slate-200/50 shadow-sm gap-2 shrink-0">
+          <div className="flex flex-col xl:flex-row items-center justify-between bg-card rounded-2xl p-2.5 sm:p-3 border border-border shadow-sm gap-2 shrink-0">
             <div className="flex flex-col md:flex-row items-center gap-2.5 sm:gap-3 text-center md:text-left">
               <div className="w-8 h-8 rounded-lg bg-blue-50/60 border border-blue-200/40 flex items-center justify-center shrink-0">
                 <User className="w-4 h-4 text-blue-600" />
@@ -980,7 +972,7 @@ export default function Operator() {
                     Painel Operador {getUserFullName() ? `- ${getUserFullName()}` : ''}
                   </h1>
                   {isConnected ? (
-                    <div className="flex items-center gap-1 bg-emerald-500/10 text-emerald-600 px-2 py-0.5 rounded-full text-[8px] font-black border border-emerald-200 shadow-sm shrink-0 uppercase">
+                    <div className="flex items-center gap-1 bg-accent0/10 text-primary px-2 py-0.5 rounded-full text-[8px] font-black border border-primary/30 shadow-sm shrink-0 uppercase">
                       <Wifi className="w-2.5 h-2.5" /> Conectado
                     </div>
                   ) : (
@@ -1010,7 +1002,7 @@ export default function Operator() {
                     if (left) navigate('/quick-access');
                   });
                 }}
-                className="h-7.5 px-2.5 text-[9px] font-black border border-slate-200/50 bg-white/60 hover:bg-slate-100 text-slate-600 transition-all active:scale-95 uppercase tracking-wider shadow-sm rounded-lg"
+                className="h-7.5 px-2.5 text-[9px] font-black border border-border bg-white hover:bg-slate-100 text-slate-600 transition-all active:scale-95 uppercase tracking-wider shadow-sm rounded-lg"
                 title="Voltar para a tela anterior"
               >
                 <ArrowLeft className="w-3 h-3 mr-1.5" /> Voltar
@@ -1026,7 +1018,7 @@ export default function Operator() {
                     setSelectedUnit(null);
                   });
                 }}
-                className="h-7.5 px-2.5 text-[9px] font-black border border-slate-200/50 bg-white/60 hover:bg-white text-slate-600 transition-all active:scale-95 uppercase tracking-wider shadow-sm rounded-lg"
+                className="h-7.5 px-2.5 text-[9px] font-black border border-border bg-white hover:bg-white text-slate-600 transition-all active:scale-95 uppercase tracking-wider shadow-sm rounded-lg"
               >
                 <Activity className="w-3 h-3 mr-1.5" /> Trocar Local
               </Button>
@@ -1036,7 +1028,7 @@ export default function Operator() {
                   <Button
                     variant="outline"
                     size="icon"
-                    className="h-7.5 w-7.5 rounded-full border border-slate-200/50 bg-white/60 hover:bg-white text-slate-600"
+                    className="h-7.5 w-7.5 rounded-full border border-border bg-white hover:bg-white text-slate-600"
                   >
                     <span className="text-[10px] font-black">?</span>
                   </Button>
@@ -1078,10 +1070,10 @@ export default function Operator() {
             {[
               { label: "Em Espera", value: queue.length, icon: Users, bg: "bg-blue-100", text: "text-blue-600" },
               { label: "Prioritários", value: priorityCount, icon: Star, bg: "bg-amber-100", text: "text-amber-600" },
-              { label: "Meus Atendimentos", value: sessionStats.total, icon: TrendingUp, bg: "bg-emerald-100", text: "text-emerald-600" },
+              { label: "Meus Atendimentos", value: sessionStats.total, icon: TrendingUp, bg: "bg-accent", text: "text-primary" },
               { label: "Tempo Médio", value: formatTime(sessionStats.avgTime), icon: Timer, bg: "bg-purple-100", text: "text-purple-600" },
             ].map((stat, idx) => (
-              <Card key={idx} className="border border-slate-200/50 shadow-sm bg-white/70 backdrop-blur-md rounded-xl">
+              <Card key={idx} className="border border-border shadow-sm bg-card rounded-xl">
                 <CardContent className="p-2.5 flex items-center gap-3">
                   <div className={`w-10 h-10 rounded-xl ${stat.bg} flex items-center justify-center shrink-0`}>
                     <stat.icon className={`w-5 h-5 ${stat.text}`} />
@@ -1106,8 +1098,8 @@ export default function Operator() {
             {/* Coluna esquerda — Atendimento */}
             <div className="lg:col-span-2 flex flex-col min-h-0 overflow-hidden">
               {currentTickets.length > 0 ? (
-                <Card className="border border-slate-200/60 shadow-md bg-white/70 backdrop-blur-md rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
-                  <CardHeader className="bg-white/50 border-b border-slate-200/50 py-2 px-3 md:px-4 shrink-0">
+                <Card className="border border-border shadow-sm bg-card rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
+                  <CardHeader className="bg-card border-b border-border py-2 px-3 md:px-4 shrink-0">
                     <div className="flex flex-col md:flex-row md:items-center justify-between mb-1 gap-1.5">
                       <CardTitle className="text-base flex items-center gap-2 text-slate-800 font-black">
                         <div className="w-7 h-7 rounded-lg bg-blue-50/60 border border-blue-200/40 flex items-center justify-center shrink-0">
@@ -1117,9 +1109,9 @@ export default function Operator() {
                       </CardTitle>
                       {activeTicketId &&
                         currentTickets.find((t) => t.id === activeTicketId)?.status === "in_service" && (
-                          <div className="flex items-center justify-center gap-1 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-full shrink-0">
-                            <Timer className="w-3.5 h-3.5 text-emerald-600 animate-pulse" />
-                            <span className="text-xs font-bold text-emerald-700">
+                          <div className="flex items-center justify-center gap-1 bg-accent border border-primary/30 px-2 py-1 rounded-full shrink-0">
+                            <Timer className="w-3.5 h-3.5 text-primary animate-pulse" />
+                            <span className="text-xs font-bold text-secondary-foreground">
                               {formatTime(serviceTime)}
                             </span>
                           </div>
@@ -1131,7 +1123,7 @@ export default function Operator() {
                           key={ticket.id}
                           onClick={() => setActiveTicketId(ticket.id)}
                           className={`px-2.5 py-1.5 rounded-t-lg font-black text-[10px] md:text-xs transition-colors flex items-center gap-1.5 whitespace-nowrap ${activeTicketId === ticket.id
-                            ? "bg-white text-emerald-700 border border-slate-200/50"
+                            ? "bg-white text-secondary-foreground border border-border"
                             : "bg-slate-100/50 text-slate-500 hover:bg-slate-100"
                             }`}
                         >
@@ -1173,7 +1165,7 @@ export default function Operator() {
                         <div className="h-full flex flex-col gap-2">
 
                           {/* ── Cabeçalho compacto do ticket ── */}
-                          <div className="flex items-center justify-between pb-2 border-b border-slate-200/50 shrink-0 gap-3">
+                          <div className="flex items-center justify-between pb-2 border-b border-border shrink-0 gap-3">
                             <div className="flex items-center gap-3 min-w-0">
                               {/* Número + badge de status inline */}
                               <div
@@ -1194,7 +1186,7 @@ export default function Operator() {
                                 {/* Status badge inline */}
                                 <div className="flex gap-1.5 mt-1 flex-wrap">
                                   {currentTicket.status === "in_service" && (
-                                    <span className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 px-2.5 py-0.5 rounded-full text-[10px] font-black">
+                                    <span className="inline-flex items-center gap-1.5 bg-accent border border-primary/30 text-secondary-foreground px-2.5 py-0.5 rounded-full text-[10px] font-black">
                                       <PlayCircle className="w-3.5 h-3.5" /> Em atendimento
                                     </span>
                                   )}
@@ -1227,7 +1219,7 @@ export default function Operator() {
                                 <Button
                                   onClick={handleStartService}
                                   disabled={loading}
-                                  className="h-10 text-[9px] md:text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-black shadow-md transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
+                                  className="h-10 text-[9px] md:text-[10px] bg-primary hover:bg-primary/90 text-white font-black shadow-md transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
                                 >
                                   <CheckCircle className="w-3.5 h-3.5 shrink-0" />
                                   <span className="truncate leading-tight">Iniciar</span>
@@ -1237,7 +1229,7 @@ export default function Operator() {
                                   onClick={handlePause}
                                   disabled={loading}
                                   variant="outline"
-                                  className="h-10 text-[9px] md:text-[10px] border border-amber-200 hover:border-amber-400 text-amber-700 font-black hover:bg-amber-50 bg-white/60 transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
+                                  className="h-10 text-[9px] md:text-[10px] border border-amber-200 hover:border-amber-400 text-amber-700 font-black hover:bg-amber-50 bg-white transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
                                 >
                                   <Pause className="w-3.5 h-3.5 shrink-0" />
                                   <span className="truncate leading-tight">Pausar</span>
@@ -1247,7 +1239,7 @@ export default function Operator() {
                                   onClick={() => setShowResumeDialog(true)}
                                   disabled={loading}
                                   variant="outline"
-                                  className="h-10 text-[9px] md:text-[10px] border border-emerald-300 hover:border-emerald-500 text-emerald-700 font-black hover:bg-emerald-50 bg-white/60 transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
+                                  className="h-10 text-[9px] md:text-[10px] border border-primary/40 hover:border-primary text-secondary-foreground font-black hover:bg-accent bg-white transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
                                 >
                                   <PlayCircle className="w-3.5 h-3.5 shrink-0" />
                                   <span className="truncate leading-tight">Retomar</span>
@@ -1256,7 +1248,7 @@ export default function Operator() {
                                 <Button
                                   onClick={handleStartService}
                                   disabled={loading}
-                                  className="h-10 text-[9px] md:text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-black shadow-md transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
+                                  className="h-10 text-[9px] md:text-[10px] bg-primary hover:bg-primary/90 text-white font-black shadow-md transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5"
                                 >
                                   <CheckCircle className="w-3.5 h-3.5 shrink-0" />
                                   <span className="truncate leading-tight">Iniciar</span>
@@ -1268,7 +1260,7 @@ export default function Operator() {
                                 onClick={handleRecall}
                                 disabled={isRecallDisabled || currentTicket.status === "in_service" || currentTicket.status === "paused"}
                                 variant="outline"
-                                className="h-10 text-[9px] md:text-[10px] border border-blue-200 hover:border-blue-400 text-blue-700 font-black hover:bg-blue-50 bg-white/60 transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5 disabled:opacity-40"
+                                className="h-10 text-[9px] md:text-[10px] border border-blue-200 hover:border-blue-400 text-blue-700 font-black hover:bg-blue-50 bg-white transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5 disabled:opacity-40"
                               >
                                 <Phone className="w-3.5 h-3.5 shrink-0" />
                                 <span className="truncate leading-tight">
@@ -1281,7 +1273,7 @@ export default function Operator() {
                                 onClick={handleMarkAbsent}
                                 disabled={loading || currentTicket.status === "absent"}
                                 variant="outline"
-                                className="h-10 text-[9px] md:text-[10px] border border-red-200 hover:border-red-400 text-red-600 font-black hover:bg-red-50 bg-white/60 transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5 disabled:opacity-40"
+                                className="h-10 text-[9px] md:text-[10px] border border-red-200 hover:border-red-400 text-red-600 font-black hover:bg-red-50 bg-white transition-all active:scale-95 rounded-xl px-1.5 flex flex-col items-center justify-center gap-0.5 disabled:opacity-40"
                               >
                                 <UserX className="w-3.5 h-3.5 shrink-0" />
                                 <span className="truncate leading-tight">Ausente</span>
@@ -1290,7 +1282,7 @@ export default function Operator() {
                           </div>
 
                           {/* ── Observações (Histórico e Nova Anotação) ── */}
-                          <div className="bg-white/60 rounded-xl p-2.5 border border-slate-200/50 flex flex-col h-[300px] shrink-0 gap-2">
+                          <div className="bg-white rounded-xl p-2.5 border border-border flex flex-col h-[300px] shrink-0 gap-2">
                             <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">
                               Histórico de Observações
                             </label>
@@ -1333,7 +1325,7 @@ export default function Operator() {
                 </Card>
               ) : (
                 /* Estado vazio — nenhum ticket em atendimento */
-                <Card className="border border-slate-200/50 shadow-md bg-white/70 backdrop-blur-md rounded-2xl flex-1 flex flex-col items-center justify-center text-center">
+                <Card className="border border-border shadow-sm bg-card rounded-2xl flex-1 flex flex-col items-center justify-center text-center">
                   <div className="w-20 h-20 rounded-2xl bg-blue-50/60 border border-blue-200/40 flex items-center justify-center mb-6 shadow-sm">
                     <Phone className="w-10 h-10 text-blue-500 animate-pulse" />
                   </div>
@@ -1366,8 +1358,8 @@ export default function Operator() {
             <div className="lg:col-span-1 flex flex-col gap-3 min-h-0 overflow-hidden">
 
               {/* Fila de Espera — flex-1, scroll interno */}
-              <Card className="border border-slate-200/50 shadow-md bg-white/70 backdrop-blur-md rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
-                <CardHeader className="bg-white/50 border-b border-slate-200/50 py-2.5 px-4 shrink-0">
+              <Card className="border border-border shadow-sm bg-card rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
+                <CardHeader className="bg-card border-b border-border py-2.5 px-4 shrink-0">
                   <CardTitle className="text-sm font-black flex items-center justify-between text-slate-800 uppercase tracking-wider">
                     <div className="flex items-center gap-2">
                       <Users className="w-4 h-4 text-indigo-500" />
@@ -1389,7 +1381,7 @@ export default function Operator() {
                     queue.map((ticket) => (
                       <div
                         key={ticket.id}
-                        className="p-3 rounded-xl border border-slate-200/60 bg-white/50 hover:bg-white flex items-center justify-between shadow-sm hover:shadow-md transition-all"
+                        className="p-3 rounded-xl border border-border bg-card hover:bg-white flex items-center justify-between shadow-sm hover:shadow-md transition-all"
                         style={{ borderLeft: `4px solid ${ticket.color}` }}
                       >
                         <div className="min-w-0">
@@ -1414,7 +1406,7 @@ export default function Operator() {
                               onClick={() => handleCallSpecific(ticket.id)}
                               disabled={loading}
                               aria-label={`Chamar senha ${ticket.ticket_number}`}
-                              className="h-9 w-9 rounded-full text-blue-500 hover:bg-blue-50 hover:text-blue-600 border border-slate-200/50"
+                              className="h-9 w-9 rounded-full text-blue-500 hover:bg-blue-50 hover:text-blue-600 border border-border"
                             >
                               <Phone className="w-4 h-4" />
                             </Button>
@@ -1438,8 +1430,8 @@ export default function Operator() {
               </Card>
 
               {/* Histórico Recente — flex-1, scroll interno */}
-              <Card className="border border-slate-200/50 shadow-md bg-white/70 backdrop-blur-md rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
-                <CardHeader className="bg-white/50 border-b border-slate-200/50 py-2.5 px-4 shrink-0">
+              <Card className="border border-border shadow-sm bg-card rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
+                <CardHeader className="bg-card border-b border-border py-2.5 px-4 shrink-0">
                   <CardTitle className="text-sm font-black flex items-center gap-2 text-slate-800 uppercase tracking-wider">
                     <Activity className="w-4 h-4 text-slate-400" />
                     <span>Histórico Recente</span>
@@ -1456,7 +1448,7 @@ export default function Operator() {
                     history.map((h, i) => (
                       <div
                         key={i}
-                        className="flex items-center justify-between p-3 rounded-xl bg-white/50 border border-slate-200/50 hover:bg-white transition-colors shadow-sm"
+                        className="flex items-center justify-between p-3 rounded-xl bg-card border border-border hover:bg-white transition-colors shadow-sm"
                       >
                         <div className="min-w-0">
                           <div className="font-black text-slate-700 text-base tracking-tight leading-none mb-0.5">
@@ -1483,7 +1475,7 @@ export default function Operator() {
                             variant="secondary"
                             className={`font-black text-[9px] uppercase px-2 py-0.5 rounded-md border-0 ${
                               (h._display_status || h.status) === "finished" || (h._display_status || h.status) === "step_done"
-                                ? "bg-emerald-50 text-emerald-700"
+                                ? "bg-accent text-secondary-foreground"
                                 : (h._display_status || h.status) === "unfit"
                                   ? "bg-amber-50 text-amber-700"
                                   : (h._display_status || h.status) === "cancelled"
@@ -1546,7 +1538,7 @@ export default function Operator() {
               </Button>
               <Button
                 onClick={handleResume}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-black h-12 rounded-xl text-xs uppercase tracking-wider"
+                className="bg-primary hover:bg-primary/90 text-white font-black h-12 rounded-xl text-xs uppercase tracking-wider"
                 disabled={!resumeReason.trim() || loading}
               >
                 {loading ? (

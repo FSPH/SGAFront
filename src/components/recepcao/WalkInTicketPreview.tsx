@@ -39,7 +39,7 @@ export const WalkInTicketPreview: React.FC<WalkInTicketPreviewProps> = ({ stage,
     <div className="space-y-3" data-testid="walkin-ticket" data-stage={stage}>
       <p role="status" aria-live="polite" className={cn(
         "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-black uppercase tracking-wider",
-        stage === "printed" ? "border-emerald-700 bg-emerald-50 text-emerald-900" : "border-slate-300 bg-white text-slate-700",
+        stage === "printed" ? "border-success bg-success/10 text-success" : "border-slate-300 bg-white text-slate-700",
       )}>
         {stage === "printed" ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Printer className="w-3.5 h-3.5" aria-hidden="true" />}
         {STAGE_LABEL[stage]}

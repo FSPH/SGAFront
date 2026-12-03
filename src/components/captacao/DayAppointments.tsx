@@ -142,7 +142,7 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
       )}
       {a.status === "AGENDADO" && !a.anonymized && (
         <>
-          <Button type="button" className="min-h-[44px] bg-gradient-to-r from-emerald-600 to-teal-700 text-white font-black rounded-xl"
+          <Button type="button" className="min-h-[44px] bg-primary hover:bg-primary/90 text-primary-foreground font-black rounded-xl"
             disabled={busyId !== null} onClick={() => void mark(a, "COMPARECEU")} aria-label={`Fazer check-in de ${a.donorName ?? "doador"}`}>
             <UserCheck aria-hidden="true" /> Fazer check-in
           </Button>
@@ -211,7 +211,7 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
         {canManage && <div role="group" aria-label="Forma de visualização" className="flex rounded-xl border border-slate-200 bg-white p-0.5">
           {([["list", "Lista", List], ["calendar", "Calendário", CalendarDays]] as const).map(([v, label, Icon]) => (
             <button key={v} type="button" aria-pressed={view === v} onClick={() => changeView(v)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 min-h-[44px] sm:min-h-9 text-sm font-bold transition-colors ${view === v ? "bg-emerald-600 text-white" : "text-slate-700 hover:bg-slate-100"}`}>
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 min-h-[44px] sm:min-h-9 text-sm font-bold transition-colors ${view === v ? "bg-primary text-primary-foreground" : "text-slate-700 hover:bg-slate-100"}`}>
               <Icon className="w-4 h-4" aria-hidden="true" /> {label}
             </button>
           ))}
