@@ -3,7 +3,8 @@ import { Link } from 'react-router';
 import { Headphones, Ticket, CalendarCheck, QrCode, Monitor, LayoutDashboard, type LucideIcon } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { PainelAlertas, PainelAtendimentosPorSala, PainelFila, PainelKpis, PainelRitmo, PainelSalas } from '@/components/painel/PainelBlocks';
+import { PainelAlertas, PainelFila, PainelKpis, PainelRitmo, PainelSalas } from '@/components/painel/PainelBlocks';
+import { AtendimentosPorSala } from '@/components/painel/AtendimentosPorSala';
 import { adminService, type Unit } from '@/services/adminService';
 import { liveService, type LiveDashboard } from '@/services/liveService';
 import { captacaoService } from '@/services/captacaoService';
@@ -122,7 +123,7 @@ export default function QuickAccess() {
                             <PainelSalas rooms={data.rooms} />
                             <PainelRitmo rhythm={data.rhythm} />
                         </div>
-                        <PainelAtendimentosPorSala rooms={data.rooms} />
+                        <AtendimentosPorSala unitId={unitId} />
                     </>
                 )}
             </main>
