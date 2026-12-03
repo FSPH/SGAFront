@@ -6,8 +6,10 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { PainelAlertas, PainelFila, PainelKpis, PainelRitmo, PainelSalas } from '@/components/painel/PainelBlocks';
 import { adminService, type Unit } from '@/services/adminService';
 import { liveService, type LiveDashboard } from '@/services/liveService';
+import { captacaoService } from '@/services/captacaoService';
+import { pendingConfirmationAlert } from '@/components/painel/pendingAlert';
 import { readKey } from '@/utils/storage';
-import { CAPTACAO_ATTENDANCE_PATH, RECEPCAO_PATH, hasRoutePermission, normalizePermissionList } from '@/utils/routePermissions';
+import { CAPTACAO_ATTENDANCE_PATH, RECEPCAO_PATH, captacaoAccess, hasRoutePermission, normalizePermissionList } from '@/utils/routePermissions';
 
 const REFRESH_MS = 15_000;
 
@@ -27,6 +29,7 @@ export default function QuickAccess() {
     const [unitId, setUnitId] = useState<number | undefined>(undefined);
     const [data, setData] = useState<LiveDashboard | null>(null);
     const [failed, setFailed] = useState(false);
+    const [pendingAlert, setPendingAlert] = useState<LiveDashboard['alerts'][number] | null>(null);
 
     const shortcuts = useMemo(() => {
         const permissions = normalizePermissionList(readKey('_nav_m'));
@@ -40,6 +43,8 @@ export default function QuickAccess() {
     useEffect(() => {
         // `cancelled` descarta respostas atrasadas de uma unidade já trocada.
         let cancelled = false;
+        const permissions = normalizePermissionList(readKey('_nav_m'));
+        const seesAppointments = captacaoAccess(permissions).attendance;
         const load = async () => {
             if (document.hidden) return;
             try {
@@ -49,6 +54,14 @@ export default function QuickAccess() {
                 setFailed(false);
             } catch {
                 if (!cancelled) setFailed(true);
+            }
+            // Agendados aguardando confirmação vêm da Captação (só para quem tem acesso); falha aqui não afeta o resto.
+            if (!seesAppointments) return;
+            try {
+                const page = await captacaoService.listDayAppointments({ unitId, status: 'PENDENTE_CONFIRMACAO', page: 1, limit: 20 });
+                if (!cancelled) setPendingAlert(pendingConfirmationAlert(page));
+            } catch {
+                if (!cancelled) setPendingAlert(null);
             }
         };
         void load();
@@ -103,7 +116,7 @@ export default function QuickAccess() {
                         <PainelKpis k={data.kpis} />
                         <div className="grid gap-3.5 lg:grid-cols-[1.7fr_1fr]">
                             <PainelFila stages={data.stages} />
-                            <PainelAlertas alerts={data.alerts} />
+                            <PainelAlertas alerts={pendingAlert ? [...data.alerts, pendingAlert] : data.alerts} />
                         </div>
                         <div className="grid gap-3.5 lg:grid-cols-[1.7fr_1fr]">
                             <PainelSalas rooms={data.rooms} />

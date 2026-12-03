@@ -22,7 +22,7 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({ mode, title, o
   const cur = MODES.find((m) => m.value === mode)!;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9 rounded-xl font-bold" onClick={onToday}>Hoje</Button>
+      <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9 rounded-full border-input font-bold" onClick={onToday}>Hoje</Button>
       <div className="flex items-center">
         <Button type="button" variant="ghost" size="icon" className="min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9" aria-label={cur.prev} onClick={() => onShift(-1)}>
           <ChevronLeft aria-hidden="true" />
@@ -31,11 +31,11 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({ mode, title, o
           <ChevronRight aria-hidden="true" />
         </Button>
       </div>
-      <h3 aria-live="polite" className="flex-1 min-w-[10rem] text-lg font-black text-slate-800 first-letter:uppercase">{title}</h3>
-      <div role="group" aria-label="Visão do calendário" className="flex rounded-xl border border-slate-200 bg-white p-0.5">
+      <h3 aria-live="polite" className="flex-1 min-w-[10rem] text-[17px] font-extrabold text-foreground first-letter:uppercase">{title}</h3>
+      <div role="group" aria-label="Visão do calendário" className="flex rounded-full bg-background p-[3px]">
         {MODES.map((m) => (
           <button key={m.value} type="button" aria-pressed={mode === m.value} onClick={() => onMode(m.value)}
-            className={`rounded-lg px-3 min-h-[44px] sm:min-h-9 text-sm font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 ${mode === m.value ? "bg-emerald-600 text-white" : "text-slate-700 hover:bg-slate-100"}`}>
+            className={`rounded-full px-3.5 min-h-[44px] sm:min-h-[30px] text-[13px] font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${mode === m.value ? "bg-primary text-primary-foreground" : "text-slate-700 hover:bg-slate-100"}`}>
             {m.label}
           </button>
         ))}

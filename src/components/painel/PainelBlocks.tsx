@@ -3,6 +3,7 @@ import { Section } from "@/components/ui/section";
 import { StatCard } from "@/components/ui/stat-card";
 import { StatusDot, type StatusTone } from "@/components/ui/status-dot";
 import { cn } from "@/lib/utils";
+import { CAPTACAO_ATTENDANCE_PATH } from "@/utils/routePermissions";
 import type { LiveDashboard } from "@/services/liveService";
 
 const min = (n: number) => `${n} min`;
@@ -65,7 +66,7 @@ const ALERT_STYLE = {
   aviso: ["bg-amber-50", "bg-warning"],
   info: ["bg-background", "bg-primary"],
 } as const;
-const ALERT_TO = { fila: "/operator", salas: "/admin" } as const;
+const ALERT_TO = { fila: "/operator", salas: "/admin", agendados: CAPTACAO_ATTENDANCE_PATH } as const;
 
 export function PainelAlertas({ alerts }: { alerts: LiveDashboard["alerts"] }) {
   return (

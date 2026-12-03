@@ -37,7 +37,7 @@ export const LiveDashboardSchema = z.object({
     z.object({ id: z.number(), name: z.string(), state: z.enum(["at", "livre", "pausa", "fech"]), line: z.string() }),
   ),
   alerts: z.array(
-    z.object({ kind: z.enum(["crit", "aviso", "info"]), title: z.string(), text: z.string(), target: z.enum(["fila", "salas"]) }),
+    z.object({ kind: z.enum(["crit", "aviso", "info"]), title: z.string(), text: z.string(), target: z.enum(["fila", "salas", "agendados"]) }),
   ),
   rhythm: z.object({
     emitted: z.number(),

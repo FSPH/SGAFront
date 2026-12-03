@@ -16,18 +16,18 @@ interface WalkInTicketPreviewProps {
   ticketNumber: string | null;
   donorName: string;
   serviceName: string;
-  /** Selo de prioridade (ex.: "Prioritário"), quando houver. */
+  /** Selo de prioridade (ex.: "Prioritário"), quando houver; sem ele o atendimento é Normal. */
   priority?: string | null;
 }
 
 const Row: React.FC<{ label: string; value: string; muted?: boolean }> = ({ label, value, muted }) => (
-  <div className="flex items-baseline justify-between gap-3 text-sm">
-    <dt className="font-bold text-slate-600">{label}</dt>
-    <dd className={cn("font-black text-right break-words min-w-0", muted ? "text-slate-500" : "text-slate-800")}>{value}</dd>
+  <div className="flex justify-between gap-2.5 text-[13.5px]">
+    <dt className="text-slate-600">{label}</dt>
+    <dd className={cn("m-0 min-w-0 break-words text-right font-bold", muted && "text-slate-500")}>{value}</dd>
   </div>
 );
 
-/** Cartão em formato de ticket: unidade + SENHA, número, picote e dados. A animação acompanha `stage` (estado real da emissão). */
+/** Prévia da senha do protótipo: caixa tracejada com SENHA + número e os dados. A animação acompanha `stage` (estado real da emissão). */
 export const WalkInTicketPreview: React.FC<WalkInTicketPreviewProps> = ({ stage, unitName, ticketNumber, donorName, serviceName, priority }) => {
   // Data/hora fixadas por senha (a prévia usa o momento da montagem; a emitida, o da emissão).
   // eslint-disable-next-line react-hooks/exhaustive-deps -- recalcula ao trocar de senha de propósito
@@ -38,44 +38,41 @@ export const WalkInTicketPreview: React.FC<WalkInTicketPreviewProps> = ({ stage,
   return (
     <div className="space-y-3" data-testid="walkin-ticket" data-stage={stage}>
       <p role="status" aria-live="polite" className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-black uppercase tracking-wider",
-        stage === "printed" ? "border-success bg-success/10 text-success" : "border-slate-300 bg-white text-slate-700",
+        "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-wider",
+        stage === "printed" ? "bg-green-100 text-green-800" : "bg-slate-100 text-slate-700",
       )}>
         {stage === "printed" ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Printer className="w-3.5 h-3.5" aria-hidden="true" />}
         {STAGE_LABEL[stage]}
       </p>
 
       <article aria-label={issued ? `Senha ${ticketNumber}` : "Prévia da senha"} className={cn(
-        "relative overflow-hidden rounded-2xl border border-slate-300 bg-white",
+        "flex flex-col gap-4",
         stage === "printed" && "animate-[walkin-settle_250ms_ease-out] motion-reduce:animate-none",
       )}>
-        <div key={ticketNumber ?? "preview"} className={cn(issued && "animate-[walkin-print_1.5s_ease-out_both] motion-reduce:animate-none")}>
-          <header className="flex items-center justify-between gap-3 bg-slate-800 px-4 py-2 text-white">
-            <span className="text-sm font-bold break-words min-w-0">{unitName}</span>
-            <span className="text-xs font-black uppercase tracking-widest">Senha</span>
-          </header>
-          <div className="px-4 py-6 text-center">
-            {priority && <p className="mb-2 text-xs font-black uppercase tracking-wide text-amber-900">{priority}</p>}
-            <p className={cn(
-              "text-6xl font-black tracking-wider tabular-nums transition-colors duration-200",
-              issued ? "text-slate-800" : "text-slate-500",
+        <div key={ticketNumber ?? "preview"} className={cn(
+          "flex flex-col items-center gap-1 rounded-[14px] border-[1.5px] border-dashed border-input p-5",
+          issued && "animate-[walkin-print_1.5s_ease-out_both] motion-reduce:animate-none",
+        )}>
+          <span className="text-xs font-extrabold uppercase tracking-[0.08em] text-slate-500">Senha</span>
+          <span className="text-center text-xs font-bold text-slate-600 break-words">{unitName}</span>
+          <span
+            className={cn(
+              "text-[46px] font-extrabold leading-[1.1] tabular-nums transition-colors duration-200",
+              issued ? "text-secondary-foreground" : "text-slate-500",
               printing && "animate-[walkin-blink_1s_steps(1)_infinite] motion-reduce:animate-none",
-            )} aria-label={issued ? `Senha ${ticketNumber}` : "Número ainda não definido"}>
-              {ticketNumber ?? NEXT_NUMBER_PLACEHOLDER}
-            </p>
-          </div>
-          <div className="relative" aria-hidden="true">
-            <div className="border-t-2 border-dashed border-slate-300" />
-            <span className="absolute -left-2.5 -top-2.5 size-5 rounded-full border border-slate-300 bg-slate-50" />
-            <span className="absolute -right-2.5 -top-2.5 size-5 rounded-full border border-slate-300 bg-slate-50" />
-          </div>
-          <dl className="space-y-2 px-4 py-4">
-            <Row label="Doador" value={donorName || "Nome do doador"} muted={!donorName} />
-            <Row label="Serviço" value={serviceName || "Selecione o serviço"} muted={!serviceName} />
-            <Row label="Data" value={when.toLocaleDateString("pt-BR")} />
-            <Row label="Hora" value={when.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} />
-          </dl>
+            )}
+            aria-label={issued ? `Senha ${ticketNumber}` : "Número ainda não definido"}
+          >
+            {ticketNumber ?? NEXT_NUMBER_PLACEHOLDER}
+          </span>
         </div>
+        <dl className="m-0 flex flex-col gap-2.5">
+          <Row label="Doador" value={donorName || "Nome do doador"} muted={!donorName} />
+          <Row label="Serviço" value={serviceName || "Selecione o serviço"} muted={!serviceName} />
+          <Row label="Atendimento" value={priority ?? "Normal"} />
+          <Row label="Data" value={when.toLocaleDateString("pt-BR")} />
+          <Row label="Hora" value={when.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} />
+        </dl>
       </article>
     </div>
   );

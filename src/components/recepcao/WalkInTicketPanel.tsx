@@ -32,19 +32,20 @@ const STEPS = ["Doador", "Serviço", "Senha"] as const;
 const Steps: React.FC<{ done: [boolean, boolean, boolean] }> = ({ done }) => {
   const active = done.findIndex((d) => !d);
   return (
-    <ol aria-label="Progresso" className="flex items-center gap-2">
+    <ol aria-label="Progresso" className="flex flex-col gap-2.5 sm:flex-row">
       {STEPS.map((label, i) => (
-        <li key={label} aria-current={i === active ? "step" : undefined} className="flex flex-1 items-center gap-2 last:flex-none">
-          <span className={cn(
-            "flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-black transition-colors duration-200 motion-reduce:transition-none",
-            done[i] ? "border-success bg-success text-success-foreground" : i === active ? "border-primary bg-primary text-primary-foreground" : "border-slate-300 bg-white text-slate-600",
+        <li key={label} aria-current={i === active ? "step" : undefined}
+          className={cn(
+            "flex h-11 flex-1 items-center gap-2.5 rounded-xl border border-border px-3.5 text-[13.5px] font-bold transition-colors duration-200 motion-reduce:transition-none",
+            done[i] ? "bg-green-100 text-green-800" : i === active ? "bg-accent text-secondary-foreground" : "bg-white text-slate-600",
           )}>
-            {done[i] ? <Check className="w-4 h-4" aria-hidden="true" /> : i + 1}
+          <span className={cn(
+            "flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold text-white",
+            done[i] ? "bg-green-800" : i === active ? "bg-secondary-foreground" : "bg-slate-600",
+          )}>
+            {done[i] ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : i + 1}
           </span>
-          <span className={cn("text-sm font-bold", i === active || done[i] ? "text-slate-800" : "text-slate-600")}>
-            {label}{done[i] && <span className="sr-only"> (concluído)</span>}
-          </span>
-          {i < STEPS.length - 1 && <span aria-hidden="true" className={cn("h-0.5 flex-1 rounded transition-colors duration-200 motion-reduce:transition-none", done[i] ? "bg-success" : "bg-slate-300")} />}
+          <span>{label}{done[i] && <span className="sr-only"> (concluído)</span>}</span>
         </li>
       ))}
     </ol>
@@ -161,10 +162,10 @@ export const WalkInTicketPanel: React.FC<WalkInTicketPanelProps> = ({ units, ser
   const sectionCls = "rounded-2xl border border-border bg-card p-4 sm:p-6";
 
   return (
-    <section aria-label="Senha avulsa" className="grid gap-4 lg:grid-cols-2 lg:items-start">
+    <section aria-label="Senha avulsa" className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
       <form onSubmit={(e) => { e.preventDefault(); void generate(); }} noValidate className={cn(sectionCls, "space-y-5")}>
         <div>
-          <h2 className="text-lg font-black text-slate-800">Nova senha avulsa</h2>
+          <h2 className="text-lg font-extrabold">Nova senha avulsa</h2>
           <p className="text-sm text-slate-700">Para doadores sem agendamento. A senha é impressa automaticamente ao gerar.</p>
         </div>
 
@@ -227,7 +228,7 @@ export const WalkInTicketPanel: React.FC<WalkInTicketPanelProps> = ({ units, ser
         {showService && (
         <div className={revealCls}>
           <span id="walkin-service-label" className={smallLabelCls}>Serviço</span>
-          <div role="group" aria-labelledby="walkin-service-label" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div role="group" aria-labelledby="walkin-service-label" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
             {unitServices.map((s) => {
               const selected = String(s.id) === effectiveServiceId;
               return (
@@ -259,12 +260,12 @@ export const WalkInTicketPanel: React.FC<WalkInTicketPanelProps> = ({ units, ser
 
         {error && <p role="alert" className="text-sm font-bold text-red-700">{error}</p>}
 
-        <div className="space-y-2">
-          <Button type="submit" className="h-auto min-h-[56px] w-full rounded-xl text-base font-black transition-colors duration-200 motion-reduce:transition-none"
+        <div className="flex flex-col gap-2 border-t border-slate-100 pt-[18px] sm:flex-row sm:items-center sm:justify-between">
+          <p aria-live="polite" className="text-sm text-slate-700">{support}</p>
+          <Button type="submit" className="h-12 rounded-full px-7 text-[15px] font-extrabold transition-colors duration-200 motion-reduce:transition-none"
             disabled={!ready || locked} aria-busy={generating}>
             <Ticket aria-hidden="true" /> {generating ? "Gerando…" : error ? "Tentar novamente" : "Gerar senha"}
           </Button>
-          <p aria-live="polite" className="text-sm text-slate-700">{support}</p>
         </div>
       </form>
 

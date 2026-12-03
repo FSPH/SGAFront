@@ -12,7 +12,7 @@ import {
 import { AppointmentDetailDialog, CpfText, DonorCell, StatusPill } from "./AppointmentsPanel";
 import { arrivalNotice } from "./arrivalTiming";
 import { attendanceErrorMessage, formatTime, todayKey } from "./captacaoLogic";
-import { fieldCls, smallLabelCls } from "./fieldStyles";
+import { smallLabelCls } from "./fieldStyles";
 import { CalendarView } from "./calendar/CalendarView";
 import { TicketIssuedDialog } from "./TicketIssuedDialog";
 
@@ -41,6 +41,7 @@ const COUNTERS: { label: string; match: (s: AppointmentStatus) => boolean }[] = 
   { label: "Agendados", match: (s) => s === "AGENDADO" },
   { label: "Compareceram", match: (s) => s === "COMPARECEU" },
   { label: "Pendentes de confirmação", match: (s) => s === "PENDENTE_CONFIRMACAO" },
+  { label: "Faltou", match: (s) => s === "FALTOU" },
 ];
 
 /** Selo de chegada fora do horário: ícone + texto (não depende de cor). Só informa; o check-in continua liberado. */
@@ -78,8 +79,8 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (autoFocusSearch) searchRef.current?.focus(); }, [autoFocusSearch]);
   // Recepção (desktop/tablet com fila): alvos de 44px também a partir de sm.
-  const inputCls = autoFocusSearch ? fieldCls.replace("sm:min-h-[36px]", "sm:min-h-[44px]") : fieldCls;
-  const touchCls = autoFocusSearch ? "min-h-[44px]" : "min-h-[44px] sm:min-h-9";
+  const inputCls = "h-10 w-full rounded-full border border-input bg-white px-4 text-[13px] font-bold text-foreground";
+  const touchCls = "h-10 rounded-full font-bold";
 
   const load = useCallback(async () => {
     if (view === "calendar") return; // o calendário carrega o próprio período
@@ -142,17 +143,17 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
       )}
       {a.status === "AGENDADO" && !a.anonymized && (
         <>
-          <Button type="button" className="min-h-[44px] bg-primary hover:bg-primary/90 text-primary-foreground font-black rounded-xl"
+          <Button type="button" className="h-8 rounded-full bg-primary px-3.5 text-[12.5px] font-bold text-primary-foreground hover:bg-primary/90"
             disabled={busyId !== null} onClick={() => void mark(a, "COMPARECEU")} aria-label={`Fazer check-in de ${a.donorName ?? "doador"}`}>
-            <UserCheck aria-hidden="true" /> Fazer check-in
+            <UserCheck aria-hidden="true" /> Check-in
           </Button>
-          <Button type="button" variant="outline" className="min-h-[44px] rounded-xl" disabled={busyId !== null}
+          <Button type="button" variant="outline" className="h-8 rounded-full px-3 text-[12.5px] font-bold" disabled={busyId !== null}
             onClick={() => void mark(a, "FALTOU")} aria-label={`Registrar falta de ${a.donorName ?? "doador"}`}>
             <UserX aria-hidden="true" /> Faltou
           </Button>
         </>
       )}
-      {canManage && <Button type="button" variant="outline" className="min-h-[44px] rounded-xl" onClick={() => setDetail({ id: a.id, timezone: a.agendaTimezone })}
+      {canManage && <Button type="button" variant="outline" className="h-8 rounded-full px-3 text-[12.5px] font-bold" onClick={() => setDetail({ id: a.id, timezone: a.agendaTimezone })}
         aria-label={`Detalhes do agendamento das ${formatTime(a.slotStart, a.agendaTimezone)} de ${a.donorName ?? "doador"}`}>
         Detalhes
       </Button>}
@@ -165,9 +166,23 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
     setPage(1);
   };
 
+  const GRID = "lg:grid lg:grid-cols-[0.6fr_1.6fr_1fr_1.6fr_1fr_1.6fr] lg:gap-2.5";
+
   return (
     <div className="space-y-4">
-      <div role="search" aria-label="Filtrar agendados do dia" className="flex flex-wrap items-end gap-3 bg-white/70 backdrop-blur-md p-3 rounded-2xl border border-slate-200/50 shadow-sm">
+      {data && view === "list" && (
+        <dl aria-label="Resumo por situação" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {COUNTERS.map((c) => (
+            <div key={c.label} className="flex items-center justify-between rounded-[14px] border border-border bg-card px-4 py-3.5">
+              <dt className="text-[13px] font-bold text-muted-foreground">{c.label}</dt>
+              <dd className="text-[26px] font-extrabold tabular-nums">{data.items.filter((a) => c.match(a.status)).length}</dd>
+            </div>
+          ))}
+          {data.total > data.items.length && <p className="col-span-full text-xs text-muted-foreground">Contagem desta página ({data.items.length} de {data.total}).</p>}
+        </dl>
+      )}
+
+      <div role="search" aria-label="Filtrar agendados do dia" className="flex flex-wrap items-end gap-2.5">
         {canManage && view === "list" ? (
           <div className="w-44">
             <label htmlFor="day-date" className={smallLabelCls}>Data</label>
@@ -178,29 +193,29 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
         ) : !canManage ? (
           <div className="w-44">
             <span className={smallLabelCls}>Data</span>
-            <p className="min-h-[44px] sm:min-h-[36px] flex items-center text-sm font-black text-slate-800">Hoje</p>
+            <p className="flex h-10 items-center text-sm font-extrabold">Hoje</p>
           </div>
         ) : null}
         <div className="w-48">
-          <label htmlFor="day-unit" className={smallLabelCls}>Unidade</label>
+          <label htmlFor="day-unit" className="sr-only">Unidade</label>
           <select id="day-unit" className={inputCls} value={unitId} onChange={(e) => resetPage(setUnitId)(e.target.value)}>
-            <option value="">Todas</option>
+            <option value="">Todas as unidades</option>
             {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
         </div>
-        <div className="w-48">
-          <label htmlFor="day-status" className={smallLabelCls}>Situação</label>
+        <div className="w-52">
+          <label htmlFor="day-status" className="sr-only">Situação</label>
           <select id="day-status" className={inputCls} value={status} onChange={(e) => resetPage(setStatus)(e.target.value as AppointmentStatus | "")}>
-            <option value="">Todas</option>
+            <option value="">Todas as situações</option>
             {APPOINTMENT_STATUSES.map((s) => <option key={s} value={s}>{APPOINTMENT_STATUS_LABEL[s]}</option>)}
           </select>
         </div>
-        <form onSubmit={submitSearch} className="flex items-end gap-2 flex-1 min-w-[240px]">
+        <form onSubmit={submitSearch} className="flex min-w-[240px] flex-1 items-end gap-2">
           <div className="flex-1">
-            <label htmlFor="day-q" className={smallLabelCls}>Nome, CPF ou e-mail</label>
-            <input id="day-q" ref={searchRef} type="search" className={inputCls} value={draftQ} maxLength={100} autoComplete="off" onChange={(e) => setDraftQ(e.target.value)} />
+            <label htmlFor="day-q" className="sr-only">Nome, CPF ou e-mail</label>
+            <input id="day-q" ref={searchRef} type="search" className={inputCls} placeholder="Nome, CPF ou e-mail" value={draftQ} maxLength={100} autoComplete="off" onChange={(e) => setDraftQ(e.target.value)} />
           </div>
-          <Button type="submit" variant="outline" className={touchCls}><Search aria-hidden="true" /> Buscar</Button>
+          <Button type="submit" className={`${touchCls} bg-slate-900 px-[18px] text-white hover:bg-slate-800`}><Search aria-hidden="true" /> Buscar</Button>
           {q && (
             <Button type="button" variant="ghost" className={touchCls} onClick={() => { setDraftQ(""); setQ(""); setPage(1); }}>Limpar busca</Button>
           )}
@@ -208,10 +223,10 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
         <Button type="button" variant="outline" className={touchCls} onClick={() => void refresh()} disabled={loading && view === "list"}>
           <RotateCw aria-hidden="true" /> Atualizar
         </Button>
-        {canManage && <div role="group" aria-label="Forma de visualização" className="flex rounded-xl border border-slate-200 bg-white p-0.5">
+        {canManage && <div role="group" aria-label="Forma de visualização" className="flex rounded-full border border-input bg-white p-[3px]">
           {([["list", "Lista", List], ["calendar", "Calendário", CalendarDays]] as const).map(([v, label, Icon]) => (
             <button key={v} type="button" aria-pressed={view === v} onClick={() => changeView(v)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 min-h-[44px] sm:min-h-9 text-sm font-bold transition-colors ${view === v ? "bg-primary text-primary-foreground" : "text-slate-700 hover:bg-slate-100"}`}>
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3.5 text-[13px] font-bold transition-colors ${view === v ? "bg-primary text-primary-foreground" : "text-slate-700 hover:bg-muted"}`}>
               <Icon className="w-4 h-4" aria-hidden="true" /> {label}
             </button>
           ))}
@@ -221,43 +236,36 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
       {view === "calendar" ? (
         <CalendarView unitId={unitId} status={status} q={q} reloadToken={calendarTick} unitName={unitName} renderActions={renderActions} />
       ) : (
-        <div className="flex-1 min-w-0 space-y-4">
-      {data && data.items.length > 0 && (
-        <dl aria-label="Resumo por situação" className="flex flex-wrap gap-2">
-          {COUNTERS.map((c) => (
-            <div key={c.label} className="rounded-xl border border-slate-200/60 bg-white/70 px-3 py-2">
-              <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-600">{c.label}</dt>
-              <dd className="text-xl font-black tabular-nums text-slate-800">{data.items.filter((a) => c.match(a.status)).length}</dd>
-            </div>
-          ))}
-          {data.total > data.items.length && <p className="self-center text-xs text-slate-600">Contagem desta página ({data.items.length} de {data.total}).</p>}
-        </dl>
-      )}
-
+        <div className="min-w-0 flex-1 space-y-4">
       <AsyncBlock loading={loading} error={error} onRetry={load} skeletonClassName="h-48" empty={!!data && data.items.length === 0}
         emptyText={isToday && !unitId && !status && !q ? "Nenhum agendamento hoje." : "Nenhum agendamento para os filtros selecionados."}>
-        <ul aria-label="Agendados do dia" className="space-y-2">
+        <section aria-label="Agendados do dia" className="rounded-[14px] border border-border bg-card px-4 pb-2.5 pt-1.5">
+          <div aria-hidden="true" className={`hidden py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-slate-500 ${GRID}`}>
+            <span>Horário</span><span>Usuário</span><span>CPF</span><span>Agenda</span><span>Situação</span><span />
+          </div>
+          <ul aria-label="Agendados do dia" className="flex flex-col">
             {data?.items.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-3 sm:p-4">
-                <p className="w-16 text-lg font-black tabular-nums text-slate-800">{formatTime(a.slotStart, a.agendaTimezone)}</p>
-                <div className="min-w-0 flex-1 basis-48 space-y-0.5">
-                  <DonorCell item={a} />
-                  <p className="text-xs text-slate-600 truncate">{a.agendaName} · {unitName(a.unitId)}</p>
+              <li key={a.id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-100 py-2.5 text-[13.5px] first:border-t-0 lg:items-center ${GRID}`}>
+                <p className="w-16 font-extrabold tabular-nums lg:w-auto">{formatTime(a.slotStart, a.agendaTimezone)}</p>
+                <div className="min-w-0 flex-1 basis-48 lg:basis-auto"><DonorCell item={a} /></div>
+                <p className="font-mono text-xs text-slate-600"><span className="sr-only">CPF </span><CpfText item={a} /></p>
+                <p className="min-w-0 truncate text-xs text-slate-700">{a.agendaName} · {unitName(a.unitId)}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusPill status={a.status} />
+                  {arrivalWarning && isToday && a.status === "AGENDADO" && <ArrivalBadge slotStart={a.slotStart} />}
                 </div>
-                <p className="font-mono text-xs text-slate-700"><span className="sr-only">CPF </span><CpfText item={a} /></p>
-                <StatusPill status={a.status} />
-                {arrivalWarning && isToday && a.status === "AGENDADO" && <ArrivalBadge slotStart={a.slotStart} />}
-                <div className="flex flex-wrap items-center gap-2 ml-auto">{renderActions(a)}</div>
+                <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 lg:ml-0">{renderActions(a)}</div>
               </li>
             ))}
           </ul>
+        </section>
         <nav aria-label="Paginação dos agendados do dia" className="flex flex-wrap items-center justify-between gap-2 pt-2">
-          <p className="text-xs text-slate-600">{data?.total ?? 0} agendamento(s) · página {page} de {pages}</p>
+          <p className="text-xs text-muted-foreground">{data?.total ?? 0} agendamento(s) · página {page} de {pages}</p>
           <div className="flex gap-2">
-            <Button type="button" variant="outline" size="sm" className={autoFocusSearch ? "min-h-[44px]" : undefined} disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
+            <Button type="button" variant="outline" size="sm" className="rounded-full" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
               <ChevronLeft aria-hidden="true" /> Anterior
             </Button>
-            <Button type="button" variant="outline" size="sm" className={autoFocusSearch ? "min-h-[44px]" : undefined} disabled={page >= pages || loading} onClick={() => setPage((p) => p + 1)}>
+            <Button type="button" variant="outline" size="sm" className="rounded-full" disabled={page >= pages || loading} onClick={() => setPage((p) => p + 1)}>
               Próxima <ChevronRight aria-hidden="true" />
             </Button>
           </div>

@@ -8,7 +8,10 @@ const get = vi.hoisted(() => vi.fn());
 vi.mock("@/services/liveService", () => ({ liveService: { get } }));
 const getUnits = vi.hoisted(() => vi.fn());
 vi.mock("@/services/adminService", () => ({ adminService: { getUnits } }));
-vi.mock("@/utils/storage", () => ({ readKey: vi.fn(() => ["/admin"]) }));
+const perms = vi.hoisted(() => ({ list: ["/admin"] as string[] }));
+vi.mock("@/utils/storage", () => ({ readKey: vi.fn(() => perms.list) }));
+const listDay = vi.hoisted(() => vi.fn());
+vi.mock("@/services/captacaoService", () => ({ captacaoService: { listDayAppointments: listDay } }));
 
 import QuickAccess from "./QuickAccess";
 
@@ -27,7 +30,12 @@ const live: LiveDashboard = {
 
 const renderPage = () => render(<MemoryRouter><QuickAccess /></MemoryRouter>);
 
-beforeEach(() => { get.mockResolvedValue(live); getUnits.mockResolvedValue([{ id: 2, name: "HEMOSE" }]); });
+beforeEach(() => {
+  perms.list = ["/admin"];
+  get.mockResolvedValue(live);
+  getUnits.mockResolvedValue([{ id: 2, name: "HEMOSE" }]);
+  listDay.mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 });
+});
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("Painel (QuickAccess)", () => {
@@ -57,6 +65,32 @@ describe("Painel (QuickAccess)", () => {
     await waitFor(() => expect(get).toHaveBeenLastCalledWith(2));
     fireEvent.change(screen.getByLabelText("Unidade"), { target: { value: "" } });
     await waitFor(() => expect(get).toHaveBeenLastCalledWith(undefined));
+  });
+
+  it("com acesso à Captação mostra o alerta de agendados aguardando confirmação (e envia o filtro e a unidade)", async () => {
+    perms.list = ["/captacao"];
+    listDay.mockResolvedValue({ items: [{ slotStart: "2026-10-19T11:30:00Z", agendaTimezone: "America/Sao_Paulo" }], total: 4, page: 1, limit: 20 });
+    renderPage();
+    expect(await screen.findByText("4 agendados aguardando confirmação")).toBeInTheDocument();
+    expect(screen.getByText("Horários das 08:30")).toBeInTheDocument();
+    expect(listDay).toHaveBeenCalledWith({ unitId: undefined, status: "PENDENTE_CONFIRMACAO", page: 1, limit: 20 });
+    fireEvent.change(screen.getByLabelText("Unidade"), { target: { value: "2" } });
+    await waitFor(() => expect(listDay).toHaveBeenLastCalledWith(expect.objectContaining({ unitId: 2 })));
+  });
+
+  it("sem acesso à Captação não consulta agendamentos; falha na consulta não derruba o painel", async () => {
+    perms.list = ["/operator"];
+    renderPage();
+    await screen.findByLabelText("Indicadores agora");
+    expect(listDay).not.toHaveBeenCalled();
+    cleanup();
+    perms.list = ["/captacao"];
+    listDay.mockRejectedValue(new Error("403"));
+    renderPage();
+    await screen.findByLabelText("Indicadores agora");
+    await waitFor(() => expect(listDay).toHaveBeenCalled());
+    expect(screen.queryByText(/aguardando confirmação/)).not.toBeInTheDocument();
+    expect(screen.getByText("2 senhas acima da meta de espera")).toBeInTheDocument();
   });
 
   it("falha ao carregar mostra aviso e não quebra", async () => {
