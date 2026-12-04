@@ -12,7 +12,7 @@ import AdminDisplayPanels from '@/components/admin/AdminDisplayPanels';
 import AdminWorkflows from '@/components/admin/AdminWorkflows';
 import { AdminTickets } from '@/components/admin/AdminTickets';
 import { AdminTicketFlow } from '@/components/admin/AdminTicketFlow';
-import AdminTotems from '@/pages/AdminTotems';
+import AdminTotems from '@/components/admin/AdminTotems';
 import { adminPathForTab } from '@/lib/adminRoutes';
 import { HISTORY_PERIODS, customRange, periodRange, type HistoryPeriod } from '@/lib/historyPeriod';
 import type { Unit } from '@/services/adminService';
@@ -145,7 +145,7 @@ export function AdminPrioridadesPage() {
 }
 
 export function AdminTotensPage() {
-  return <AppShell title="Totens" subtitle="Totens de autoatendimento de cada unidade e seus serviços."><AdminTotems /></AppShell>;
+  return <AdminTotems />;
 }
 
 export function AdminPaineisPage() {

@@ -5,6 +5,8 @@ import { Unit, Service, Room, Stats, Ticket, PerformanceData, PriorityType, Work
 import { ActiveTicketDTOSchema, MoveTicketResponseSchema } from "@/shared/types";
 import type { TicketTimelineDTO, ActiveTicketDTO, MoveTicketResponse, MoveTicketRequest } from "@/shared/types";
 
+export type TotemDto = { id: number; name: string; unit_id: number; is_active: number; services?: number[] };
+
 export type ServiceCancelReason = { id: number; label: string; is_active: number; sort_order: number };
 
 export type { Unit, Service, Room, Stats, Ticket, PerformanceData, PriorityType, Workflow, WorkflowStep, SystemSettings };
@@ -106,6 +108,14 @@ export const adminService = {
     return parsed.data;
   },
   toggleWorkflow: (id: number) => apiClient(`/api/workflows/${id}/toggle`, { method: "POST" }),
+
+  // Totens (a lista vazia de serviços = todos os serviços da unidade)
+  getTotems: () => apiClient<TotemDto[]>("/api/admin/totems"),
+  createTotem: (data: { unit_id: number; name: string; service_ids: number[] }) => apiClient<TotemDto>("/api/admin/totems", { method: "POST", body: JSON.stringify(data) }),
+  updateTotem: (id: number, data: { unit_id: number; name: string }) => apiClient(`/api/admin/totems/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  setTotemServices: (id: number, serviceIds: number[]) => apiClient(`/api/admin/totems/${id}/services`, { method: "POST", body: JSON.stringify({ service_ids: serviceIds }) }),
+  toggleTotem: (id: number) => apiClient(`/api/admin/totems/${id}/toggle`, { method: "POST" }),
+  deleteTotem: (id: number) => apiClient(`/api/admin/totems/${id}`, { method: "DELETE" }),
 
   // Motivos de finalização por serviço (o operador vê os do serviço da senha). PUT substitui a lista inteira, na ordem enviada.
   getServiceCancelReasons: (serviceId: number) => apiClient<ServiceCancelReason[]>(`/api/admin/services/${serviceId}/cancel-reasons`),

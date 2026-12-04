@@ -50,6 +50,8 @@ interface Totem {
   name: string;
   unit_id: number;
   services?: number[];
+  /** 0 = totem desativado: o link público fica fora do ar. */
+  is_active?: number;
 }
 
 export default function Totem() {
@@ -350,6 +352,15 @@ export default function Totem() {
           <Loader2 className="w-12 h-12 text-blue-600 animate-spin mx-auto mb-4" />
           <p className="text-slate-400 font-bold uppercase tracking-widest text-xs">Carregando Totem...</p>
         </div>
+      </div>
+    );
+  }
+
+  if (totem?.is_active === 0) {
+    return (
+      <div role="alert" className="fixed inset-0 flex flex-col items-center justify-center gap-3 bg-slate-50 p-8 text-center">
+        <h1 className="text-3xl font-extrabold text-slate-800">Totem fora de serviço</h1>
+        <p className="max-w-md text-lg text-slate-600">Este totem foi desativado. Procure a recepção para retirar sua senha.</p>
       </div>
     );
   }
