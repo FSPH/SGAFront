@@ -154,6 +154,6 @@ export function AdminPaineisPage() {
 
 export function AdminConfiguracoesPage() {
   const { settings, setSettings } = useAdminData();
-  return <AppShell title="Configurações" subtitle="Parâmetros do sistema, ocupação de salas e consentimento."><AdminSettings settings={settings} onSaved={setSettings} /></AppShell>;
+  return <AppShell title="Configurações" subtitle="Parâmetros de ocupação das salas e textos de consentimento da captação."><AdminSettings settings={settings} onSaved={setSettings} /></AppShell>;
 }
 

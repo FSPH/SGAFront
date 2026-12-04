@@ -15,7 +15,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 const NOTICE_2 = `${PRIVACY_NOTICE} Texto novo.`;
 const empty = () => makeConsent({ consentVersion: null, privacyNotice: null, healthConsentText: null, guardianConsentText: null, updatedAt: null, updatedBy: null });
 const field = (name: string) => screen.getByLabelText(name) as HTMLTextAreaElement;
-const save = () => screen.getByRole("button", { name: /Salvar consentimento/ });
+const save = () => screen.getByRole("button", { name: /Salvar nova versão/ });
 
 /** Salvar agora abre o diálogo de confirmação; este helper clica em "Salvar" e confirma. */
 const saveAndConfirm = () => {
@@ -26,7 +26,7 @@ const saveAndConfirm = () => {
 const renderLoaded = async (config = makeConsent()) => {
   vi.mocked(captacaoService.getConsentConfig).mockResolvedValue(config);
   render(<AdminConsentSettings />);
-  await screen.findByRole("heading", { name: /Consentimento \(LGPD\)/ });
+  await screen.findByRole("heading", { name: /Consentimento da captação/ });
 };
 
 describe("AdminConsentSettings", () => {
@@ -259,7 +259,7 @@ describe("AdminConsentSettings", () => {
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("Acesso negado")).toBeInTheDocument();
     fireEvent.click(within(alert).getByRole("button", { name: /Tentar novamente/ }));
-    expect(await screen.findByRole("heading", { name: /Consentimento \(LGPD\)/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Consentimento da captação/ })).toBeInTheDocument();
     expect(captacaoService.getConsentConfig).toHaveBeenCalledTimes(2);
   });
 

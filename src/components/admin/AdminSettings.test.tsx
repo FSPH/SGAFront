@@ -60,14 +60,19 @@ describe("AdminSettings", () => {
     expect(await screen.findByText("Valor não permitido pelo servidor")).toBeInTheDocument();
   });
 
-  it("administrador vê a seção Consentimento (LGPD) com os textos globais", async () => {
+  it("administrador vê a aba Consentimento da captação com os textos globais", async () => {
     sessionStorage.setItem("_nav_m", JSON.stringify(["/admin"]));
     vi.mocked(captacaoService.getConsentConfig).mockResolvedValue(makeConsent());
     render(<AdminSettings settings={settings} onSaved={vi.fn()} />);
-    expect(await screen.findByRole("heading", { name: /Consentimento \(LGPD\)/ })).toBeInTheDocument();
+    // Abre na aba de ocupação; o consentimento está na outra aba (só para administrador).
+    expect(screen.getByLabelText(/Operadores por sala/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Aviso de privacidade")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Consentimento da captação" }));
+    expect(await screen.findByRole("heading", { name: /Consentimento da captação/ })).toBeInTheDocument();
     expect(screen.getByLabelText("Aviso de privacidade")).toBeInTheDocument();
     expect(screen.getByLabelText("Consentimento de dados de saúde")).toBeInTheDocument();
     expect(screen.getByLabelText("Consentimento do responsável legal")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Ocupação das salas" }));
     expect(screen.getByLabelText(/Operadores por sala/)).toBeInTheDocument();
   });
 
@@ -75,7 +80,8 @@ describe("AdminSettings", () => {
     sessionStorage.setItem("_nav_m", JSON.stringify(["/administrador"]));
     vi.mocked(captacaoService.getConsentConfig).mockResolvedValue(makeConsent());
     render(<AdminSettings settings={settings} onSaved={vi.fn()} />);
-    expect(await screen.findByRole("heading", { name: /Consentimento \(LGPD\)/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Consentimento da captação" }));
+    expect(await screen.findByRole("heading", { name: /Consentimento da captação/ })).toBeInTheDocument();
   });
 
   it.each([
@@ -88,6 +94,7 @@ describe("AdminSettings", () => {
     render(<AdminSettings settings={settings} onSaved={vi.fn()} />);
     expect(screen.getByLabelText(/Operadores por sala/)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /Consentimento/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Consentimento/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Carregando consentimento/)).not.toBeInTheDocument();
     expect(captacaoService.getConsentConfig).not.toHaveBeenCalled();
   });

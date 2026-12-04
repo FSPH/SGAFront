@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Settings, Save } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Save } from 'lucide-react';
 import { adminService, type SystemSettings } from '@/services/adminService';
 import { ApiError } from '@/lib/apiClient';
 import { useAlert } from '@/hooks/useAlert';
@@ -63,6 +64,7 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({ settings, onSaved 
   const { showAlert, alertModal } = useAlert();
   // O consentimento global da Captação é só-administrador no back (/consent-config): os demais perfis nem veem a seção.
   const [canEditConsent] = useState(() => isAdminUser());
+  const [tab, setTab] = useState<'ocupacao' | 'consent'>('ocupacao');
 
   // Sincroniza com o servidor (carga inicial e settings_updated) sem sobrescrever edição em andamento.
   useEffect(() => {
@@ -119,78 +121,80 @@ export const AdminSettings: React.FC<AdminSettingsProps> = ({ settings, onSaved 
     }
   };
 
+  const tabs: { id: 'ocupacao' | 'consent'; label: string }[] = [
+    { id: 'ocupacao', label: 'Ocupação das salas' },
+    ...(canEditConsent ? [{ id: 'consent' as const, label: 'Consentimento da captação' }] : []),
+  ];
+
   return (
-    <div className="space-y-6 max-w-2xl">
-      <div>
-        <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight flex items-center gap-2">
-          <Settings className="w-5 h-5 text-indigo-600" aria-hidden="true" /> Configurações de Ocupação
-        </h3>
-        <p className="text-xs text-slate-400 font-medium mt-0.5">
-          Parâmetros globais de ocupação de salas e inatividade dos operadores.
-        </p>
-      </div>
+    <div className="flex flex-col gap-4.5 gap-y-[18px]">
+      {tabs.length > 1 && (
+        <div role="tablist" aria-label="Seções" className="flex gap-1.5">
+          {tabs.map((t) => (
+            <button key={t.id} type="button" role="tab" id={`cfg-tab-${t.id}`} aria-selected={tab === t.id} aria-controls={`cfg-pane-${t.id}`} onClick={() => setTab(t.id)}
+              className={cn('h-[38px] rounded-full border px-4 text-[13px] font-bold', tab === t.id ? 'border-primary bg-accent text-secondary-foreground' : 'border-input bg-white text-slate-700')}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
 
-      <form
-        className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-4 sm:p-6 space-y-5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void handleSave();
-        }}
-        noValidate
-      >
-        {FIELDS.map(({ key, label, hint }) => {
-          const id = `setting-${key}`;
-          const error = errors[key];
-          return (
-            <div key={key} className="space-y-2">
-              <Label htmlFor={id} className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">
-                {label}
-              </Label>
-              <Input
-                id={id}
-                type="number"
-                inputMode="numeric"
-                min={0}
-                step={1}
-                value={values[key]}
-                onChange={(e) => handleChange(key, e.target.value)}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
-                className={`h-11 rounded-xl border-slate-200 bg-slate-50 ${error ? 'border-red-400' : ''}`}
-              />
-              {error && (
-                <p id={`${id}-error`} role="alert" className="text-red-500 text-[10px] ml-1 font-bold uppercase">
-                  {error}
-                </p>
-              )}
-              <p id={`${id}-hint`} className="text-[10px] text-slate-400 font-medium ml-1">
-                {hint}
-              </p>
-            </div>
-          );
-        })}
-
-        {settings?.heartbeat_interval_s != null && (
-          <p className="text-[11px] text-slate-500 font-medium ml-1">
-            Intervalo do sinal de vida (somente leitura): <strong>{settings.heartbeat_interval_s}s</strong>
-          </p>
-        )}
-
-        <div className="flex justify-end pt-2">
-          <Button
-            type="submit"
-            disabled={saving || !dirty}
-            className="bg-gradient-to-r from-violet-500 to-indigo-600 text-white font-black"
+      {tab === 'ocupacao' && (
+        <section role={tabs.length > 1 ? 'tabpanel' : undefined} aria-labelledby={tabs.length > 1 ? 'cfg-tab-ocupacao' : 'cfg-ocupacao-h'} id="cfg-pane-ocupacao" className="flex max-w-[900px] flex-col gap-[18px] rounded-2xl border border-border bg-card p-6">
+          <div className="flex flex-col gap-1">
+            <h2 id="cfg-ocupacao-h" className="text-lg font-extrabold">Ocupação das salas</h2>
+            <span className="text-[13px] text-slate-600">Valem para todas as salas que não têm valor próprio.</span>
+          </div>
+          <form
+            className="flex flex-col gap-[18px]"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSave();
+            }}
+            noValidate
           >
-            <Save className="w-4 h-4 mr-2" aria-hidden="true" />
-            {saving ? 'Salvando...' : 'Salvar'}
-          </Button>
-        </div>
-      </form>
-      {canEditConsent && (
-        <div className="pt-6 border-t border-slate-200/70">
-          <AdminConsentSettings />
-        </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              {FIELDS.map(({ key, label, hint }) => {
+                const id = `setting-${key}`;
+                const error = errors[key];
+                return (
+                  <div key={key} className="flex flex-col gap-1.5 rounded-xl border border-border p-3.5">
+                    <Label htmlFor={id} className="text-[13.5px] font-extrabold">{label}</Label>
+                    <Input
+                      id={id}
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      step={1}
+                      value={values[key]}
+                      onChange={(e) => handleChange(key, e.target.value)}
+                      aria-invalid={error ? true : undefined}
+                      aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
+                      className="h-[42px] rounded-[10px] border-input bg-white px-3 text-[15px] font-bold"
+                    />
+                    {error && <p id={`${id}-error`} role="alert" className="text-xs font-bold text-red-700">{error}</p>}
+                    <p id={`${id}-hint`} className="text-[12.5px] leading-snug text-slate-600">{hint}</p>
+                  </div>
+                );
+              })}
+            </div>
+
+            {settings?.heartbeat_interval_s != null && (
+              <p className="text-xs font-medium text-slate-600">Intervalo do sinal de vida (somente leitura): <strong>{settings.heartbeat_interval_s}s</strong></p>
+            )}
+
+            <div className="flex justify-end">
+              <Button type="submit" disabled={saving || !dirty} className="h-11 rounded-full px-6 text-sm font-bold">
+                <Save className="size-4" aria-hidden="true" />
+                {saving ? 'Salvando...' : 'Salvar configurações'}
+              </Button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {tab === 'consent' && canEditConsent && (
+        <div role="tabpanel" id="cfg-pane-consent" aria-labelledby="cfg-tab-consent"><AdminConsentSettings /></div>
       )}
       {alertModal}
     </div>
