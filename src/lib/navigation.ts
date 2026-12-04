@@ -1,6 +1,6 @@
 import {
   LayoutGrid, Headphones, Ticket, Columns3, Clock, LineChart, CalendarCheck, CalendarPlus, Flag, Users, Building2, Package, GitBranch,
-  DoorOpen, Star, Tag, Smartphone, Tv, SlidersHorizontal, type LucideIcon,
+  DoorOpen, Star, Tag, Globe, Smartphone, Tv, SlidersHorizontal, type LucideIcon,
 } from 'lucide-react'
 import { CAPTACAO_ATTENDANCE_PATH, CAPTACAO_MANAGEMENT_PATH, RECEPCAO_PATH } from '@/utils/routePermissions'
 import { ADMIN_ROUTES } from '@/lib/adminRoutes'
@@ -50,6 +50,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: '/captacao/agendas', label: 'Agendas', icon: CalendarPlus, access: CAPTACAO_MANAGEMENT_PATH },
       { to: '/captacao/campanhas', label: 'Campanhas', icon: Flag, access: CAPTACAO_MANAGEMENT_PATH },
       { to: '/captacao/parceiros', label: 'Parceiros', icon: Users, access: CAPTACAO_MANAGEMENT_PATH },
+      { to: '/captacao/pagina', label: 'Página de agendamento', icon: Globe, access: CAPTACAO_MANAGEMENT_PATH },
       { to: '/captacao/tipos-acao', label: 'Tipos de ação', icon: Tag, access: CAPTACAO_MANAGEMENT_PATH },
     ],
   },

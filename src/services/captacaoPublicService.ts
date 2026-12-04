@@ -9,6 +9,7 @@ import {
   type PublicAgenda, type PublicAgendaList, type PublicAppointment, type PublicAvailability, type PublicBookingInput,
   type PublicBookingResponse, type PublicConfirmResponse, type PublicFilters,
 } from "@/shared/captacao";
+import { PublicBookingPageSchema, type PublicBookingPage } from "@/shared/captacaoPagina";
 import {
   INVITE_SHORT_CODE_RE, INVITE_TOKEN_RE, InviteShortResolveSchema, PublicInviteResponseSchema,
   type InviteShortResolve, type PublicInviteResponse,
@@ -72,6 +73,8 @@ export interface PublicAgendaFilters {
 export const captacaoPublicService = {
   listAgendas: (f: PublicAgendaFilters = {}): Promise<PublicAgendaList> =>
     request(`/agendas${query({ serviceId: f.serviceId, unitId: f.unitId, limit: f.limit, cursor: f.cursor })}`, PublicAgendaListSchema),
+  /** Configuração da página (aparência, regras, textos, sites autorizados a incorporar). */
+  getPage: (): Promise<PublicBookingPage> => request("/pagina", PublicBookingPageSchema),
   getFilters: (): Promise<PublicFilters> => request("/filtros", PublicFiltersSchema),
   getAgenda: (slug: string, inviteToken?: string): Promise<PublicAgenda> =>
     request(`${slugPath(slug)}${inviteQuery(inviteToken)}`, PublicAgendaSchema),

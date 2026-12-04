@@ -1,3 +1,4 @@
+import { BookingPageDtoSchema, type BookingPageDto, type BookingPageInput } from "@/shared/captacaoPagina";
 import { apiClient } from "@/lib/apiClient";
 import {
   AgendaSchema, AgendaPreviewSchema, QuestionnaireStateSchema, QuestionarioSchema, AppointmentPageSchema, AppointmentDetailSchema, AdminDayAppointmentPageSchema,
@@ -205,4 +206,8 @@ export const captacaoService = {
   updateActionType: (id: number, data: ActionTypeUpdate): Promise<ActionTypeDto> => request(`/tipos-acao/${id}`, ActionTypeDtoSchema, json("PATCH", data)),
   /** 409 TYPE_IN_USE (`campaignCount` no corpo): tipo usado por campanhas só pode ser desativado. */
   deleteActionType: (id: number) => request(`/tipos-acao/${id}`, ActionTypeDeleteResultSchema, json("DELETE")),
+
+  /** Página de agendamento (só Gestão). PUT grava a configuração inteira; 400 traz `fields` por campo. */
+  getBookingPage: (): Promise<BookingPageDto> => request("/pagina", BookingPageDtoSchema),
+  updateBookingPage: (data: BookingPageInput): Promise<BookingPageDto> => request("/pagina", BookingPageDtoSchema, json("PUT", data)),
 };
