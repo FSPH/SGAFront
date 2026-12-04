@@ -1,3 +1,4 @@
+import { PriorityIcon } from "@/components/PriorityIcon";
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -29,6 +30,8 @@ interface PriorityType {
   name: string;
   description: string;
   emoji: string;
+  /** Ícone Lucide escolhido no cadastro (null = usa o emoji). */
+  icon?: string | null;
   code: string;
   is_active: number;
   display_order: number;
@@ -775,7 +778,7 @@ export default function Totem() {
                     className="focusable-totem focusable-priority p-4 sm:p-6 rounded-2xl border-2 border-gray-200 hover:border-yellow-500 hover:bg-yellow-50 transition-all transform hover:scale-[1.02] active:scale-95 bg-white"
                   >
                     <div className="flex flex-col items-center gap-2 sm:gap-3">
-                      <div className="text-3xl sm:text-5xl">{priority.emoji}</div>
+                      <div className="flex h-10 items-center justify-center text-3xl sm:h-14 sm:text-5xl"><PriorityIcon icon={priority.icon} emoji={priority.emoji} className="size-9 sm:size-12" /></div>
                       <span className="text-base sm:text-xl font-bold text-gray-800">{priority.name}</span>
                       <span className="text-xs sm:text-sm text-gray-600 text-center">{priority.description}</span>
                     </div>

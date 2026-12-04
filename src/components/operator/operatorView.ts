@@ -17,6 +17,7 @@ export interface HistoryItem {
   priority_type?: string | null;
   priority_name?: string | null;
   priority_emoji?: string | null;
+  priority_icon?: string | null;
 }
 
 export type HistoryKind = "ok" | "aus" | "fin";

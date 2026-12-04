@@ -118,6 +118,8 @@ export const PriorityTypeSchema = z.object({
   is_active: z.number().optional(),
   display_order: z.number().optional(),
   priority_level: z.number().optional(),
+  /** Nome do ícone Lucide mostrado no totem (null/ausente = usa o emoji). */
+  icon: z.string().nullable().optional(),
 });
 
 export type PriorityType = z.infer<typeof PriorityTypeSchema>;
@@ -152,6 +154,7 @@ export const TicketSchema = z.object({
   /** Nome legível do tipo de prioridade (catálogo; null em senha normal). Painéis Display/Operador. */
   priority_name: z.string().nullable().optional(),
   priority_emoji: z.string().nullable().optional(),
+  priority_icon: z.string().nullable().optional(),
   status: z.string(),
   called_at: z.string().nullable(),
   started_at: z.string().nullable(),

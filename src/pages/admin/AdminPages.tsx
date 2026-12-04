@@ -140,8 +140,8 @@ export function AdminSalasPage() {
 }
 
 export function AdminPrioridadesPage() {
-  const { priorities, refresh } = useAdminData();
-  return <AppShell title="Prioridades" subtitle="Tipos de atendimento prioritário e seus critérios."><AdminPriorities priorities={priorities} onRefresh={refresh} /></AppShell>;
+  const { priorities, services, refresh } = useAdminData();
+  return <AdminPriorities priorities={priorities} services={services} onRefresh={refresh} />;
 }
 
 export function AdminTotensPage() {

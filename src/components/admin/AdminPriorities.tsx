@@ -1,207 +1,156 @@
-import React, { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Plus, Trash2, Pencil, CheckCircle, XCircle } from 'lucide-react';
-import { PriorityType, adminService } from '@/services/adminService';
-import { useAlert } from '@/hooks/useAlert';
-import { isSystemPriority } from '@/utils/priorityTypes';
+import React, { useMemo, useState } from "react";
+import { Info, Plus, Star } from "lucide-react";
+import { AppShell } from "@/components/layout/AppShell";
+import { PriorityIcon } from "@/components/PriorityIcon";
+import { Button } from "@/components/ui/button";
+import { errorMessage } from "@/components/captacao/captacaoLogic";
+import { ADMIN_ROUTES } from "@/lib/adminRoutes";
+import { Link } from "react-router";
+import { useAlert } from "@/hooks/useAlert";
+import { adminService, type PriorityType, type Service } from "@/services/adminService";
+import { isSystemPriority } from "@/utils/priorityTypes";
+import { AsidePanel, SplitLayout } from "./crud/AsidePanel";
+import { ConfirmDialog } from "./crud/ConfirmDialog";
+import { ListTable, type Column } from "./crud/ListTable";
+import { RowActions, RowButton } from "./crud/RowActions";
+import { StatusChip } from "./crud/StatusChip";
+import { PriorityForm } from "./PriorityForm";
+import { NORMAL_LEVEL, deleteCopy, sortPriorities, usageCount } from "./priorityLogic";
 
 interface AdminPrioritiesProps {
   priorities: PriorityType[];
+  services: Service[];
   onRefresh: () => void;
 }
 
-export const AdminPriorities: React.FC<AdminPrioritiesProps> = ({ priorities, onRefresh }) => {
-  const [openDialog, setOpenDialog] = useState(false);
-  const [editingPriority, setEditingPriority] = useState<PriorityType | null>(null);
-  const [formData, setFormData] = useState<Partial<PriorityType>>({
-    name: '', description: '', emoji: '', code: '', display_order: 0, priority_level: 1
-  });
-  const { confirm, alertModal } = useAlert();
+type Panel = { priority: PriorityType | null; session: number } | null;
+type Row = PriorityType & { normal?: boolean };
 
-  const handleOpenCreate = () => {
-    setEditingPriority(null);
-    setFormData({ name: '', description: '', emoji: '', code: '', display_order: priorities.length, priority_level: 1 });
-    setOpenDialog(true);
-  };
+/** Linha fixa do atendimento normal (nível 0): explica o ponto de partida da fila; não é um tipo cadastrado. */
+const NORMAL_ROW: Row = { id: -1, name: "Normal", code: "NORMAL", description: "", emoji: "🎫", icon: "ticket", priority_level: NORMAL_LEVEL, normal: true };
 
-  const handleOpenEdit = (p: PriorityType) => {
-    if (editingPriority?.id === p.id) { setOpenDialog(true); return; }
-    setEditingPriority(p);
-    setFormData(p);
-    setOpenDialog(true);
-  };
+const link = "font-bold text-[#1D4ED8] hover:underline";
 
-  const handleSubmit = async () => {
+/** Prioridades: grupos com atendimento preferencial. Tabela com painel lateral, ícone Lucide, nível na fila, ativar/desativar e excluir. */
+export const AdminPriorities: React.FC<AdminPrioritiesProps> = ({ priorities, services, onRefresh }) => {
+  const [panel, setPanel] = useState<Panel>(null);
+  const [toDelete, setToDelete] = useState<PriorityType | null>(null);
+  const [help, setHelp] = useState(true);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [session, setSession] = useState(0);
+  const { showAlert, alertModal } = useAlert();
+
+  const open = (priority: PriorityType | null) => { setSession((n) => n + 1); setNotice(null); setPanel({ priority, session: session + 1 }); };
+  const failed = (e: unknown) => showAlert({ title: "Não foi possível concluir", description: errorMessage(e), type: "error" });
+  const rows: Row[] = useMemo(() => [...sortPriorities(priorities), NORMAL_ROW], [priorities]);
+
+  const toggle = async (p: PriorityType) => {
+    if (p.id === undefined || isSystemPriority(p.code)) return;
     try {
-      if (editingPriority && editingPriority.id) {
-        await adminService.updatePriorityType(editingPriority.id, formData);
-      } else {
-        await adminService.createPriorityType(formData);
-      }
-      setOpenDialog(false);
+      await adminService.togglePriorityType(p.id);
+      setNotice(p.is_active === 1 ? `${p.name} desativada. Ela deixa de aparecer no totem, na recepção e no check-in.` : `${p.name} ativada novamente.`);
       onRefresh();
-    } catch (error) {
-      console.error('Error saving priority:', error);
-    }
+    } catch (e) { failed(e); }
   };
 
-  const handleDelete = (id: number) => {
-    if (isSystemPriority(priorities.find((p) => p.id === id)?.code)) return;
-    confirm('Confirmar Exclusão', 'Tem certeza que deseja excluir esta prioridade? Isso pode afetar a triagem de novos pacientes.', async () => {
-      try { await adminService.deletePriorityType(id); onRefresh(); }
-      catch (error) { console.error('Error deleting priority:', error); }
-    });
+  const remove = async (p: PriorityType) => {
+    setToDelete(null);
+    if (p.id === undefined) return;
+    try {
+      await adminService.deletePriorityType(p.id);
+      if (panel?.priority?.id === p.id) setPanel(null);
+      setNotice(`${p.name} excluída.`);
+      onRefresh();
+    } catch (e) { failed(e); }
   };
 
-  const handleToggle = async (id: number) => {
-    if (isSystemPriority(priorities.find((p) => p.id === id)?.code)) return;
-    try { await adminService.togglePriorityType(id); onRefresh(); }
-    catch (error) { console.error('Error toggling priority:', error); }
-  };
+  const columns: Column<Row>[] = [
+    {
+      key: "name", header: "Prioridade", width: "minmax(0,1.5fr)",
+      render: (p) => (
+        <button type="button" onClick={(e) => { e.stopPropagation(); if (!p.normal) open(p); }} disabled={p.normal} aria-label={p.normal ? undefined : `Abrir prioridade ${p.name}`} className="flex min-w-0 items-center gap-2.5 text-left text-sm font-extrabold disabled:cursor-default">
+          <span className="flex size-[30px] flex-none items-center justify-center rounded-lg bg-[#EAF1FF] text-[#1D4ED8]"><PriorityIcon icon={p.icon} emoji={p.emoji} className="size-[18px]" /></span>
+          <span className="break-words">{p.name}</span>
+        </button>
+      ),
+    },
+    { key: "code", header: "Código", width: "minmax(0,1fr)", hideWhenPanel: true, render: (p) => <span className="font-mono text-xs text-slate-700">{p.code}</span> },
+    { key: "level", header: "Nível", width: "minmax(0,0.5fr)", render: (p) => <span className="text-slate-700">{p.priority_level ?? 1}</span> },
+    { key: "order", header: "Ordem", width: "minmax(0,0.5fr)", hideWhenPanel: true, render: (p) => <span className="text-slate-700">{p.normal ? "–" : (p.display_order ?? 0) }</span> },
+    {
+      key: "status", header: "Situação", width: "minmax(0,0.7fr)",
+      render: (p) => (p.normal || isSystemPriority(p.code) ? <StatusChip tone="info">Sistema</StatusChip> : p.is_active === 1 ? <StatusChip tone="ok">Ativa</StatusChip> : <StatusChip tone="off">Inativa</StatusChip>),
+    },
+    {
+      key: "actions", header: "Ações", width: "270px", align: "right",
+      render: (p) => (p.normal
+        ? <RowButton tone="edit" disabled title="O atendimento normal é fixo, no nível 0">Editar</RowButton>
+        : <span onClick={(e) => e.stopPropagation()} className="contents"><RowActions subject={p.name} onEdit={() => open(p)} active={p.is_active === 1} onToggle={() => void toggle(p)} onDelete={() => setToDelete(p)} locked={isSystemPriority(p.code)} lockedHint="Prioridade do sistema, não pode ser desativada nem excluída" /></span>),
+    },
+  ];
+
+  const uso = toDelete ? usageCount(toDelete.code, services) : 0;
+  const copy = deleteCopy(uso);
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex justify-between items-center">
-        <div>
-          <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight">Níveis de Prioridade</h3>
-          <p className="text-xs text-slate-400 font-medium mt-0.5">{priorities.length} prioridade{priorities.length !== 1 ? 's' : ''} configurada{priorities.length !== 1 ? 's' : ''}</p>
-        </div>
-        <button
-          onClick={handleOpenCreate}
-          className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-sm font-black rounded-xl shadow-sm hover:shadow-orange-200 hover:-translate-y-0.5 active:scale-95 transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          Nova Prioridade
-        </button>
-      </div>
-
-      {priorities.length === 0 ? (
-        <div className="bg-white/70 backdrop-blur-md rounded-2xl border-2 border-dashed border-amber-200/60 p-12 text-center">
-          <div className="w-20 h-20 mx-auto rounded-full bg-amber-100 flex items-center justify-center mb-4 text-4xl">
-            ⭐
+    <AppShell
+      title="Prioridades"
+      subtitle="Grupos com direito a atendimento preferencial. Aqui você define quem são, como aparecem no totem e quem é chamado primeiro."
+      actions={
+        <>
+          {!help && <Button type="button" variant="outline" onClick={() => setHelp(true)} className="h-[42px] rounded-full border-[#BFDBFE] bg-accent px-4 text-[13px] font-bold text-secondary-foreground">Como funciona</Button>}
+          <Button type="button" onClick={() => open(null)} className="h-[42px] rounded-full px-5 text-sm font-bold"><Plus aria-hidden="true" /> Nova prioridade</Button>
+        </>
+      }
+    >
+      {help && (
+        <div role="note" className="flex items-start gap-3 rounded-[14px] border border-[#BFDBFE] border-l-4 border-l-primary bg-card px-4 py-3.5">
+          <span className="flex size-[30px] flex-none items-center justify-center rounded-full bg-[#EAF1FF]"><Info className="size-4 text-[#1D4ED8]" aria-hidden="true" /></span>
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <strong className="text-[13.5px]">Como as prioridades funcionam</strong>
+            <ul className="grid list-disc gap-x-6 gap-y-1 pl-[18px] text-[12.5px] leading-relaxed text-slate-700 md:grid-cols-2">
+              <li><strong>Nível:</strong> decide quem é chamado primeiro. Quanto maior, mais à frente na fila. No mesmo nível vale a ordem de chegada. O 0 é o atendimento normal.</li>
+              <li><strong>Ordem de exibição:</strong> só a posição do botão na tela do totem e na recepção. Não muda quem é chamado.</li>
+              <li><strong>Onde aparece:</strong> no totem, na recepção e no check-in, apenas nos serviços que aceitam a prioridade. Isso se escolhe em <Link to={ADMIN_ROUTES.servicos} className={link}>Serviços</Link>.</li>
+              <li><strong>Alternância:</strong> quantas prioridades são chamadas antes de uma senha normal é definido por etapa em <Link to={ADMIN_ROUTES.fluxos} className={link}>Fluxos de atendimento</Link>.</li>
+            </ul>
           </div>
-          <h3 className="text-xl font-black text-slate-800 mb-2">Nenhuma Prioridade Configurada</h3>
-          <p className="text-slate-400 text-sm font-medium mb-6">Configure os níveis de prioridade (ex: Idoso, Gestante, Normal) para triagem</p>
-          <button
-            onClick={handleOpenCreate}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-sm font-black rounded-xl shadow-sm hover:-translate-y-0.5 transition-all"
-          >
-            <Plus className="w-4 h-4" /> Criar Primeira Prioridade
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {priorities.map((p) => (
-            <div key={p.id} className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-4 sm:p-5 hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-3">
-              <div className="flex flex-col sm:flex-row items-start justify-between gap-3">
-                {/* Icon + Info */}
-                <div className="flex items-start gap-3 flex-1 min-w-0">
-                  <div className="text-2xl sm:text-3xl bg-amber-50 border border-amber-200/60 w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center rounded-xl shrink-0">
-                    {p.emoji || '✨'}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                      <h4 className="font-black text-slate-800 text-sm sm:text-base leading-none truncate">{p.name}</h4>
-                      <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-500 text-[10px] font-black uppercase tracking-wider border border-slate-200">
-                        Cód: {p.code}
-                      </span>
-                      {isSystemPriority(p.code) && (
-                        <span title="Tipo do sistema: usado nas senhas do check-in de agendamentos" className="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-[10px] font-black uppercase tracking-wider border border-indigo-200">
-                          Sistema
-                        </span>
-                      )}
-                    </div>
-                    {p.description && <p className="text-xs text-slate-500 font-medium mb-2 leading-relaxed">{p.description}</p>}
-                    <div className="flex flex-wrap gap-1.5">
-                      {p.is_active === 1
-                        ? <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-[10px] font-black uppercase tracking-wider border border-emerald-200">
-                            <CheckCircle className="w-3 h-3" /> Ativo
-                          </span>
-                        : <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-400 text-[10px] font-black uppercase tracking-wider border border-slate-200">
-                            <XCircle className="w-3 h-3" /> Inativo
-                          </span>
-                      }
-                      <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 text-[10px] font-black border border-amber-200">
-                        Nível {p.priority_level}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-400 text-[10px] font-bold border border-slate-200">
-                        Ordem {p.display_order}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              {/* Actions */}
-              <div className="flex items-center justify-end gap-1.5 pt-3 border-t border-slate-100/80 flex-wrap">
-                {!isSystemPriority(p.code) && (
-                  <button onClick={() => p.id && handleToggle(p.id)} className="px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wide rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all">
-                    {p.is_active === 1 ? 'Desativar' : 'Ativar'}
-                  </button>
-                )}
-                <button onClick={() => handleOpenEdit(p)} aria-label={`Editar ${p.name}`} className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-sky-50 hover:border-sky-200 text-slate-500 hover:text-sky-600 transition-all">
-                  <Pencil className="w-3.5 h-3.5" />
-                </button>
-                {!isSystemPriority(p.code) && (
-                  <button onClick={() => p.id && handleDelete(p.id)} aria-label={`Excluir ${p.name}`} className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-400 hover:text-red-500 transition-all">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
+          <Button type="button" variant="outline" onClick={() => setHelp(false)} className="h-[30px] flex-none rounded-full px-3 text-xs font-bold text-slate-600">Ocultar dicas</Button>
         </div>
       )}
+      {notice && <p role="status" className="rounded-[10px] bg-[#F0FDF4] px-3 py-2.5 text-[13px] font-semibold text-[#166534]">{notice}</p>}
+      <SplitLayout>
+        <div className="w-full min-w-0 flex-1">
+          {priorities.length === 0 ? (
+            <div className="rounded-[14px] border-2 border-dashed border-border bg-card p-12 text-center">
+              <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-accent"><Star className="size-8 text-primary" aria-hidden="true" /></div>
+              <h2 className="mb-2 text-xl font-extrabold">Nenhuma prioridade configurada</h2>
+              <p className="mb-6 text-sm text-slate-600">Cadastre os grupos com atendimento preferencial.</p>
+              <Button type="button" onClick={() => open(null)} className="h-11 rounded-full px-5 font-bold"><Plus aria-hidden="true" /> Criar primeira prioridade</Button>
+            </div>
+          ) : (
+            <ListTable
+              label="Prioridades" rows={rows} rowKey={(p) => p.id ?? p.code} columns={columns} panelOpen={panel !== null} selectedKey={panel?.priority?.id ?? null}
+              dimmed={(p) => !p.normal && p.is_active !== 1} onRowClick={(p) => { if (!p.normal) open(p); }}
+              footer={<p className="px-1.5 pb-0.5 pt-2.5 text-xs text-slate-500">A prioridade Normal é do sistema: fica no nível 0 e não pode ser editada, desativada nem excluída.</p>}
+            />
+          )}
+        </div>
+        {panel && (
+          <AsidePanel title={panel.priority ? "Editar prioridade" : "Nova prioridade"} subtitle="Nome e ícone mostrados ao público, e a posição da senha na fila." onClose={() => setPanel(null)}>
+            <PriorityForm key={panel.session} priority={panel.priority} codes={priorities.map((p) => p.code)} uso={panel.priority ? usageCount(panel.priority.code, services) : 0} nextOrder={priorities.length}
+              onCancel={() => setPanel(null)} onSaved={() => { setNotice("Prioridade salva."); setPanel(null); onRefresh(); }} />
+          </AsidePanel>
+        )}
+      </SplitLayout>
 
-      {/* Dialog */}
-      <Dialog open={openDialog} onOpenChange={setOpenDialog}>
-        <DialogContent className="w-[94vw] sm:w-full sm:max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6 custom-scrollbar">
-          <DialogHeader>
-            <DialogTitle className="font-black text-slate-800">{editingPriority ? 'Editar Prioridade' : 'Nova Prioridade'}</DialogTitle>
-            <DialogDescription>Configure as regras de atendimento prioritário.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="grid grid-cols-4 gap-4">
-              <div className="space-y-2 col-span-3">
-                <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Nome *</Label>
-                <Input value={formData.name || ''} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="Ex: Idoso" className="h-11 rounded-xl border-slate-200 bg-slate-50" />
-              </div>
-              <div className="space-y-2 col-span-1">
-                <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Emoji</Label>
-                <Input value={formData.emoji || ''} onChange={(e) => setFormData({ ...formData, emoji: e.target.value })} className="h-11 rounded-xl border-slate-200 bg-slate-50 text-center text-xl" maxLength={2} />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="priority-code" className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Código Único</Label>
-                <Input id="priority-code" disabled={!!editingPriority && isSystemPriority(editingPriority.code)} value={formData.code || ''} onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })} placeholder="Ex: IDOSO" className="h-11 rounded-xl border-slate-200 bg-slate-50 font-mono font-bold uppercase tracking-widest" />
-              </div>
-              <div className="space-y-2">
-                <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Nível de Prioridade</Label>
-                <Input type="number" value={formData.priority_level} onChange={(e) => setFormData({ ...formData, priority_level: parseInt(e.target.value) || 1 })} className="h-11 rounded-xl border-slate-200 bg-slate-50 font-bold" />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Descrição</Label>
-              <Input value={formData.description || ''} onChange={(e) => setFormData({ ...formData, description: e.target.value })} placeholder="Breve descrição legal" className="h-11 rounded-xl border-slate-200 bg-slate-50" />
-            </div>
-            <div className="space-y-2">
-              <Label className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">Ordem de Exibição</Label>
-              <Input type="number" value={formData.display_order} onChange={(e) => setFormData({ ...formData, display_order: parseInt(e.target.value) || 0 })} className="h-11 rounded-xl border-slate-200 bg-slate-50 font-bold" />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpenDialog(false)}>Cancelar</Button>
-            <Button onClick={handleSubmit} disabled={!formData.name?.trim() || !formData.code?.trim()} className="bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black">
-              {editingPriority ? 'Atualizar' : 'Criar'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={toDelete !== null} title={`Excluir a prioridade ${toDelete?.name ?? ""}?`} confirmLabel="Excluir" onClose={() => setToDelete(null)} onConfirm={() => toDelete && void remove(toDelete)}
+        alternative={copy.inUse && toDelete?.is_active === 1 ? { label: "Desativar em vez disso", onClick: () => { const p = toDelete; setToDelete(null); void toggle(p); } } : undefined}
+      >
+        {copy.text}
+      </ConfirmDialog>
       {alertModal}
-    </div>
+    </AppShell>
   );
 };

@@ -20,3 +20,6 @@ export const prioritiesForService = <T extends { code: string }>(types: T[], ser
   const allowed = service.priority_criteria.split(",").map((c) => c.trim());
   return types.filter((t) => allowed.includes(t.code));
 };
+
+/** Nome de ícone Lucide aceito (letras minúsculas, números e hífen), o mesmo formato validado no back. */
+export const ICON_NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;

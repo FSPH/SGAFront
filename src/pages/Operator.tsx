@@ -79,6 +79,7 @@ interface QueueTicket {
   priority_type?: string | null;
   priority_name?: string | null;
   priority_emoji?: string | null;
+  priority_icon?: string | null;
   waiting_time: string;
   color: string;
   createdAt: string;
