@@ -149,7 +149,7 @@ export function AdminTotensPage() {
 }
 
 export function AdminPaineisPage() {
-  return <AppShell title="Painéis de TV" subtitle="Painéis de chamada, com serviços, salas e mídia."><AdminDisplayPanels /></AppShell>;
+  return <AdminDisplayPanels />;
 }
 
 export function AdminConfiguracoesPage() {

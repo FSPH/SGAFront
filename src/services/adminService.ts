@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DisplayPanelSchema, VideoItemSchema, type DisplayPanel, type DisplayPanelPayload, type VideoItem } from "@/shared/displayPanel";
 import { WorkflowDiagramSchema, type DiagramPeriod, type WorkflowDiagram } from "@/shared/workflowDiagram";
 import { apiClient } from "@/lib/apiClient";
 import { Unit, Service, Room, Stats, Ticket, PerformanceData, PriorityType, Workflow, WorkflowStep, SystemSettings, TicketTimelineDTOSchema } from "@/shared/types";
@@ -108,6 +109,29 @@ export const adminService = {
     return parsed.data;
   },
   toggleWorkflow: (id: number) => apiClient(`/api/workflows/${id}/toggle`, { method: "POST" }),
+
+  // Painéis de TV
+  getDisplayPanels: async (): Promise<DisplayPanel[]> => {
+    const parsed = z.array(DisplayPanelSchema).safeParse(await apiClient<unknown>("/api/admin/display-panels"));
+    if (!parsed.success) throw new Error("Resposta inválida da lista de painéis");
+    return parsed.data;
+  },
+  createDisplayPanel: (data: DisplayPanelPayload) => apiClient<{ id: number }>("/api/admin/display-panels", { method: "POST", body: JSON.stringify(data) }),
+  updateDisplayPanel: (id: number, data: DisplayPanelPayload) => apiClient(`/api/admin/display-panels/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  toggleDisplayPanel: (id: number) => apiClient(`/api/admin/display-panels/${id}/toggle`, { method: "POST" }),
+  deleteDisplayPanel: (id: number) => apiClient(`/api/admin/display-panels/${id}`, { method: "DELETE" }),
+  getPanelVideos: async (): Promise<VideoItem[]> => {
+    const parsed = z.array(VideoItemSchema).safeParse(await apiClient<unknown>("/api/admin/display-panels/videos/list"));
+    return parsed.success ? parsed.data : [];
+  },
+  /** Envio multipart (o apiClient fixa JSON): usa fetch direto com a sessão. Só painéis já salvos aceitam vídeo. */
+  uploadPanelVideo: async (panelId: number, file: File): Promise<void> => {
+    const form = new FormData();
+    form.append("video", file);
+    const res = await fetch(`/api/admin/display-panels/${panelId}/upload-video`, { method: "POST", body: form, credentials: "include" });
+    if (!res.ok) throw new Error(res.status === 413 ? "O vídeo é grande demais." : "Não foi possível enviar o vídeo.");
+  },
+  deletePanelVideo: (url: string) => apiClient("/api/admin/display-panels/videos/delete", { method: "DELETE", body: JSON.stringify({ path: url }) }),
 
   // Totens (a lista vazia de serviços = todos os serviços da unidade)
   getTotems: () => apiClient<TotemDto[]>("/api/admin/totems"),
