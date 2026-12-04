@@ -130,8 +130,8 @@ export function AdminServicosPage() {
 }
 
 export function AdminFluxosPage() {
-  const { workflows, refresh } = useAdminData();
-  return <AppShell title="Fluxos de atendimento" subtitle="As etapas que cada senha percorre, e as salas de cada etapa."><AdminWorkflows workflows={workflows} onRefresh={refresh} /></AppShell>;
+  const { workflows, services, rooms, refresh } = useAdminData();
+  return <AdminWorkflows workflows={workflows} services={services} rooms={rooms} onRefresh={refresh} />;
 }
 
 export function AdminSalasPage() {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WorkflowDiagramSchema, type DiagramPeriod, type WorkflowDiagram } from "@/shared/workflowDiagram";
 import { apiClient } from "@/lib/apiClient";
 import { Unit, Service, Room, Stats, Ticket, PerformanceData, PriorityType, Workflow, WorkflowStep, SystemSettings, TicketTimelineDTOSchema } from "@/shared/types";
 import { ActiveTicketDTOSchema, MoveTicketResponseSchema } from "@/shared/types";
@@ -97,9 +98,13 @@ export const adminService = {
   createWorkflow: (data: any) => apiClient("/api/workflows", { method: "POST", body: JSON.stringify(data) }),
   updateWorkflow: (id: number, data: any) => apiClient(`/api/workflows/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteWorkflow: (id: number) => apiClient(`/api/workflows/${id}`, { method: "DELETE" }),
-  /** Edição granular de uma etapa (nome, opcional, salas) sem recriar o fluxo. */
-  updateWorkflowStep: (workflowId: number, stepId: number, data: { name?: string; is_optional?: boolean; room_ids?: number[] }) =>
-    apiClient(`/api/workflows/${workflowId}/steps/${stepId}`, { method: "PATCH", body: JSON.stringify(data) }),
+  /** Diagrama do fluxo no período (espera, atendimento, saídas e fila ao vivo por etapa). Resposta fora do formato vira erro. */
+  getWorkflowDiagram: async (id: number, period: DiagramPeriod): Promise<WorkflowDiagram> => {
+    const raw = await apiClient<unknown>(`/api/admin/workflows/${id}/diagram?period=${period}`);
+    const parsed = WorkflowDiagramSchema.safeParse(raw);
+    if (!parsed.success) throw new Error("Resposta inválida do diagrama do fluxo");
+    return parsed.data;
+  },
   toggleWorkflow: (id: number) => apiClient(`/api/workflows/${id}/toggle`, { method: "POST" }),
 
   // Motivos de finalização por serviço (o operador vê os do serviço da senha). PUT substitui a lista inteira, na ordem enviada.

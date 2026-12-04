@@ -13,11 +13,10 @@ vi.mock("@/components/admin/AdminPriorities", () => ({ AdminPriorities: () => <p
 vi.mock("@/components/admin/AdminTickets", () => ({ AdminTickets: (p: { unitId?: number; serviceId?: number; search?: string; from?: string; to?: string }) => <p>historico unit={String(p.unitId)} service={String(p.serviceId)} q={p.search} range={p.from && p.to ? "sim" : "nao"}</p> }));
 vi.mock("@/components/admin/AdminTicketFlow", () => ({ AdminTicketFlow: (p: { selectedUnit?: number; onTotal?: (n: number) => void; onUnitChange?: (id?: number) => void }) => <div><p>fluxo unit={String(p.selectedUnit)}</p><button onClick={() => p.onTotal?.(3)}>total</button><button onClick={() => p.onUnitChange?.(1)}>unidade-1</button></div> }));
 vi.mock("@/components/admin/AdminDisplayPanels", () => ({ default: () => <p>cad-paineis</p> }));
-vi.mock("@/components/admin/AdminWorkflows", () => ({ default: () => <p>cad-fluxos</p> }));
 vi.mock("@/pages/AdminTotems", () => ({ default: () => <p>cad-totens</p> }));
 
 import {
-  AdminIndexRedirect, AdminFluxoPage, AdminHistoricoPage, AdminAnalyticsPage, AdminFluxosPage,
+  AdminIndexRedirect, AdminFluxoPage, AdminHistoricoPage, AdminAnalyticsPage,
   AdminPrioridadesPage, AdminTotensPage, AdminPaineisPage, AdminConfiguracoesPage,
 } from "./AdminPages";
 
@@ -28,7 +27,6 @@ const at = (el: React.ReactElement) => render(<MemoryRouter><Routes><Route path=
 describe("telas de administração (antes abas de /admin)", () => {
   it.each([
     [AdminAnalyticsPage, "Analytics", "painel-analytics"],
-    [AdminFluxosPage, "Fluxos de atendimento", "cad-fluxos"],
     [AdminPrioridadesPage, "Prioridades", "cad-prioridades"],
     [AdminTotensPage, "Totens", "cad-totens"],
     [AdminPaineisPage, "Painéis de TV", "cad-paineis"],
