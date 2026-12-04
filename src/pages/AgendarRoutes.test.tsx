@@ -14,6 +14,7 @@ vi.mock("@/services/captacaoPublicService", () => ({
   captacaoPublicService: {
     listAgendas: vi.fn().mockResolvedValue({ agendas: [], nextCursor: null }),
     getFilters: vi.fn().mockResolvedValue({ services: [], units: [] }),
+    getPage: vi.fn().mockResolvedValue({ published: true, title: "Agende seu atendimento", subtitle: "x", headerName: "", logoUrl: null, serviceIds: null, emptyMessage: "", receiptMessage: "", rules: { saveData: true, recover: true, cancel: true }, embed: { domains: [], events: true } }),
     getAgenda: vi.fn(),
     getAvailability: vi.fn(),
     getAppointment: vi.fn(),
@@ -44,7 +45,7 @@ describe("rotas públicas /agendar: sem sessão e sem redirecionar ao login", ()
   it("/#/agendar renderiza a lista pública sem restaurar sessão nem ir ao login", async () => {
     window.location.hash = "#/agendar";
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Agende sua doação" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Agende seu atendimento" })).toBeInTheDocument();
     expect(restoreSession).not.toHaveBeenCalled();
     expect(getSaLoginUrl).not.toHaveBeenCalled();
     // sem a Navbar do admin

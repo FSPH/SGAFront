@@ -678,6 +678,8 @@ export const PublicAgendaListItemSchema = z.object({
   description: z.string().nullable(),
   unit: PublicIdNameSchema.nullable(),
   service: PublicIdNameSchema.nullable(),
+  /** Agrupamento da vitrine (tipo de ação da campanha ou atendimento regular); ausente em respostas antigas. */
+  category: z.object({ name: z.string(), description: z.string().nullable(), campaign: z.boolean() }).optional(),
 });
 export type PublicAgendaListItem = z.infer<typeof PublicAgendaListItemSchema>;
 

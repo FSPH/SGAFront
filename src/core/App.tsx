@@ -38,6 +38,8 @@ import CaptacaoCampanhaAgendaPage from "@/pages/CaptacaoCampanhaAgenda";
 import CaptacaoParceirosPage from "@/pages/CaptacaoParceiros";
 import CaptacaoTiposAcaoPage from "@/pages/CaptacaoTiposAcao";
 import CaptacaoPaginaPage from "@/pages/CaptacaoPagina";
+import AgendarEmbedPage from "@/pages/AgendarEmbed";
+import AgendarConsultarPage from "@/pages/AgendarConsultar";
 import { AgendaEditRedirect } from "@/components/captacao/AgendaEditRedirect";
 import CaptacaoHojePage from "@/pages/CaptacaoHoje";
 import RecepcaoPage from "@/pages/Recepcao";
@@ -178,6 +180,8 @@ export default function App() {
           <Route path="/captacao/hoje" element={<Navigate to={CAPTACAO_ATTENDANCE_PATH} replace />} />
           <Route path="/ticket/:ticketId" element={<TicketViewPage />} />
           <Route path="/agendar" element={<AgendarPage />} />
+          <Route path="/agendar/embed" element={<AgendarEmbedPage />} />
+          <Route path="/agendar/consultar" element={<AgendarConsultarPage />} />
           <Route path="/agendar/agendamento/:token" element={<AgendarAgendamentoPage />} />
           <Route path="/agendar/:slug" element={<AgendarAgendaPage />} />
           <Route path="/convite/:slug" element={<ConvitePage />} />

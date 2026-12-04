@@ -7,6 +7,7 @@ import { ApiError } from "@/lib/apiClient";
 import { captacaoPublicService } from "@/services/captacaoPublicService";
 import { MANAGE_TOKEN_RE, PUBLIC_STATUS_LABEL, type PublicAppointment } from "@/shared/captacao";
 import { DonorRecovery } from "./DonorRecovery";
+import { usePublicPage } from "./PublicPageContext";
 import { describeReadError, donorRecoveryAvailable, formatSlotLong } from "./agendarLogic";
 import { cardCls, dangerBtn, primaryBtn, secondaryBtn } from "./styles";
 
@@ -35,6 +36,7 @@ const STATUS_STYLE: Partial<Record<PublicAppointment["status"], string>> = {
  * Permite confirmar (quando pendente), cancelar e excluir os próprios dados (LGPD).
  */
 export const ConsultaAgendamento: React.FC<{ token: string }> = ({ token }) => {
+  const { page } = usePublicPage();
   const { confirm, alertModal } = useAlert();
   const valid = MANAGE_TOKEN_RE.test(token);
   const [appointment, setAppointment] = useState<PublicAppointment | null>(null);
@@ -174,7 +176,10 @@ export const ConsultaAgendamento: React.FC<{ token: string }> = ({ token }) => {
               Confirmar agendamento
             </button>
           )}
-          {a.cancelable && (
+          {a.cancelable && !page.rules.cancel && (
+            <p role="note" className="text-sm text-slate-700">O cancelamento pelo código está desligado. Para cancelar, procure a unidade de atendimento.</p>
+          )}
+          {a.cancelable && page.rules.cancel && (
             <button
               type="button"
               className={dangerBtn}

@@ -5,6 +5,7 @@ import { AlertTriangle, CalendarCheck, Check, Copy, Download, Mail, Printer } fr
 import { PUBLIC_STATUS_LABEL, type PublicBookingResponse } from "@/shared/captacao";
 import { downloadText } from "@/lib/downloadFile";
 import { formatSlotLong, manageLink } from "./agendarLogic";
+import { usePublicPage } from "./PublicPageContext";
 import { cardCls, primaryBtn, secondaryBtn } from "./styles";
 
 function buildReceiptText(response: PublicBookingResponse): string {
@@ -30,6 +31,7 @@ interface ComprovanteProps {
  * `CHECK_EMAIL` pede para verificar o e-mail e `BOOKED` mostra o comprovante.
  */
 export const Comprovante: React.FC<ComprovanteProps> = ({ response }) => {
+  const { page } = usePublicPage();
   const { appointment: a, manageToken, nextStep, emailStatus } = response;
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
   const pendingConfirmation = a.status === "PENDENTE_CONFIRMACAO";
@@ -85,6 +87,7 @@ export const Comprovante: React.FC<ComprovanteProps> = ({ response }) => {
           <div><dt className="text-xs font-black uppercase tracking-wider text-slate-600">Horário</dt><dd className="font-bold text-slate-800 first-letter:uppercase">{formatSlotLong(a.slotStart, a.agenda.timezone)}</dd></div>
           <div><dt className="text-xs font-black uppercase tracking-wider text-slate-600">Situação</dt><dd className="font-bold text-slate-800">{PUBLIC_STATUS_LABEL[a.status]}</dd></div>
         </dl>
+        {page.receiptMessage && <p role="note" className="rounded-xl bg-blue-50 border border-blue-200 p-3 text-sm text-blue-900 whitespace-pre-line">{page.receiptMessage}</p>}
         {a.agenda.instructions && <p className="rounded-xl bg-sky-50 border border-sky-200 p-3 text-sm text-sky-900 whitespace-pre-line">{a.agenda.instructions}</p>}
       </section>
 

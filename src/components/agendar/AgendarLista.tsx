@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { ArrowLeft, ArrowRight, Building2, CalendarCheck, HeartPulse, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarCheck, Loader2, MapPin } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AsyncBlock } from "@/components/analytics/AsyncBlock";
 import { captacaoPublicService } from "@/services/captacaoPublicService";
 import type { PublicAgendaListItem, PublicFilters } from "@/shared/captacao";
-import { describeReadError } from "./agendarLogic";
+import { describeReadError, groupByCategory } from "./agendarLogic";
+import { usePublicPage } from "./PublicPageContext";
 import { cardCls, inputCls, labelCls, primaryBtn, secondaryBtn } from "./styles";
 
 const PAGE_SIZE = 12;
@@ -15,6 +16,8 @@ const PAGE_SIZE = 12;
  * "voltar" do navegador funciona). Filtro de unidade no passo 2.
  */
 export const AgendarLista: React.FC = () => {
+  const { page } = usePublicPage();
+  const [cat, setCat] = useState("todas");
   const [searchParams] = useSearchParams();
   const [filters, setFilters] = useState<PublicFilters | null>(null);
   const [filtersError, setFiltersError] = useState(false);
@@ -94,36 +97,54 @@ export const AgendarLista: React.FC = () => {
   const hasFilters = Boolean(unitId);
   const clearFilters = () => setUnitId("");
   const showFilters = !filtersError && filters != null && (filters.units.length > 1 || hasFilters);
-  
+  const groups = groupByCategory(agendas);
+  const shownGroups = groups.filter((g) => cat === "todas" || g.key === cat);
+  const emptyText = page.emptyMessage || "Novos horários são publicados com frequência. Volte em breve.";
+
+  if (!page.published) {
+    return (
+      <div role="status" className="rounded-2xl border-2 border-dashed border-border bg-white p-10 text-center">
+        <h2 className="text-lg font-extrabold">Agendamento temporariamente indisponível</h2>
+        <p className="mt-1 text-sm text-slate-600">No momento a página de agendamento está fora do ar. Volte em breve.</p>
+      </div>
+    );
+  }
+
+  const agendaCard = (a: PublicAgendaListItem) => (
+    <li key={a.slug} className={`${cardCls} flex flex-col justify-between gap-4 p-4 shadow-[0_4px_14px_rgba(15,23,42,0.06)] sm:p-5`}>
+      <div className="min-w-0 space-y-2">
+        <h3 className="break-words text-[19px] font-extrabold leading-tight tracking-[-0.01em]">{a.name}</h3>
+        {a.description && <p className="line-clamp-3 whitespace-pre-line text-[13px] leading-relaxed text-slate-600">{a.description}</p>}
+        <div className="flex flex-wrap gap-1.5">
+          {a.service && <span className="max-w-full truncate rounded-full border border-[#BFDBFE] bg-[#EAF1FF] px-2.5 py-1 text-xs font-bold text-[#1E3A8A]">{a.service.name}</span>}
+          {a.unit && <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700"><MapPin className="size-3 shrink-0" aria-hidden="true" /><span className="truncate">{a.unit.name}</span></span>}
+        </div>
+      </div>
+      <Link to={`/agendar/${encodeURIComponent(a.slug)}`} className={`${primaryBtn} w-full sm:w-auto sm:self-end`} aria-label={`Agendar: ${a.name}`}>
+        Agendar <ArrowRight className="size-4" aria-hidden="true" />
+      </Link>
+    </li>
+  );
+
   return (
     <div className="space-y-5">
       {choosingService && (
         <section aria-labelledby="agendar-servicos">
-          <h2 id="agendar-servicos" className="text-lg font-black text-slate-800 mb-3">Escolha o serviço</h2>
+          <h2 id="agendar-servicos" className="mb-3 text-[17px] font-extrabold">Escolha o serviço</h2>
           {filters.services.length === 0 ? (
-            <div className="rounded-2xl border-2 border-dashed border-emerald-200/70 bg-white/60 p-10 text-center">
-              <div className="w-16 h-16 mx-auto rounded-full bg-emerald-100 flex items-center justify-center mb-3">
-                <CalendarCheck className="w-8 h-8 text-emerald-700" aria-hidden="true" />
-              </div>
-              <h3 className="text-lg font-black text-slate-800">Nenhuma agenda aberta no momento</h3>
-              <p className="text-slate-600 text-sm mt-1">Novos horários são publicados com frequência. Volte em breve.</p>
+            <div className="rounded-2xl border-2 border-dashed border-border bg-white p-10 text-center">
+              <div className="mx-auto mb-3 flex size-16 items-center justify-center rounded-full bg-accent"><CalendarCheck className="size-8 text-primary" aria-hidden="true" /></div>
+              <h3 className="text-lg font-extrabold">Nenhuma agenda aberta no momento</h3>
+              <p className="mt-1 text-sm text-slate-600">{emptyText}</p>
             </div>
           ) : (
-            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4" aria-label="Serviços disponíveis">
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Serviços disponíveis">
               {filters.services.map((sv) => (
                 <li key={sv.id}>
-                  <Link
-                    to={`/agendar?servico=${sv.id}`}
-                    className={`${cardCls} p-5 flex items-center justify-between gap-3 hover:shadow-md hover:border-emerald-300 transition-all min-h-[44px]`}
-                    aria-label={`Ver agendas de ${sv.name}`}
-                  >
-                    <span className="flex items-center gap-3 min-w-0">
-                      <span className="w-11 h-11 shrink-0 rounded-full bg-sky-50 border border-sky-100 flex items-center justify-center">
-                        <HeartPulse className="w-5 h-5 text-sky-700" aria-hidden="true" />
-                      </span>
-                      <span className="font-black text-slate-800 break-words">{sv.name}</span>
-                    </span>
-                    <ArrowRight className="w-5 h-5 shrink-0 text-emerald-700" aria-hidden="true" />
+                  <Link to={`/agendar?servico=${sv.id}`} className={`${cardCls} flex min-h-[44px] items-center gap-3.5 p-[18px] transition-shadow hover:shadow-md`} aria-label={`Ver agendas de ${sv.name}`}>
+                    <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-primary text-sm font-extrabold text-white">{sv.name.slice(0, 2).toUpperCase()}</span>
+                    <span className="min-w-0 flex-1 break-words text-base font-extrabold">{sv.name}</span>
+                    <ArrowRight className="size-5 shrink-0 text-[#1D4ED8]" aria-hidden="true" />
                   </Link>
                 </li>
               ))}
@@ -136,14 +157,12 @@ export const AgendarLista: React.FC = () => {
         <>
           {selectedService && (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-black text-slate-800 break-words">{selectedService.name}</h2>
-              <Link to="/agendar" className={secondaryBtn}>
-                <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Todos os serviços
-              </Link>
+              <h2 className="break-words text-[17px] font-extrabold">{selectedService.name}</h2>
+              <Link to="/agendar" className={secondaryBtn}><ArrowLeft className="size-4" aria-hidden="true" /> Todos os serviços</Link>
             </div>
           )}
           {showFilters && (
-            <div role="search" aria-label="Filtrar agendas" className={`${cardCls} p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end`}>
+            <div role="search" aria-label="Filtrar agendas" className={`${cardCls} grid grid-cols-1 items-end gap-3 p-3 sm:grid-cols-[1fr_auto] sm:p-3.5`}>
               <div>
                 <label htmlFor="agendar-f-unit" className={labelCls}>Unidade</label>
                 <select id="agendar-f-unit" className={inputCls} value={unitId} onChange={(e) => setUnitId(e.target.value)}>
@@ -154,70 +173,68 @@ export const AgendarLista: React.FC = () => {
               {hasFilters && <button type="button" className={secondaryBtn} onClick={clearFilters}>Limpar filtros</button>}
             </div>
           )}
-      <p className="sr-only" role="status" aria-live="polite">
-        {!loading && !error ? `${agendas.length} ${agendas.length === 1 ? "agenda encontrada" : "agendas encontradas"}` : ""}
-      </p>
+          <p className="sr-only" role="status" aria-live="polite">
+            {!loading && !error ? `${agendas.length} ${agendas.length === 1 ? "agenda encontrada" : "agendas encontradas"}` : ""}
+          </p>
 
-      <AsyncBlock
-        loading={loading}
-        error={error}
-        onRetry={() => void load()}
-        skeletonClassName="h-40"
-      >
-        {agendas.length === 0 ? (
-          hasFilters ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white/60 p-8 text-center text-sm text-slate-700 space-y-3">
-              <p>Nenhuma agenda para a unidade selecionada.</p>
-              <button type="button" className={secondaryBtn} onClick={clearFilters}>Limpar filtros</button>
-            </div>
-          ) : (
-            <div className="rounded-2xl border-2 border-dashed border-emerald-200/70 bg-white/60 p-10 text-center">
-              <div className="w-16 h-16 mx-auto rounded-full bg-emerald-100 flex items-center justify-center mb-3">
-                <CalendarCheck className="w-8 h-8 text-emerald-700" aria-hidden="true" />
-              </div>
-              <h2 className="text-lg font-black text-slate-800">Nenhuma agenda aberta no momento</h2>
-              <p className="text-slate-600 text-sm mt-1">Novos horários são publicados com frequência. Volte em breve.</p>
-            </div>
-          )
-        ) : (
-          <ul className="grid grid-cols-1 md:grid-cols-2 gap-4" aria-label="Agendas disponíveis">
-            {agendas.map((a) => (
-              <li key={a.slug} className={`${cardCls} p-4 sm:p-5 flex flex-col justify-between gap-4 hover:shadow-md transition-shadow`}>
-                <div className="min-w-0 space-y-2">
-                  <h2 className="font-black text-slate-800 text-base leading-tight break-words">{a.name}</h2>
-                  {a.description && <p className="text-sm text-slate-600 line-clamp-3 whitespace-pre-line">{a.description}</p>}
-                  <div className="flex flex-wrap gap-1.5">
-                    {a.service && (
-                      <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-full bg-sky-50 text-sky-800 border border-sky-100 max-w-full">
-                        <HeartPulse className="w-3 h-3 shrink-0" aria-hidden="true" /><span className="truncate">{a.service.name}</span>
-                      </span>
-                    )}
-                    {a.unit && (
-                      <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-100 max-w-full">
-                        <Building2 className="w-3 h-3 shrink-0" aria-hidden="true" /><span className="truncate">{a.unit.name}</span>
-                      </span>
-                    )}
-                  </div>
+          <AsyncBlock loading={loading} error={error} onRetry={() => void load()} skeletonClassName="h-40">
+            {agendas.length === 0 ? (
+              hasFilters ? (
+                <div className="space-y-3 rounded-2xl border border-dashed border-input bg-white p-8 text-center text-sm text-slate-700">
+                  <p>Nenhuma agenda para a unidade selecionada.</p>
+                  <button type="button" className={secondaryBtn} onClick={clearFilters}>Limpar filtros</button>
                 </div>
-                <Link to={`/agendar/${encodeURIComponent(a.slug)}`} className={`${primaryBtn} w-full sm:w-auto sm:self-end`} aria-label={`Agendar: ${a.name}`}>
-                  Agendar <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </AsyncBlock>
+              ) : (
+                <div className="rounded-2xl border-2 border-dashed border-border bg-white p-10 text-center">
+                  <div className="mx-auto mb-3 flex size-16 items-center justify-center rounded-full bg-accent"><CalendarCheck className="size-8 text-primary" aria-hidden="true" /></div>
+                  <h2 className="text-lg font-extrabold">Nenhuma agenda aberta no momento</h2>
+                  <p className="mt-1 text-sm text-slate-600">{emptyText}</p>
+                </div>
+              )
+            ) : (
+              <div className="space-y-4">
+                {groups.length > 1 && (
+                  <div role="radiogroup" aria-label="Categoria" className="flex flex-wrap gap-2">
+                    {[{ key: "todas", name: "Todas", count: agendas.length }, ...groups.map((g) => ({ key: g.key, name: g.name, count: g.items.length }))].map((c) => {
+                      const on = cat === c.key;
+                      return (
+                        <button key={c.key} type="button" role="radio" aria-checked={on} onClick={() => setCat(c.key)}
+                          className={`flex h-[38px] items-center gap-2 rounded-full px-3.5 text-[13.5px] font-bold ${on ? "border-2 border-primary bg-[#EAF1FF] text-[#1D4ED8]" : "border border-input bg-white text-slate-700"}`}>
+                          {c.name}<span className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11.5px] font-extrabold ${on ? "bg-primary text-white" : "bg-slate-100 text-slate-600"}`}>{c.count}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {shownGroups.map((g) => (
+                  <section key={g.key} aria-labelledby={`grp-${g.key}`} className="space-y-2.5">
+                    {groups.length > 1 && (
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-[0.06em] ${g.campaign ? "bg-[#EAF1FF] text-[#1D4ED8]" : "bg-slate-100 text-slate-600"}`}>{g.campaign ? "Campanha" : "Permanente"}</span>
+                        <h2 id={`grp-${g.key}`} className="text-[17px] font-extrabold">{g.name}</h2>
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-extrabold text-slate-600">{g.items.length} {g.items.length === 1 ? "agenda" : "agendas"}</span>
+                        {g.description && <span className="basis-full text-[13px] text-slate-600">{g.description}</span>}
+                      </div>
+                    )}
+                    <ul className="grid grid-cols-1 gap-3 md:grid-cols-2" aria-label={groups.length > 1 ? `Agendas: ${g.name}` : "Agendas disponíveis"}>
+                      {g.items.map(agendaCard)}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            )}
+          </AsyncBlock>
 
-      {!loading && !error && nextCursor && (
-        <div className="flex flex-col items-center gap-2">
-          <button type="button" className={secondaryBtn} onClick={() => void loadMore()} disabled={loadingMore}>
-            {loadingMore ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : null}
-            {loadingMore ? "Carregando…" : "Carregar mais agendas"}
-          </button>
-          {moreError && <p role="alert" className="text-sm font-bold text-red-700">{moreError}</p>}
-        </div>
-      )}
-      {loadingMore && <Skeleton className="h-24 w-full" aria-hidden="true" />}
+          {!loading && !error && nextCursor && (
+            <div className="flex flex-col items-center gap-2">
+              <button type="button" className={secondaryBtn} onClick={() => void loadMore()} disabled={loadingMore}>
+                {loadingMore ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+                {loadingMore ? "Carregando…" : "Carregar mais agendas"}
+              </button>
+              {moreError && <p role="alert" className="text-sm font-bold text-red-700">{moreError}</p>}
+            </div>
+          )}
+          {loadingMore && <Skeleton className="h-24 w-full" aria-hidden="true" />}
         </>
       )}
     </div>

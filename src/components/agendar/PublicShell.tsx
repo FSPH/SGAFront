@@ -1,52 +1,99 @@
 import React, { useEffect } from "react";
 import { ShieldCheck } from "lucide-react";
 import sgaLogo from "@/asssets/logos/logo-sga.png";
+import { cn } from "@/lib/utils";
+import { Link } from "react-router";
+import { PublicPageProvider, usePublicPage } from "./PublicPageContext";
+import { ancestorHost, embedAllowed, isFramed, postToHost, storedParams } from "./embedMode";
 
 interface PublicShellProps {
-  title: string;
+  /** Sem `title`, usa o título da página configurada (primeira tela). */
+  title?: string;
   subtitle?: string;
   children: React.ReactNode;
 }
 
-/**
- * Casca das páginas públicas do doador (`/#/agendar`): sem Navbar/sidebar e sem login. Visual de `TicketView`
- * com o tom emerald/teal da Captação; mobile-first e usável dentro de um iframe do portal.
- */
-export const PublicShell: React.FC<PublicShellProps> = ({ title, subtitle, children }) => {
-  useEffect(() => {
-    const previous = document.title;
-    document.title = `${title} · Agendamento de doação`;
-    return () => { document.title = previous; };
-  }, [title]);
+/** Variáveis CSS que o agendamento incorporado herda (cor, cantos); fora dele valem os padrões do SGA. */
+export const embedStyle = (color: string, corners: "retos" | "suaves" | "arredondados"): React.CSSProperties => ({
+  ["--pub-color" as string]: color,
+  ["--pub-radius" as string]: { retos: "4px", suaves: "10px", arredondados: "999px" }[corners],
+  ["--pub-card-radius" as string]: { retos: "4px", suaves: "12px", arredondados: "18px" }[corners],
+});
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-teal-50 text-slate-800 font-sans relative overflow-x-hidden">
-      <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
-        <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-emerald-100/40 rounded-full blur-[130px]" />
-        <div className="absolute bottom-[-10%] right-[10%] w-[45%] h-[45%] bg-teal-50/60 rounded-full blur-[120px]" />
+function Inner({ title, subtitle, children }: PublicShellProps) {
+  const { page, loaded } = usePublicPage();
+  // Dentro de um iframe (agendamento incorporado): visual compacto, parâmetros do código gerado e só em site autorizado.
+  const framed = isFramed();
+  const params = framed ? storedParams() : null;
+  const embedded = params ? { header: params.header } : undefined;
+  const allowed = !framed || (loaded && embedAllowed(ancestorHost(), page.embed.domains));
+  const heading = title ?? page.title;
+  const lead = title ? subtitle : page.subtitle;
+  const brand = page.headerName || "Agendamento online";
+  useEffect(() => {
+    if (embedded) return;
+    const previous = document.title;
+    document.title = `${heading} · ${brand}`;
+    return () => { document.title = previous; };
+  }, [heading, brand, embedded]);
+
+  // Avisa a página que incorpora a altura do conteúdo (o iframe se ajusta sozinho).
+  useEffect(() => {
+    if (!framed || !allowed) return;
+    const send = () => postToHost({ type: "sga:altura", height: Math.ceil(document.documentElement.scrollHeight) });
+    send();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(send) : null;
+    ro?.observe(document.body);
+    return () => ro?.disconnect();
+  }, [framed, allowed]);
+
+  if (framed && !loaded) return <div role="status" className="p-6 text-sm text-slate-600">Carregando…</div>;
+  if (!allowed) {
+    return (
+      <div role="alert" className="p-6 text-center text-sm font-semibold text-slate-700">
+        Este site não está autorizado a exibir o agendamento. Procure a instituição para agendar pelo endereço oficial.
       </div>
-      <div className="relative z-10 max-w-3xl mx-auto px-3 sm:px-4 py-5 sm:py-8 space-y-5">
-        <header className="flex items-center gap-3 print:hidden">
-          <img src={sgaLogo} alt="" className="h-9 w-auto" />
-          <div className="min-w-0">
-            <p className="text-xs font-black uppercase tracking-wider text-emerald-800">Agendamento de doação</p>
+    );
+  }
+
+  const showHeader = !embedded || embedded.header;
+  const brandCss = params ? embedStyle(params.color, params.corners) : undefined;
+  return (
+    <div style={{ ...brandCss, ...(params?.siteFont && params.fontFamily ? { fontFamily: params.fontFamily } : {}) }} className={cn("min-h-screen bg-background text-foreground", embedded && "min-h-0 bg-white")}>
+      {showHeader && (
+        <header className="border-b border-border bg-white print:hidden">
+          <div className={cn("mx-auto flex items-center gap-3 px-4 py-3.5 sm:px-6", embedded ? "max-w-none" : "max-w-[960px]")}>
+            <img src={page.logoUrl ?? sgaLogo} alt="" className="size-9 object-contain" />
+            <span className="flex min-w-0 flex-col"><strong className="truncate text-[15px]">{brand}</strong><span className="text-xs text-slate-600">Sistema de Gestão de Atendimento</span></span>
+            {(!params || params.consult) && <Link to="/agendar/consultar" className="ml-auto inline-flex h-[38px] items-center rounded-full border border-input bg-white px-4 text-[13px] font-bold text-foreground hover:bg-muted">Consultar meu agendamento</Link>}
           </div>
         </header>
-        <main className="space-y-5">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight break-words">{title}</h1>
-            {subtitle && <p className="text-slate-600 text-sm font-medium mt-1">{subtitle}</p>}
+      )}
+      <div className={cn("mx-auto flex flex-col gap-4 px-4 pb-8 pt-6 sm:px-6", embedded ? "max-w-none pt-4" : "max-w-[960px] sm:pt-7")}>
+        <main className="flex flex-col gap-4.5 gap-y-[18px]">
+          <div className="flex flex-col gap-1.5">
+            <h1 className={cn("break-words font-extrabold tracking-[-0.01em]", embedded ? "text-xl" : "text-2xl sm:text-[30px]")}>{heading}</h1>
+            {lead && <p className="text-[15px] text-slate-600">{lead}</p>}
           </div>
           {children}
         </main>
-        <footer className="pt-2 pb-4 text-xs text-slate-600 flex items-start gap-2 print:hidden">
-          <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0 text-emerald-700" aria-hidden="true" />
-          <p>
-            Seus dados são usados apenas para este agendamento, conforme a Lei Geral de Proteção de Dados (LGPD),
-            e o aviso de privacidade completo é exibido antes de você confirmar.
-          </p>
-        </footer>
+        {!embedded && (
+          <footer className="flex items-start gap-2 border-t border-border pt-4 text-xs text-slate-600 print:hidden">
+            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+            <p>Seus dados são usados apenas para este agendamento, conforme a Lei Geral de Proteção de Dados (LGPD), e o aviso de privacidade completo é exibido antes de você confirmar.</p>
+          </footer>
+        )}
       </div>
     </div>
   );
-};
+}
+
+/**
+ * Casca das páginas públicas (`/#/agendar`): sem Navbar/sidebar e sem login. Cabeçalho, título e logo vêm da Página de agendamento
+ * configurada; no modo `embedded` serve ao agendamento incorporado em outros sites.
+ */
+export const PublicShell: React.FC<PublicShellProps> = (props) => (
+  <PublicPageProvider>
+    <Inner {...props} />
+  </PublicPageProvider>
+);

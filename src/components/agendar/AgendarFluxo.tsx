@@ -11,6 +11,8 @@ import type { DonorProfile, PublicAgenda, PublicAvailability, PublicBookingRespo
 import { Comprovante } from "./Comprovante";
 import { DonorForm } from "./DonorForm";
 import { DonorRecovery } from "./DonorRecovery";
+import { usePublicPage } from "./PublicPageContext";
+import { postToHost } from "./embedMode";
 import { SlotPicker } from "./SlotPicker";
 import { TurnstileWidget } from "./TurnstileWidget";
 import { turnstileSiteKey } from "./turnstileConfig";
@@ -39,6 +41,7 @@ interface AgendarFluxoProps {
 
 /** Fluxo do doador: data/horário -> dados + consentimentos (+ CAPTCHA) -> comprovante. Nada é guardado em storage. */
 export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, inviteToken, onAgendaLoaded }) => {
+  const { page: pageConfig } = usePublicPage();
   const [agenda, setAgenda] = useState<PublicAgenda | null>(null);
   const [agendaState, setAgendaState] = useState<"loading" | "ready" | "notfound" | "error">("loading");
   const [agendaError, setAgendaError] = useState<string | null>(null);
@@ -173,6 +176,8 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, inviteToken, o
       // Dado pessoal sai da memória do formulário; só o comprovante (e o manageToken, uma vez) permanece no estado.
       setForm(emptyForm());
       setResult(res);
+      // Incorporado em outro site: avisa que concluiu (só agenda e data; nenhum dado pessoal), se a página permitir.
+      if (pageConfig.embed.events) postToHost({ type: "sga:agendamento-concluido", servico: "", agenda: agenda.name, data: slotDate });
       setMaxReached(2);
       goToStep(2);
     } catch (err) {
@@ -314,7 +319,7 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, inviteToken, o
             <button type="button" className={secondaryBtn} onClick={() => goToStep(0)}>Alterar</button>
           </div>
 
-          {donorRecoveryAvailable(agenda) && (
+          {donorRecoveryAvailable(agenda) && pageConfig.rules.recover && (
             <DonorRecovery purposes={["PREFILL", "ERASE"]} onRecovered={applyRecovered} />
           )}
 

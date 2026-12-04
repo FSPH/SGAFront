@@ -23,10 +23,10 @@ const desktop = () => within(screen.getByRole("navigation", { name: "Menu princi
 const openDrawer = () => fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }));
 
 describe("Navbar - itens por permissão (Captação)", () => {
-  it("gestão vê os cinco itens da Captação (e a Recepção, que o nível libera) e marca o atual com aria-current", () => {
+  it("gestão vê os seis itens da Captação (e a Recepção, que o nível libera) e marca o atual com aria-current", () => {
     renderAt("/captacao/atendimento", ["/captacao"]);
     const links = desktop().getAllByRole("link").map((l) => l.textContent);
-    expect(links).toEqual(["Recepção", "Agendados do dia", "Agendas", "Campanhas", "Parceiros", "Tipos de ação"]);
+    expect(links).toEqual(["Recepção", "Agendados do dia", "Agendas", "Campanhas", "Parceiros", "Página de agendamento", "Tipos de ação"]);
     expect(desktop().getByRole("link", { name: "Agendados do dia" })).toHaveAttribute("aria-current", "page");
     expect(desktop().getByRole("link", { name: "Agendas" })).not.toHaveAttribute("aria-current");
     expect(desktop().queryByRole("link", { name: "Administração" })).not.toBeInTheDocument();
@@ -90,7 +90,7 @@ describe("Navbar - grupos e rótulos do protótipo", () => {
     expect(desktop().getAllByRole("link").map((l) => l.textContent)).toEqual([
       "Recepção",
       "Fluxo de senhas", "Histórico", "Analytics",
-      "Agendados do dia", "Agendas", "Campanhas", "Parceiros", "Tipos de ação",
+      "Agendados do dia", "Agendas", "Campanhas", "Parceiros", "Página de agendamento", "Tipos de ação",
       "Unidades", "Salas e guichês", "Serviços", "Fluxos de atendimento", "Prioridades",
       "Totens", "Painéis de TV", "Configurações",
     ]);
@@ -150,7 +150,7 @@ describe("Navbar - menu mobile", () => {
     openDrawer();
     expect(screen.getByText("Menu")).toBeInTheDocument();
     const mobile = within(screen.getByRole("navigation", { name: "Menu principal (celular)" }));
-    expect(mobile.getAllByRole("link").map((l) => l.textContent)).toEqual(["Recepção", "Agendados do dia", "Agendas", "Campanhas", "Parceiros", "Tipos de ação"]);
+    expect(mobile.getAllByRole("link").map((l) => l.textContent)).toEqual(["Recepção", "Agendados do dia", "Agendas", "Campanhas", "Parceiros", "Página de agendamento", "Tipos de ação"]);
     fireEvent.click(mobile.getByRole("link", { name: "Parceiros" }));
     expect(screen.queryByText("Menu")).not.toBeInTheDocument();
 

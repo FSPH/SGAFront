@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/apiClient";
 import {
   DONOR_NAME_RE, LAST_SLOTS_THRESHOLD, LIMITS, isValidCpf,
-  type PublicAgenda, type PublicAnswerValue, type PublicBookingInput, type PublicCampaignAnswers, type PublicQuestion,
+  type PublicAgenda, type PublicAgendaListItem, type PublicAnswerValue, type PublicBookingInput, type PublicCampaignAnswers, type PublicQuestion,
 } from "@/shared/captacao";
 
 // ─── Datas (sempre "YYYY-MM-DD" do fuso da agenda; sem deslocamento pelo fuso do navegador) ─────────────────
@@ -371,4 +371,19 @@ export function describeReadError(e: unknown, fallback: string): string {
   }
   if (e instanceof Error && e.name === "InvalidTokenError") return "O código informado não é válido.";
   return fallback;
+}
+
+export interface AgendaGroup { key: string; name: string; description: string | null; campaign: boolean; items: PublicAgendaListItem[] }
+
+/** Agrupa a vitrine pela categoria (tipo de ação da campanha ou atendimento regular), campanhas antes do atendimento regular. Sem categoria = um grupo só. */
+export function groupByCategory(agendas: readonly PublicAgendaListItem[]): AgendaGroup[] {
+  const groups = new Map<string, AgendaGroup>();
+  for (const a of agendas) {
+    const c = a.category ?? { name: "Agendas", description: null, campaign: false };
+    const key = `${c.campaign ? "c" : "r"}:${c.name}`;
+    const g = groups.get(key) ?? { key, name: c.name, description: c.description, campaign: c.campaign, items: [] };
+    g.items.push(a);
+    groups.set(key, g);
+  }
+  return [...groups.values()].sort((x, y) => Number(y.campaign) - Number(x.campaign) || x.name.localeCompare(y.name, "pt-BR"));
 }
