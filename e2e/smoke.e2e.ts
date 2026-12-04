@@ -7,7 +7,8 @@ test.describe('smoke: stack real no ar', () => {
 
     await adminPage.goto('/#/admin');
     await expect(adminPage).toHaveURL(/#\/admin/);
-    await expect(adminPage.getByText(/Fluxos/i).first()).toBeVisible();
+    // a barra lateral lista as áreas do painel (a rota /admin redireciona para a primeira)
+    await expect(adminPage.getByRole('link', { name: /Fluxos de atendimento/i }).first()).toBeVisible();
     expect(failedApi).toEqual([]);
   });
 

@@ -28,8 +28,9 @@ npm run e2e:down     # derruba tudo
 
 | Arquivo | Cenário |
 |---|---|
-| `smoke.e2e.ts` | stack no ar; admin entra; operador é barrado em `/admin` |
-| `fluxos.e2e.ts` | cria fluxo pela tela e adiciona sala a uma etapa sem recriar o fluxo (mesmo id de etapa); operador recebe 403 na API |
+| `smoke.e2e.ts` | stack no ar; admin entra e vê a barra lateral do admin; operador é barrado em `/admin` |
+| `fluxos.e2e.ts` | em `/admin/fluxos`: cria fluxo pelo painel lateral, reabre e adiciona uma sala a uma etapa; operador recebe 403 na API |
+| `pagina-agendamento.e2e.ts` | em `/captacao/pagina`: altera o título e a página pública `/agendar` reflete; "Tirar do ar"/"Colocar no ar"; operador recebe 403 (valores originais são restaurados ao final) |
 | `fila.e2e.ts` | totem emite senha; operador ocupa guichê, chama, inicia e finaliza (senha `finished` no banco) |
 | `captacao.e2e.ts` | doador agenda pela tela pública (sem login), horário esgota (capacidade 1), 2º agendamento da mesma pessoa no dia é recusado; gestão faz check-in (gera senha na fila) e cancela pela tela do dia; operador atende a senha do check-in; operador sem perfil recebe 403 em `/api/admin/captacao/*`; a vitrine pública não expõe dados pessoais |
 | `campanhas.e2e.ts` | assistente de 8 etapas até a revisão, criação (rascunho), listagem, ativar, vincular agenda, encerrar, excluir; validações do assistente e código repetido (409). |
