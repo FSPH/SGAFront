@@ -121,7 +121,7 @@ export function AdminAnalyticsPage() {
 
 export function AdminUnidadesPage() {
   const { units, refresh } = useAdminData();
-  return <AppShell title="Unidades" subtitle="Hemocentros e hemonúcleos onde o atendimento acontece."><AdminUnits units={units} onRefresh={refresh} /></AppShell>;
+  return <AdminUnits units={units} onRefresh={refresh} />;
 }
 
 export function AdminServicosPage() {

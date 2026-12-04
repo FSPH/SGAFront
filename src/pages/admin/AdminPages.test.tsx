@@ -8,7 +8,6 @@ const data = vi.hoisted(() => ({
 }));
 vi.mock("@/hooks/useAdminData", () => ({ useAdminData: () => data.value }));
 vi.mock("@/components/analytics/AnalyticsPanel", () => ({ AnalyticsPanel: () => <p>painel-analytics</p> }));
-vi.mock("@/components/admin/AdminUnits", () => ({ AdminUnits: () => <p>cad-unidades</p> }));
 vi.mock("@/components/admin/AdminServices", () => ({ AdminServices: () => <p>cad-servicos</p> }));
 vi.mock("@/components/admin/AdminRooms", () => ({ AdminRooms: () => <p>cad-salas</p> }));
 vi.mock("@/components/admin/AdminSettings", () => ({ AdminSettings: () => <p>cad-config</p> }));
@@ -20,7 +19,7 @@ vi.mock("@/components/admin/AdminWorkflows", () => ({ default: () => <p>cad-flux
 vi.mock("@/pages/AdminTotems", () => ({ default: () => <p>cad-totens</p> }));
 
 import {
-  AdminIndexRedirect, AdminFluxoPage, AdminHistoricoPage, AdminAnalyticsPage, AdminUnidadesPage, AdminServicosPage, AdminFluxosPage,
+  AdminIndexRedirect, AdminFluxoPage, AdminHistoricoPage, AdminAnalyticsPage, AdminServicosPage, AdminFluxosPage,
   AdminSalasPage, AdminPrioridadesPage, AdminTotensPage, AdminPaineisPage, AdminConfiguracoesPage,
 } from "./AdminPages";
 
@@ -31,7 +30,6 @@ const at = (el: React.ReactElement) => render(<MemoryRouter><Routes><Route path=
 describe("telas de administração (antes abas de /admin)", () => {
   it.each([
     [AdminAnalyticsPage, "Analytics", "painel-analytics"],
-    [AdminUnidadesPage, "Unidades", "cad-unidades"],
     [AdminServicosPage, "Serviços", "cad-servicos"],
     [AdminFluxosPage, "Fluxos de atendimento", "cad-fluxos"],
     [AdminSalasPage, "Salas e guichês", "cad-salas"],
