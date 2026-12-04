@@ -25,6 +25,8 @@ interface ListTableProps<T> {
   dimmed?: (row: T) => boolean;
   /** Clicar em qualquer ponto da linha abre o painel (Prioridades). Os botões internos continuam funcionando. */
   onRowClick?: (row: T) => void;
+  /** Conteúdo que abre logo abaixo da linha (ex.: ocupantes da sala); `null` = fechado. */
+  expanded?: (row: T) => React.ReactNode;
   /** Conteúdo logo abaixo da tabela, dentro do cartão (observações). */
   footer?: React.ReactNode;
   className?: string;
@@ -34,7 +36,7 @@ interface ListTableProps<T> {
  * Tabela do protótipo para os cadastros: cartão com borda e raio 14px, cabeçalho 11px em caixa alta e linhas em grid.
  * Em telas estreitas as células quebram em linha (o cabeçalho some). Semântica de tabela via roles ARIA.
  */
-export function ListTable<T>({ label, rows, rowKey, columns, panelOpen = false, selectedKey = null, dimmed, onRowClick, footer, className }: ListTableProps<T>) {
+export function ListTable<T>({ label, rows, rowKey, columns, panelOpen = false, selectedKey = null, dimmed, onRowClick, expanded, footer, className }: ListTableProps<T>) {
   const visible = columns.filter((c) => !(panelOpen && c.hideWhenPanel));
   const template = visible.map((c) => c.width).join(" ");
   const cell = (c: Column<T>) => cn("min-w-0", c.align === "center" && "lg:text-center", c.align === "right" && "lg:text-right");
@@ -48,20 +50,23 @@ export function ListTable<T>({ label, rows, rowKey, columns, panelOpen = false, 
         <div role="rowgroup">
           {rows.map((row) => {
             const key = rowKey(row);
+            const extra = expanded?.(row);
             return (
+              <div key={key} role="presentation" className="border-t border-slate-100 first:border-t-0">
               <div
-                key={key}
                 role="row"
                 data-selected={selectedKey === key || undefined}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
                 className={cn(
-                  "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border-t border-slate-100 px-1.5 py-3 text-[13px] lg:grid lg:gap-2.5 lg:[grid-template-columns:var(--cols)] first:border-t-0 lg:first:border-t",
+                  "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-1.5 py-3 text-[13px] lg:grid lg:gap-2.5 lg:[grid-template-columns:var(--cols)]",
                   selectedKey === key && "bg-accent/60",
                   dimmed?.(row) && "opacity-70",
                   onRowClick && "cursor-pointer",
                 )}
               >
                 {visible.map((c) => <div key={c.key} role="cell" className={cn(cell(c), "flex flex-wrap items-center gap-1.5", flex(c))}>{c.render(row)}</div>)}
+              </div>
+              {extra}
               </div>
             );
           })}

@@ -136,11 +136,7 @@ export function AdminFluxosPage() {
 
 export function AdminSalasPage() {
   const { units, rooms, settings, serverOffsetMs, refresh } = useAdminData();
-  return (
-    <AppShell title="Salas e guichês" subtitle="Onde os operadores atendem, com capacidade e serviços de cada sala.">
-      <AdminRooms rooms={rooms} units={units} onRefresh={refresh} defaultMaxOperators={settings?.default_max_operators} serverOffsetMs={serverOffsetMs} />
-    </AppShell>
-  );
+  return <AdminRooms rooms={rooms} units={units} onRefresh={refresh} defaultMaxOperators={settings?.default_max_operators} serverOffsetMs={serverOffsetMs} />;
 }
 
 export function AdminPrioridadesPage() {
