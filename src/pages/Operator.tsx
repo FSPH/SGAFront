@@ -597,7 +597,7 @@ export default function Operator() {
     if (selectedRoom) {
       try {
         const reasons = await apiClient<{ id: number; label: string }[]>(
-          `/api/operator/rooms/${selectedRoom}/cancel-reasons`
+          `/api/operator/rooms/${selectedRoom}/cancel-reasons${activeTicketId ? `?ticketId=${activeTicketId}` : ""}`
         );
         setCancelReasons(Array.isArray(reasons) ? reasons : []);
         // Com motivos catalogados o operador precisa escolher um; sem catálogo só existe "Outros" (-1).

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/components/captacao/captacaoLogic";
 import { useAlert } from "@/hooks/useAlert";
 import { getOccupiedCount } from "@/hooks/roomEvents";
-import { adminService, type Room, type Unit } from "@/services/adminService";
+import { adminService, type Room, type Unit, type Workflow } from "@/services/adminService";
 import { cn } from "@/lib/utils";
 import { AsidePanel, SplitLayout } from "./crud/AsidePanel";
 import { ConfirmDialog } from "./crud/ConfirmDialog";
@@ -19,6 +19,7 @@ import { occupancyText, occupantsButtonLabel, roomTypeLabel } from "./roomLogic"
 interface AdminRoomsProps {
   rooms: Room[];
   units: Unit[];
+  workflows?: Workflow[];
   onRefresh: () => void;
   /** Padrão global de operadores por sala. */
   defaultMaxOperators?: number;
@@ -32,7 +33,7 @@ type Confirm = { kind: "one"; room: Room; operatorId: number; name: string } | {
 const pill = "h-10 rounded-full border border-input bg-white px-3.5 text-[13px] font-bold";
 
 /** Salas e guichês: tabela com ocupantes ao vivo (Derrubar), painel lateral de edição, ativar/desativar e excluir. */
-export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh, defaultMaxOperators = 1, serverOffsetMs = 0 }) => {
+export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, workflows, onRefresh, defaultMaxOperators = 1, serverOffsetMs = 0 }) => {
   const [panel, setPanel] = useState<Panel>(null);
   const [expanded, setExpanded] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
@@ -172,7 +173,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, onRefresh,
         </div>
         {panel && (
           <AsidePanel title={panel.room ? "Editar sala" : "Nova sala"} subtitle="Configure o local de atendimento e os serviços que ele atende." widthClass="lg:w-[400px]" onClose={() => setPanel(null)}>
-            <RoomForm key={panel.session} room={panel.room} units={units} defaultMaxOperators={defaultMaxOperators} onCancel={() => setPanel(null)} onSaved={() => { setNotice("Sala salva."); setPanel(null); onRefresh(); }} />
+            <RoomForm key={panel.session} room={panel.room} units={units} workflows={workflows} defaultMaxOperators={defaultMaxOperators} onCancel={() => setPanel(null)} onSaved={() => { setNotice("Sala salva."); setPanel(null); onRefresh(); }} />
           </AsidePanel>
         )}
       </SplitLayout>

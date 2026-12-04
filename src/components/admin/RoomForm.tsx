@@ -4,16 +4,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/components/captacao/captacaoLogic";
 import { ADMIN_ROUTES } from "@/lib/adminRoutes";
-import { adminService, type Room, type Unit } from "@/services/adminService";
+import { adminService, type Room, type Unit, type Workflow } from "@/services/adminService";
 import { RoomSchema } from "@/shared/types";
 import { inputCls, selectCls } from "./crud/fieldClasses";
 import { Field, Notice, ToggleRow } from "./crud/fields";
-import { ROOM_TYPES, alternationText, parseOperatorLimit } from "./roomLogic";
+import { ROOM_TYPES, alternationText, parseOperatorLimit, roomAlternation } from "./roomLogic";
 
 interface RoomFormProps {
   /** Sala em edição; `null` = nova. */
   room: Room | null;
   units: Unit[];
+  workflows?: Workflow[];
   /** Padrão global de operadores por sala (mostrado como dica quando o campo fica vazio). */
   defaultMaxOperators?: number;
   onSaved: () => void;
@@ -24,7 +25,7 @@ const link = "font-bold text-[#1D4ED8] hover:underline";
 const infoBox = "col-span-2 flex flex-col gap-1 rounded-xl bg-background p-3 text-xs font-bold text-slate-700";
 
 /** Formulário do painel lateral de Salas e guichês. Serviços, motivos e a regra de alternância são definidos nas telas deles. */
-export const RoomForm: React.FC<RoomFormProps> = ({ room, units, defaultMaxOperators = 1, onSaved, onCancel }) => {
+export const RoomForm: React.FC<RoomFormProps> = ({ room, units, workflows = [], defaultMaxOperators = 1, onSaved, onCancel }) => {
   const [unitId, setUnitId] = useState<number>(room?.unit_id ?? units[0]?.id ?? 0);
   const [name, setName] = useState(room?.name ?? "");
   const [type, setType] = useState(room?.room_type ?? "guiche");
@@ -62,7 +63,7 @@ export const RoomForm: React.FC<RoomFormProps> = ({ room, units, defaultMaxOpera
   };
 
   const services = (room?.services ?? []) as { id: number; name: string }[];
-  const alternation = room?.priority_alternation_count ?? 0;
+  const alternation = room ? roomAlternation(room, workflows) : null;
 
   return (
     <form onSubmit={(e) => void submit(e)} noValidate aria-label={room ? "Editar sala" : "Nova sala"} className="flex flex-col gap-3.5">
@@ -97,7 +98,7 @@ export const RoomForm: React.FC<RoomFormProps> = ({ room, units, defaultMaxOpera
           Alternância de prioridade
           <span className="text-xs font-medium text-slate-600">
             Definida em cada etapa do fluxo, em <Link to={ADMIN_ROUTES.fluxos} className={link}>Fluxos de atendimento</Link>.
-            {room ? <> Regra atual desta sala: <strong className="text-foreground">{alternationText(alternation)}</strong>.</> : null}
+            {alternation && <> {alternation.step ? `Esta sala segue a regra da etapa ${alternation.step}:` : "Regra atual desta sala:"} <strong className="text-foreground">{alternationText(alternation.count)}</strong>.</>}
           </span>
         </div>
         <div className={infoBox}>

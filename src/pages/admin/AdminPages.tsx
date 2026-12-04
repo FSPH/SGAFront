@@ -125,8 +125,8 @@ export function AdminUnidadesPage() {
 }
 
 export function AdminServicosPage() {
-  const { units, services, refresh } = useAdminData();
-  return <AppShell title="Serviços" subtitle="O que é atendido, com sigla da senha e meta de espera."><AdminServices services={services} units={units} onRefresh={refresh} /></AppShell>;
+  const { units, services, rooms, priorities, refresh } = useAdminData();
+  return <AdminServices services={services} units={units} rooms={rooms} priorities={priorities} onRefresh={refresh} />;
 }
 
 export function AdminFluxosPage() {
@@ -135,8 +135,8 @@ export function AdminFluxosPage() {
 }
 
 export function AdminSalasPage() {
-  const { units, rooms, settings, serverOffsetMs, refresh } = useAdminData();
-  return <AdminRooms rooms={rooms} units={units} onRefresh={refresh} defaultMaxOperators={settings?.default_max_operators} serverOffsetMs={serverOffsetMs} />;
+  const { units, rooms, workflows, settings, serverOffsetMs, refresh } = useAdminData();
+  return <AdminRooms rooms={rooms} units={units} workflows={workflows} onRefresh={refresh} defaultMaxOperators={settings?.default_max_operators} serverOffsetMs={serverOffsetMs} />;
 }
 
 export function AdminPrioridadesPage() {

@@ -1,4 +1,4 @@
-import type { Occupant, Room } from "@/shared/types";
+import type { Occupant, Room, Workflow } from "@/shared/types";
 import { parseServerDate } from "@/utils/serverTime";
 import { getOccupiedCount } from "@/hooks/roomEvents";
 
@@ -48,4 +48,19 @@ export function parseOperatorLimit(raw: string): number | null | undefined {
   if (t === "") return null;
   const n = Number(t);
   return Number.isInteger(n) && n >= 1 ? n : undefined;
+}
+
+/**
+ * Regra de alternância que vale para a sala: a da primeira etapa (de fluxo ativo) em que ela atende e que tem regra própria;
+ * sem etapa com regra, vale o valor antigo gravado na sala. `step` é o nome da etapa (ou null quando vem da sala).
+ */
+export function roomAlternation(room: Pick<Room, "id" | "priority_alternation_count">, workflows: readonly Workflow[]): { count: number; step: string | null } {
+  for (const w of workflows) {
+    if (w.is_active !== 1) continue;
+    for (const st of w.steps ?? []) {
+      const linked = ((st.rooms ?? []) as { id: number }[]).some((r) => r.id === room.id);
+      if (linked && st.priority_alternation_count != null) return { count: st.priority_alternation_count, step: st.name };
+    }
+  }
+  return { count: room.priority_alternation_count ?? 0, step: null };
 }

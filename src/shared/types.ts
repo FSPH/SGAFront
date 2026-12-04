@@ -203,6 +203,8 @@ export const WorkflowStepSchema = z.object({
   name: z.string(),
   step_order: z.number(),
   is_optional: z.number(),
+  /** Prioridades seguidas antes de 1 normal nesta etapa (0 = desligada); null = etapa antiga, vale o valor da sala. */
+  priority_alternation_count: z.number().nullable().optional(),
   room_ids: z.array(z.number()).optional(),
   rooms: z.array(z.any()).optional(),
 });

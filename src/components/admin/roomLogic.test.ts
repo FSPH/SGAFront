@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { alternationText, initialsOf, occupancyText, occupantsButtonLabel, parseOperatorLimit, roomTypeLabel } from "./roomLogic";
+import { roomAlternation, alternationText, initialsOf, occupancyText, occupantsButtonLabel, parseOperatorLimit, roomTypeLabel } from "./roomLogic";
 
 const room = (o: object) => ({ unit_id: 1, name: "Coleta 1", room_type: "sala", max_capacity: 1, ...o });
 
@@ -26,5 +26,14 @@ describe("roomLogic", () => {
     expect(parseOperatorLimit("0")).toBeUndefined();
     expect(parseOperatorLimit("1.5")).toBeUndefined();
     expect(parseOperatorLimit("x")).toBeUndefined();
+  });
+  it("alternância: vale a da etapa (fluxo ativo) em que a sala atende; senão a antiga da sala", () => {
+    const wf = (active: number, count: number | null) => ({ id: 1, is_active: active, steps: [{ name: "Coleta", priority_alternation_count: count, rooms: [{ id: 7 }] }] }) as never;
+    const r = { id: 7, priority_alternation_count: 2 };
+    expect(roomAlternation(r, [wf(1, 3)])).toEqual({ count: 3, step: "Coleta" });
+    expect(roomAlternation(r, [wf(1, 0)])).toEqual({ count: 0, step: "Coleta" });
+    expect(roomAlternation(r, [wf(1, null)])).toEqual({ count: 2, step: null });
+    expect(roomAlternation(r, [wf(0, 3)])).toEqual({ count: 2, step: null });
+    expect(roomAlternation({ id: 8, priority_alternation_count: 0 }, [wf(1, 3)])).toEqual({ count: 0, step: null });
   });
 });

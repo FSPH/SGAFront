@@ -4,6 +4,8 @@ import { Unit, Service, Room, Stats, Ticket, PerformanceData, PriorityType, Work
 import { ActiveTicketDTOSchema, MoveTicketResponseSchema } from "@/shared/types";
 import type { TicketTimelineDTO, ActiveTicketDTO, MoveTicketResponse, MoveTicketRequest } from "@/shared/types";
 
+export type ServiceCancelReason = { id: number; label: string; is_active: number; sort_order: number };
+
 export type { Unit, Service, Room, Stats, Ticket, PerformanceData, PriorityType, Workflow, WorkflowStep, SystemSettings };
 
 export { ActiveTicketDTOSchema, MoveTicketResponseSchema };
@@ -100,7 +102,12 @@ export const adminService = {
     apiClient(`/api/workflows/${workflowId}/steps/${stepId}`, { method: "PATCH", body: JSON.stringify(data) }),
   toggleWorkflow: (id: number) => apiClient(`/api/workflows/${id}/toggle`, { method: "POST" }),
 
-  // Motivos de cancelamento por sala
+  // Motivos de finalização por serviço (o operador vê os do serviço da senha). PUT substitui a lista inteira, na ordem enviada.
+  getServiceCancelReasons: (serviceId: number) => apiClient<ServiceCancelReason[]>(`/api/admin/services/${serviceId}/cancel-reasons`),
+  saveServiceCancelReasons: (serviceId: number, reasons: { id?: number; label: string }[]) =>
+    apiClient<ServiceCancelReason[]>(`/api/admin/services/${serviceId}/cancel-reasons`, { method: "PUT", body: JSON.stringify({ reasons }) }),
+
+  // Motivos de cancelamento por sala (catálogo antigo, só leitura de compatibilidade)
   getCancelReasons: (roomId: number) => apiClient<{ id: number; label: string; is_active: number; sort_order: number }[]>(`/api/admin/rooms/${roomId}/cancel-reasons`),
   createCancelReason: (roomId: number, data: { label: string; sort_order?: number }) =>
     apiClient(`/api/admin/rooms/${roomId}/cancel-reasons`, { method: "POST", body: JSON.stringify(data) }),
