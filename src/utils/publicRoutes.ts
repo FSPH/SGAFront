@@ -1,3 +1,5 @@
+import { isLocalAuth } from '@/lib/authMode';
+
 /**
  * Rotas abertas (sem sessão do SGA): nunca redirecionam ao login e não sobem o gerenciador de sessão.
  * `/agendar` é a página pública de agendamento do doador (lista, fluxo e consulta por código).
@@ -5,9 +7,16 @@
  */
 export const PUBLIC_PREFIXES = ['/display', '/totem', '/admin/totems', '/ticket', '/agendar', '/convite', '/c'] as const;
 
+/**
+ * Modo local (VITE_AUTH_MODE=local): `/login` é público e `/admin/totems` deixa de ser (a lista de totens exige sessão e permissão).
+ * No modo barramento a lista é exatamente a de sempre.
+ */
+const publicPrefixes = (): readonly string[] =>
+  isLocalAuth() ? [...PUBLIC_PREFIXES.filter((p) => p !== '/admin/totems'), '/login'] : PUBLIC_PREFIXES;
+
 /** `path` já normalizado (começa com "/"), sem o "#". */
 export const isPublicPath = (path: string): boolean =>
-  PUBLIC_PREFIXES.some((p) => path === p || path.startsWith(p + '/'));
+  publicPrefixes().some((p) => path === p || path.startsWith(p + '/'));
 
 /**
  * O app usa HashRouter, mas o back monta links públicos SEM "#" (`<origem>/convite/<slug>?c=<token>`, `<origem>/c/<código>`).

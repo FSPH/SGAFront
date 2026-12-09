@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { apiClient } from '@/lib/apiClient';
 import { logoutRedirect } from '@/utils/authHelpers';
+import { isLocalAuth } from '@/lib/authMode';
 import { isPublicPath } from '@/utils/publicRoutes';
 
 interface Options {
@@ -13,6 +14,8 @@ export function useSessionManager(opts: Options = {}) {
   const intervalRef = useRef<number | null>(null);
 
   useEffect(() => {
+    // Modo local: a sessão vive em cookies httpOnly e o apiClient renova/encerra no 401; não há validação periódica no barramento.
+    if (isLocalAuth()) return;
     const rawPath = window.location.pathname || '/';
     const rawHash = window.location.hash ? window.location.hash.replace(/^#\/?/, '/') : '';
     const path = rawHash ? (rawHash.startsWith('/') ? rawHash : '/' + rawHash) : rawPath;

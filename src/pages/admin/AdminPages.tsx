@@ -13,7 +13,9 @@ import AdminWorkflows from '@/components/admin/AdminWorkflows';
 import { AdminTickets } from '@/components/admin/AdminTickets';
 import { AdminTicketFlow } from '@/components/admin/AdminTicketFlow';
 import AdminTotems from '@/components/admin/AdminTotems';
-import { adminPathForTab } from '@/lib/adminRoutes';
+import { ADMIN_ROUTES, adminPathForTab } from '@/lib/adminRoutes';
+import { isLocalAuth } from '@/lib/authMode';
+import { hasRoutePermission } from '@/utils/routePermissions';
 import { HISTORY_PERIODS, customRange, periodRange, type HistoryPeriod } from '@/lib/historyPeriod';
 import type { Unit } from '@/services/adminService';
 
@@ -32,7 +34,10 @@ function UnitSelect({ units, value, onChange }: { units: Unit[]; value?: number;
 /** /admin (e links antigos "?tab="): leva para a tela própria de cada antiga aba. */
 export function AdminIndexRedirect() {
   const tab = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab');
-  return <Navigate to={adminPathForTab(tab)} replace />;
+  const target = adminPathForTab(tab);
+  // Modo local: se o usuário não tem a tela padrão, vai à primeira tela de administração que ele pode abrir.
+  const allowed = !isLocalAuth() || hasRoutePermission(target) ? target : Object.values(ADMIN_ROUTES).find((r) => hasRoutePermission(r)) ?? target;
+  return <Navigate to={allowed} replace />;
 }
 
 export function AdminFluxoPage() {

@@ -43,9 +43,27 @@ import AgendarConsultarPage from "@/pages/AgendarConsultar";
 import { AgendaEditRedirect } from "@/components/captacao/AgendaEditRedirect";
 import CaptacaoHojePage from "@/pages/CaptacaoHoje";
 import RecepcaoPage from "@/pages/Recepcao";
+import LoginPage from "@/pages/Login";
+import TrocarSenhaPage from "@/pages/TrocarSenha";
+import PlataformaEmpresasPage from "@/pages/PlataformaEmpresas";
+import { isLocalAuth } from '@/lib/authMode';
+import { ApiError } from '@/lib/apiClient';
+import { loadMe, readLocalSession } from '@/utils/localSession';
+import { localHomePath } from '@/utils/localPermissions';
+import { readPermissions } from '@/utils/routePermissions';
 
 function ProtectedRoute({ children, requiredPath }: { children: ReactNode; requiredPath: string }) {
   const location = useLocation();
+
+  if (isLocalAuth()) {
+    // Modo local: sessão de /api/auth/me + permissão nomeada da própria rota (a tabela de utils/localPermissions).
+    const session = readLocalSession();
+    if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    if (session.user.mustChangePassword) return <Navigate to="/trocar-senha" replace />;
+    if (!hasRoutePermission(location.pathname)) return <Navigate to="/403" replace state={{ from: location.pathname }} />;
+    return <>{children}</>;
+  }
+
   const upf = readKey('_upf');
 
   if (!upf) {
@@ -69,6 +87,13 @@ function CaptacaoIndexRedirect() {
 }
 
 function RootRedirect() {
+  if (isLocalAuth()) {
+    const session = readLocalSession();
+    if (!session) return <Navigate to="/login" replace />;
+    if (session.user.mustChangePassword) return <Navigate to="/trocar-senha" replace />;
+    return <Navigate to={localHomePath(readPermissions()) ?? '/403'} replace />;
+  }
+
   const upf = readKey('_upf');
 
   if (!upf) {
@@ -93,6 +118,7 @@ function RootRedirect() {
 
 export default function App() {
   const [ready, setReady] = useState(false);
+  const [bootError, setBootError] = useState(false);
 
   useSessionManager();
 
@@ -110,6 +136,19 @@ export default function App() {
 
       const path = rawHash ? (rawHash.startsWith('/') ? rawHash : '/' + rawHash) : rawPath;
       const isPublic = isPublicPath(path);
+
+      if (isLocalAuth()) {
+        if (!isPublic) {
+          try {
+            await loadMe();
+          } catch (e) {
+            // 401: o apiClient já tentou renovar e levou ao /login. Outro erro (rede/5xx): tela de erro com nova tentativa.
+            if (!(e instanceof ApiError && e.status === 401)) setBootError(true);
+          }
+        }
+        setReady(true);
+        return;
+      }
 
       if (isPublic) {
         // allow rendering public routes immediately and try restoring session in background
@@ -130,6 +169,15 @@ export default function App() {
     })();
   }, []);
 
+  if (ready && bootError) {
+    return (
+      <div role="alert" className="flex h-screen w-screen flex-col items-center justify-center gap-3 px-4 text-center">
+        <p className="text-base font-bold">Não foi possível conectar ao servidor.</p>
+        <button type="button" onClick={() => window.location.reload()} className="h-10 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground">Tentar novamente</button>
+      </div>
+    );
+  }
+
   if (!ready) {
     return (
       <div className="w-screen h-screen flex items-center justify-center">Carregando...</div>
@@ -141,6 +189,9 @@ export default function App() {
       <Router>
         <Routes>
           <Route path="/403" element={<ForbiddenPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/trocar-senha" element={<TrocarSenhaPage />} />
+          <Route path="/plataforma" element={<ProtectedRoute requiredPath="/plataforma"><PlataformaEmpresasPage /></ProtectedRoute>} />
           <Route path="/" element={<RootRedirect />} />
           <Route path="/quick-access" element={<ProtectedRoute requiredPath="/quick-access"><QuickAccessPage /></ProtectedRoute>} />
           <Route path="/totem-selection" element={<ProtectedRoute requiredPath="/totem-selection"><TotemSelectionPage /></ProtectedRoute>} />
@@ -161,7 +212,7 @@ export default function App() {
           <Route path={ADMIN_ROUTES.totens} element={<ProtectedRoute requiredPath="/admin"><AdminTotensPage /></ProtectedRoute>} />
           <Route path={ADMIN_ROUTES.paineis} element={<ProtectedRoute requiredPath="/admin"><AdminPaineisPage /></ProtectedRoute>} />
           <Route path={ADMIN_ROUTES.configuracoes} element={<ProtectedRoute requiredPath="/admin"><AdminConfiguracoesPage /></ProtectedRoute>} />
-          <Route path="/admin/totems" element={<TotemsListPage />} />
+          <Route path="/admin/totems" element={isLocalAuth() ? <ProtectedRoute requiredPath="/admin/totems"><TotemsListPage /></ProtectedRoute> : <TotemsListPage />} />
           <Route path="/workflows" element={<ProtectedRoute requiredPath="/workflows"><WorkflowManagerPage /></ProtectedRoute>} />
           <Route path={RECEPCAO_PATH} element={<ProtectedRoute requiredPath={RECEPCAO_PATH}><RecepcaoPage /></ProtectedRoute>} />
           <Route path="/captacao" element={<ProtectedRoute requiredPath={CAPTACAO_ATTENDANCE_PATH}><CaptacaoIndexRedirect /></ProtectedRoute>} />

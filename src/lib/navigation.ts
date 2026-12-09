@@ -1,6 +1,6 @@
 import {
   LayoutGrid, Headphones, Ticket, Columns3, Clock, LineChart, CalendarCheck, CalendarPlus, Flag, Users, Building2, Package, GitBranch,
-  DoorOpen, Star, Tag, Globe, Smartphone, Tv, SlidersHorizontal, type LucideIcon,
+  DoorOpen, Star, Tag, Globe, Smartphone, Tv, SlidersHorizontal, Building, type LucideIcon,
 } from 'lucide-react'
 import { CAPTACAO_ATTENDANCE_PATH, CAPTACAO_MANAGEMENT_PATH, RECEPCAO_PATH } from '@/utils/routePermissions'
 import { ADMIN_ROUTES } from '@/lib/adminRoutes'
@@ -11,6 +11,8 @@ export type NavItem = {
   icon: LucideIcon
   /** Rota usada na checagem de permissão do item (padrão: `to`). */
   access?: string
+  /** Só existe no modo local (VITE_AUTH_MODE=local). No modo local a permissão vem de utils/localPermissions (tabela por rota). */
+  localOnly?: boolean
 }
 
 export type NavGroup = {
@@ -27,6 +29,10 @@ const ADMIN = '/admin'
  * Mesmos grupos e nomes do protótipo.
  */
 export const NAV_GROUPS: NavGroup[] = [
+  {
+    label: 'Plataforma',
+    items: [{ to: '/plataforma', label: 'Empresas', icon: Building, localOnly: true }],
+  },
   {
     label: '',
     items: [

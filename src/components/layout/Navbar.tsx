@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/button'
 import { syncPermissions } from '@/utils/authPermissions'
 import { readKey } from '@/utils/storage'
 import { hasRoutePermission, isAdminUser, normalizePermissionList, normalizeRoute } from '@/utils/routePermissions'
-import { getUserFullName, logoutRedirect } from '@/utils/authHelpers'
+import { isLocalAuth } from '@/lib/authMode'
+import { logoutLocal } from '@/utils/localSession'
+import { getEmpresaName, getLocalRoleLabel, getUserFullName, logoutRedirect } from '@/utils/authHelpers'
 import { applySidebarWidth, loadSidebarState, saveSidebarState, SIDEBAR_KEY, type SidebarState } from '@/lib/sidebarState'
 import sgaLogo from '@/asssets/logos/logo-sga.png'
 
@@ -53,6 +55,12 @@ export function Navbar() {
           return
         }
 
+        if (isLocalAuth()) {
+          // Sem permissões no modo local: não há o que sincronizar (vêm de /api/auth/me).
+          if (!cancelled) setPermissionsLoaded(true)
+          return
+        }
+
         try {
           const syncedPermissions = await syncPermissions(false)
           if (!cancelled) {
@@ -78,9 +86,10 @@ export function Navbar() {
   const visibleGroups = useMemo(() => {
     const allowed = (link: NavItem) => {
       const route = normalizeRoute(link.to)
+      if (link.localOnly && !isLocalAuth()) return false
       if (route === '/') return true
       if (!permissionsLoaded) return false
-      return hasRoutePermission(link.access ?? route, permissions)
+      return hasRoutePermission(isLocalAuth() ? route : (link.access ?? route), permissions)
     }
     return NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter(allowed) })).filter((group) => group.items.length > 0)
   }, [permissions, permissionsLoaded])
@@ -134,10 +143,11 @@ export function Navbar() {
     })
 
   const fullName = getUserFullName()
-  const role = isAdminUser(permissions) ? 'Administrador' : 'Operador'
+  const empresa = isLocalAuth() ? getEmpresaName() : ''
+  const role = isLocalAuth() ? getLocalRoleLabel() : isAdminUser(permissions) ? 'Administrador' : 'Operador'
 
   const userCard = (compact = false) => (
-    <div className={cn('flex items-center gap-2.5 rounded-xl bg-background py-2', compact ? 'justify-center px-0' : 'px-2.5')}>
+    <div title={compact ? [fullName, empresa].filter(Boolean).join(' · ') : undefined} className={cn('flex items-center gap-2.5 rounded-xl bg-background py-2', compact ? 'justify-center px-0' : 'px-2.5')}>
       <span aria-hidden="true" className="flex size-9 flex-none items-center justify-center rounded-full bg-primary text-[13px] font-extrabold text-primary-foreground">
         {initialsOf(fullName)}
       </span>
@@ -145,11 +155,12 @@ export function Navbar() {
         <>
           <span className="flex min-w-0 flex-1 flex-col gap-px">
             <strong className="truncate text-[13px]">{fullName || 'Usuário'}</strong>
+            {empresa && <span className="truncate text-xs font-semibold text-slate-700" title={empresa}>{empresa}</span>}
             <span className="text-xs text-slate-600">{role}</span>
           </span>
           <button
             type="button"
-            onClick={() => void logoutRedirect()}
+            onClick={() => void (isLocalAuth() ? logoutLocal() : logoutRedirect())}
             aria-label="Sair"
             title="Sair do sistema"
             className="flex size-[34px] flex-none items-center justify-center rounded-[10px] text-destructive transition-colors hover:bg-red-50"
