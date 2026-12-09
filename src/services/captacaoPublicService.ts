@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ApiError, apiClient } from "@/lib/apiClient";
+import { resolveEmpresaSlug } from "@/lib/empresa";
 import {
   MANAGE_TOKEN_RE,
   PublicAgendaListSchema, PublicAgendaSchema, PublicAppointmentSchema, PublicAvailabilitySchema, PublicBookingResponseSchema,
@@ -17,6 +18,8 @@ import {
 
 /**
  * API pública da Captação (`/api/public/captacao`): doador anônimo, sem login.
+ * - Recursos por agenda/campanha/doador vivem sob `/e/:empresa/...` (slug resolvido por `lib/empresa`); `/agendamentos/:token/...` e
+ *   `/convite-curto/:code` ficam na raiz (links já emitidos: o back acha a empresa pelo próprio registro).
  * - SEMPRE `skipAuthRedirect: true` (um 401/503 nunca pode mandar o cidadão ao login do SGA) e sem cookies.
  * - O token do convite (campanha fechada) vai em `?c=` (GET) ou `inviteToken` (corpo do POST), sempre validado antes de ir à rede;
  *   `redactUrlForLog` já remove a query de mensagens e logs.
@@ -31,6 +34,9 @@ export class InvalidTokenError extends Error {
     this.name = "InvalidTokenError";
   }
 }
+
+/** Prefixo dos recursos escopados por empresa (o slug é re-resolvido a cada chamada: a URL pode mudar entre elas). */
+const scoped = (path: string) => `/e/${encodeURIComponent(resolveEmpresaSlug())}${path}`;
 
 async function request<S extends z.ZodTypeAny>(path: string, schema: S, init?: RequestInit): Promise<z.infer<S>> {
   const raw = await apiClient<unknown>(`${BASE}${path}`, { ...init, credentials: "omit", skipAuthRedirect: true });
@@ -52,7 +58,7 @@ const query = (params: Record<string, string | number | undefined | null>) => {
   return s ? `?${s}` : "";
 };
 
-const slugPath = (slug: string) => `/agendas/${encodeURIComponent(slug)}`;
+const slugPath = (slug: string) => scoped(`/agendas/${encodeURIComponent(slug)}`);
 
 /** Valida o formato antes de ir à rede (evita requisição com lixo e a URL com conteúdo inesperado). */
 function tokenPath(token: string, action = ""): string {
@@ -72,10 +78,10 @@ export interface PublicAgendaFilters {
 
 export const captacaoPublicService = {
   listAgendas: (f: PublicAgendaFilters = {}): Promise<PublicAgendaList> =>
-    request(`/agendas${query({ serviceId: f.serviceId, unitId: f.unitId, limit: f.limit, cursor: f.cursor })}`, PublicAgendaListSchema),
+    request(scoped(`/agendas${query({ serviceId: f.serviceId, unitId: f.unitId, limit: f.limit, cursor: f.cursor })}`), PublicAgendaListSchema),
   /** Configuração da página (aparência, regras, textos, sites autorizados a incorporar). */
-  getPage: (): Promise<PublicBookingPage> => request("/pagina", PublicBookingPageSchema),
-  getFilters: (): Promise<PublicFilters> => request("/filtros", PublicFiltersSchema),
+  getPage: (): Promise<PublicBookingPage> => request(scoped("/pagina"), PublicBookingPageSchema),
+  getFilters: (): Promise<PublicFilters> => request(scoped("/filtros"), PublicFiltersSchema),
   getAgenda: (slug: string, inviteToken?: string): Promise<PublicAgenda> =>
     request(`${slugPath(slug)}${inviteQuery(inviteToken)}`, PublicAgendaSchema),
   getAvailability: (slug: string, from: string, to: string, inviteToken?: string): Promise<PublicAvailability> =>
@@ -89,9 +95,9 @@ export const captacaoPublicService = {
    */
   getInvite: async (slug: string, token: string): Promise<PublicInviteResponse> => {
     if (!INVITE_TOKEN_RE.test(token)) return { state: "REPLACED" };
-    return request(`/convite/${encodeURIComponent(slug)}${query({ c: token })}`, PublicInviteResponseSchema);
+    return request(scoped(`/convite/${encodeURIComponent(slug)}${query({ c: token })}`), PublicInviteResponseSchema);
   },
-  /** Link curto -> `{ slug, token }`. 404 (ApiError) para código inexistente ou convite trocado. */
+  /** Link curto -> `{ empresa, slug, token }` (o site usa `empresa` para montar as demais URLs). 404 (ApiError) para código inexistente ou convite trocado. */
   resolveInviteShortCode: async (code: string): Promise<InviteShortResolve> => {
     if (!INVITE_SHORT_CODE_RE.test(code)) throw new ApiError("Convite indisponível", 404);
     return request(`/convite-curto/${code}`, InviteShortResolveSchema);
@@ -105,11 +111,11 @@ export const captacaoPublicService = {
   // Cadastro de doador: CPF, e-mail e código só trafegam no corpo do POST (nunca em URL, storage ou log).
   /** Pede o código ao e-mail cadastrado. Resposta sempre igual (202), exista ou não o cadastro. */
   requestCode: (input: DonorCodeRequest): Promise<{ ok: true }> =>
-    request("/doadores/codigo", DonorCodeResponseSchema, post(input)),
+    request(scoped("/doadores/codigo"), DonorCodeResponseSchema, post(input)),
   /** Valida o código e devolve os dados guardados (nome, telefone, nascimento). Falha: 400 INVALID_CODE. */
   verifyCode: async (input: DonorCodeVerifyInput): Promise<DonorProfile> =>
-    (await request("/doadores/verificar", DonorVerifyResponseSchema, post(input))).donor,
+    (await request(scoped("/doadores/verificar"), DonorVerifyResponseSchema, post(input))).donor,
   /** Apaga o cadastro com o código (purpose ERASE). Falha: 400 INVALID_CODE. */
   eraseProfile: (input: DonorCodeVerifyInput): Promise<{ erased: true }> =>
-    request("/doadores/excluir", DonorEraseProfileResponseSchema, post(input)),
+    request(scoped("/doadores/excluir"), DonorEraseProfileResponseSchema, post(input)),
 };

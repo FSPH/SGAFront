@@ -223,7 +223,12 @@ export default function Totem() {
 
   async function fetchServices() {
     try {
-      const data = await apiClient<Service[]>('/api/services');
+      // Sem login o back só lista serviços de um totem/unidade (a empresa vem do recurso); sem nenhum dos dois exige sessão.
+      const scope = new URLSearchParams();
+      if (totemId) scope.set('totem_id', totemId);
+      if (unitId) scope.set('unit_id', unitId);
+      const qs = scope.toString();
+      const data = await apiClient<Service[]>(`/api/services${qs ? `?${qs}` : ''}`);
       const filteredServices = unitId
         ? data.filter((s: Service) => s.unit_id === parseInt(unitId))
         : data;

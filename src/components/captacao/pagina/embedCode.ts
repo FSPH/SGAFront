@@ -1,3 +1,4 @@
+import { empresaPadrao, resolveEmpresaSlug } from "@/lib/empresa";
 import { normalizeDomain } from "@/shared/captacaoPagina";
 
 export type EmbedFormat = "quadro" | "flutuante" | "botao";
@@ -43,7 +44,10 @@ const sanitizePx = (px: string) => String(Math.min(2000, Math.max(320, Number(px
 
 /** Parâmetros do agendamento incorporado (query do /agendar/embed e data-* do script), sem texto livre além do botão. */
 export function embedParams(o: EmbedOptions): Record<string, string> {
+  // A empresa só entra no código quando difere do padrão do build (o embed roda contra o mesmo SGA, que já assume o padrão).
+  const empresa = resolveEmpresaSlug();
   return {
+    ...(empresa !== empresaPadrao() ? { empresa } : {}),
     cor: (isHex(o.color) ? o.color : DEFAULT_EMBED.color).replace("#", "").toUpperCase(),
     cantos: o.corners, fonte: o.siteFont ? "site" : "padrao", cabecalho: o.header ? "sim" : "nao", consulta: o.consult ? "sim" : "nao", inicio: startCode(o),
   };
@@ -61,6 +65,7 @@ export function buildEmbedCode(o: EmbedOptions, base: string): string {
   const attrs = [
     ...(o.format === "quadro" ? ['data-alvo="#sga-agendamento"'] : []),
     `data-formato="${o.format}"`, `data-cor="#${p.cor}"`, `data-cantos="${o.corners}"`, `data-fonte="${p.fonte}"`, `data-cabecalho="${p.cabecalho}"`, `data-consulta="${p.consulta}"`, `data-inicio="${p.inicio}"`,
+    ...(p.empresa ? [`data-empresa="${p.empresa}"`] : []),
     ...(o.format === "quadro" ? [`data-largura="${o.width === "auto" ? "auto" : sanitizePx(o.px)}"`] : []),
     ...(o.format === "flutuante" ? [`data-texto-botao="${esc(o.buttonText)}"`, `data-posicao="${o.position}"`] : []),
     `data-evento="${o.events ? "sim" : "nao"}"`,

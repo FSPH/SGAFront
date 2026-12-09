@@ -56,3 +56,17 @@ describe("embedCode", () => {
     expect(hostAllowed("a.com", [])).toBe(false);
   });
 });
+
+describe("embedCode: empresa", () => {
+  it("omite a empresa quando é a padrão e a inclui (data-empresa e ?empresa=) quando difere", () => {
+    sessionStorage.clear();
+    expect(embedParams(DEFAULT_EMBED).empresa).toBeUndefined();
+    expect(buildEmbedCode(DEFAULT_EMBED, "https://sga.gov.br")).not.toContain("empresa");
+    sessionStorage.setItem("sga_empresa", "acme");
+    try {
+      expect(embedParams(DEFAULT_EMBED).empresa).toBe("acme");
+      expect(buildEmbedCode(DEFAULT_EMBED, "https://sga.gov.br")).toContain('data-empresa="acme"');
+      expect(buildEmbedCode({ ...DEFAULT_EMBED, kind: "iframe" }, "https://sga.gov.br")).toContain("empresa=acme");
+    } finally { sessionStorage.clear(); }
+  });
+});

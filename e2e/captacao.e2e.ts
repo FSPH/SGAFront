@@ -162,7 +162,7 @@ test.describe.serial('captação: agendamento do doador e gestão', () => {
     expect(cancelado.cancelledAt).toBeTruthy();
 
     // a vaga voltou: 10:30 disponível de novo na API pública
-    const disp = await (await fetch(`${process.env.E2E_API_URL || 'http://localhost:3101'}/api/public/captacao/agendas/${agenda.slug}/disponibilidade?from=${agenda.date}&to=${agenda.date}`)).json();
+    const disp = await (await fetch(`${process.env.E2E_API_URL || 'http://localhost:3101'}/api/public/captacao/e/padrao/agendas/${agenda.slug}/disponibilidade?from=${agenda.date}&to=${agenda.date}`)).json();
     const slot1030 = disp.days.flatMap((d: any) => d.slots).find((s: any) => s.time === '10:30');
     expect(slot1030.remaining).toBe(1);
 
@@ -228,11 +228,11 @@ test.describe('captação: segurança e privacidade', () => {
       const page = await context.newPage();
 
       // vitrine e disponibilidade (API pública): nenhum dado de doador
-      const base = `/api/public/captacao/agendas/${agenda.slug}`;
+      const base = `/api/public/captacao/e/padrao/agendas/${agenda.slug}`;
       const publicos = [
         await (await context.request.get(`${base}`)).text(),
         await (await context.request.get(`${base}/disponibilidade?from=${agenda.date}&to=${agenda.date}`)).text(),
-        await (await context.request.get('/api/public/captacao/agendas')).text(),
+        await (await context.request.get('/api/public/captacao/e/padrao/agendas')).text(),
       ].join('\n');
       for (const d of [a, b]) for (const v of pessoal(d)) expect(publicos).not.toContain(v);
 

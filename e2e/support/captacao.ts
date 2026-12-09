@@ -121,10 +121,10 @@ type PublicResult = { status: number; body: any };
 
 /** POST público de agendamento (o que o site faz), com rede própria. Não lança: devolve status e corpo. */
 export async function agendarViaApi(slug: string, time: string, donor: Donor, opts: { date: string; rede?: string; consentVersion: string }): Promise<PublicResult> {
-  const avail = await fetch(`${API_URL}/api/public/captacao/agendas/${slug}/disponibilidade?from=${opts.date}&to=${opts.date}`).then((r) => r.json());
+  const avail = await fetch(`${API_URL}/api/public/captacao/e/padrao/agendas/${slug}/disponibilidade?from=${opts.date}&to=${opts.date}`).then((r) => r.json());
   const slot = avail.days.flatMap((d: any) => d.slots).find((s: any) => s.time === time);
   if (!slot) throw new Error(`horário ${time} indisponível em ${opts.date}: ${JSON.stringify(avail)}`);
-  const res = await fetch(`${API_URL}/api/public/captacao/agendas/${slug}/agendamentos`, {
+  const res = await fetch(`${API_URL}/api/public/captacao/e/padrao/agendas/${slug}/agendamentos`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: FRONT_ORIGIN, 'x-forwarded-for': opts.rede ?? redeUnica() },
     body: JSON.stringify({

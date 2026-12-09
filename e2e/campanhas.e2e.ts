@@ -156,7 +156,7 @@ test.describe('campanhas', () => {
       expect((await campanhaPorNome(d.name)).status).toBe('ENDED');
       // terminal: nem "Ativar" nem "Retomar" voltam, e a agenda da campanha não é mais oferecida ao público
       await expect(page.getByRole('button', { name: /^(Ativar|Retomar)$/ })).toHaveCount(0);
-      expect((await fetch(`${API_URL}/api/public/captacao/agendas/${agenda.slug}`)).status).toBe(404);
+      expect((await fetch(`${API_URL}/api/public/captacao/e/padrao/agendas/${agenda.slug}`)).status).toBe(404);
     } finally {
       await limpar(campanhaId);
       if (agendaId) await desativarAgenda(agendaId);

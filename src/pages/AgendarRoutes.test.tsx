@@ -81,13 +81,22 @@ describe("rotas públicas /agendar: sem sessão e sem redirecionar ao login", ()
     expect(getSaLoginUrl).not.toHaveBeenCalled();
     cleanup();
 
-    vi.mocked(captacaoPublicService.resolveInviteShortCode).mockResolvedValue({ slug: "igreja-central", token: INVITE_TOKEN });
+    vi.mocked(captacaoPublicService.resolveInviteShortCode).mockResolvedValue({ empresa: "padrao", slug: "igreja-central", token: INVITE_TOKEN });
     vi.mocked(captacaoPublicService.getInvite).mockClear();
     window.location.hash = "#/c/ABCD2345";
     render(<App />);
     await vi.waitFor(() => expect(captacaoPublicService.getInvite).toHaveBeenCalledWith("igreja-central", INVITE_TOKEN));
     expect(window.location.hash).toBe(`#/convite/igreja-central?c=${INVITE_TOKEN}`);
     expect(restoreSession).not.toHaveBeenCalled();
+  });
+
+  it("link curto de outra empresa leva ?empresa= ao convite", async () => {
+    cleanup();
+    vi.mocked(captacaoPublicService.resolveInviteShortCode).mockResolvedValue({ empresa: "acme", slug: "igreja-central", token: INVITE_TOKEN });
+    window.location.hash = "#/c/ABCD2345";
+    render(<App />);
+    await vi.waitFor(() => expect(window.location.hash).toBe(`#/convite/igreja-central?c=${INVITE_TOKEN}&empresa=acme`));
+    sessionStorage.clear();
   });
 
   it("uma rota protegida ainda tenta restaurar a sessão (contraprova)", async () => {

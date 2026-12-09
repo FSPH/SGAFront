@@ -2,7 +2,7 @@
  * SGA: agendamento online incorporado em outro site.
  * Uso (gerado em Captação > Página de agendamento > Incorporar):
  *   <div id="sga-agendamento"></div>
- *   <script src="https://SGA/embed.js" async data-alvo="#sga-agendamento" data-formato="quadro" data-cor="#2563EB" ...></script>
+ *   <script src="https://SGA/embed.js" async data-alvo="#sga-agendamento" data-formato="quadro" data-cor="#2563EB" [data-empresa="slug-da-empresa"] ...></script>
  * Formatos: quadro (dentro da página), flutuante (botão fixo no canto) e botao (qualquer elemento com data-sga-agendar).
  * Só passa adiante dados que não são pessoais (altura do conteúdo e aviso de agendamento concluído).
  */
@@ -17,6 +17,8 @@
   var CORNERS = { retos: "4px", suaves: "10px", arredondados: "999px" };
   var radius = CORNERS[d.cantos] || CORNERS.suaves;
   var START = /^(todos|servico:\d{1,9}|agenda:[a-z0-9-]{2,80})$/;
+  var SLUG = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/;
+  var empresa = SLUG.test((d.empresa || "").toLowerCase()) ? d.empresa.toLowerCase() : "";
   var frames = [];
 
   function embedUrl() {
@@ -26,6 +28,7 @@
     q.set("fonte", d.fonte === "padrao" ? "padrao" : "site");
     q.set("cabecalho", d.cabecalho === "nao" ? "nao" : "sim");
     q.set("consulta", d.consulta === "nao" ? "nao" : "sim");
+    if (empresa) q.set("empresa", empresa);
     q.set("inicio", START.test(d.inicio || "") ? d.inicio : "todos");
     if (d.fonte !== "padrao") {
       try {

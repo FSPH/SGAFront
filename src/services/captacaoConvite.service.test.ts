@@ -44,7 +44,7 @@ describe("captacaoPublicService: convite", () => {
     api.mockResolvedValue(makeInviteOk());
     const r = await captacaoPublicService.getInvite("igreja-central", INVITE_TOKEN);
     expect(r.state).toBe("OK");
-    expect(lastUrl()).toBe(`/api/public/captacao/convite/igreja-central?c=${INVITE_TOKEN}`);
+    expect(lastUrl()).toBe(`/api/public/captacao/e/padrao/convite/igreja-central?c=${INVITE_TOKEN}`);
     expect(lastInit()).toMatchObject({ skipAuthRedirect: true, credentials: "omit" });
     api.mockResolvedValue({ state: "CLOSED" });
     expect(await captacaoPublicService.getInvite("igreja-central", INVITE_TOKEN)).toEqual({ state: "CLOSED" });
@@ -56,9 +56,9 @@ describe("captacaoPublicService: convite", () => {
     expect(api).not.toHaveBeenCalled();
   });
 
-  it("link curto: resolve {slug,token}; código inválido dá 404 local", async () => {
-    api.mockResolvedValue({ slug: "igreja-central", token: INVITE_TOKEN });
-    expect(await captacaoPublicService.resolveInviteShortCode("ABCD2345")).toEqual({ slug: "igreja-central", token: INVITE_TOKEN });
+  it("link curto: resolve {empresa,slug,token} (na raiz, sem /e/); código inválido dá 404 local", async () => {
+    api.mockResolvedValue({ empresa: "padrao", slug: "igreja-central", token: INVITE_TOKEN });
+    expect(await captacaoPublicService.resolveInviteShortCode("ABCD2345")).toEqual({ empresa: "padrao", slug: "igreja-central", token: INVITE_TOKEN });
     expect(lastUrl()).toBe("/api/public/captacao/convite-curto/ABCD2345");
     api.mockClear();
     await expect(captacaoPublicService.resolveInviteShortCode("../x")).rejects.toMatchObject({ status: 404 });
@@ -68,13 +68,13 @@ describe("captacaoPublicService: convite", () => {
   it("agenda, disponibilidade e POST levam o token (c / inviteToken); sem token nada é enviado", async () => {
     api.mockResolvedValue(makePublicAgenda());
     await captacaoPublicService.getAgenda("a", INVITE_TOKEN);
-    expect(lastUrl()).toBe(`/api/public/captacao/agendas/a?c=${INVITE_TOKEN}`);
+    expect(lastUrl()).toBe(`/api/public/captacao/e/padrao/agendas/a?c=${INVITE_TOKEN}`);
     await captacaoPublicService.getAgenda("a");
-    expect(lastUrl()).toBe("/api/public/captacao/agendas/a");
+    expect(lastUrl()).toBe("/api/public/captacao/e/padrao/agendas/a");
 
     api.mockResolvedValue({ timezone: "America/Sao_Paulo", from: "2026-12-01", to: "2026-12-05", days: [] });
     await captacaoPublicService.getAvailability("a", "2026-12-01", "2026-12-05", INVITE_TOKEN);
-    expect(lastUrl()).toBe(`/api/public/captacao/agendas/a/disponibilidade?from=2026-12-01&to=2026-12-05&c=${INVITE_TOKEN}`);
+    expect(lastUrl()).toBe(`/api/public/captacao/e/padrao/agendas/a/disponibilidade?from=2026-12-01&to=2026-12-05&c=${INVITE_TOKEN}`);
 
     api.mockResolvedValue(makeBooking());
     const input = { slotStart: "x", donor: { name: "Ana" }, answers: {}, consent: true as const, consentVersion: "G-3" };

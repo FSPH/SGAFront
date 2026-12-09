@@ -3,7 +3,7 @@ import { PublicAgendaListItemSchema } from "./captacao";
 
 /**
  * Convite da campanha FECHADA. Espelho de SGABack/src/modules/captacao/domain/captacaoConvite.ts.
- * Admin: GET/POST /campanhas/:id/convite[/novo|/enviar-email]. Público: GET /convite/:slug?c=<token> e /convite-curto/:code.
+ * Admin: GET/POST /campanhas/:id/convite[/novo|/enviar-email]. Público: GET /e/:empresa/convite/:slug?c=<token> e /convite-curto/:code (devolve { empresa, slug, token }).
  */
 
 /** Token do convite (base64url, 43 caracteres). Só vale ir à rede com esse formato. */
@@ -45,5 +45,5 @@ export const PublicInviteResponseSchema = z.discriminatedUnion("state", [
 ]);
 export type PublicInviteResponse = z.infer<typeof PublicInviteResponseSchema>;
 
-export const InviteShortResolveSchema = z.object({ slug: z.string(), token: z.string() });
+export const InviteShortResolveSchema = z.object({ empresa: z.string(), slug: z.string(), token: z.string() });
 export type InviteShortResolve = z.infer<typeof InviteShortResolveSchema>;

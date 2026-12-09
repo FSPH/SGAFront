@@ -143,7 +143,7 @@ describe("página do convite", () => {
 
 describe("link curto /c/:code", () => {
   it("resolve e troca (replace) pela página do convite com o token", async () => {
-    svc.resolveInviteShortCode.mockResolvedValue({ slug: "igreja-central", token: INVITE_TOKEN });
+    svc.resolveInviteShortCode.mockResolvedValue({ empresa: "padrao", slug: "igreja-central", token: INVITE_TOKEN });
     svc.getInvite.mockResolvedValue(makeInviteOk());
     renderAt("/c/ABCD2345");
     expect(screen.getByRole("status")).toHaveTextContent("Abrindo o convite");

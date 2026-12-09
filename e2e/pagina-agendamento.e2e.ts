@@ -6,7 +6,7 @@ import { adminApi, API_URL } from './support/api';
  * mostrá-lo. Tudo contra a API e o Postgres reais; o título original é restaurado ao final.
  */
 test.describe.serial('captação: página de agendamento', () => {
-  const publicPage = async () => (await fetch(`${API_URL}/api/public/captacao/pagina`)).json() as Promise<{ title: string; published: boolean }>;
+  const publicPage = async () => (await fetch(`${API_URL}/api/public/captacao/e/padrao/pagina`)).json() as Promise<{ title: string; published: boolean }>;
 
   test('gestão altera o título pela tela e a página pública reflete', async ({ adminPage: page }) => {
     const original = (await adminApi().get('/api/admin/captacao/pagina')).title as string;
