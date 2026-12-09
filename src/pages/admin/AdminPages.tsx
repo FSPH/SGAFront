@@ -18,6 +18,14 @@ import { isLocalAuth } from '@/lib/authMode';
 import { hasRoutePermission } from '@/utils/routePermissions';
 import { HISTORY_PERIODS, customRange, periodRange, type HistoryPeriod } from '@/lib/historyPeriod';
 import type { Unit } from '@/services/adminService';
+import { AdminRoles } from '@/components/admin/AdminRoles';
+import { AdminUsers } from '@/components/admin/AdminUsers';
+import type { IdentidadeScope } from '@/components/admin/identidadeLogic';
+
+/** Papéis e usuários da empresa do próprio usuário (modo local). O super-admin usa /plataforma/papeis e /plataforma/usuarios. */
+const EMPRESA_SCOPE: IdentidadeScope = { kind: 'empresa' };
+export const AdminPapeisPage = () => <AdminRoles scope={EMPRESA_SCOPE} />;
+export const AdminUsuariosPage = () => <AdminUsers scope={EMPRESA_SCOPE} />;
 
 const pillSelect = 'h-10 rounded-full border border-input bg-white px-3.5 text-[13px] font-bold';
 

@@ -1,6 +1,6 @@
 import {
   LayoutGrid, Headphones, Ticket, Columns3, Clock, LineChart, CalendarCheck, CalendarPlus, Flag, Users, Building2, Package, GitBranch,
-  DoorOpen, Star, Tag, Globe, Smartphone, Tv, SlidersHorizontal, Building, type LucideIcon,
+  DoorOpen, Star, Tag, Globe, Smartphone, Tv, SlidersHorizontal, Building, UserCog, ShieldCheck, type LucideIcon,
 } from 'lucide-react'
 import { CAPTACAO_ATTENDANCE_PATH, CAPTACAO_MANAGEMENT_PATH, RECEPCAO_PATH } from '@/utils/routePermissions'
 import { ADMIN_ROUTES } from '@/lib/adminRoutes'
@@ -31,7 +31,11 @@ const ADMIN = '/admin'
 export const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Plataforma',
-    items: [{ to: '/plataforma', label: 'Empresas', icon: Building, localOnly: true }],
+    items: [
+      { to: '/plataforma', label: 'Empresas', icon: Building, localOnly: true },
+      { to: '/plataforma/papeis', label: 'Papéis das empresas', icon: ShieldCheck, localOnly: true },
+      { to: '/plataforma/usuarios', label: 'Usuários das empresas', icon: UserCog, localOnly: true },
+    ],
   },
   {
     label: '',
@@ -76,6 +80,13 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: ADMIN_ROUTES.totens, label: 'Totens', icon: Smartphone, access: ADMIN },
       { to: ADMIN_ROUTES.paineis, label: 'Painéis de TV', icon: Tv, access: ADMIN },
       { to: ADMIN_ROUTES.configuracoes, label: 'Configurações', icon: SlidersHorizontal, access: ADMIN },
+    ],
+  },
+  {
+    label: 'Administração',
+    items: [
+      { to: ADMIN_ROUTES.usuarios, label: 'Usuários', icon: UserCog, access: ADMIN, localOnly: true },
+      { to: ADMIN_ROUTES.papeis, label: 'Papéis', icon: ShieldCheck, access: ADMIN, localOnly: true },
     ],
   },
 ]

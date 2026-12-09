@@ -13,6 +13,7 @@ const ADMIN_KEYS = [
   'acompanhamento.fluxo.ler', 'acompanhamento.historico.ler', 'analytics.ler',
   'cadastros.unidades.ler', 'cadastros.servicos.ler', 'cadastros.salas.ler', 'cadastros.fluxos.ler', 'cadastros.prioridades.ler',
   'dispositivos.totens.ler', 'dispositivos.paineis.ler', 'sistema.configuracoes.ler',
+  'usuarios.ler', 'usuarios.gerir', 'papeis.ler', 'papeis.gerir',
 ];
 
 export const LOCAL_ROUTE_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
@@ -34,6 +35,8 @@ export const LOCAL_ROUTE_PERMISSIONS: Readonly<Record<string, readonly string[]>
   '/admin/totems': ['dispositivos.totens.ler'],
   '/admin/paineis': ['dispositivos.paineis.ler'],
   '/admin/configuracoes': ['sistema.configuracoes.ler'],
+  '/admin/usuarios': ['usuarios.ler', 'usuarios.gerir'],
+  '/admin/papeis': ['papeis.ler', 'papeis.gerir'],
   '/captacao': [ATENDIMENTO, ...CAPTACAO_MANAGEMENT_KEYS],
   '/captacao/atendimento': [ATENDIMENTO, ...CAPTACAO_MANAGEMENT_KEYS],
   '/captacao/agendas': ['captacao.agendas.gerir', 'captacao.agendamentos.gerir', 'captacao.agendamentos.ler'],

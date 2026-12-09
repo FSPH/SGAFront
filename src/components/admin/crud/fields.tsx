@@ -56,13 +56,15 @@ export const ToggleRow: React.FC<{ label: string; description?: string; checked:
 );
 
 /** Seletor em pílulas (Todos da unidade | Escolher serviços; URL | Enviar arquivo). */
-export function Segmented<T extends string>({ label, options, value, onChange, kind = "radio" }: {
+export function Segmented<T extends string>({ label, options, value, onChange, kind = "radio", disabledOptions }: {
   label: string;
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
   /** "radio" (um escolhido, radiogroup) ou "pressed" (botões com aria-pressed). */
   kind?: "radio" | "pressed";
+  /** Opções indisponíveis: valor -> motivo (vira `title`). */
+  disabledOptions?: Partial<Record<T, string>>;
 }) {
   return (
     <div role={kind === "radio" ? "radiogroup" : "group"} aria-label={label} className="grid auto-cols-fr grid-flow-col rounded-full bg-background p-[3px]">
@@ -71,8 +73,9 @@ export function Segmented<T extends string>({ label, options, value, onChange, k
         return (
           <button
             key={o.value} type="button" onClick={() => onChange(o.value)}
+            disabled={disabledOptions?.[o.value] !== undefined} title={disabledOptions?.[o.value]}
             {...(kind === "radio" ? { role: "radio", "aria-checked": on } : { "aria-pressed": on })}
-            className={cn("h-8 whitespace-nowrap rounded-full px-3 text-[12.5px] font-bold transition-colors", on ? "bg-white text-[#1D4ED8] shadow-[0_1px_2px_rgba(15,23,42,0.12)]" : "text-slate-600 hover:text-foreground")}
+            className={cn("h-8 whitespace-nowrap rounded-full px-3 text-[12.5px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50", on ? "bg-white text-[#1D4ED8] shadow-[0_1px_2px_rgba(15,23,42,0.12)]" : "text-slate-600 hover:text-foreground")}
           >{o.label}</button>
         );
       })}

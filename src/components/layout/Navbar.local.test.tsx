@@ -25,7 +25,13 @@ describe("Navbar - modo local (permissão nomeada)", () => {
   });
 
   it("super-admin só vê Plataforma", () => {
-    expect(setup({ isSuperAdmin: true }, ["plataforma.empresas.gerir"])).toEqual(["Empresas"]);
+    expect(setup({ isSuperAdmin: true }, ["plataforma.empresas.gerir"])).toEqual(["Empresas", "Papéis das empresas", "Usuários das empresas"]);
     expect(screen.getAllByText("Super-admin").length).toBeGreaterThan(0);
+  });
+
+  it("Administração: Usuários e Papéis aparecem só com a permissão própria", () => {
+    expect(setup({}, ["usuarios.gerir", "papeis.ler"])).toEqual(["Usuários", "Papéis"]);
+    cleanup();
+    expect(setup({}, ["usuarios.ler"])).toEqual(["Usuários"]);
   });
 });

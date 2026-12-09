@@ -44,4 +44,15 @@ describe("localPermissions", () => {
     expect(localIsAdmin(["sistema.consentimento.gerir"])).toBe(true);
     expect(localIsAdmin(["app.acessar"])).toBe(false);
   });
+
+  it("usuários e papéis: telas próprias e liberam o índice /admin", () => {
+    expect(hasLocalRoutePermission("/admin/usuarios", ["usuarios.ler"])).toBe(true);
+    expect(hasLocalRoutePermission("/admin/usuarios", ["usuarios.gerir"])).toBe(true);
+    expect(hasLocalRoutePermission("/admin/usuarios", ["papeis.ler"])).toBe(false);
+    expect(hasLocalRoutePermission("/admin/papeis", ["papeis.gerir"])).toBe(true);
+    expect(hasLocalRoutePermission("/admin/papeis", ["cadastros.unidades.ler"])).toBe(false);
+    expect(hasLocalRoutePermission("/admin", ["papeis.ler"])).toBe(true);
+    expect(hasLocalRoutePermission("/plataforma/papeis", ["plataforma.empresas.gerir"])).toBe(true);
+    expect(hasLocalRoutePermission("/plataforma/usuarios", ["usuarios.gerir"])).toBe(false);
+  });
 });

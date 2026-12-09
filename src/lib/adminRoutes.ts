@@ -11,6 +11,9 @@ export const ADMIN_ROUTES = {
   totens: '/admin/totens',
   paineis: '/admin/paineis',
   configuracoes: '/admin/configuracoes',
+  /** Só no modo local (autenticação própria). */
+  usuarios: '/admin/usuarios',
+  papeis: '/admin/papeis',
 } as const;
 
 /** Nome da antiga aba (`/admin?tab=`) -> tela atual. "stats" foi incorporada ao Analytics. */

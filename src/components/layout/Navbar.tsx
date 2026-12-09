@@ -95,7 +95,9 @@ export function Navbar() {
   }, [permissions, permissionsLoaded])
 
   // Por segmento: "/admin/fluxo" não pode ficar ativo em "/admin/fluxos".
-  const isActive = (path: string) => (path === '/' ? location.pathname === '/' : location.pathname === path || location.pathname.startsWith(`${path}/`))
+  const matches = (path: string) => (path === '/' ? location.pathname === '/' : location.pathname === path || location.pathname.startsWith(`${path}/`))
+  // O item mais específico vence ("/plataforma" não fica ativo em "/plataforma/papeis").
+  const isActive = (path: string) => matches(path) && !NAV_GROUPS.some((g) => g.items.some((i) => i.to.length > path.length && i.to.startsWith(`${path}/`) && matches(i.to)))
 
   /**
    * Grupos com rótulo + itens; compartilhado entre sidebar e drawer. `compact` = menu recolhido (só ícones, divisor entre
