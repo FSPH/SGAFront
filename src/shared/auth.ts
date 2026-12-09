@@ -5,7 +5,6 @@ export const PASSWORD_MIN = 10;
 export const PASSWORD_MAX = 128;
 
 export const loginSchema = z.object({
-  slug: z.string().trim().max(60, "Empresa muito longa").optional(),
   email: z.string().trim().min(1, "Informe o e-mail").max(254, "E-mail muito longo").email("E-mail inválido"),
   senha: z.string().min(1, "Informe a senha").max(PASSWORD_MAX, "Senha muito longa"),
 });
@@ -38,12 +37,12 @@ const waitText = (seconds?: number) => {
   return `${Math.ceil(seconds / 60)} minutos`;
 };
 
-/** Mensagem de login para o usuário. 401 é sempre genérico (o back não distingue inexistente/senha errada/bloqueado). */
+/** Contrato: POST /api/auth/login { email, senha }; a empresa é reconhecida pelo e-mail no back. Mensagem de login para o usuário. 401 é sempre genérico (o back não distingue inexistente/senha errada/bloqueado). */
 export function loginErrorMessage(error: unknown): string {
   const e = error as { status?: unknown; retryAfterSeconds?: unknown } | null;
   const status = typeof e?.status === "number" ? e.status : undefined;
   if (status === 429) return `Muitas tentativas de entrada. Aguarde ${waitText(typeof e?.retryAfterSeconds === "number" ? e.retryAfterSeconds : undefined)} e tente novamente.`;
-  if (status === 401) return "Credenciais inválidas. Confira empresa, e-mail e senha. Após várias tentativas erradas a conta é bloqueada temporariamente.";
+  if (status === 401) return "E-mail ou senha inválidos.";
   if (status === 400 || status === 422) return "Confira os dados informados.";
   if (status === 404) return "O login com conta própria não está habilitado neste servidor.";
   if (status !== undefined) return "Não foi possível entrar agora. Tente novamente em instantes.";

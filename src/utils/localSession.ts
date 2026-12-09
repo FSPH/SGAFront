@@ -45,12 +45,10 @@ export async function loadMe(): Promise<Me> {
   return me;
 }
 
-/** Login da empresa (slug vazio = `padrao`, decidido pelo back) ou do super-admin (`plataforma`). */
-export async function loginLocal(input: LoginInput, plataforma = false): Promise<Me> {
-  const slug = input.slug?.trim();
-  const body = plataforma ? { email: input.email, senha: input.senha } : { ...(slug ? { slug } : {}), email: input.email, senha: input.senha };
-  const raw = await apiClient<unknown>(plataforma ? '/api/platform/auth/login' : '/api/auth/login', {
-    method: 'POST', body: JSON.stringify(body), skipAuthRedirect: true,
+/** Login único (empresa e super-admin): o back reconhece a empresa pelo e-mail. Não envia slug nem usa rota separada. */
+export async function loginLocal(input: LoginInput): Promise<Me> {
+  const raw = await apiClient<unknown>('/api/auth/login', {
+    method: 'POST', body: JSON.stringify({ email: input.email, senha: input.senha }), skipAuthRedirect: true,
   });
   const me = parseMe(raw);
   clearSessionCache(); // outro usuário no mesmo navegador não herda rascunhos
@@ -67,6 +65,7 @@ export async function changePassword(input: { senhaAtual: string; novaSenha: str
 /** Para onde ir após autenticar: troca obrigatória, tela de plataforma (super-admin) ou a primeira tela permitida. */
 export function homePathForMe(me: Me): string {
   if (me.usuario.mustChangePassword) return '/trocar-senha';
+  if (me.usuario.isSuperAdmin) return '/plataforma';
   return localHomePath(me.permissoes) ?? '/403';
 }
 

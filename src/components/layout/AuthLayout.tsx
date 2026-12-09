@@ -1,5 +1,5 @@
 import React from "react";
-import sgaLogo from "@/asssets/logos/logo-sga.png";
+import { AuthBrand, AuthBrandPanel } from "./AuthBrandPanel";
 
 interface AuthLayoutProps {
   title: string;
@@ -7,20 +7,17 @@ interface AuthLayoutProps {
   children: React.ReactNode;
 }
 
-/** Casca das telas de autenticação (login, troca de senha): cartão centralizado no mesmo tom do app. */
+/** Casca das telas de autenticação (login, troca de senha): painel institucional à esquerda (>= lg) e formulário centralizado. */
 export const AuthLayout: React.FC<AuthLayoutProps> = ({ title, subtitle, children }) => (
-  <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10 text-foreground">
-    <main className="w-full max-w-[420px] rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
-      <div className="mb-6 flex items-center gap-2.5">
-        <img src={sgaLogo} alt="" className="h-10 w-10 object-contain" />
-        <span className="flex flex-col gap-px">
-          <span className="text-[22px] font-extrabold leading-none tracking-tight text-primary">SGA</span>
-          <span className="text-[10px] font-bold uppercase leading-tight tracking-[0.05em] text-slate-500">Gestão de Atendimento</span>
-        </span>
+  <div className="grid min-h-screen bg-background text-foreground lg:grid-cols-2">
+    <AuthBrandPanel />
+    <main className="flex items-center justify-center px-5 py-10 sm:px-8">
+      <div className="w-full max-w-[400px]">
+        <AuthBrand className="mb-8 lg:hidden" />
+        <h1 className="text-[28px] font-extrabold leading-tight tracking-tight">{title}</h1>
+        {subtitle && <p className="mt-2 text-sm font-medium text-slate-600">{subtitle}</p>}
+        <div className="mt-8">{children}</div>
       </div>
-      <h1 className="text-2xl font-extrabold">{title}</h1>
-      {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
-      <div className="mt-6">{children}</div>
     </main>
   </div>
 );

@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
+import { Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
 import { AuthLayout, FormError } from "@/components/layout/AuthLayout";
 import { Field } from "@/components/admin/crud/fields";
 import { inputCls } from "@/components/admin/crud/fieldClasses";
@@ -11,39 +11,41 @@ import { loginErrorMessage, loginSchema } from "@/shared/auth";
 import { hasLocalRoutePermission } from "@/utils/localPermissions";
 import { homePathForMe, loginLocal } from "@/utils/localSession";
 
-/** /login (modo local): empresa (slug; vazio = padrao) + e-mail + senha. `?plataforma=1` = super-admin (rota de plataforma). */
+const fieldCls = `${inputCls} h-11`;
+
+/** /login (modo local): só e-mail + senha; o back reconhece a empresa (ou o super-admin) pelo e-mail. */
 export default function LoginPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const plataforma = params.get("plataforma") === "1";
   const expirou = params.get("expirou") === "1";
-  const [slug, setSlug] = useState("");
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const submitting = useRef(false);
 
   if (!isLocalAuth()) return <Navigate to="/" replace />;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading) return;
-    const parsed = loginSchema.safeParse({ slug: plataforma ? undefined : slug, email, senha });
+    if (submitting.current) return;
+    const parsed = loginSchema.safeParse({ email, senha });
     const found: Record<string, string> = {};
     if (!parsed.success) for (const i of parsed.error.issues) if (!found[String(i.path[0])]) found[String(i.path[0])] = i.message;
     setErrors(found);
     setFormError(null);
     if (!parsed.success) {
-      const first = ["slug", "email", "senha"].find((k) => found[k]);
+      const first = ["email", "senha"].find((k) => found[k]);
       document.getElementById(`login-${first}`)?.focus();
       return;
     }
+    submitting.current = true;
     setLoading(true);
     try {
-      const me = await loginLocal(parsed.data, plataforma);
+      const me = await loginLocal(parsed.data);
       const from = (location.state as { from?: string } | null)?.from;
       const target = from && !me.usuario.mustChangePassword && hasLocalRoutePermission(from, me.permissoes) ? from : homePathForMe(me);
       navigate(target, { replace: true });
@@ -52,33 +54,26 @@ export default function LoginPage() {
       setSenha("");
       requestAnimationFrame(() => document.getElementById("login-senha")?.focus());
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   };
 
   return (
-    <AuthLayout
-      title={plataforma ? "Acesso da plataforma" : "Entrar no SGA"}
-      subtitle={plataforma ? "Área exclusiva do administrador da plataforma." : "Use a conta da sua empresa."}
-    >
-      <form onSubmit={(e) => void submit(e)} noValidate aria-label={plataforma ? "Acesso da plataforma" : "Entrar"} className="flex flex-col gap-4">
-        {expirou && !formError && <p role="status" className="rounded-lg bg-[#EAF1FF] px-3 py-2 text-[13px] font-semibold text-[#1E3A8A]">Sua sessão expirou. Entre novamente.</p>}
-        {!plataforma && (
-          <Field id="login-slug" label="Empresa" error={errors.slug} hint="Identificador da empresa. Deixe em branco para a empresa padrão.">
-            {(aria) => <Input {...aria} value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="padrao" autoComplete="organization" autoCapitalize="none" spellCheck={false} className={inputCls} />}
-          </Field>
-        )}
+    <AuthLayout title="Bem-vindo de volta." subtitle="Informe suas credenciais para acessar o sistema.">
+      <form onSubmit={(e) => void submit(e)} noValidate aria-label="Entrar" className="flex flex-col gap-5">
+        {expirou && !formError && <p role="status" className="rounded-lg bg-secondary px-3 py-2 text-[13px] font-semibold text-secondary-foreground">Sua sessão expirou. Entre novamente.</p>}
         <Field id="login-email" label="E-mail" error={errors.email}>
-          {(aria) => <Input {...aria} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus className={inputCls} />}
+          {(aria) => <Input {...aria} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Digite seu e-mail" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus className={fieldCls} />}
         </Field>
         <Field id="login-senha" label="Senha" error={errors.senha}>
           {(aria) => (
             <div className="relative">
-              <Input {...aria} type={showPassword ? "text" : "password"} value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="current-password" className={`${inputCls} pr-11`} />
+              <Input {...aria} type={showPassword ? "text" : "password"} value={senha} onChange={(e) => setSenha(e.target.value)} placeholder="Digite sua senha" autoComplete="current-password" className={`${fieldCls} pr-11`} />
               <button
                 type="button" onClick={() => setShowPassword((v) => !v)} aria-pressed={showPassword}
                 aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
-                className="absolute right-1 top-0 flex size-10 items-center justify-center rounded-[10px] text-slate-600 hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className="absolute right-0.5 top-0 flex size-11 items-center justify-center rounded-[10px] text-slate-600 hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
               >
                 {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
               </button>
@@ -91,10 +86,13 @@ export default function LoginPage() {
           {loading ? "Entrando…" : "Entrar"}
         </Button>
       </form>
-      <p className="mt-5 text-center text-[13px]">
-        {plataforma
-          ? <Link to="/login" className="font-bold text-primary hover:underline">Voltar ao acesso da empresa</Link>
-          : <Link to="/login?plataforma=1" className="font-bold text-primary hover:underline">Acesso da plataforma</Link>}
+      <div className="mt-6 flex flex-col gap-2 text-[13px] font-medium text-slate-600">
+        <p>Esqueceu a senha? Peça ao administrador da sua empresa para redefini-la.</p>
+        <p>Precisa de ajuda? Entre em contato com o suporte.</p>
+      </div>
+      <p className="mt-6 flex items-start gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-xs font-medium text-slate-600">
+        <ShieldCheck className="mt-px size-4 flex-none text-primary" aria-hidden="true" />
+        Ambiente de acesso restrito. Não compartilhe suas credenciais.
       </p>
     </AuthLayout>
   );

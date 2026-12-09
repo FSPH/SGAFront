@@ -2,9 +2,11 @@ import { describe, it, expect } from "vitest";
 import { loginErrorMessage, loginSchema, meSchema, trocarSenhaSchema } from "./auth";
 
 describe("loginSchema", () => {
-  it("aceita slug vazio/ausente e exige e-mail válido e senha", () => {
+  it("exige e-mail válido e senha; não tem campo empresa", () => {
     expect(loginSchema.safeParse({ email: "a@b.co", senha: "x" }).success).toBe(true);
-    expect(loginSchema.safeParse({ slug: "  ", email: " a@b.co ", senha: "x" })).toMatchObject({ success: true, data: { slug: "", email: "a@b.co" } });
+    const r = loginSchema.safeParse({ slug: "hemo", email: " a@b.co ", senha: "x" });
+    expect(r).toMatchObject({ success: true, data: { email: "a@b.co" } });
+    expect(r.success && "slug" in r.data).toBe(false);
     expect(loginSchema.safeParse({ email: "", senha: "x" }).success).toBe(false);
     expect(loginSchema.safeParse({ email: "sem-arroba", senha: "x" }).success).toBe(false);
     expect(loginSchema.safeParse({ email: "a@b.co", senha: "" }).success).toBe(false);
@@ -34,7 +36,7 @@ describe("meSchema", () => {
 
 describe("loginErrorMessage", () => {
   it("401 é genérico; 429 informa a espera; sem status = rede", () => {
-    expect(loginErrorMessage({ status: 401 })).toMatch(/Credenciais inválidas/);
+    expect(loginErrorMessage({ status: 401 })).toBe("E-mail ou senha inválidos.");
     expect(loginErrorMessage({ status: 429, retryAfterSeconds: 600 })).toMatch(/10 minutos/);
     expect(loginErrorMessage({ status: 429, retryAfterSeconds: 30 })).toMatch(/30 segundos/);
     expect(loginErrorMessage({ status: 404 })).toMatch(/não está habilitado/);

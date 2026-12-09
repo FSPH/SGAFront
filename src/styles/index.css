@@ -277,3 +277,28 @@
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+/* Telas de autenticação (AuthBrandPanel): movimento lento e discreto; desligado com prefers-reduced-motion. */
+@keyframes auth-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -10px, 0); }
+}
+@keyframes auth-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(14px, -18px, 0) scale(1.06); }
+}
+@keyframes auth-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes auth-glow {
+  0%, 100% { opacity: 0.35; transform: scale(1); }
+  50% { opacity: 0.6; transform: scale(1.08); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .auth-float { animation: auth-float 9s ease-in-out infinite; }
+  .auth-float-b { animation: auth-float 11s ease-in-out -4s infinite; }
+  .auth-drift { animation: auth-drift 18s ease-in-out infinite; }
+  .auth-spin { animation: auth-spin 90s linear infinite; }
+  .auth-spin-rev { animation: auth-spin 120s linear infinite reverse; }
+  .auth-glow { animation: auth-glow 8s ease-in-out infinite; }
+}

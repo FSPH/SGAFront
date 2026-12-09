@@ -31,16 +31,18 @@ describe("localSession", () => {
     expect(homePathForMe(me({}, []))).toBe("/403");
   });
 
-  it("login da empresa omite slug vazio; super-admin usa a rota de plataforma", async () => {
+  it("login único: só e-mail e senha em /api/auth/login (sem slug, sem rota de plataforma)", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(me()), { status: 200, headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", fetchMock);
-    await loginLocal({ slug: "", email: "a@b.co", senha: "x" });
-    await loginLocal({ slug: "ignorado", email: "a@b.co", senha: "x" }, true);
-    const [[u1, c1], [u2, c2]] = fetchMock.mock.calls as unknown as [[string, RequestInit], [string, RequestInit]];
+    await loginLocal({ email: "a@b.co", senha: "x", slug: "ignorado" } as never);
+    const [[u1, c1]] = fetchMock.mock.calls as unknown as [[string, RequestInit]];
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(u1).toBe("/api/auth/login");
     expect(JSON.parse(c1.body as string)).toEqual({ email: "a@b.co", senha: "x" });
     expect(c1.credentials).toBe("include");
-    expect(u2).toBe("/api/platform/auth/login");
-    expect(JSON.parse(c2.body as string)).toEqual({ email: "a@b.co", senha: "x" });
+  });
+
+  it("super-admin sem troca pendente vai para /plataforma", () => {
+    expect(homePathForMe({ ...me({ isSuperAdmin: true }, []), empresa: null })).toBe("/plataforma");
   });
 });
