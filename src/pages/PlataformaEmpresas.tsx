@@ -88,7 +88,7 @@ function EmpresaForm({ groups, onSaved, onCancel }: { groups: ModuleGroup[]; onS
         {errors.form && <Notice tone="warn" role="alert">{errors.form}</Notice>}
       </div>
       <div className="flex gap-2">
-        <Button type="submit" disabled={saving} aria-busy={saving || undefined} className="h-[42px] flex-1 rounded-full text-sm font-bold">{saving ? "Criando…" : "Criar empresa"}</Button>
+        <Button type="submit" loading={saving} className="h-[42px] flex-1 rounded-full text-sm font-bold">{saving ? "Criando…" : "Criar empresa"}</Button>
         <Button type="button" variant="outline" disabled={saving} onClick={onCancel} className="h-[42px] rounded-full px-4 text-sm font-bold">Cancelar</Button>
       </div>
     </form>
@@ -124,7 +124,7 @@ function TetoForm({ empresa, groups, onSaved, onCancel }: { empresa: Empresa; gr
       {removed > 0 && <Notice tone="warn" role="note">{removed} {removed === 1 ? "permissão sai" : "permissões saem"} do teto: papéis e usuários da empresa deixam de tê-las, mesmo que continuem marcadas.</Notice>}
       {error && <Notice tone="warn" role="alert">{error}</Notice>}
       <div className="flex gap-2">
-        <Button type="submit" disabled={saving} aria-busy={saving || undefined} className="h-[42px] flex-1 rounded-full text-sm font-bold">{saving ? "Salvando…" : "Salvar teto"}</Button>
+        <Button type="submit" loading={saving} className="h-[42px] flex-1 rounded-full text-sm font-bold">{saving ? "Salvando…" : "Salvar teto"}</Button>
         <Button type="button" variant="outline" disabled={saving} onClick={onCancel} className="h-[42px] rounded-full px-4 text-sm font-bold">Cancelar</Button>
       </div>
     </form>

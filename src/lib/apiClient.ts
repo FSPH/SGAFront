@@ -15,6 +15,7 @@ import { getSaLoginUrl } from '@/utils/authHelpers';
 import { purgeCampanhaDrafts } from '@/utils/campanhaDraftPurge';
 import { clearSessionCache } from '@/utils/storage';
 import { isLocalAuth } from '@/lib/authMode';
+import { requestFinished, requestStarted } from '@/lib/requestActivity';
 
 /** Base da API quando o app roda via file:// (Electron) sem VITE_API_BASE. */
 export const API_FALLBACK: string = import.meta.env.VITE_API_FALLBACK || 'http://172.23.84.102:3001';
@@ -135,6 +136,7 @@ export async function apiClient<T>(
     }
   }
 
+  requestStarted();
   try {
     const response = await fetch(targetUrl, config);
     const contentType = response.headers.get('content-type');
@@ -213,5 +215,7 @@ export async function apiClient<T>(
       throw error;
     }
     throw new Error('Erro desconhecido de rede ou no servidor.');
+  } finally {
+    requestFinished();
   }
 }

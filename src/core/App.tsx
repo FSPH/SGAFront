@@ -20,6 +20,7 @@ import AgendarAgendamentoPage from "@/pages/AgendarAgendamento";
 import ConvitePage from "@/pages/Convite";
 import ConviteCurtoPage from "@/pages/ConviteCurto";
 
+import { PageLoader } from "@/components/layout/PageLoader";
 import { ErrorBoundary } from "@/core/ErrorBoundary";
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -71,7 +72,7 @@ function ProtectedRoute({ children, requiredPath }: { children: ReactNode; requi
     const login = getSaLoginUrl();
     // eslint-disable-next-line react-hooks/immutability
     window.location.href = login;
-    return null;
+    return <PageLoader label="Redirecionando para o login" />;
   }
 
   if (!hasRoutePermission(requiredPath)) {
@@ -101,7 +102,7 @@ function RootRedirect() {
     const login = getSaLoginUrl();
     // eslint-disable-next-line react-hooks/immutability
     window.location.href = login;
-    return null;
+    return <PageLoader label="Redirecionando para o login" />;
   }
 
   if (hasRoutePermission('/admin')) {
@@ -180,9 +181,7 @@ export default function App() {
   }
 
   if (!ready) {
-    return (
-      <div className="w-screen h-screen flex items-center justify-center">Carregando...</div>
-    );
+    return <PageLoader label="Carregando" />;
   }
 
   return (

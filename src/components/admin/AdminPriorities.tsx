@@ -10,7 +10,9 @@ import { useAlert } from "@/hooks/useAlert";
 import { adminService, type PriorityType, type Service } from "@/services/adminService";
 import { isSystemPriority } from "@/utils/priorityTypes";
 import { AsidePanel, SplitLayout } from "./crud/AsidePanel";
+import { usePendingAction } from "@/hooks/usePendingAction";
 import { ConfirmDialog } from "./crud/ConfirmDialog";
+import { ListSkeleton } from "./crud/ListSkeleton";
 import { ListTable, type Column } from "./crud/ListTable";
 import { RowActions, RowButton } from "./crud/RowActions";
 import { StatusChip } from "./crud/StatusChip";
@@ -21,6 +23,8 @@ interface AdminPrioritiesProps {
   priorities: PriorityType[];
   services: Service[];
   onRefresh: () => void;
+  /** Primeira carga em andamento: mostra skeleton em vez do estado vazio. */
+  loading?: boolean;
 }
 
 type Panel = { priority: PriorityType | null; session: number } | null;
@@ -32,12 +36,13 @@ const NORMAL_ROW: Row = { id: -1, name: "Normal", code: "NORMAL", description: "
 const link = "font-bold text-[#1D4ED8] hover:underline";
 
 /** Prioridades: grupos com atendimento preferencial. Tabela com painel lateral, ícone Lucide, nível na fila, ativar/desativar e excluir. */
-export const AdminPriorities: React.FC<AdminPrioritiesProps> = ({ priorities, services, onRefresh }) => {
+export const AdminPriorities: React.FC<AdminPrioritiesProps> = ({ priorities, services, loading = false, onRefresh }) => {
   const [panel, setPanel] = useState<Panel>(null);
   const [toDelete, setToDelete] = useState<PriorityType | null>(null);
   const [help, setHelp] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const [session, setSession] = useState(0);
+  const { pending, track } = usePendingAction();
   const { showAlert, alertModal } = useAlert();
 
   const open = (priority: PriorityType | null) => { setSession((n) => n + 1); setNotice(null); setPanel({ priority, session: session + 1 }); };
@@ -47,7 +52,7 @@ export const AdminPriorities: React.FC<AdminPrioritiesProps> = ({ priorities, se
   const toggle = async (p: PriorityType) => {
     if (p.id === undefined || isSystemPriority(p.code)) return;
     try {
-      await adminService.togglePriorityType(p.id);
+      await track(() => adminService.togglePriorityType(p.id as number));
       setNotice(p.is_active === 1 ? `${p.name} desativada. Ela deixa de aparecer no totem, na recepção e no check-in.` : `${p.name} ativada novamente.`);
       onRefresh();
     } catch (e) { failed(e); }
@@ -57,7 +62,7 @@ export const AdminPriorities: React.FC<AdminPrioritiesProps> = ({ priorities, se
     setToDelete(null);
     if (p.id === undefined) return;
     try {
-      await adminService.deletePriorityType(p.id);
+      await track(() => adminService.deletePriorityType(p.id as number));
       if (panel?.priority?.id === p.id) setPanel(null);
       setNotice(`${p.name} excluída.`);
       onRefresh();
@@ -85,7 +90,7 @@ export const AdminPriorities: React.FC<AdminPrioritiesProps> = ({ priorities, se
       key: "actions", header: "Ações", width: "270px", align: "right",
       render: (p) => (p.normal
         ? <RowButton tone="edit" disabled title="O atendimento normal é fixo, no nível 0">Editar</RowButton>
-        : <span onClick={(e) => e.stopPropagation()} className="contents"><RowActions subject={p.name} onEdit={() => open(p)} active={p.is_active === 1} onToggle={() => void toggle(p)} onDelete={() => setToDelete(p)} locked={isSystemPriority(p.code)} lockedHint="Prioridade do sistema, não pode ser desativada nem excluída" /></span>),
+        : <span onClick={(e) => e.stopPropagation()} className="contents"><RowActions subject={p.name} disabled={pending} onEdit={() => open(p)} active={p.is_active === 1} onToggle={() => void toggle(p)} onDelete={() => setToDelete(p)} locked={isSystemPriority(p.code)} lockedHint="Prioridade do sistema, não pode ser desativada nem excluída" /></span>),
     },
   ];
 
@@ -121,7 +126,7 @@ export const AdminPriorities: React.FC<AdminPrioritiesProps> = ({ priorities, se
       {notice && <p role="status" className="rounded-[10px] bg-[#F0FDF4] px-3 py-2.5 text-[13px] font-semibold text-[#166534]">{notice}</p>}
       <SplitLayout>
         <div className="w-full min-w-0 flex-1">
-          {priorities.length === 0 ? (
+          {loading ? <ListSkeleton label="prioridades" /> : priorities.length === 0 ? (
             <div className="rounded-[14px] border-2 border-dashed border-border bg-card p-12 text-center">
               <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-accent"><Star className="size-8 text-primary" aria-hidden="true" /></div>
               <h2 className="mb-2 text-xl font-extrabold">Nenhuma prioridade configurada</h2>

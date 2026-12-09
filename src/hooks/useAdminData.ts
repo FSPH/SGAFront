@@ -16,6 +16,8 @@ export function useAdminData() {
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   // Offset relógio local - relógio do servidor (ms), estimado pelo ts dos eventos de WebSocket
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
+  // false até a primeira carga terminar (com sucesso ou erro): as telas mostram skeleton em vez do estado vazio.
+  const [loaded, setLoaded] = useState(false);
   const roomsRef = useRef<(Room & RoomWithTs)[]>([]);
 
   const refresh = useCallback(async () => {
@@ -34,6 +36,8 @@ export function useAdminData() {
       setWorkflows(workflowsData);
     } catch (error) {
       console.error('Error fetching base data:', error);
+    } finally {
+      setLoaded(true);
     }
   }, []);
 
@@ -80,5 +84,5 @@ export function useAdminData() {
     void refresh();
   }, [refresh]);
 
-  return { units, services, rooms, settings, setSettings, priorities, workflows, serverOffsetMs, isConnected, refresh };
+  return { units, services, rooms, settings, setSettings, priorities, workflows, serverOffsetMs, isConnected, loaded, refresh };
 }

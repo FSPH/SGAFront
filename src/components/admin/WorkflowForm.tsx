@@ -175,7 +175,7 @@ export const WorkflowForm: React.FC<WorkflowFormProps> = ({ workflow, services, 
         {missing.length > 0 && <Notice tone="info" role="status">Para salvar falta: {missing.join(", ")}.</Notice>}
       </div>
       <div className="flex gap-2">
-        <Button type="submit" disabled={saving || missing.length > 0} aria-busy={saving || undefined} className="h-[42px] flex-1 rounded-full text-sm font-bold">{saving ? "Salvando…" : "Salvar"}</Button>
+        <Button type="submit" loading={saving} disabled={missing.length > 0} className="h-[42px] flex-1 rounded-full text-sm font-bold">{saving ? "Salvando…" : "Salvar"}</Button>
         <Button type="button" variant="outline" disabled={saving} onClick={onCancel} className="h-[42px] rounded-full px-4 text-sm font-bold">Cancelar</Button>
       </div>
     </form>

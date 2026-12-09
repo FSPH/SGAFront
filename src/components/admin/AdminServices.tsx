@@ -6,7 +6,9 @@ import { errorMessage } from "@/components/captacao/captacaoLogic";
 import { useAlert } from "@/hooks/useAlert";
 import { adminService, type PriorityType, type Room, type Service, type Unit } from "@/services/adminService";
 import { AsidePanel, SplitLayout } from "./crud/AsidePanel";
+import { usePendingAction } from "@/hooks/usePendingAction";
 import { ConfirmDialog } from "./crud/ConfirmDialog";
+import { ListSkeleton } from "./crud/ListSkeleton";
 import { ListTable, type Column } from "./crud/ListTable";
 import { RowActions, RowButton } from "./crud/RowActions";
 import { StatusChip } from "./crud/StatusChip";
@@ -19,6 +21,8 @@ interface AdminServicesProps {
   units: Unit[];
   rooms: Room[];
   priorities: PriorityType[];
+  /** Primeira carga em andamento: mostra skeleton em vez do estado vazio. */
+  loading?: boolean;
   onRefresh: () => void;
 }
 
@@ -27,13 +31,14 @@ type Panel = { service: Service | null; session: number } | null;
 const pill = "h-10 rounded-full border border-input bg-white px-3.5 text-[13px] font-bold";
 
 /** Serviços: catálogo em tabela com painel lateral (dados, prioridades e motivos), "Gerenciar salas", ativar/desativar e excluir. */
-export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, rooms, priorities, onRefresh }) => {
+export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, rooms, priorities, loading = false, onRefresh }) => {
   const [panel, setPanel] = useState<Panel>(null);
   const [unitFilter, setUnitFilter] = useState<number | null>(null);
   const [roomsOf, setRoomsOf] = useState<Service | null>(null);
   const [toDelete, setToDelete] = useState<Service | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [session, setSession] = useState(0);
+  const { pending, track } = usePendingAction();
   const { showAlert, alertModal } = useAlert();
 
   const open = (service: Service | null) => { setSession((n) => n + 1); setNotice(null); setPanel({ service, session: session + 1 }); };
@@ -47,7 +52,7 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, r
   const toggle = async (s: Service) => {
     if (s.id === undefined) return;
     try {
-      await adminService.toggleService(s.id);
+      await track(() => adminService.toggleService(s.id as number));
       setNotice(toggleNotice(s.name, s.is_active !== 1));
       onRefresh();
     } catch (e) { failed(e); }
@@ -57,7 +62,7 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, r
     setToDelete(null);
     if (s.id === undefined) return;
     try {
-      await adminService.deleteService(s.id);
+      await track(() => adminService.deleteService(s.id as number));
       if (panel?.service?.id === s.id) setPanel(null);
       setNotice(`${s.name} excluído.`);
       onRefresh();
@@ -100,7 +105,7 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, r
     {
       key: "actions", header: "Ações", width: "400px", align: "center",
       render: (s) => (
-        <RowActions subject={s.name} onEdit={() => open(s)} active={s.is_active === 1} onToggle={() => void toggle(s)} onDelete={() => setToDelete(s)}
+        <RowActions subject={s.name} disabled={pending} onEdit={() => open(s)} active={s.is_active === 1} onToggle={() => void toggle(s)} onDelete={() => setToDelete(s)}
           before={<RowButton tone="neutral" aria-label={`Gerenciar salas de ${s.name}`} onClick={() => setRoomsOf(s)}>Gerenciar salas</RowButton>} />
       ),
     },
@@ -123,7 +128,7 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, r
       {notice && <p role="status" className="rounded-[10px] bg-[#F0FDF4] px-3 py-2.5 text-[13px] font-semibold text-[#166534]">{notice}</p>}
       <SplitLayout>
         <div className="w-full min-w-0 flex-1">
-          {shown.length === 0 ? (
+          {loading ? <ListSkeleton label="serviços" /> : shown.length === 0 ? (
             <div className="rounded-[14px] border-2 border-dashed border-border bg-card p-12 text-center">
               <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-accent"><Package className="size-8 text-primary" aria-hidden="true" /></div>
               <h2 className="mb-2 text-xl font-extrabold">Nenhum serviço encontrado</h2>

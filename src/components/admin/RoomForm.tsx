@@ -117,7 +117,7 @@ export const RoomForm: React.FC<RoomFormProps> = ({ room, units, workflows = [],
         {errors.form && <Notice tone="warn" role="alert">{errors.form}</Notice>}
       </div>
       <div className="flex gap-2">
-        <Button type="submit" disabled={saving} aria-busy={saving || undefined} className="h-[42px] flex-1 rounded-full text-sm font-bold">{saving ? "Salvando…" : "Salvar"}</Button>
+        <Button type="submit" loading={saving} className="h-[42px] flex-1 rounded-full text-sm font-bold">{saving ? "Salvando…" : "Salvar"}</Button>
         <Button type="button" variant="outline" disabled={saving} onClick={onCancel} className="h-[42px] rounded-full px-4 text-sm font-bold">Cancelar</Button>
       </div>
     </form>

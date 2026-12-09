@@ -8,7 +8,9 @@ import { useAlert } from "@/hooks/useAlert";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { adminService, type TotemDto } from "@/services/adminService";
 import { AsidePanel, SplitLayout } from "./crud/AsidePanel";
+import { usePendingAction } from "@/hooks/usePendingAction";
 import { ConfirmDialog } from "./crud/ConfirmDialog";
+import { ListSkeleton } from "./crud/ListSkeleton";
 import { ListTable, type Column } from "./crud/ListTable";
 import { RowActions, RowButton } from "./crud/RowActions";
 import { ActiveChip } from "./crud/StatusChip";
@@ -31,6 +33,7 @@ export default function AdminTotems() {
   const [notice, setNotice] = useState<string | null>(null);
   const [online, setOnline] = useState<Record<number, number>>({});
   const [session, setSession] = useState(0);
+  const { pending, track } = usePendingAction();
   const { showAlert, alertModal } = useAlert();
 
   const load = useCallback(async () => {
@@ -67,7 +70,7 @@ export default function AdminTotems() {
 
   const toggle = async (t: TotemDto) => {
     try {
-      await adminService.toggleTotem(t.id);
+      await track(() => adminService.toggleTotem(t.id));
       setNotice(t.is_active === 1 ? `O totem ${t.name} foi desativado. O link dele ficou fora do ar.` : `O totem ${t.name} foi ativado.`);
       await load();
     } catch (e) { failed(e); }
@@ -76,7 +79,7 @@ export default function AdminTotems() {
   const remove = async (t: TotemDto) => {
     setToDelete(null);
     try {
-      await adminService.deleteTotem(t.id);
+      await track(() => adminService.deleteTotem(t.id));
       if (panel?.totem?.id === t.id) setPanel(null);
       setNotice(`O totem ${t.name} foi excluído.`);
       await load();
@@ -106,7 +109,7 @@ export default function AdminTotems() {
     { key: "link", header: "Link", width: "190px", align: "center", hideWhenPanel: true, render: linkButtons },
     {
       key: "actions", header: "Ações", width: "260px", align: "center", hideWhenPanel: true,
-      render: (t) => <RowActions subject={`totem ${t.name}`} onEdit={() => open(t)} active={t.is_active === 1} onToggle={() => void toggle(t)} onDelete={() => setToDelete(t)} />,
+      render: (t) => <RowActions subject={`totem ${t.name}`} disabled={pending} onEdit={() => open(t)} active={t.is_active === 1} onToggle={() => void toggle(t)} onDelete={() => setToDelete(t)} />,
     },
   ];
 
@@ -121,7 +124,7 @@ export default function AdminTotems() {
       {notice && <p role="status" className="text-xs font-bold text-green-800">{notice}</p>}
       <SplitLayout>
         <div className="w-full min-w-0 flex-1">
-          {loaded && totems.length === 0 ? (
+          {!loaded ? <ListSkeleton label="totens" /> : totems.length === 0 ? (
             <div className="rounded-[14px] border-2 border-dashed border-border bg-card p-12 text-center">
               <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-accent"><MonitorSmartphone className="size-8 text-primary" aria-hidden="true" /></div>
               <h2 className="mb-2 text-xl font-extrabold">Nenhum totem configurado</h2>
@@ -143,8 +146,8 @@ export default function AdminTotems() {
                   {linkButtons(current)}
                 </div>
                 <div className="flex gap-2">
-                  <RowButton tone={current.is_active === 1 ? "warn" : "ok"} aria-label={`${current.is_active === 1 ? "Desativar" : "Ativar"} totem ${current.name} (painel)`} onClick={() => void toggle(current)} className="h-9 flex-1 text-[13px]">{current.is_active === 1 ? "Desativar" : "Ativar"}</RowButton>
-                  <RowButton tone="danger" aria-label={`Excluir totem ${current.name} (painel)`} onClick={() => setToDelete(current)} className="h-9 flex-1 text-[13px]">Excluir totem</RowButton>
+                  <RowButton tone={current.is_active === 1 ? "warn" : "ok"} disabled={pending} aria-label={`${current.is_active === 1 ? "Desativar" : "Ativar"} totem ${current.name} (painel)`} onClick={() => void toggle(current)} className="h-9 flex-1 text-[13px]">{current.is_active === 1 ? "Desativar" : "Ativar"}</RowButton>
+                  <RowButton tone="danger" aria-label={`Excluir totem ${current.name} (painel)`} disabled={pending} onClick={() => setToDelete(current)} className="h-9 flex-1 text-[13px]">Excluir totem</RowButton>
                 </div>
               </div>
             )}

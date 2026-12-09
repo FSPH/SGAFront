@@ -69,7 +69,7 @@ const ResetPasswordBody: React.FC<{ user: Usuario; onSubmit: ResetPasswordDialog
       </div>
       <DialogFooter>
         <Button type="button" variant="outline" disabled={saving} onClick={onClose} className="h-10 rounded-full px-5 font-bold">Cancelar</Button>
-        <Button type="submit" disabled={saving} aria-busy={saving || undefined} className="h-10 rounded-full px-5 font-bold">{saving ? "Redefinindo…" : "Redefinir senha"}</Button>
+        <Button type="submit" loading={saving} className="h-10 rounded-full px-5 font-bold">{saving ? "Redefinindo…" : "Redefinir senha"}</Button>
       </DialogFooter>
     </form>
   );

@@ -19,6 +19,23 @@ const unit = (o: object) => ({ id: 1, name: "HEMOSE · Hemocentro", cnpj: "", ad
 const units = [unit({}), unit({ id: 2, name: "Hemonúcleo de Propriá", address: "Centro, Propriá", is_active: 0 })];
 
 describe("AdminUnits", () => {
+  it("durante a primeira carga mostra skeleton, não o estado vazio", () => {
+    render(<AdminUnits units={[]} loading onRefresh={() => {}} />);
+    expect(screen.getByRole("status", { name: "Carregando unidades" })).toBeInTheDocument();
+    expect(screen.queryByText("Nenhuma unidade cadastrada")).not.toBeInTheDocument();
+  });
+
+  it("desabilita as ações da linha enquanto o ativar/desativar está em andamento", async () => {
+    let finish: () => void = () => {};
+    vi.mocked(adminService.toggleUnit).mockImplementation(() => new Promise<never>((res) => { finish = () => res(undefined as never); }));
+    render(<AdminUnits units={units as never} onRefresh={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Desativar unidade HEMOSE · Hemocentro" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Desativar unidade HEMOSE · Hemocentro" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Excluir unidade HEMOSE · Hemocentro" })).toBeDisabled();
+    finish();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Desativar unidade HEMOSE · Hemocentro" })).toBeEnabled());
+  });
+
   it("lista em tabela com situação e ações, sem painel aberto", () => {
     render(<AdminUnits units={units as never} onRefresh={() => {}} />);
     expect(screen.getByRole("heading", { level: 1, name: "Unidades" })).toBeInTheDocument();

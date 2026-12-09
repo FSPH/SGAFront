@@ -8,7 +8,9 @@ import { getOccupiedCount } from "@/hooks/roomEvents";
 import { adminService, type Room, type Unit, type Workflow } from "@/services/adminService";
 import { cn } from "@/lib/utils";
 import { AsidePanel, SplitLayout } from "./crud/AsidePanel";
+import { usePendingAction } from "@/hooks/usePendingAction";
 import { ConfirmDialog } from "./crud/ConfirmDialog";
+import { ListSkeleton } from "./crud/ListSkeleton";
 import { ListTable, type Column } from "./crud/ListTable";
 import { RowActions, RowButton } from "./crud/RowActions";
 import { ActiveChip } from "./crud/StatusChip";
@@ -21,6 +23,8 @@ interface AdminRoomsProps {
   units: Unit[];
   workflows?: Workflow[];
   onRefresh: () => void;
+  /** Primeira carga em andamento: mostra skeleton em vez do estado vazio. */
+  loading?: boolean;
   /** Padrão global de operadores por sala. */
   defaultMaxOperators?: number;
   /** Relógio local - relógio do servidor (ms), para o tempo na sala. */
@@ -33,7 +37,7 @@ type Confirm = { kind: "one"; room: Room; operatorId: number; name: string } | {
 const pill = "h-10 rounded-full border border-input bg-white px-3.5 text-[13px] font-bold";
 
 /** Salas e guichês: tabela com ocupantes ao vivo (Derrubar), painel lateral de edição, ativar/desativar e excluir. */
-export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, workflows, onRefresh, defaultMaxOperators = 1, serverOffsetMs = 0 }) => {
+export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, workflows, loading = false, onRefresh, defaultMaxOperators = 1, serverOffsetMs = 0 }) => {
   const [panel, setPanel] = useState<Panel>(null);
   const [expanded, setExpanded] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
@@ -42,6 +46,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, workflows,
   const [session, setSession] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const { showAlert, alertModal } = useAlert();
+  const { pending, track } = usePendingAction();
 
   useEffect(() => {
     const t = setInterval(() => setNowMs(Date.now()), 10000);
@@ -61,7 +66,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, workflows,
   const toggle = async (r: Room) => {
     if (r.id === undefined) return;
     try {
-      await adminService.toggleRoom(r.id);
+      await track(() => adminService.toggleRoom(r.id as number));
       setNotice(r.is_active === 1 ? `A sala ${r.name} foi desativada.` : `A sala ${r.name} foi ativada.`);
       onRefresh();
     } catch (e) { failed(e); }
@@ -73,11 +78,11 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, workflows,
     if (!c || c.room.id === undefined) return;
     try {
       if (c.kind === "delete") {
-        await adminService.deleteRoom(c.room.id);
+        await track(() => adminService.deleteRoom(c.room.id as number));
         if (panel?.room?.id === c.room.id) setPanel(null);
         setNotice(`A sala ${c.room.name} foi excluída.`);
       } else {
-        await adminService.releaseRoomOccupant(c.room.id, c.kind === "one" ? c.operatorId : undefined);
+        await track(() => adminService.releaseRoomOccupant(c.room.id as number, c.kind === "one" ? c.operatorId : undefined));
         setNotice(c.kind === "one" ? `${c.name} foi removido(a) da sala ${c.room.name}.` : `Todos os operadores foram removidos da sala ${c.room.name}.`);
       }
       onRefresh();
@@ -118,7 +123,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, workflows,
         const on = expanded === r.id;
         return (
           <RowActions
-            subject={`sala ${r.name}`} onEdit={() => open(r)} active={r.is_active === 1} onToggle={() => void toggle(r)} onDelete={() => setConfirm({ kind: "delete", room: r })}
+            subject={`sala ${r.name}`} disabled={pending} onEdit={() => open(r)} active={r.is_active === 1} onToggle={() => void toggle(r)} onDelete={() => setConfirm({ kind: "delete", room: r })}
             before={
               <RowButton tone="neutral" aria-expanded={on} aria-label={`${occupantsButtonLabel(n)} da sala ${r.name}`} onClick={() => setExpanded(on ? null : (r.id ?? null))}
                 className={cn("gap-1 pl-3 pr-2.5", on && "border-foreground bg-foreground text-white hover:bg-foreground/90")}>
@@ -154,7 +159,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, workflows,
       {notice && <p role="status" className="text-xs font-bold text-green-800">{notice}</p>}
       <SplitLayout>
         <div className="w-full min-w-0 flex-1">
-          {shown.length === 0 ? (
+          {loading ? <ListSkeleton label="salas" /> : shown.length === 0 ? (
             <div className="rounded-[14px] border-2 border-dashed border-border bg-card p-12 text-center">
               <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-accent"><DoorOpen className="size-8 text-primary" aria-hidden="true" /></div>
               <h2 className="mb-2 text-xl font-extrabold">Nenhuma sala encontrada</h2>

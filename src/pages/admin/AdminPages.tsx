@@ -133,28 +133,28 @@ export function AdminAnalyticsPage() {
 }
 
 export function AdminUnidadesPage() {
-  const { units, refresh } = useAdminData();
-  return <AdminUnits units={units} onRefresh={refresh} />;
+  const { units, loaded, refresh } = useAdminData();
+  return <AdminUnits units={units} loading={!loaded} onRefresh={refresh} />;
 }
 
 export function AdminServicosPage() {
-  const { units, services, rooms, priorities, refresh } = useAdminData();
-  return <AdminServices services={services} units={units} rooms={rooms} priorities={priorities} onRefresh={refresh} />;
+  const { units, services, rooms, priorities, loaded, refresh } = useAdminData();
+  return <AdminServices loading={!loaded} services={services} units={units} rooms={rooms} priorities={priorities} onRefresh={refresh} />;
 }
 
 export function AdminFluxosPage() {
-  const { workflows, services, rooms, refresh } = useAdminData();
-  return <AdminWorkflows workflows={workflows} services={services} rooms={rooms} onRefresh={refresh} />;
+  const { workflows, services, rooms, loaded, refresh } = useAdminData();
+  return <AdminWorkflows loading={!loaded} workflows={workflows} services={services} rooms={rooms} onRefresh={refresh} />;
 }
 
 export function AdminSalasPage() {
-  const { units, rooms, workflows, settings, serverOffsetMs, refresh } = useAdminData();
-  return <AdminRooms rooms={rooms} units={units} workflows={workflows} onRefresh={refresh} defaultMaxOperators={settings?.default_max_operators} serverOffsetMs={serverOffsetMs} />;
+  const { units, rooms, workflows, settings, serverOffsetMs, loaded, refresh } = useAdminData();
+  return <AdminRooms loading={!loaded} rooms={rooms} units={units} workflows={workflows} onRefresh={refresh} defaultMaxOperators={settings?.default_max_operators} serverOffsetMs={serverOffsetMs} />;
 }
 
 export function AdminPrioridadesPage() {
-  const { priorities, services, refresh } = useAdminData();
-  return <AdminPriorities priorities={priorities} services={services} onRefresh={refresh} />;
+  const { priorities, services, loaded, refresh } = useAdminData();
+  return <AdminPriorities loading={!loaded} priorities={priorities} services={services} onRefresh={refresh} />;
 }
 
 export function AdminTotensPage() {

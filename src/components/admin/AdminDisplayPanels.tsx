@@ -9,7 +9,9 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { adminService } from "@/services/adminService";
 import type { DisplayPanel, VideoItem } from "@/shared/displayPanel";
 import { AsidePanel, SplitLayout } from "./crud/AsidePanel";
+import { usePendingAction } from "@/hooks/usePendingAction";
 import { ConfirmDialog } from "./crud/ConfirmDialog";
+import { ListSkeleton } from "./crud/ListSkeleton";
 import { ListTable, type Column } from "./crud/ListTable";
 import { RowActions, RowButton } from "./crud/RowActions";
 import { ActiveChip } from "./crud/StatusChip";
@@ -31,6 +33,7 @@ export default function AdminDisplayPanels() {
   const [copied, setCopied] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [session, setSession] = useState(0);
+  const { pending, track } = usePendingAction();
   const { showAlert, alertModal } = useAlert();
 
   const load = useCallback(async () => {
@@ -56,7 +59,7 @@ export default function AdminDisplayPanels() {
 
   const toggle = async (p: DisplayPanel) => {
     try {
-      await adminService.toggleDisplayPanel(p.id);
+      await track(() => adminService.toggleDisplayPanel(p.id));
       setNotice(active(p) ? `O painel ${p.name} foi desativado. O link dele ficou fora do ar.` : `O painel ${p.name} foi ativado.`);
       await load();
     } catch (e) { failed(e); }
@@ -65,7 +68,7 @@ export default function AdminDisplayPanels() {
   const remove = async (p: DisplayPanel) => {
     setToDelete(null);
     try {
-      await adminService.deleteDisplayPanel(p.id);
+      await track(() => adminService.deleteDisplayPanel(p.id));
       if (panel?.panel?.id === p.id) setPanel(null);
       setNotice(`O painel ${p.name} foi excluído.`);
       await load();
@@ -92,7 +95,7 @@ export default function AdminDisplayPanels() {
     { key: "media", header: "Mídia", width: "minmax(0,0.8fr)", render: (p) => <span className="flex items-center gap-1.5 text-[12.5px] text-slate-700"><span aria-hidden="true" className="size-2 flex-none rounded-full" style={{ background: MEDIA_DOT[p.media_type] ?? MEDIA_DOT.youtube }} />{mediaSummary(p)}</span> },
     { key: "status", header: "Situação", width: "minmax(0,0.6fr)", render: (p) => <ActiveChip active={active(p)} /> },
     { key: "link", header: "Link", width: "190px", align: "center", hideWhenPanel: true, render: linkButtons },
-    { key: "actions", header: "Ações", width: "260px", align: "center", hideWhenPanel: true, render: (p) => <RowActions subject={`painel ${p.name}`} onEdit={() => open(p)} active={active(p)} onToggle={() => void toggle(p)} onDelete={() => setToDelete(p)} /> },
+    { key: "actions", header: "Ações", width: "260px", align: "center", hideWhenPanel: true, render: (p) => <RowActions subject={`painel ${p.name}`} disabled={pending} onEdit={() => open(p)} active={active(p)} onToggle={() => void toggle(p)} onDelete={() => setToDelete(p)} /> },
   ];
 
   const current = panel?.panel ? panels.find((p) => p.id === panel.panel!.id) ?? panel.panel : null;
@@ -106,7 +109,7 @@ export default function AdminDisplayPanels() {
       {notice && <p role="status" className="text-xs font-bold text-green-800">{notice}</p>}
       <SplitLayout>
         <div className="w-full min-w-0 flex-1">
-          {loaded && panels.length === 0 ? (
+          {!loaded ? <ListSkeleton label="painéis" /> : panels.length === 0 ? (
             <div className="rounded-[14px] border-2 border-dashed border-border bg-card p-12 text-center">
               <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-accent"><Monitor className="size-8 text-primary" aria-hidden="true" /></div>
               <h2 className="mb-2 text-xl font-extrabold">Nenhum painel configurado</h2>
@@ -129,8 +132,8 @@ export default function AdminDisplayPanels() {
                   {linkButtons(current)}
                 </div>
                 <div className="flex gap-2">
-                  <RowButton tone={active(current) ? "warn" : "ok"} aria-label={`${active(current) ? "Desativar" : "Ativar"} painel ${current.name} (painel lateral)`} onClick={() => void toggle(current)} className="h-9 flex-1 text-[13px]">{active(current) ? "Desativar" : "Ativar"}</RowButton>
-                  <RowButton tone="danger" aria-label={`Excluir painel ${current.name} (painel lateral)`} onClick={() => setToDelete(current)} className="h-9 flex-1 text-[13px]">Excluir painel</RowButton>
+                  <RowButton tone={active(current) ? "warn" : "ok"} disabled={pending} aria-label={`${active(current) ? "Desativar" : "Ativar"} painel ${current.name} (painel lateral)`} onClick={() => void toggle(current)} className="h-9 flex-1 text-[13px]">{active(current) ? "Desativar" : "Ativar"}</RowButton>
+                  <RowButton tone="danger" aria-label={`Excluir painel ${current.name} (painel lateral)`} disabled={pending} onClick={() => setToDelete(current)} className="h-9 flex-1 text-[13px]">Excluir painel</RowButton>
                 </div>
               </div>
             )}

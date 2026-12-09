@@ -302,3 +302,15 @@
   .auth-spin-rev { animation: auth-spin 120s linear infinite reverse; }
   .auth-glow { animation: auth-glow 8s ease-in-out infinite; }
 }
+
+/* Barra de progresso do topo (TopProgressBar): vai e volta; com prefers-reduced-motion fica estática e cheia. */
+@keyframes top-progress {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .top-progress-bar { animation: top-progress 1.2s ease-in-out infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .top-progress-bar { width: 100%; opacity: 0.6; }
+}

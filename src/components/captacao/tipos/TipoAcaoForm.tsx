@@ -105,7 +105,7 @@ export const TipoAcaoForm: React.FC<TipoAcaoFormProps> = ({ type, allTypes, onSa
       )}
 
       <div className="flex gap-2 pt-1">
-        <Button type="submit" disabled={saving} aria-busy={saving || undefined} className="h-11 flex-1 rounded-full text-sm font-bold">{saving ? "Salvando…" : "Salvar tipo"}</Button>
+        <Button type="submit" loading={saving} className="h-11 flex-1 rounded-full text-sm font-bold">{saving ? "Salvando…" : "Salvar tipo"}</Button>
         <Button type="button" variant="outline" disabled={saving} onClick={onCancel} className="h-11 rounded-full px-5 text-sm font-bold">Cancelar</Button>
       </div>
     </form>

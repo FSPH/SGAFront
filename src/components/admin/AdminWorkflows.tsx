@@ -6,7 +6,9 @@ import { errorMessage } from "@/components/captacao/captacaoLogic";
 import { useAlert } from "@/hooks/useAlert";
 import { adminService, type Room, type Service, type Workflow } from "@/services/adminService";
 import { AsidePanel, SplitLayout } from "./crud/AsidePanel";
+import { usePendingAction } from "@/hooks/usePendingAction";
 import { ConfirmDialog } from "./crud/ConfirmDialog";
+import { ListSkeleton } from "./crud/ListSkeleton";
 import { ListTable, type Column } from "./crud/ListTable";
 import { RowActions, RowButton } from "./crud/RowActions";
 import { ActiveChip } from "./crud/StatusChip";
@@ -17,18 +19,21 @@ interface AdminWorkflowsProps {
   workflows: Workflow[];
   services: Service[];
   rooms: Room[];
+  /** Primeira carga em andamento: mostra skeleton em vez do estado vazio. */
+  loading?: boolean;
   onRefresh: () => void;
 }
 
 type Panel = { workflow: Workflow | null; session: number } | null;
 
 /** Fluxos de atendimento: tabela com painel lateral (etapas com arrastar, alternância por etapa e salas), ativar/desativar e excluir. */
-export default function AdminWorkflows({ workflows, services, rooms, onRefresh }: AdminWorkflowsProps) {
+export default function AdminWorkflows({ workflows, services, rooms, loading = false, onRefresh }: AdminWorkflowsProps) {
   const [panel, setPanel] = useState<Panel>(null);
   const [toDelete, setToDelete] = useState<Workflow | null>(null);
   const [viewing, setViewing] = useState<Workflow | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [session, setSession] = useState(0);
+  const { pending, track } = usePendingAction();
   const { showAlert, alertModal } = useAlert();
 
   const open = (workflow: Workflow | null) => { setSession((n) => n + 1); setNotice(null); setPanel({ workflow, session: session + 1 }); };
@@ -37,7 +42,7 @@ export default function AdminWorkflows({ workflows, services, rooms, onRefresh }
 
   const toggle = async (w: Workflow) => {
     try {
-      await adminService.toggleWorkflow(w.id);
+      await track(() => adminService.toggleWorkflow(w.id));
       setNotice(w.is_active === 1 ? `O fluxo ${w.name} foi desativado.` : `O fluxo ${w.name} foi ativado.`);
       onRefresh();
     } catch (e) { failed(e); }
@@ -46,7 +51,7 @@ export default function AdminWorkflows({ workflows, services, rooms, onRefresh }
   const remove = async (w: Workflow) => {
     setToDelete(null);
     try {
-      await adminService.deleteWorkflow(w.id);
+      await track(() => adminService.deleteWorkflow(w.id));
       if (panel?.workflow?.id === w.id) setPanel(null);
       setNotice(`O fluxo ${w.name} foi excluído.`);
       onRefresh();
@@ -59,7 +64,7 @@ export default function AdminWorkflows({ workflows, services, rooms, onRefresh }
     { key: "steps", header: "Etapas", width: "minmax(0,0.5fr)", render: (w) => <span className="text-slate-700">{w.steps?.length ?? 0}</span> },
     { key: "status", header: "Situação", width: "minmax(0,0.6fr)", render: (w) => <ActiveChip active={w.is_active === 1} /> },
     { key: "actions", header: "Ações", width: "330px", align: "center", render: (w) => (
-      <RowActions subject={`fluxo ${w.name}`} onEdit={() => open(w)} active={w.is_active === 1} onToggle={() => void toggle(w)} onDelete={() => setToDelete(w)}
+      <RowActions subject={`fluxo ${w.name}`} disabled={pending} onEdit={() => open(w)} active={w.is_active === 1} onToggle={() => void toggle(w)} onDelete={() => setToDelete(w)}
         before={<RowButton tone="neutral" aria-label={`Visualizar fluxo ${w.name}`} onClick={() => setViewing(w)} className="gap-1.5"><Eye className="size-3.5" aria-hidden="true" />Visualizar</RowButton>} />
     ) },
   ];
@@ -73,7 +78,7 @@ export default function AdminWorkflows({ workflows, services, rooms, onRefresh }
       {notice && <p role="status" className="text-xs font-bold text-green-800">{notice}</p>}
       <SplitLayout>
         <div className="w-full min-w-0 flex-1">
-          {workflows.length === 0 ? (
+          {loading ? <ListSkeleton label="fluxos" /> : workflows.length === 0 ? (
             <div className="rounded-[14px] border-2 border-dashed border-border bg-card p-12 text-center">
               <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-accent"><GitBranch className="size-8 text-primary" aria-hidden="true" /></div>
               <h2 className="mb-2 text-xl font-extrabold">Nenhum fluxo cadastrado</h2>
