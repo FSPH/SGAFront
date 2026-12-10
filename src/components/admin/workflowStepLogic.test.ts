@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { insertStep, selectableRooms, stepToValues, toggleId, validateStep } from './workflowStepLogic';
+import { clampAlternation, initialAlternation, insertStep, moveStepTo, selectableRooms, stepAlternationText, stepToValues, toggleId, validateStep } from './workflowStepLogic';
 
 const room = (id: number, services: number[] = []) =>
   ({ id, name: `S${id}`, unit_id: 1, room_type: 'sala', max_capacity: 1, services: services.map((s) => ({ id: s })) }) as any;
@@ -46,5 +46,33 @@ describe('missingForWorkflow', () => {
     expect(missingForWorkflow({ name: ' ', serviceId: null, stepCount: 0, editingStep: false })).toEqual(['nome do fluxo', 'serviço', 'ao menos uma etapa']);
     expect(missingForWorkflow({ name: 'F', serviceId: 1, stepCount: 2, editingStep: true })).toEqual(['concluir a etapa em edição']);
     expect(missingForWorkflow({ name: 'F', serviceId: 1, stepCount: 2, editingStep: false })).toEqual([]);
+  });
+});
+
+
+describe('alternância por etapa e ordem', () => {
+  it('texto da alternância', () => {
+    expect(stepAlternationText(0)).toBe('Desligada: prioridades sempre na frente');
+    expect(stepAlternationText(1)).toBe('Chama 1 normal após 1 prioridade');
+    expect(stepAlternationText(3)).toBe('Chama 1 normal após 3 prioridades seguidas');
+  });
+  it('clampAlternation', () => {
+    expect(clampAlternation(-2)).toBe(0);
+    expect(clampAlternation(150)).toBe(100);
+    expect(clampAlternation(2.9)).toBe(2);
+    expect(clampAlternation(NaN)).toBe(0);
+  });
+  it('etapa antiga herda a regra das salas; a própria vale sobre elas', () => {
+    const rooms = [{ id: 1, priority_alternation_count: 0 }, { id: 2, priority_alternation_count: 3 }];
+    expect(initialAlternation({ priority_alternation_count: null, room_ids: [1, 2] }, rooms)).toBe(3);
+    expect(initialAlternation({ priority_alternation_count: 0, room_ids: [2] }, rooms)).toBe(0);
+    expect(initialAlternation({ room_ids: [1] }, rooms)).toBe(0);
+    expect(initialAlternation({ rooms: [{ id: 2 }] }, rooms)).toBe(3);
+  });
+  it('moveStepTo renumera', () => {
+    const l = [{ step_order: 1, n: 'a' }, { step_order: 2, n: 'b' }, { step_order: 3, n: 'c' }];
+    expect(moveStepTo(l, 0, 2).map((s) => `${s.step_order}${s.n}`)).toEqual(['1b', '2c', '3a']);
+    expect(moveStepTo(l, 1, 1)).toBe(l);
+    expect(moveStepTo(l, 0, 9)).toBe(l);
   });
 });

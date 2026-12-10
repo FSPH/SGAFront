@@ -1,3 +1,4 @@
+import { BookingPageDtoSchema, type BookingPageDto, type BookingPageInput } from "@/shared/captacaoPagina";
 import { apiClient } from "@/lib/apiClient";
 import {
   AgendaSchema, AgendaPreviewSchema, QuestionnaireStateSchema, QuestionarioSchema, AppointmentPageSchema, AppointmentDetailSchema, AdminDayAppointmentPageSchema,
@@ -11,10 +12,15 @@ import {
   CampaignDetailSchema, CampaignGeneratedAgendaSchema, CampaignListResponseSchema,
   type CampaignDetail, type CampaignGeneratedAgenda, type CampaignInput, type CampaignListFilters, type CampaignListResponse, type CampaignStatus, type CampaignUpdate,
 } from "@/shared/captacaoCampanha";
+import { CampaignInviteSchema, InviteEmailQueuedSchema, type CampaignInvite } from "@/shared/captacaoConvite";
 import {
   PartnerDeleteResultSchema, PartnerDtoSchema, PartnerListResponseSchema,
   type PartnerDto, type PartnerInput, type PartnerListFilters, type PartnerListResponse, type PartnerUpdate,
 } from "@/shared/captacaoParceiro";
+import {
+  ActionTypeDeleteResultSchema, ActionTypeDtoSchema, ActionTypeListResponseSchema,
+  type ActionTypeDto, type ActionTypeInput, type ActionTypeListResponse, type ActionTypeUpdate,
+} from "@/shared/captacaoTipoAcao";
 import { z } from "zod";
 
 /** Admin da Captação (`/api/admin/captacao`, só administradores). */
@@ -174,6 +180,14 @@ export const captacaoService = {
   unlinkCampanhaAgenda: (id: number, agendaId: number): Promise<CampaignGeneratedAgenda> =>
     request(`/campanhas/${id}/agendas/${agendaId}`, CampaignGeneratedAgendaSchema, json("DELETE")),
 
+  /** Link de convite da campanha FECHADA. `enabled: false` nas demais; `url`/`shortUrl` nulos sem origem pública no servidor. */
+  getCampaignInvite: (id: number): Promise<CampaignInvite> => request(`/campanhas/${id}/convite`, CampaignInviteSchema),
+  /** "Gerar novo link": o anterior deixa de valer. 409 CAMPAIGN_NOT_CLOSED. */
+  rotateCampaignInvite: (id: number): Promise<CampaignInvite> => request(`/campanhas/${id}/convite/novo`, CampaignInviteSchema, json("POST")),
+  /** Enfileira o e-mail ao coordenador do parceiro. 400 `fields.partnerEmail`, 409 CAMPAIGN_NOT_CLOSED, 503 MAILER_DISABLED, 429 EMAIL_RECIPIENT_LIMIT. */
+  sendCampaignInviteEmail: (id: number): Promise<{ queued: true }> =>
+    request(`/campanhas/${id}/convite/enviar-email`, InviteEmailQueuedSchema, json("POST")),
+
   /** Parceiros (só Gestão). `active` filtra por situação; sem ele vêm todos. */
   listParceiros: (filters: PartnerListFilters = {}): Promise<PartnerListResponse> =>
     request(`/parceiros${query({ q: filters.q, active: filters.active === undefined ? undefined : String(filters.active), page: filters.page, limit: filters.limit })}`, PartnerListResponseSchema),
@@ -184,4 +198,16 @@ export const captacaoService = {
   updateParceiro: (id: number, data: PartnerUpdate): Promise<PartnerDto> => request(`/parceiros/${id}`, PartnerDtoSchema, json("PUT", data)),
   /** Com campanhas vinculadas o parceiro é inativado; sem, é apagado. */
   deleteParceiro: (id: number) => request(`/parceiros/${id}`, PartnerDeleteResultSchema, json("DELETE")),
+
+  /** Tipos de ação (só Gestão): lista todos, inclusive inativos; quem filtra os ativos é o chamador. */
+  listActionTypes: (): Promise<ActionTypeListResponse> => request("/tipos-acao", ActionTypeListResponseSchema),
+  /** 409 ACTION_TYPE_CONFLICT (`fields.nome`; o corpo traz o tipo existente em `existing`). */
+  createActionType: (data: ActionTypeInput): Promise<ActionTypeDto> => request("/tipos-acao", ActionTypeDtoSchema, json("POST", data)),
+  updateActionType: (id: number, data: ActionTypeUpdate): Promise<ActionTypeDto> => request(`/tipos-acao/${id}`, ActionTypeDtoSchema, json("PATCH", data)),
+  /** 409 TYPE_IN_USE (`campaignCount` no corpo): tipo usado por campanhas só pode ser desativado. */
+  deleteActionType: (id: number) => request(`/tipos-acao/${id}`, ActionTypeDeleteResultSchema, json("DELETE")),
+
+  /** Página de agendamento (só Gestão). PUT grava a configuração inteira; 400 traz `fields` por campo. */
+  getBookingPage: (): Promise<BookingPageDto> => request("/pagina", BookingPageDtoSchema),
+  updateBookingPage: (data: BookingPageInput): Promise<BookingPageDto> => request("/pagina", BookingPageDtoSchema, json("PUT", data)),
 };

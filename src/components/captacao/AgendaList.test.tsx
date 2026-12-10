@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 
 const navigate = vi.fn();
 vi.mock("react-router", () => ({ useNavigate: () => navigate }));
-vi.mock("@/services/captacaoService", () => ({ captacaoService: { listAgendas: vi.fn(), deleteAgenda: vi.fn() } }));
+vi.mock("@/services/captacaoService", () => ({ captacaoService: { listAgendas: vi.fn(), deleteAgenda: vi.fn(), updateAgenda: vi.fn() } }));
 
 import { captacaoService } from "@/services/captacaoService";
 import { ApiError } from "@/lib/apiClient";
@@ -18,12 +18,12 @@ const agendas = [
 ];
 
 describe("AgendaList", () => {
-  it("lista as agendas em cards com unidade, serviço, situação e triagem", async () => {
+  it("lista as agendas em tabela com unidade, serviço, situação e triagem", async () => {
     vi.mocked(captacaoService.listAgendas).mockResolvedValue(agendas);
     render(<AgendaList units={units} services={services} />);
     const cards = within(await screen.findByRole("list", { name: "Agendas" })).getAllByRole("listitem");
     expect(cards).toHaveLength(2);
-    expect(within(cards[0]).getByText("Hemocentro")).toBeInTheDocument();
+    expect(cards[0]).toHaveTextContent("Hemocentro");
     expect(within(cards[0]).getByText("Ativa")).toBeInTheDocument();
     expect(within(cards[0]).getByText(/Sem triagem publicada/)).toBeInTheDocument();
     expect(within(cards[1]).getByText("Rascunho")).toBeInTheDocument();
@@ -59,10 +59,10 @@ describe("AgendaList", () => {
     expect(navigate).toHaveBeenCalledWith("/captacao/agendas/nova");
   });
 
-  it("Nova agenda e Configurar navegam pelas rotas", async () => {
+  it("Criar agenda e Editar navegam pelas rotas", async () => {
     vi.mocked(captacaoService.listAgendas).mockResolvedValue(agendas);
     render(<AgendaList units={units} services={services} />);
-    fireEvent.click(await screen.findByRole("button", { name: /Nova agenda/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Criar agenda/ }));
     expect(navigate).toHaveBeenLastCalledWith("/captacao/agendas/nova");
     fireEvent.click(screen.getByRole("button", { name: "Configurar agenda Doação Centro" }));
     expect(navigate).toHaveBeenLastCalledWith("/captacao/agendas/7/configurar");
@@ -97,7 +97,7 @@ describe("AgendaList", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Excluir agenda Doação Centro" })).not.toBeInTheDocument());
   });
 
-  it("o card mostra só vagas e antecedência (o intervalo vive nas janelas) e abre a busca por titular", async () => {
+  it("a linha mostra só vagas e antecedência (o intervalo vive nas janelas) e abre a busca por titular", async () => {
     vi.mocked(captacaoService.listAgendas).mockResolvedValue([makeAgenda({ slotCapacity: 2, maxAdvanceDays: 30 })]);
     render(<AgendaList units={units} services={services} />);
     const card = within(await screen.findByRole("list", { name: "Agendas" })).getByRole("listitem");
@@ -107,13 +107,24 @@ describe("AgendaList", () => {
     expect(await screen.findByRole("dialog", { name: "Buscar agendamentos de um titular" })).toBeInTheDocument();
   });
 
-  it("só há Configurar e Excluir por agenda (sem Editar nem Continuar configuração, nem para rascunho)", async () => {
-    vi.mocked(captacaoService.listAgendas).mockResolvedValue(agendas);
+  it("cada agenda tem Editar, Desativar (ou Ativar, se inativa) e Excluir", async () => {
+    vi.mocked(captacaoService.listAgendas).mockResolvedValue([...agendas, makeAgenda({ id: 9, name: "Parada", slug: "parada", status: "INACTIVE" })]);
     render(<AgendaList units={units} services={services} />);
     const cards = within(await screen.findByRole("list", { name: "Agendas" })).getAllByRole("listitem");
-    for (const card of cards) {
-      expect(within(card).getAllByRole("button").map((b) => b.textContent?.trim() || b.getAttribute("title"))).toEqual(["Configurar", "Excluir"]);
-    }
-    expect(screen.queryByRole("button", { name: /Editar agenda|Continuar configuração/ })).not.toBeInTheDocument();
+    expect(within(cards[0]).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Editar", "Desativar", "Excluir"]);
+    expect(within(cards[1]).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Editar", "Desativar", "Excluir"]);
+    expect(within(cards[2]).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Editar", "Ativar", "Excluir"]);
+  });
+
+  it("Desativar e Ativar mudam a situação pelo servidor e atualizam a linha; erro do servidor é mostrado", async () => {
+    vi.mocked(captacaoService.listAgendas).mockResolvedValue(agendas);
+    vi.mocked(captacaoService.updateAgenda).mockResolvedValueOnce(makeAgenda({ status: "INACTIVE" }));
+    render(<AgendaList units={units} services={services} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Desativar agenda Doação Centro" }));
+    await waitFor(() => expect(captacaoService.updateAgenda).toHaveBeenCalledWith(7, { status: "INACTIVE" }));
+    const activate = await screen.findByRole("button", { name: "Ativar agenda Doação Centro", hidden: true });
+    vi.mocked(captacaoService.updateAgenda).mockRejectedValueOnce(new ApiError("Falta uma janela de horário", 422));
+    fireEvent.click(activate);
+    expect(await screen.findByText(/Falta uma janela de horário/)).toBeInTheDocument();
   });
 });

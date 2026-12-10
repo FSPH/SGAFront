@@ -15,8 +15,8 @@ interface AnalyticsFiltersProps {
 }
 
 const fieldCls =
-  "w-full min-h-[44px] sm:min-h-[36px] text-sm bg-white border border-slate-300 rounded-lg px-2.5 text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600";
-const labelCls = "block text-[11px] font-black uppercase tracking-wider text-slate-600 mb-1";
+  "w-full min-h-[44px] sm:min-h-9 text-[13px] font-semibold normal-case tracking-normal bg-white border border-input rounded-[10px] px-2.5 text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary";
+const labelCls = "block text-[11px] font-extrabold uppercase tracking-[0.06em] text-slate-500 mb-1";
 
 export const AnalyticsFilters: React.FC<AnalyticsFiltersProps> = ({ value, onChange, units, services }) => {
   const uid = useId();
@@ -34,7 +34,7 @@ export const AnalyticsFilters: React.FC<AnalyticsFiltersProps> = ({ value, onCha
     set({ status: value.status.includes(s) ? value.status.filter((x) => x !== s) : [...value.status, s] });
 
   return (
-    <section aria-label="Filtros do analytics" className="no-print rounded-2xl border border-slate-200/60 bg-white/75 backdrop-blur-md p-4 shadow-sm space-y-4">
+    <section aria-label="Filtros do analytics" className="no-print rounded-[14px] border border-border bg-card p-4 space-y-4">
       <div role="group" aria-label="Período" className="flex flex-wrap gap-2">
         {(Object.keys(PRESET_LABELS) as PeriodPreset[]).map((p) => (
           <button
@@ -43,8 +43,8 @@ export const AnalyticsFilters: React.FC<AnalyticsFiltersProps> = ({ value, onCha
             aria-pressed={value.preset === p}
             onClick={() => pickPreset(p)}
             className={cn(
-              "min-h-[44px] sm:min-h-[36px] px-3 rounded-xl border text-[11px] font-black uppercase tracking-wider transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600",
-              value.preset === p ? "bg-blue-600 text-white border-blue-600" : "bg-white text-slate-700 border-slate-300 hover:bg-blue-50"
+              "min-h-[44px] sm:min-h-9 px-3.5 rounded-full border text-[13px] font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary",
+              value.preset === p ? "bg-primary text-primary-foreground border-primary" : "bg-white text-slate-700 border-input hover:bg-muted"
             )}
           >
             {PRESET_LABELS[p]}

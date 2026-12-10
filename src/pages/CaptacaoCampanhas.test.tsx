@@ -56,7 +56,7 @@ describe("páginas das campanhas", () => {
   it("/captacao/campanhas lista as campanhas", async () => {
     svc.listCampanhas.mockResolvedValue({ items: [makeListItem()], total: 1, page: 1, limit: 12 });
     setup("/captacao/campanhas");
-    expect(screen.getByRole("heading", { level: 1, name: "Campanhas" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Campanhas de captação" })).toBeInTheDocument();
     expect(await screen.findByRole("list", { name: "Campanhas" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Gerenciar campanha Mutirão de Verão" }));
     expect(where()).toBe("/captacao/campanhas/3");
@@ -65,7 +65,7 @@ describe("páginas das campanhas", () => {
   it("/captacao/campanhas/:id abre a gestão pela URL; id inválido mostra 'não encontrada'", async () => {
     svc.getCampanha.mockResolvedValue(makeCampanha());
     setup("/captacao/campanhas/3");
-    expect(await screen.findByRole("tab", { name: /Dados/ })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("tab", { name: /Visão geral/ })).toHaveAttribute("aria-selected", "true");
     expect(svc.getCampanha).toHaveBeenCalledWith(3);
     fireEvent.click(screen.getByRole("button", { name: /Campanhas/ }));
     expect(where()).toBe("/captacao/campanhas");
@@ -86,7 +86,7 @@ describe("páginas das campanhas", () => {
     expect(await screen.findByText(/Etapa 1 de 8: Identificação/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Nova campanha" })).toBeInTheDocument();
     svc.listCampanhas.mockResolvedValue({ items: [], total: 0, page: 1, limit: 12 });
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
     expect(where()).toBe("/captacao/campanhas");
   });
 });
@@ -136,7 +136,7 @@ describe("/captacao/campanhas/:id/agenda/nova (gerar agenda da campanha)", () =>
     advance(); await screen.findByText(/Etapa 7 de 7: Revisão/);
     // As gravações seguintes são da agenda já criada (PUT /agendas/:id), como no wizard normal.
     expect(svc.updateAgenda).toHaveBeenCalledWith(55, expect.objectContaining({ status: "DRAFT" }));
-    fireEvent.click(screen.getByRole("button", { name: /Salvar agenda/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Criar agenda/ }));
     await waitFor(() => expect(where()).toBe("/captacao/agendas/55/configurar"), { timeout: 3000 });
   });
 

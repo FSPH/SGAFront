@@ -20,9 +20,11 @@ export const CAMPAIGN_ACTION_TYPES = [
 export const CAMPAIGN_LOCATION_TYPES = ["UNIDADE_FIXA", "UNIDADE_MOVEL", "PARCEIRO"] as const;
 export const CAMPAIGN_AUDIENCE_KINDS = ["ABERTO", "FECHADO_PARCEIRO"] as const;
 export const BLOOD_TYPES = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
+/** Tipo de resposta de uma meta personalizada (espelha META_RESPONSE_TYPES do back). */
+export const META_RESPONSE_TYPES = ["LISTA", "SIM_NAO"] as const;
+export type MetaResponseType = (typeof META_RESPONSE_TYPES)[number];
 
 export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
-export type CampaignActionType = (typeof CAMPAIGN_ACTION_TYPES)[number];
 export type CampaignLocationType = (typeof CAMPAIGN_LOCATION_TYPES)[number];
 export type CampaignAudienceKind = (typeof CAMPAIGN_AUDIENCE_KINDS)[number];
 export type BloodType = (typeof BLOOD_TYPES)[number];
@@ -53,6 +55,22 @@ export const CAMPAIGN_LIMITS = {
   adultAge: 18,
 } as const;
 
+/** Limites das metas personalizadas e situações prioritárias (espelham GOAL_LIMITS do back). */
+export const GOAL_LIMITS = {
+  metasMax: 10,
+  situacoesMax: 10,
+  opcoesMax: 30,
+  metaNome: 60,
+  opcaoNome: 60,
+  situacaoNome: 80,
+  perguntaTexto: 200,
+  /** Alvo numérico por opção/situação (1..alvoMax). */
+  alvoMax: 100_000,
+} as const;
+
+/** Opções fixas de uma meta Sim/Não, na ordem em que o back as grava. */
+export const SIM_NAO_OPTIONS = ["Sim", "Não"] as const;
+
 /** Código da campanha: maiúsculas, dígitos e hífen, 3..20, começa e termina por alfanumérico. */
 export const CAMPAIGN_CODE_RE = /^[A-Z0-9](?:[A-Z0-9-]{1,18})[A-Z0-9]$/;
 
@@ -64,16 +82,6 @@ export const CAMPAIGN_STATUS_LABEL: Record<CampaignStatus, string> = {
   PAUSED: "Pausada",
   ENDED: "Encerrada",
   CANCELLED: "Cancelada",
-};
-
-export const CAMPAIGN_ACTION_TYPE_LABEL: Record<CampaignActionType, string> = {
-  COLETA_EXTERNA_MOVEL: "Coleta externa / móvel",
-  MUTIRAO: "Mutirão",
-  CAMPANHA_ONLINE: "Campanha online",
-  FIXA_NO_HEMOCENTRO: "Fixa no hemocentro",
-  ESTOQUE_CRITICO: "Estoque crítico",
-  DATA_COMEMORATIVA: "Data comemorativa",
-  OUTRO: "Outro",
 };
 
 export const CAMPAIGN_LOCATION_TYPE_LABEL: Record<CampaignLocationType, string> = {
@@ -194,12 +202,29 @@ export function isValidTimeZone(tz: string): boolean {
 
 // ─── Entrada (corpo de POST/PUT) ────────────────────────────────────────────
 
+// ─── Metas personalizadas (entrada) ─────────────────────────────────────────
+
+interface OpcaoInput { id?: number | null; nome: string; meta: number | null; prioritaria: boolean }
+export interface MetaInput {
+  id?: number | null;
+  nome: string;
+  tipoResposta: MetaResponseType;
+  perguntar: boolean;
+  perguntaTexto: string | null;
+  obrigatoria: boolean;
+  opcoes: OpcaoInput[];
+}
+export interface SituacaoInput { id?: number | null; nome: string; meta: number | null; perguntar: boolean; perguntaTexto: string | null }
+/** Lista COMPLETA (replace-all por id): o que não vem é removido; `id` ausente cria; presente atualiza. A ordem do array é a gravada. */
+export interface CustomGoalsInput { metas: MetaInput[]; situacoes: SituacaoInput[] }
+
 /** Corpo de POST /campanhas (e, parcial, de PUT). Opcionais vão `null` quando vazios. */
 export interface CampaignInput {
   name: string;
   slug: string;
   campaignCode: string;
-  actionType: CampaignActionType;
+  /** Tipo de ação cadastrado (GET /tipos-acao). O campo legado `actionType` NÃO é aceito (schema strict do back: 400). */
+  actionTypeId: number;
   description: string | null;
   publicText: string | null;
   startsOn: string;
@@ -220,6 +245,7 @@ export interface CampaignInput {
   locationNotes: string | null;
   goalDonors: number;
   goalFirstTimePct: number | null;
+  /** LEGADO (aceito por compat): as metas por tipo sanguíneo agora são metas personalizadas (`customGoals`). O front envia sempre null. */
   goalByBloodType: Partial<Record<BloodType, number>> | null;
   minAge: number | null;
   maxAge: number | null;
@@ -227,6 +253,7 @@ export interface CampaignInput {
   minWeightKg: number | null;
   /** "Dados pedidos ao doador" sugeridos às agendas geradas (OFF = chave ausente); null = padrão da agenda. Só valor inicial. */
   requiredFields: RequiredFields | null;
+  /** LEGADO (aceito por compat; obrigatório no schema do back): o front envia sempre []. */
   priorityBloodTypes: BloodType[];
   audienceKind: CampaignAudienceKind;
   preDonationGuidance: string | null;
@@ -239,6 +266,8 @@ export interface CampaignInput {
   internalNotes: string | null;
   budgetPlanned: number | null;
   budgetActual: number | null;
+  /** Metas personalizadas e situações prioritárias (replace-all). Com ela, `metas` e `situacoes` são obrigatórias. */
+  customGoals: CustomGoalsInput;
 }
 
 export type CampaignUpdate = Partial<CampaignInput>;
@@ -266,7 +295,11 @@ export const CampaignDtoSchema = z.object({
   name: z.string(),
   slug: z.string(),
   campaignCode: z.string(),
-  actionType: z.enum(CAMPAIGN_ACTION_TYPES),
+  /** LEGADO (código derivado do tipo); o front usa actionTypeId/actionTypeName. */
+  actionType: z.enum(CAMPAIGN_ACTION_TYPES).optional(),
+  actionTypeId: z.number(),
+  actionTypeName: z.string(),
+  actionTypeDescription: nullableStr,
   status: z.enum(CAMPAIGN_STATUSES),
   effectiveStatus: z.enum(CAMPAIGN_STATUSES),
   description: nullableStr,
@@ -338,9 +371,39 @@ export const CampaignAgendaPrefillSchema = z.object({
 });
 export type CampaignAgendaPrefill = z.infer<typeof CampaignAgendaPrefillSchema>;
 
+const MetaOpcaoSchema = z.object({ id: z.number(), nome: z.string(), meta: nullableNum, prioritaria: z.boolean(), ordem: z.number() });
+const CampaignMetaSchema = z.object({
+  id: z.number(),
+  nome: z.string(),
+  tipoResposta: z.enum(META_RESPONSE_TYPES),
+  perguntar: z.boolean(),
+  perguntaTexto: nullableStr,
+  obrigatoria: z.boolean(),
+  ordem: z.number(),
+  opcoes: z.array(MetaOpcaoSchema),
+});
+const CampaignSituacaoSchema = z.object({ id: z.number(), nome: z.string(), meta: nullableNum, perguntar: z.boolean(), perguntaTexto: nullableStr, ordem: z.number() });
+/** `goals` do detalhe (gestão): metas personalizadas e situações, com alvo e prioritária. */
+export const CampaignGoalsSchema = z.object({ metas: z.array(CampaignMetaSchema), situacoes: z.array(CampaignSituacaoSchema) });
+export type CampaignGoals = z.infer<typeof CampaignGoalsSchema>;
+
+const OpcaoProgressSchema = z.object({ id: z.number(), nome: z.string(), realizado: nullableNum, meta: nullableNum, pct: nullableNum, prioritaria: z.boolean(), suppressed: z.boolean() });
+const MetaProgressSchema = z.object({
+  id: z.number(),
+  nome: z.string(),
+  opcoes: z.array(OpcaoProgressSchema),
+  semMeta: z.object({ opcoes: z.number(), realizado: nullableNum, suppressed: z.boolean() }),
+  semResposta: nullableNum,
+});
+const SituacaoProgressSchema = z.object({ id: z.number(), nome: z.string(), realizado: nullableNum, meta: nullableNum, pct: nullableNum, suppressed: z.boolean() });
+/** Realizado (compareceram) por opção e situação: só agregados. */
+const GoalsProgressSchema = z.object({ metas: z.array(MetaProgressSchema), situacoes: z.array(SituacaoProgressSchema) });
+
 export const CampaignDetailSchema = CampaignListItemSchema.extend({
   agendas: z.array(CampaignAgendaRefSchema),
   agendaPrefill: CampaignAgendaPrefillSchema,
+  goals: CampaignGoalsSchema,
+  goalsProgress: GoalsProgressSchema,
 });
 export type CampaignDetail = z.infer<typeof CampaignDetailSchema>;
 
@@ -359,7 +422,7 @@ export type CampaignGeneratedAgenda = z.infer<typeof CampaignGeneratedAgendaSche
 /** Filtros de GET /campanhas. */
 export interface CampaignListFilters {
   status?: CampaignStatus;
-  actionType?: CampaignActionType;
+  actionTypeId?: number;
   unitId?: number;
   serviceId?: number;
   q?: string;

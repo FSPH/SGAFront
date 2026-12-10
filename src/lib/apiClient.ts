@@ -7,10 +7,25 @@
 interface FetchOptions extends RequestInit {
   // When true, do not redirect to login on auth-related API responses.
   skipAuthRedirect?: boolean;
+  /** Interno: a requisição já foi refeita após renovar a sessão (evita laço). */
+  _retried?: boolean;
 }
 
 import { getSaLoginUrl } from '@/utils/authHelpers';
 import { purgeCampanhaDrafts } from '@/utils/campanhaDraftPurge';
+import { clearSessionCache } from '@/utils/storage';
+import { isLocalAuth } from '@/lib/authMode';
+import { requestFinished, requestStarted } from '@/lib/requestActivity';
+import { setBillingState } from '@/lib/billingState';
+import type { EstadoAcesso } from '@/pages/assinaturaService';
+
+const BILLING_ESTADOS: ReadonlySet<string> = new Set([
+  'ISENTA', 'TRIAL', 'ATIVA', 'AVISO', 'RESTRITA', 'SUSPENSA', 'CORTADA',
+]);
+
+const BILLING_RESTRICTED_CODES: ReadonlySet<string> = new Set([
+  'BILLING_RESTRICTED', 'BILLING_SUSPENDED',
+]);
 
 /** Base da API quando o app roda via file:// (Electron) sem VITE_API_BASE. */
 export const API_FALLBACK: string = import.meta.env.VITE_API_FALLBACK || 'http://172.23.84.102:3001';
@@ -52,11 +67,47 @@ export function redactUrlForLog(url: string): string {
     .join('/');
 }
 
+// ── Sessão local: renovação (refresh) single-flight ─────────────────────────
+// O back trata o reuso concorrente de um refresh como ataque (ver docs/identidade.md): só UMA requisição de refresh por vez;
+// as demais 401 esperam a mesma promessa e refazem a chamada.
+let refreshInflight: Promise<boolean> | null = null;
+let lastRefreshOkAt = 0;
+
+/** true = sessão renovada; false = sessão expirada (401/403); rejeita em erro transitório (rede, 5xx, 429). */
+export function refreshSession(): Promise<boolean> {
+  if (!refreshInflight) {
+    refreshInflight = apiClient<unknown>('/api/auth/refresh', { method: 'POST', skipAuthRedirect: true })
+      .then(() => { lastRefreshOkAt = Date.now(); return true; })
+      .catch((e: unknown) => {
+        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return false;
+        throw e;
+      })
+      .finally(() => { refreshInflight = null; });
+  }
+  return refreshInflight;
+}
+
+/** Só para testes. */
+export function resetRefreshStateForTests(): void {
+  refreshInflight = null;
+  lastRefreshOkAt = 0;
+}
+
+const NO_REFRESH_RE = /\/api\/(platform\/)?auth\/(login|refresh|logout)(\?|$)/;
+
+/** Sessão local expirada: limpa o cache e vai ao /login (HashRouter), sem laço se já estiver lá. */
+export function handleLocalSessionExpired(): void {
+  clearSessionCache();
+  purgeCampanhaDrafts();
+  if (!/^#\/?login/.test(window.location.hash)) window.location.hash = '#/login?expirou=1';
+}
+
 export async function apiClient<T>(
   url: string,
   options: FetchOptions = {}
 ): Promise<T> {
-  const { skipAuthRedirect = false, ...requestOptions } = options;
+  const { skipAuthRedirect = false, _retried = false, ...requestOptions } = options;
+  const startedAt = Date.now();
 
   // Rotas públicas (/api/public/) têm CORS próprio que só libera `Content-Type`: não mande Cache-Control/Pragma/Expires
   // (o `cache: 'no-store'` do fetch já cobre) e só envie Content-Type quando há corpo (GET sem ele nem faz preflight).
@@ -95,9 +146,16 @@ export async function apiClient<T>(
     }
   }
 
+  requestStarted();
   try {
     const response = await fetch(targetUrl, config);
     const contentType = response.headers.get('content-type');
+
+    // X-Billing-State: atualiza o estado global de cobrança se presente.
+    const billingHeader = response.headers.get('x-billing-state');
+    if (billingHeader && BILLING_ESTADOS.has(billingHeader)) {
+      setBillingState(billingHeader as EstadoAcesso);
+    }
 
     // If backend sent a rotated token for front usage, expose it in-memory
     const newToken = response.headers.get('x-new-token');
@@ -128,6 +186,37 @@ export async function apiClient<T>(
     }
 
     if (!response.ok) {
+      const retryAfterHdr = Number(response.headers.get('retry-after'));
+      const failure = new ApiError(
+        data?.error || `Erro de API ${response.status}: ${response.statusText}`,
+        response.status,
+        data?.code,
+        data?.fields,
+        Number.isFinite(retryAfterHdr) && retryAfterHdr > 0 ? retryAfterHdr : undefined,
+        data,
+      );
+      // 402 com código BILLING_RESTRICTED / BILLING_SUSPENDED: redireciona para /admin/assinatura.
+      if (response.status === 402 && data?.code != null && BILLING_RESTRICTED_CODES.has(String(data.code))) {
+        if (!/^#\/?admin\/assinatura/.test(window.location.hash)) {
+          window.location.hash = '#/admin/assinatura';
+        }
+        throw failure;
+      }
+
+      if (isLocalAuth()) {
+        if (!skipAuthRedirect && response.status === 401 && !NO_REFRESH_RE.test(url)) {
+          let renewed = false;
+          try {
+            // Requisição iniciada antes de outra renovação já concluída: basta refazer (não rotaciona de novo).
+            renewed = startedAt < lastRefreshOkAt || (await refreshSession());
+          } catch {
+            throw failure; // erro transitório ao renovar: mantém a sessão, só falha esta chamada
+          }
+          if (renewed && !_retried) return apiClient<T>(url, { ...options, _retried: true });
+          handleLocalSessionExpired();
+        }
+        throw failure;
+      }
       // handle auth-related codes
       if (!skipAuthRedirect && (response.status === 401 || response.status === 503)) {
         try {
@@ -141,16 +230,7 @@ export async function apiClient<T>(
         }
       }
 
-      const errorMessage = data?.error || `Erro de API ${response.status}: ${response.statusText}`;
-      const retryAfter = Number(response.headers.get('retry-after'));
-      throw new ApiError(
-        errorMessage,
-        response.status,
-        data?.code,
-        data?.fields,
-        Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
-        data,
-      );
+      throw failure;
     }
 
     return data as T;
@@ -159,5 +239,7 @@ export async function apiClient<T>(
       throw error;
     }
     throw new Error('Erro desconhecido de rede ou no servidor.');
+  } finally {
+    requestFinished();
   }
 }

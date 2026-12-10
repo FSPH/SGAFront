@@ -118,6 +118,8 @@ export const PriorityTypeSchema = z.object({
   is_active: z.number().optional(),
   display_order: z.number().optional(),
   priority_level: z.number().optional(),
+  /** Nome do ícone Lucide mostrado no totem (null/ausente = usa o emoji). */
+  icon: z.string().nullable().optional(),
 });
 
 export type PriorityType = z.infer<typeof PriorityTypeSchema>;
@@ -152,6 +154,7 @@ export const TicketSchema = z.object({
   /** Nome legível do tipo de prioridade (catálogo; null em senha normal). Painéis Display/Operador. */
   priority_name: z.string().nullable().optional(),
   priority_emoji: z.string().nullable().optional(),
+  priority_icon: z.string().nullable().optional(),
   status: z.string(),
   called_at: z.string().nullable(),
   started_at: z.string().nullable(),
@@ -203,6 +206,8 @@ export const WorkflowStepSchema = z.object({
   name: z.string(),
   step_order: z.number(),
   is_optional: z.number(),
+  /** Prioridades seguidas antes de 1 normal nesta etapa (0 = desligada); null = etapa antiga, vale o valor da sala. */
+  priority_alternation_count: z.number().nullable().optional(),
   room_ids: z.array(z.number()).optional(),
   rooms: z.array(z.any()).optional(),
 });
@@ -416,11 +421,21 @@ export const SlaStepsResponseSchema = z.object({
 });
 export type SlaStepsResponse = z.infer<typeof SlaStepsResponseSchema>;
 
+const CountedSchema = z.object({ id: z.number(), name: z.string(), count: z.number() });
+
 export const SlaOperatorSchema = z.object({
   operatorId: z.number(),
   name: z.string(),
   response: StatSchema,
   service: StatSchema,
+  /** Atividade do período (ausentes em respostas de servidores antigos). */
+  calls: z.number().optional(),
+  absent: z.number().optional(),
+  cancelled: z.number().optional(),
+  pauses: z.number().optional(),
+  pausedMinutes: z.number().optional(),
+  byService: z.array(CountedSchema).optional(),
+  byRoom: z.array(CountedSchema).optional(),
 });
 export type SlaOperator = z.infer<typeof SlaOperatorSchema>;
 

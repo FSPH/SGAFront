@@ -3,47 +3,47 @@ import { adminApi } from './support/api';
 import { SEED } from './support/seed';
 
 test.describe('admin: fluxos de atendimento', () => {
-  test('cria um fluxo e depois adiciona uma sala a uma etapa SEM recriar o fluxo', async ({ adminPage: page, seed }) => {
+  test('cria um fluxo pelo painel lateral e depois adiciona uma sala a uma etapa', async ({ adminPage: page, seed }) => {
     const name = `Fluxo E2E ${Date.now()}`;
     const stepName = 'Triagem E2E';
     const api = adminApi();
 
-    await page.goto('/#/admin');
-    await page.getByRole('tab', { name: /Fluxos/i }).click();
+    await page.goto('/#/admin/fluxos');
+    await expect(page.getByRole('heading', { name: 'Fluxos de atendimento' })).toBeVisible();
 
-    // ── cria o fluxo pela tela ──
-    await page.getByRole('button', { name: 'Novo Fluxo' }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Nome do fluxo').fill(name);
-    await dialog.getByRole('combobox', { name: /Serviço/ }).click();
-    await page.getByRole('option', { name: new RegExp(SEED.service) }).click();
+    // ── cria o fluxo pelo painel lateral ──
+    await page.getByRole('button', { name: 'Novo fluxo' }).click();
+    const form = page.getByRole('form', { name: 'Novo fluxo' });
+    await form.getByLabel('Nome do fluxo').fill(name);
+    const serviceSelect = form.getByLabel('Serviço vinculado');
+    const serviceValue = await serviceSelect.locator('option', { hasText: SEED.service }).first().getAttribute('value');
+    await serviceSelect.selectOption(serviceValue as string);
 
-    await dialog.getByRole('button', { name: 'Adicionar primeira etapa' }).click();
-    await dialog.getByLabel('Nome da etapa').fill(stepName);
-    await dialog.getByRole('checkbox', { name: new RegExp(SEED.rooms[0]) }).click();
-    await dialog.getByRole('listitem').getByRole('button', { name: 'Adicionar etapa' }).click(); // o do cabeçalho fica desabilitado durante a edição
-    await expect(dialog.getByText('Falta:')).toHaveCount(0);
-    await dialog.getByRole('button', { name: 'Criar fluxo' }).click();
-    await expect(dialog).toBeHidden();
+    await form.getByRole('button', { name: 'Adicionar etapa' }).click();
+    await form.getByLabel('Nome da etapa').fill(stepName);
+    await form.getByRole('checkbox', { name: new RegExp(SEED.rooms[0]) }).click();
+    await form.getByRole('listitem').getByRole('button', { name: 'Adicionar etapa' }).click(); // o do rodapé da lista fica desabilitado durante a edição
+    await expect(form.getByText(/Para salvar falta/)).toHaveCount(0);
+    await form.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(page.getByText('Fluxo salvo.')).toBeVisible();
 
-    // ── confere no banco (via API) e guarda o id da etapa ──
+    // ── confere no banco (via API) ──
     const created = (await api.get('/api/workflows')).find((w: any) => w.name === name);
     expect(created, 'fluxo criado').toBeTruthy();
     expect(created.steps).toHaveLength(1);
-    const stepId = created.steps[0].id;
     expect(created.steps[0].rooms.map((r: any) => r.id)).toEqual([seed.roomIds[0]]);
 
-    // ── edição granular direto no cartão: adiciona a 2ª sala ──
-    const card = page.locator('div.overflow-hidden', { has: page.getByRole('heading', { name }) }).last(); // o cartão do fluxo
-    await card.getByRole('button', { name: `Editar etapa ${stepName}` }).click();
-    const stepDialog = page.getByRole('dialog');
-    await stepDialog.getByRole('checkbox', { name: new RegExp(SEED.rooms[1]) }).click();
-    await stepDialog.getByRole('button', { name: 'Salvar etapa' }).click();
-    await expect(stepDialog).toBeHidden();
+    // ── edita: abre o fluxo, adiciona a 2ª sala à etapa e salva ──
+    await page.getByRole('button', { name: `Abrir fluxo ${name}` }).click();
+    const edit = page.getByRole('form', { name: 'Editar fluxo' });
+    await edit.getByRole('button', { name: `Editar etapa ${stepName}` }).click();
+    await edit.getByRole('checkbox', { name: new RegExp(SEED.rooms[1]) }).click();
+    await edit.getByRole('button', { name: 'Concluir edição' }).click();
+    await edit.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(page.getByText('Fluxo salvo.')).toBeVisible();
 
     const after = (await api.get('/api/workflows')).find((w: any) => w.name === name);
     expect(after.steps).toHaveLength(1);
-    expect(after.steps[0].id, 'a etapa não foi recriada').toBe(stepId);
     expect(after.steps[0].rooms.map((r: any) => r.id).sort()).toEqual([...seed.roomIds].sort());
 
     // limpeza: o fluxo de teste não deve poluir os próximos cenários

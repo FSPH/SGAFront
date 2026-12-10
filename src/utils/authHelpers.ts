@@ -157,7 +157,7 @@ export function registerBeforeLogout(handler: BeforeLogoutHandler): () => void {
   };
 }
 
-async function runBeforeLogoutHandlers(): Promise<void> {
+export async function runBeforeLogoutHandlers(): Promise<void> {
   if (beforeLogoutHandlers.size === 0) return;
   const running = Promise.allSettled(Array.from(beforeLogoutHandlers).map((h) => Promise.resolve().then(h)));
   const timeout = new Promise<void>((resolve) => setTimeout(resolve, BEFORE_LOGOUT_TIMEOUT_MS));
@@ -200,6 +200,19 @@ export function getUserFullName(): string {
     return userProfile.user.fullname;
   }
   return '';
+}
+
+/** Nome da empresa da sessão local (`_upf.empresa.nome`); vazio no barramento / super-admin. */
+export function getEmpresaName(): string {
+  const userProfile = readKey<JsonRecord>('_upf');
+  return typeof userProfile?.empresa?.nome === 'string' ? userProfile.empresa.nome : '';
+}
+
+/** Papel exibido no menu (sessão local): super-admin, administrador ou operador. */
+export function getLocalRoleLabel(): string {
+  const user = readKey<JsonRecord>('_upf')?.user;
+  if (user?.isSuperAdmin) return 'Super-admin';
+  return user?.isEmpresaAdmin ? 'Administrador' : 'Operador';
 }
 
 export { parseJwtPayload, APP_ID };

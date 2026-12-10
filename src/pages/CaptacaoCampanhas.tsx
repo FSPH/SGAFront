@@ -15,7 +15,7 @@ export default function CaptacaoCampanhasPage() {
   const campanhaId = parseCampanhaId(id);
 
   return (
-    <CaptacaoShell title="Campanhas" subtitle="Ações de captação e suas agendas">
+    <CaptacaoShell title="Campanhas de captação" subtitle="Mutirões e ações com período, metas e agendas próprias.">
       <AsyncBlock loading={loading} error={error} skeletonClassName="h-40">
         {id !== undefined && campanhaId == null ? (
           <AgendaNotFound title="Campanha não encontrada." description="O endereço não corresponde a nenhuma campanha de captação." backTo="/captacao/campanhas" backLabel="Voltar para as campanhas" />

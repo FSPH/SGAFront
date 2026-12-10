@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, History, RotateCw, Save, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, History, RotateCw, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -167,14 +167,13 @@ export const AdminConsentSettings: React.FC = () => {
   const { impact } = config;
 
   return (
-    <section aria-labelledby="consent-h" className="space-y-4">
-      <div>
-        <h3 id="consent-h" className="text-lg font-black text-slate-800 uppercase tracking-tight flex items-center gap-2">
-          <ShieldCheck className="w-5 h-5 text-emerald-600" aria-hidden="true" /> Consentimento (LGPD)
-        </h3>
-        <p className="text-xs text-slate-400 font-medium mt-0.5">
-          Textos globais da Captação, exibidos ao doador em todas as agendas. Não há texto por agenda.
-        </p>
+    <section aria-labelledby="consent-h" className="flex max-w-[900px] flex-col gap-4 rounded-2xl border border-border bg-card p-6">
+      <div className="flex items-start gap-3">
+        <div className="flex flex-1 flex-col gap-1">
+          <h2 id="consent-h" className="text-lg font-extrabold">Consentimento da captação</h2>
+          <p className="text-[13px] text-slate-600">Textos globais da Captação, exibidos ao doador em todas as agendas. Não há texto por agenda.</p>
+        </div>
+        <span className="whitespace-nowrap rounded-full bg-[#EAF1FF] px-3 py-1.5 text-[12.5px] font-extrabold text-[#1D4ED8]">Versão vigente: {config.consentVersion ?? 'nenhuma'}</span>
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white/70 p-3 text-sm text-slate-700 space-y-1">
@@ -232,7 +231,7 @@ export const AdminConsentSettings: React.FC = () => {
       )}
 
       <form
-        className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-4 sm:p-6 space-y-5"
+        className="space-y-5"
         onSubmit={(e) => { e.preventDefault(); if (!blocked) setConfirmOpen(true); }}
         noValidate
       >
@@ -298,10 +297,10 @@ export const AdminConsentSettings: React.FC = () => {
           <Button
             type="submit"
             disabled={saving || blocked}
-            className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white font-black"
+            className="h-11 rounded-full px-6 text-sm font-bold"
           >
             <Save className="w-4 h-4 mr-2" aria-hidden="true" />
-            {saving ? 'Salvando...' : 'Salvar consentimento'}
+            {saving ? 'Salvando...' : 'Salvar nova versão'}
           </Button>
         </div>
       </form>

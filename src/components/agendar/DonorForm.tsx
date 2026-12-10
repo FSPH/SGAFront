@@ -5,6 +5,8 @@ import { LIMITS, type PublicAgenda, type PublicQuestion } from "@/shared/captaca
 import {
   emailMode, fieldMode, needsGuardian, profileSaveStatus, questionErrorKey, todayInTz, type FormErrors, type FormState,
 } from "./agendarLogic";
+import { CampaignQuestionsSection } from "./CampaignQuestionsSection";
+import { usePublicPage } from "./PublicPageContext";
 import { cardCls, focusRing, inputCls, labelCls } from "./styles";
 
 interface DonorFormProps {
@@ -193,6 +195,7 @@ const Question: React.FC<{
 
 /** Formulário dinâmico do doador conforme a política pública da agenda (campos, e-mail, questionário, consentimentos). */
 export const DonorForm: React.FC<DonorFormProps> = ({ agenda, form, errors, slotDate, onChange, captcha }) => {
+  const { page } = usePublicPage();
   const em = emailMode(agenda);
   const phone = fieldMode(agenda, "phone");
   const cpf = fieldMode(agenda, "cpf");
@@ -238,6 +241,13 @@ export const DonorForm: React.FC<DonorFormProps> = ({ agenda, form, errors, slot
         )}
       </section>
 
+      {agenda.campaignQuestions && (
+        <CampaignQuestionsSection
+          questions={agenda.campaignQuestions} value={form.campaign} errors={errors}
+          onChange={(campaign) => onChange({ campaign })}
+        />
+      )}
+
       {agenda.questionario && agenda.questionario.perguntas.length > 0 && (
         <section aria-labelledby="form-q-title" className={`${cardCls} p-4 sm:p-5 space-y-4`}>
           <h2 id="form-q-title" className="text-sm font-black uppercase tracking-wider text-slate-700">
@@ -273,7 +283,7 @@ export const DonorForm: React.FC<DonorFormProps> = ({ agenda, form, errors, slot
             label="Declaro ser o responsável legal e autorizo este agendamento de menor de 18 anos."
           />
         )}
-        {agenda.donorProfileEnabled && (
+        {agenda.donorProfileEnabled && page.rules.saveData && (
           <div className="space-y-1 border-t border-slate-200 pt-4">
             <p className="text-sm font-black text-slate-700">{PROFILE_TEXT.title}</p>
             <label htmlFor="save-profile" className="flex items-start gap-3 min-h-[44px] cursor-pointer text-sm text-slate-800">

@@ -126,13 +126,13 @@ describe("AgendaWizard", () => {
       const warning = await screen.findByRole("region", { name: /Consentimento \(LGPD\) incompleto/ });
       expect(warning).toHaveTextContent(/aviso de privacidade global/);
       const link = within(warning).getByRole("link", { name: /Abrir Admin > Configurações/ });
-      expect(link).toHaveAttribute("href", "#/admin?tab=settings");
+      expect(link).toHaveAttribute("href", "#/admin/configuracoes");
       expect(link).toHaveAttribute("target", "_blank");
       expect(screen.getByRole("button", { name: /Publicar agenda/ })).toBeDisabled();
       expect(screen.getByText(/Para publicar, ajuste antes/)).toBeInTheDocument();
 
       fireEvent.click(screen.getByLabelText(/Manter como rascunho/));
-      fireEvent.click(screen.getByRole("button", { name: /Salvar agenda/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Criar agenda/ }));
       await waitFor(() => expect(onDone).toHaveBeenCalled());
       expect(vi.mocked(captacaoService.updateAgenda).mock.calls[0][1]).toMatchObject({ status: "DRAFT" });
     });
@@ -519,7 +519,7 @@ describe("AgendaWizard", () => {
   it("cancelar chama onCancel", () => {
     const onCancel = vi.fn();
     renderWizard(null, vi.fn(), onCancel);
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
     expect(onCancel).toHaveBeenCalled();
   });
 

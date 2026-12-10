@@ -201,10 +201,10 @@ describe("etapa Período: data e horário", () => {
     return <PeriodStep form={form} errors={errors} patch={patch} />;
   };
 
-  it("agrupa em Período da campanha e Período das inscrições, com horário fixo em início/fim", () => {
+  it("agrupa em Atendimentos e Janela de inscrição, com horário fixo em início/fim", () => {
     render(<Period />);
-    expect(screen.getByRole("group", { name: "Período da campanha" })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Período das inscrições" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Atendimentos" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Janela de inscrição (opcional)" })).toBeInTheDocument();
     expect(field(/Horário: início/)).toHaveValue("00:00");
     expect(field(/Horário: início/)).toHaveAttribute("readonly");
     expect(field(/Horário: fim/)).toHaveValue("23:59");

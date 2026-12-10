@@ -678,6 +678,8 @@ export const PublicAgendaListItemSchema = z.object({
   description: z.string().nullable(),
   unit: PublicIdNameSchema.nullable(),
   service: PublicIdNameSchema.nullable(),
+  /** Agrupamento da vitrine (tipo de ação da campanha ou atendimento regular); ausente em respostas antigas. */
+  category: z.object({ name: z.string(), description: z.string().nullable(), campaign: z.boolean() }).optional(),
 });
 export type PublicAgendaListItem = z.infer<typeof PublicAgendaListItemSchema>;
 
@@ -702,6 +704,25 @@ export const PublicQuestionSchema = z.object({
   opcoes: z.array(OpcaoSchema),
 });
 export type PublicQuestion = z.infer<typeof PublicQuestionSchema>;
+
+/** Perguntas da campanha (metas personalizadas e situações prioritárias) exibidas ao doador; sem alvo nem prioridade. */
+export const PublicCampaignQuestionsSchema = z.object({
+  metas: z.array(z.object({
+    id: z.number().int(),
+    text: z.string(),
+    type: z.enum(["LISTA", "SIM_NAO"]),
+    required: z.boolean(),
+    options: z.array(z.object({ id: z.number().int(), label: z.string() })),
+  })),
+  situacoes: z.array(z.object({ id: z.number().int(), text: z.string() })),
+});
+export type PublicCampaignQuestions = z.infer<typeof PublicCampaignQuestionsSchema>;
+
+/** `campaignAnswers` do POST: meta -> id da opção; situação -> true/false (sem escolha = ausente). */
+export interface PublicCampaignAnswers {
+  metas: Record<string, number>;
+  situacoes: Record<string, boolean>;
+}
 
 export const PublicAgendaSchema = z.object({
   slug: z.string(),
@@ -730,8 +751,10 @@ export const PublicAgendaSchema = z.object({
   questionario: z.object({ version: z.number(), title: z.string().nullable(), perguntas: z.array(PublicQuestionSchema) }).nullable(),
   /** Campanha de origem (whitelist: só nome, texto público e período). Default null tolera um back anterior. */
   campaign: z.object({ name: z.string(), publicText: z.string().nullable(), startsOn: z.string(), endsOn: z.string() }).nullable().default(null),
+  /** Perguntas da campanha (null/ausente = nenhuma). Default null tolera um back anterior. */
+  campaignQuestions: PublicCampaignQuestionsSchema.nullable().default(null),
 });
-export type PublicAgenda = z.infer<typeof PublicAgendaSchema>;
+export type PublicAgenda= z.infer<typeof PublicAgendaSchema>;
 
 export const PublicSlotSchema = z.object({ start: z.string(), end: z.string(), time: z.string(), remaining: z.number(), capacity: z.number().int().min(1) });
 export type PublicSlot = z.infer<typeof PublicSlotSchema>;
@@ -814,6 +837,8 @@ export interface PublicBookingInput {
   slotStart: string;
   donor: { name: string; email?: string; phone?: string; cpf?: string; birthDate?: string };
   answers: Record<string, PublicAnswerValue>;
+  /** Só quando a agenda tem perguntas de campanha e o doador respondeu alguma. */
+  campaignAnswers?: PublicCampaignAnswers;
   consent: true;
   consentVersion: string;
   healthConsent?: boolean;

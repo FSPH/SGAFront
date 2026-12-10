@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Info } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -9,22 +10,24 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import type { Service, Unit } from "@/services/adminService";
 import {
-  BLOOD_TYPES, CAMPAIGN_ACTION_TYPES, CAMPAIGN_ACTION_TYPE_LABEL, CAMPAIGN_AUDIENCE_KINDS, CAMPAIGN_AUDIENCE_LABEL, CAMPAIGN_LIMITS as L,
-  CAMPAIGN_LOCATION_TYPES, CAMPAIGN_LOCATION_TYPE_LABEL, type BloodType, type CampaignAudienceKind, type CampaignLocationType,
+  CAMPAIGN_AUDIENCE_KINDS, CAMPAIGN_AUDIENCE_LABEL, CAMPAIGN_LIMITS as L,
+  CAMPAIGN_LOCATION_TYPES, CAMPAIGN_LOCATION_TYPE_LABEL, type CampaignAudienceKind, type CampaignLocationType,
 } from "@/shared/captacaoCampanha";
 import { CONFIGURABLE_DONOR_FIELDS, hasAgePolicy, type ConfigurableDonorField } from "@/shared/captacao";
 import { BIRTH_DATE_LOCK_TEXT, type FieldChoice } from "../captacaoLogic";
-import { errorCls, hintCls } from "../fieldStyles";
+import { errorCls } from "../fieldStyles";
+import { ActionTypePicker } from "../tipos/ActionTypePicker";
 import { DonorFieldsFieldset } from "../wizard/DonorFieldsFieldset";
 import { AddressFields } from "../AddressFields";
-import { FormField, inputCls, type FieldAria } from "../FormField";
+import { FormField, inputCls as baseInputCls, type FieldAria } from "../FormField";
 import { timezoneOptionsFor } from "../timezones";
 import { ParceiroPicker } from "../parceiro/ParceiroPicker";
 import {
   addressPartsOf, audienceKindPatch, campanhaAgePolicy, clearPartnerPatch, currentInheritedAddress, effectiveRequiredChoice, fieldId, inheritableAddress, locationTypePatch, parseInt0, partnerAddressOffer,
   selectPartnerPatch, unitPatch, withInheritedAddress, type CampanhaForm,
 } from "./campanhaLogic";
-import { bloodGoalsExceedDonors, bloodGoalsSum, FIRST_TIME_PCT_SUGGESTION } from "./campanhaGoals";
+import { FIRST_TIME_PCT_SUGGESTION } from "./campanhaGoals";
+import { MetasEditor } from "./MetasEditor";
 import { CampanhaMapPreview } from "./CampanhaMapPreview";
 import { DateTimeField } from "./DateTimeField";
 
@@ -37,10 +40,23 @@ export interface CampanhaStepProps {
 
 type StringKey = { [K in keyof CampanhaForm]: CampanhaForm[K] extends string ? K : never }[keyof CampanhaForm];
 
-const legendCls = "text-base font-black text-slate-800 mb-2";
+// Estilo do protótipo: cabeçalho de seção 16px/800 + subtítulo, rótulos 12.5px/700, dicas 12px e controles/botões de 40px.
+const legendCls = "text-base font-extrabold text-slate-800";
+const labelCls = "text-[12.5px] font-bold text-slate-700 normal-case tracking-normal ml-0";
+const hintCls = "text-xs text-slate-600 mt-1";
+const inputCls = (error?: string) => cn(baseInputCls(error), "h-10 rounded-[10px]");
+const pillBtn = "h-10 rounded-full px-[18px] font-bold";
 const areaCls = "rounded-xl border-slate-200 bg-slate-50";
 const noteCls = "flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900";
 const warnCls = "flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900";
+
+/** Cabeçalho de seção: título 16px/800 (legend) e subtítulo. */
+const SectionHead: React.FC<{ title: string; subtitle: string; className?: string }> = ({ title, subtitle, className }) => (
+  <>
+    <legend className={legendCls}>{title}</legend>
+    <p className={cn(hintCls, "mt-0 mb-1", className)}>{subtitle}</p>
+  </>
+);
 
 interface FieldProps {
   path: string;
@@ -54,7 +70,7 @@ interface FieldProps {
 }
 
 /** Campo do formulário da campanha: o id do controle vem do caminho do campo (`fieldId`). */
-const Field: React.FC<FieldProps> = ({ path, ...props }) => <FormField id={fieldId(path)} {...props} />;
+const Field: React.FC<FieldProps> = ({ path, ...props }) => <FormField id={fieldId(path)} labelClassName={labelCls} hintClassName={hintCls} {...props} />;
 
 interface TextOpts {
   required?: boolean;
@@ -108,7 +124,7 @@ export const IdentificationStep: React.FC<IdentificationProps> = ({ onName, onSl
   const { text, area } = useKit(base);
   return (
     <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <legend className={legendCls}>Identificação</legend>
+      <SectionHead title="Identificação" subtitle="Como a campanha é chamada e classificada pela equipe." className="md:col-span-2" />
       {text("name", "Nome da campanha", { required: true, maxLength: L.name.max, placeholder: "Ex.: Mutirão de Verão", className: "md:col-span-2", onValue: onName })}
       {text("slug", "Identificador (slug)", {
         required: true, maxLength: L.slug.max, mono: true, onValue: onSlug,
@@ -118,18 +134,11 @@ export const IdentificationStep: React.FC<IdentificationProps> = ({ onName, onSl
         required: true, maxLength: L.code.max, mono: true, onValue: onCode,
         hint: "Letras maiúsculas, números e hífen (3 a 20). Único por campanha; use nos relatórios e materiais.",
       })}
-      <Field path="actionType" label="Tipo de ação *" error={errors.actionType} className="md:col-span-2">
-        {(aria) => (
-          <Select value={form.actionType} onValueChange={(v) => patch({ actionType: v as CampanhaForm["actionType"] })}>
-            <SelectTrigger {...aria} className={`w-full ${inputCls(errors.actionType)}`}>
-              <SelectValue placeholder="Selecione o tipo de ação…" />
-            </SelectTrigger>
-            <SelectContent className="rounded-xl border-slate-100 shadow-xl">
-              {CAMPAIGN_ACTION_TYPES.map((t) => <SelectItem key={t} value={t}>{CAMPAIGN_ACTION_TYPE_LABEL[t]}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        )}
-      </Field>
+      <div className="space-y-1.5 md:col-span-2">
+        <Label className={labelCls}>Tipo de ação *</Label>
+        <ActionTypePicker id={fieldId("actionTypeId")} value={form.actionTypeId} error={errors.actionTypeId}
+          onSelect={(t) => patch({ actionTypeId: String(t.id), actionTypeName: t.nome })} />
+      </div>
       {area("description", "Descrição interna", L.description, { rows: 3, className: "md:col-span-2", hint: "Contexto e objetivo da campanha, para a equipe. O texto exibido ao público fica na etapa Divulgação." })}
     </fieldset>
   );
@@ -147,13 +156,13 @@ interface PeriodProps extends CampanhaStepProps {
   timezoneLocked?: boolean;
 }
 
-const subLegendCls = "text-sm font-black text-slate-700 mb-1";
+const subLegendCls = "text-sm font-extrabold text-slate-700";
 
 export const PeriodStep: React.FC<PeriodProps> = ({ timezoneLocked = false, ...props }) => {
   const { form, errors, patch } = props;
   return (
     <fieldset className="space-y-5">
-      <legend className={legendCls}>Período e inscrição</legend>
+      <SectionHead title="Período e inscrição" subtitle="Quando a campanha atende e quando as inscrições ficam abertas." />
       <div role="note" className={warnCls}>
         <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
         <div className="space-y-1">
@@ -176,15 +185,15 @@ export const PeriodStep: React.FC<PeriodProps> = ({ timezoneLocked = false, ...p
       </Field>
 
       <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
-        <legend className={subLegendCls}>Período da campanha</legend>
-        <DateTimeField id={fieldId("startsOn")} label="Início" required value={form.startsOn} fixedTime="00:00" error={errors.startsOn}
+        <legend className={subLegendCls}>Atendimentos</legend>
+        <DateTimeField id={fieldId("startsOn")} label="Início dos atendimentos" required value={form.startsOn} fixedTime="00:00" error={errors.startsOn}
           hint="Começa às 00:00 do primeiro dia, no fuso da campanha." onChange={(startsOn) => patch({ startsOn })} />
-        <DateTimeField id={fieldId("endsOn")} label="Fim" required value={form.endsOn} fixedTime="23:59" error={errors.endsOn}
+        <DateTimeField id={fieldId("endsOn")} label="Fim dos atendimentos" required value={form.endsOn} fixedTime="23:59" error={errors.endsOn}
           hint="Inclusive: vai até 23:59 do último dia, que ainda oferece vagas." onChange={(endsOn) => patch({ endsOn })} />
       </fieldset>
 
       <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
-        <legend className={subLegendCls}>Período das inscrições</legend>
+        <legend className={subLegendCls}>Janela de inscrição (opcional)</legend>
         <p className={`md:col-span-2 ${hintCls}`}>
           A janela de inscrição <strong>bloqueia</strong> de verdade: antes da abertura e depois do fechamento (em instante, no fuso da campanha) as agendas vinculadas ficam fora do ar, mesmo dentro do período.
         </p>
@@ -198,6 +207,17 @@ export const PeriodStep: React.FC<PeriodProps> = ({ timezoneLocked = false, ...p
 };
 
 // ─── 3. Local ───────────────────────────────────────────────────────────────
+
+/** Cartão de opção (rádio) do protótipo: borda e fundo azuis quando selecionado. */
+const RadioCard: React.FC<{ id: string; value: string; selected: boolean; title: string; description?: string }> = ({ id, value, selected, title, description }) => (
+  <div className={cn("flex min-h-[44px] items-start gap-3 rounded-xl border p-3", selected ? "border-blue-600 bg-blue-50" : "border-slate-200 bg-white")}>
+    <RadioGroupItem value={value} id={id} className="mt-0.5" />
+    <Label htmlFor={id} className="flex flex-col gap-0.5 text-sm font-bold text-slate-800">
+      {title}
+      {description && <span className="text-[12.5px] font-medium text-slate-600">{description}</span>}
+    </Label>
+  </div>
+);
 
 interface LocationProps extends CampanhaStepProps {
   units: Unit[];
@@ -231,7 +251,7 @@ export const LocationStep: React.FC<LocationProps> = ({ units, services, locked 
   );
   return (
     <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <legend className={legendCls}>Local</legend>
+      <SectionHead title="Local" subtitle="Onde a coleta acontece e qual serviço atende." className="md:col-span-2" />
       {locked && (
         <p role="note" className={`md:col-span-2 ${noteCls}`}>
           <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
@@ -263,14 +283,11 @@ export const LocationStep: React.FC<LocationProps> = ({ units, services, locked 
       </Field>
 
       <div className="md:col-span-2 space-y-1.5">
-        <span id={`${fieldId("locationType")}-label`} className="block text-sm font-bold text-slate-700">Tipo de local *</span>
-        <RadioGroup aria-labelledby={`${fieldId("locationType")}-label`} value={form.locationType} className="flex flex-wrap gap-4 w-auto"
+        <span id={`${fieldId("locationType")}-label`} className={cn(labelCls, "block")}>Tipo de local *</span>
+        <RadioGroup aria-labelledby={`${fieldId("locationType")}-label`} value={form.locationType} className="grid grid-cols-1 gap-2 sm:grid-cols-3"
           onValueChange={(v) => patch(locationTypePatch(form, v as CampaignLocationType, units))}>
           {CAMPAIGN_LOCATION_TYPES.map((t) => (
-            <span key={t} className="flex items-center gap-2 min-h-[44px] sm:min-h-0">
-              <RadioGroupItem value={t} id={`${fieldId("locationType")}-${t}`} />
-              <Label htmlFor={`${fieldId("locationType")}-${t}`} className="text-sm font-medium text-slate-700">{CAMPAIGN_LOCATION_TYPE_LABEL[t]}</Label>
-            </span>
+            <RadioCard key={t} id={`${fieldId("locationType")}-${t}`} value={t} selected={form.locationType === t} title={CAMPAIGN_LOCATION_TYPE_LABEL[t]} />
           ))}
         </RadioGroup>
         {errors.locationType && <p className={errorCls}>{errors.locationType}</p>}
@@ -286,7 +303,7 @@ export const LocationStep: React.FC<LocationProps> = ({ units, services, locked 
               <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
               <div className="space-y-2">
                 <p>O endereço abaixo é diferente do endereço cadastrado do parceiro. Os dados digitados não foram alterados.</p>
-                <Button type="button" variant="outline" className="min-h-[44px] rounded-xl font-bold" onClick={() => patch(offer)}>
+                <Button type="button" variant="outline" className={pillBtn} onClick={() => patch(offer)}>
                   Usar endereço do parceiro
                 </Button>
               </div>
@@ -316,20 +333,20 @@ export const GoalsStep: React.FC<CampanhaStepProps> = (props) => {
   const { form, errors, patch } = props;
   const { integer } = useKit(props);
   const max = L.goalMax.toLocaleString("pt-BR");
-  const exceeds = bloodGoalsExceedDonors(form);
   return (
     <div className="space-y-6">
       <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <legend className={legendCls}>Metas</legend>
+        <SectionHead title="Metas" subtitle="Quanto se espera atender e quais categorias acompanhar." className="md:col-span-2" />
         <p role="note" className={`md:col-span-2 ${noteCls}`}>
           <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-          As metas são <strong className="mx-1">somente indicadores</strong>: servem para acompanhar o andamento e nunca bloqueiam agendamentos.
+          <span className="mx-1 inline-flex h-5 items-center rounded-full bg-blue-100 px-2 text-[11px] font-extrabold text-blue-800">somente indicadores</span>
+          Servem para acompanhar o andamento e nunca bloqueiam agendamentos.
         </p>
-        {integer("goalDonors", "Meta de doadores", { required: true, hint: `Comparecimentos esperados. De 1 a ${max}.`, placeholder: "Ex.: 300" })}
+        {integer("goalDonors", "Meta de participantes", { required: true, hint: `Comparecimentos esperados. De 1 a ${max}.`, placeholder: "Ex.: 300" })}
         <div className="space-y-2">
-          {integer("goalFirstTimePct", "Doadores de primeira vez (%)", { hint: "Opcional. De 0 a 100.", placeholder: "Sem meta" })}
+          {integer("goalFirstTimePct", "Participantes de primeira vez (%)", { hint: "Opcional. De 0 a 100.", placeholder: "Sem meta" })}
           {form.goalFirstTimePct.trim() === "" && (
-            <Button type="button" variant="outline" className="min-h-[44px] rounded-xl font-bold" onClick={() => {
+            <Button type="button" variant="outline" className={pillBtn} onClick={() => {
               patch({ goalFirstTimePct: String(FIRST_TIME_PCT_SUGGESTION) });
               // O botão some ao preencher: devolve o foco ao campo para não perdê-lo (teclado/leitor de tela).
               document.getElementById(fieldId("goalFirstTimePct"))?.focus();
@@ -339,73 +356,26 @@ export const GoalsStep: React.FC<CampanhaStepProps> = (props) => {
           )}
         </div>
       </fieldset>
-
-      <fieldset aria-describedby="campanha-bloodgoal-note" className="space-y-3 border-t border-slate-100 pt-4">
-        <legend className="text-base font-black text-slate-800 mb-1">Meta por tipo sanguíneo (opcional)</legend>
-        <p id="campanha-bloodgoal-note" role="note" className={warnCls}>
-          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-          É uma orientação para a equipe e a divulgação. <strong className="mx-1">Não reserva vagas</strong> nem limita o agendamento por tipo sanguíneo.
-        </p>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          {BLOOD_TYPES.map((t) => {
-            const path = `goalByBloodType.${t}`;
-            return (
-              <Field key={t} path={path} label={`Tipo ${t}`} error={errors[path]}>
-                {(aria) => (
-                  <Input {...aria} inputMode="numeric" value={form.goalByBloodType[t]} placeholder="—" className={inputCls(errors[path])}
-                    onChange={(e) => patch({ goalByBloodType: { ...form.goalByBloodType, [t]: e.target.value.replace(/\D/g, "") } })} />
-                )}
-              </Field>
-            );
-          })}
-        </div>
-        <p className={hintCls}>
-          Soma informada: {bloodGoalsSum(form).toLocaleString("pt-BR")} doadores.
-          Deixe em branco os tipos sem meta.
-        </p>
-        {exceeds && (
-          <p role="note" className={warnCls}>
-            <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-            A soma das metas por tipo ({exceeds.sum.toLocaleString("pt-BR")}) é maior que a meta de doadores ({exceeds.goal.toLocaleString("pt-BR")}). Confira os valores; o aviso não impede salvar.
-          </p>
-        )}
-      </fieldset>
+      <div className="border-t border-slate-100 pt-4">
+        <MetasEditor goals={form.customGoals} errors={errors} onChange={(customGoals) => patch({ customGoals })} />
+      </div>
     </div>
   );
 };
 
 // ─── 5. Público ─────────────────────────────────────────────────────────────
 
-/** Seleção múltipla dos tipos sanguíneos prioritários (grupo de caixas de seleção). */
-const BloodTypePicker: React.FC<{ value: readonly BloodType[]; onChange: (v: BloodType[]) => void; error?: string }> = ({ value, onChange, error }) => {
-  const id = fieldId("priorityBloodTypes");
-  const cid = (t: BloodType) => `${id}-${t.replace("+", "pos").replace("-", "neg")}`;
-  const toggle = (t: BloodType, on: boolean) => onChange(BLOOD_TYPES.filter((x) => (x === t ? on : value.includes(x))));
-  return (
-    <fieldset id={id} aria-describedby={`${id}-hint`} aria-invalid={error ? true : undefined} className="md:col-span-3 space-y-2">
-      <legend className="text-sm font-bold text-slate-700">Tipos sanguíneos prioritários</legend>
-      <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
-        {BLOOD_TYPES.map((t) => {
-          const checked = value.includes(t);
-          return (
-            <label key={t} htmlFor={cid(t)}
-              className={`flex items-center justify-center gap-2 min-h-[44px] rounded-xl border px-2 text-sm font-black cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-blue-600 ${
-                checked ? "border-emerald-500 bg-emerald-50 text-emerald-900" : "border-slate-200 bg-white text-slate-700"}`}>
-              <Checkbox id={cid(t)} checked={checked} onCheckedChange={(v) => toggle(t, v === true)} />
-              {t}
-            </label>
-          );
-        })}
-      </div>
-      <p id={`${id}-hint`} className={hintCls}>
-        Opcional; selecione quantos quiser. Destaca a prioridade da campanha na divulgação; não restringe quem pode agendar.
-      </p>
-      {error && <p className={errorCls}>{error}</p>}
-    </fieldset>
-  );
-};
+interface AudienceProps extends CampanhaStepProps {
+  /** Aba Dados: leva às agendas vinculadas (horários, vagas e dados do doador ficam em cada agenda). Ausente no assistente. */
+  onViewAgendas?: () => void;
+  /**
+   * PONTO DE EXTENSÃO: conteúdo extra do bloco "Quem pode participar" (ex.: link de convite do público fechado). Renderizado logo
+   * abaixo dos cartões Aberto/Fechado (usado: cartão do link de convite na edição e nota no assistente).
+   */
+  audienceExtra?: React.ReactNode;
+}
 
-export const AudienceStep: React.FC<CampanhaStepProps> = (props) => {
+export const AudienceStep: React.FC<AudienceProps> = ({ onViewAgendas, audienceExtra, ...props }) => {
   const { form, errors, patch } = props;
   const { integer, area } = useKit(props);
   const minAge = parseInt0(form.minAge);
@@ -413,7 +383,7 @@ export const AudienceStep: React.FC<CampanhaStepProps> = (props) => {
   return (
     <div className="space-y-6">
       <fieldset className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <legend className={legendCls}>Faixa etária e requisitos</legend>
+        <SectionHead title="Público" subtitle="Faixa etária, requisitos e quem pode participar." className="md:col-span-3" />
         {integer("minAge", "Idade mínima", { hint: `De ${L.age.min} a ${L.age.max}. Vazio = sem mínimo próprio.`, placeholder: "Sem mínimo" })}
         {integer("maxAge", "Idade máxima", { hint: `De ${L.age.min} a ${L.age.max}. Vazio = sem limite.`, placeholder: "Sem limite" })}
         {integer("minWeightKg", "Peso mínimo (kg)", { hint: `De 1 a ${L.minWeightKgMax}. Opcional.`, placeholder: "Sem mínimo" })}
@@ -426,41 +396,34 @@ export const AudienceStep: React.FC<CampanhaStepProps> = (props) => {
             </Label>
           </div>
           <p id={`${fieldId("acceptsMinors")}-hint`} className={hintCls}>
-            O doador menor precisa da autorização do responsável.
+            O participante menor precisa da autorização do responsável.
             {needsMinors && !form.acceptsMinors ? ` Idade mínima abaixo de ${L.adultAge} exige marcar esta opção.` : ""}
           </p>
           {errors.acceptsMinors && <p className={errorCls}>{errors.acceptsMinors}</p>}
         </div>
-        <BloodTypePicker value={form.priorityBloodTypes} error={errors.priorityBloodTypes} onChange={(priorityBloodTypes) => patch({ priorityBloodTypes })} />
       </fieldset>
 
       <fieldset className="space-y-2 border-t border-slate-100 pt-4">
-        <legend className="text-base font-black text-slate-800 mb-1">Quem pode participar</legend>
-        <RadioGroup aria-label="Público da campanha" value={form.audienceKind} className="grid gap-2"
+        <legend className={legendCls}>Quem pode participar</legend>
+        <RadioGroup aria-label="Público da campanha" value={form.audienceKind} className="grid grid-cols-1 gap-2 md:grid-cols-2"
           onValueChange={(v) => patch(audienceKindPatch(form, v as CampaignAudienceKind))}>
           {CAMPAIGN_AUDIENCE_KINDS.map((k) => (
-            <div key={k} className="flex items-start gap-3 min-h-[44px] rounded-xl border border-slate-200 bg-white/70 p-3">
-              <RadioGroupItem value={k} id={`${fieldId("audienceKind")}-${k}`} className="mt-0.5" />
-              <Label htmlFor={`${fieldId("audienceKind")}-${k}`} className="flex flex-col gap-0.5 text-sm font-bold text-slate-800">
-                {CAMPAIGN_AUDIENCE_LABEL[k]}
-                <span className="font-medium text-slate-600">
-                  {k === "ABERTO" ? "Qualquer pessoa elegível pode agendar." : "Exige escolher um parceiro cadastrado."}
-                </span>
-              </Label>
-            </div>
+            <RadioCard key={k} id={`${fieldId("audienceKind")}-${k}`} value={k} selected={form.audienceKind === k} title={CAMPAIGN_AUDIENCE_LABEL[k]}
+              description={k === "ABERTO" ? "Qualquer pessoa elegível pode agendar." : "Exige escolher um parceiro cadastrado."} />
           ))}
         </RadioGroup>
         {errors.audienceKind && <p className={errorCls}>{errors.audienceKind}</p>}
         {form.audienceKind === "FECHADO_PARCEIRO" && (form.locationType === "PARCEIRO" ? (
           <p role="note" className={noteCls}>
             <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-            O parceiro é escolhido na etapa Local e vale também para o público fechado.
+            O parceiro é escolhido na seção Local e vale também para o público fechado.
           </p>
         ) : (
           <ParceiroPicker id={fieldId("partnerId")} label="Parceiro *" value={form.partner} error={errors.partnerId}
             hint="Obrigatório: o público é fechado para este parceiro. Escolha um cadastrado ou cadastre um novo aqui mesmo."
             onSelect={(p) => patch(selectPartnerPatch(form, p))} onClear={() => patch({ partner: null })} />
         ))}
+        {audienceExtra}
       </fieldset>
 
       <DonorFieldsFieldset
@@ -476,23 +439,33 @@ export const AudienceStep: React.FC<CampanhaStepProps> = (props) => {
         intro="O nome é sempre obrigatório. Peça só o necessário (LGPD). Vale como padrão para agendas geradas depois. Agendas já existentes não mudam."
         errors={errors} fieldId={fieldId} />
 
+      {onViewAgendas && (
+        <div role="note" className={cn(noteCls, "items-center justify-between")}>
+          <p className="flex items-start gap-2">
+            <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+            Definidos em cada agenda da campanha: horários, vagas e o formulário de agendamento.
+          </p>
+          <Button type="button" variant="outline" className={pillBtn} onClick={onViewAgendas}>Ver agendas vinculadas</Button>
+        </div>
+      )}
+
       <div className="border-t border-slate-100 pt-4">
-        {area("preDonationGuidance", "Orientações pré-doação", L.preDonationGuidance, {
+        {area("preDonationGuidance", "Orientações antes do atendimento", L.preDonationGuidance, {
           rows: 4, placeholder: "Ex.: alimente-se bem, hidrate-se, leve documento com foto…",
-          hint: "Orientações gerais para o doador. As instruções enviadas por e-mail seguem na própria agenda.",
+          hint: "Orientações gerais para o participante. As instruções enviadas por e-mail seguem na própria agenda.",
         })}
       </div>
     </div>
   );
 };
 
-// ─── 7. Divulgação ──────────────────────────────────────────────────────────
+// ─── 6. Divulgação ──────────────────────────────────────────────────────────
 
 export const PromotionStep: React.FC<CampanhaStepProps> = (props) => {
   const { text, area } = useKit(props);
   return (
     <fieldset className="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <legend className={legendCls}>Divulgação</legend>
+      <SectionHead title="Divulgação" subtitle="Texto exibido ao público e parâmetros de medição." className="md:col-span-3" />
       <div className="md:col-span-3">
         {area("publicText", "Texto público", L.publicText, {
           rows: 5, placeholder: "Ex.: Venha doar sangue e salve até 4 vidas…",
@@ -512,13 +485,13 @@ export const PromotionStep: React.FC<CampanhaStepProps> = (props) => {
   );
 };
 
-// ─── 8. Orçamento e notas ───────────────────────────────────────────────────
+// ─── 7. Orçamento e notas ───────────────────────────────────────────────────
 
 export const BudgetStep: React.FC<CampanhaStepProps> = (props) => {
   const { text, area } = useKit(props);
   return (
     <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <legend className={legendCls}>Orçamento e notas internas</legend>
+      <SectionHead title="Orçamento e notas" subtitle="Uso interno da equipe." className="md:col-span-2" />
       <p role="note" className={`md:col-span-2 ${noteCls}`}>
         <Info className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
         Informações internas: nunca aparecem para o público.

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, ArrowLeft, ArrowRight, Check } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Service, Unit } from "@/services/adminService";
 import { useAlert } from "@/hooks/useAlert";
@@ -18,13 +18,13 @@ import { ReviewStep } from "./ReviewStep";
 import { Stepper, type StepperStep } from "./Stepper";
 
 const WIZARD_STEPS: readonly StepperStep[] = [
-  { id: "general", label: "Dados gerais" },
-  { id: "capacity", label: "Capacidade" },
-  { id: "rules", label: "Horários" },
-  { id: "blocks", label: "Bloqueios" },
-  { id: "audience", label: "Público e dados" },
-  { id: "questionnaire", label: "Questionário" },
-  { id: "review", label: "Revisão" },
+  { id: "general", label: "Dados gerais", description: "Nome, endereço e unidade" },
+  { id: "capacity", label: "Capacidade", description: "Vagas e antecedência" },
+  { id: "rules", label: "Horários", description: "Janelas de atendimento" },
+  { id: "blocks", label: "Bloqueios", description: "Datas sem vagas" },
+  { id: "audience", label: "Público e dados", description: "Usuário, e-mail e confirmação" },
+  { id: "questionnaire", label: "Questionário", description: "Triagem prévia" },
+  { id: "review", label: "Revisão", description: "Conferir e criar" },
 ];
 
 const STEP = { general: 0, capacity: 1, rules: 2, blocks: 3, audience: 4, questionnaire: 5, review: 6 } as const;
@@ -52,8 +52,6 @@ interface AgendaWizardProps {
 type EditorKey = "rules" | "blocks" | "questionnaire";
 /** Etapa (índice) -> editor com rascunho local que pode ter alterações não salvas. */
 const EDITOR_OF_STEP: Record<number, EditorKey | undefined> = { [STEP.rules]: "rules", [STEP.blocks]: "blocks", [STEP.questionnaire]: "questionnaire" };
-
-const primaryBtn = "bg-gradient-to-r from-emerald-600 to-teal-700 text-white font-black min-h-[44px] rounded-xl hover:opacity-95";
 
 /**
  * Wizard de agenda. Etapas 1-2 acumulam estado local; ao avançar da 2 a agenda é criada como RASCUNHO (regras,
@@ -223,16 +221,17 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({
       : "Avançar";
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col items-start gap-4 lg:flex-row">
       <Stepper steps={WIZARD_STEPS} current={step} maxReached={maxReached} onSelect={(i) => guard(() => goTo(i))} />
 
+      <div className="flex w-full min-w-0 flex-1 flex-col gap-3.5">
       {generalError && (
         <p role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-800">
           <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" /> {generalError}
         </p>
       )}
 
-      <div className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-4 sm:p-6 space-y-4">
+      <div className="flex flex-col gap-4 rounded-[14px] border border-border bg-card p-5">
         {step === STEP.general && (
           <GeneralStep form={form} errors={errors} patch={patch} units={units} services={services}
             slugTouched={slugTouched} onSlugTouched={() => setSlugTouched(true)} lockedFields={lockedFields} />
@@ -270,24 +269,25 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button type="button" variant="ghost" className="min-h-[44px]" onClick={() => guard(onCancel, true)} disabled={saving}>
-          {agenda ? "Sair do assistente" : "Cancelar"}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" className="h-10 rounded-full px-[18px] font-bold" disabled={step === 0 || saving} onClick={() => guard(() => goTo(step - 1))}
+          style={step === 0 ? { visibility: "hidden" } : undefined}>
+          Voltar
         </Button>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" className="min-h-[44px] rounded-xl" disabled={step === 0 || saving} onClick={() => guard(() => goTo(step - 1))}>
-            <ArrowLeft aria-hidden="true" /> Voltar
+        <span aria-live="polite" className="ml-auto text-[12.5px] text-slate-600">Etapa {step + 1} de {WIZARD_STEPS.length}: {WIZARD_STEPS[step].label}</span>
+        <Button type="button" variant="outline" className="h-10 rounded-full px-[18px] font-bold" onClick={() => guard(onCancel, true)} disabled={saving}>
+          {agenda ? "Sair do assistente" : "Descartar"}
+        </Button>
+        {isFinal ? (
+          <Button type="button" className="h-10 rounded-full px-5 font-bold" disabled={saving || (form.status === "ACTIVE" && (activationIssues.length > 0 || consentBlocksActivation))} onClick={() => void finish()}>
+            {saving ? "Salvando…" : form.status === "ACTIVE" ? "Publicar agenda" : "Criar agenda"}
           </Button>
-          {isFinal ? (
-            <Button type="button" className={primaryBtn} disabled={saving || (form.status === "ACTIVE" && (activationIssues.length > 0 || consentBlocksActivation))} onClick={() => void finish()}>
-              <Check aria-hidden="true" /> {saving ? "Salvando…" : form.status === "ACTIVE" ? "Publicar agenda" : "Salvar agenda"}
-            </Button>
-          ) : (
-            <Button type="button" className={primaryBtn} disabled={saving} onClick={next}>
-              {nextLabel} <ArrowRight aria-hidden="true" />
-            </Button>
-          )}
-        </div>
+        ) : (
+          <Button type="button" className="h-10 rounded-full px-5 font-bold" disabled={saving} onClick={next}>
+            {nextLabel}
+          </Button>
+        )}
+      </div>
       </div>
       {alertModal}
     </div>

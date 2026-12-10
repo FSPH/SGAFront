@@ -32,7 +32,7 @@ describe("cadastro de doador: requisições reais ao fetch", () => {
     fetchMock.mockResolvedValue(json({ ok: true }, 202));
     await expect(captacaoPublicService.requestCode({ cpf: CPF, email: EMAIL, purpose: "PREFILL", captchaToken: "tok" })).resolves.toEqual({ ok: true });
     const { url, init, headers, body } = sent();
-    expect(url).toMatch(/\/api\/public\/captacao\/doadores\/codigo$/);
+    expect(url).toMatch(/\/api\/public\/captacao\/e\/padrao\/doadores\/codigo$/);
     expect(url).not.toContain(CPF);
     expect(url).not.toContain("joana");
     expect(init.method).toBe("POST");

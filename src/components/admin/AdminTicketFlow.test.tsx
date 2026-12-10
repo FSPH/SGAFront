@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("@/services/adminService", () => ({
   adminService: { getActiveTickets: vi.fn(), moveTicketStep: vi.fn() },
@@ -61,21 +61,41 @@ describe("AdminTicketFlow", () => {
     expect(screen.getByRole("button", { name: "Pular senha A003 (indisponível: Já está na última etapa do fluxo)" })).toBeInTheDocument();
   });
 
-  it("confirmar só habilita com motivo válido e envia o motivo sem espaços", async () => {
-    move.mockResolvedValue({ success: true, ticket_id: 1, from_step: 2, to_step: 3, to_step_name: "Consulta" } as never);
+  it("confirmar envia o motivo escolhido do catálogo (sem texto livre) e oferece desfazer", async () => {
+    move.mockResolvedValue({ success: true, ticket_id: 1, from_step: 2, to_step: 3, to_step_name: "Consulta", from_status: "waiting" } as never);
     render(<AdminTicketFlow selectedUnit={1} />);
     await screen.findByText("A001");
     fireEvent.click(screen.getByRole("button", { name: "Pular senha A001" }));
-    const confirmBtn = screen.getByRole("button", { name: "Confirmar" });
-    expect(confirmBtn).toBeDisabled();
-    expect(screen.getByText(/dados pessoais do paciente/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(/Motivo/), { target: { value: "abc" } });
-    expect(confirmBtn).toBeDisabled();
-    fireEvent.change(screen.getByLabelText(/Motivo/), { target: { value: "  enviada por engano " } });
-    expect(confirmBtn).toBeEnabled();
-    fireEvent.click(confirmBtn);
-    await waitFor(() => expect(move).toHaveBeenCalledWith(1, "forward", 2, "enviada por engano"));
+    expect(screen.getByRole("heading", { name: /Pular A001 para Consulta\?/ })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: /Motivo/ })).not.toBeInTheDocument();
+    const options = within(screen.getByLabelText(/Motivo/)).getAllByRole("option").map((o) => o.textContent);
+    expect(options).toEqual(["Ajuste de fluxo pela coordenação", "Etapa feita fora do sistema", "Senha na etapa errada"]);
+    fireEvent.change(screen.getByLabelText(/Motivo/), { target: { value: "Senha na etapa errada" } });
+    fireEvent.click(screen.getByRole("button", { name: "Mover senha" }));
+    await waitFor(() => expect(move).toHaveBeenCalledWith(1, "forward", 2, "Senha na etapa errada"));
+    expect(await screen.findByText(/A001 movida de Triagem para Consulta/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Desfazer" })).toBeInTheDocument();
+  });
+
+  it("Desfazer devolve a senha para a etapa de origem com o motivo de desfazer", async () => {
+    move.mockResolvedValue({ success: true, ticket_id: 1, from_step: 2, to_step: 3, to_step_name: "Consulta", from_status: "waiting" } as never);
+    render(<AdminTicketFlow selectedUnit={1} />);
+    await screen.findByText("A001");
+    fireEvent.click(screen.getByRole("button", { name: "Pular senha A001" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mover senha" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Desfazer" }));
+    await waitFor(() => expect(move).toHaveBeenLastCalledWith(1, "back", 3, "Desfazer movimentação"));
+    expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
+  });
+
+  it("senha em atendimento é movida sem desfazer (a situação mudaria) e avisa por alerta", async () => {
+    move.mockResolvedValue({ success: true, ticket_id: 2, from_step: 1, to_step: 2, to_step_name: "Triagem", from_status: "in_service" } as never);
+    render(<AdminTicketFlow selectedUnit={1} />);
+    await screen.findByText("A002");
+    fireEvent.click(screen.getByRole("button", { name: "Pular senha A002" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mover senha" }));
     expect(await screen.findByText("Senha movida")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
   });
 
   it("avisa que o operador perde a senha quando em atendimento", async () => {
@@ -91,30 +111,23 @@ describe("AdminTicketFlow", () => {
     fireEvent.click(screen.getByRole("button", { name }));
   };
   const fillReason = (v: string) => fireEvent.change(screen.getByLabelText(/Motivo/), { target: { value: v } });
-
-  it("motivo só com espaços mantém Confirmar desabilitado e não envia", async () => {
-    await openForward();
-    fillReason("          ");
-    expect(screen.getByRole("button", { name: "Confirmar" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-    expect(move).not.toHaveBeenCalled();
-  });
+  const REASON = "Etapa feita fora do sistema";
 
   it("422 TARGET_STEP_UNREACHABLE: mantém o diálogo aberto com a mensagem, sem refetch", async () => {
     move.mockRejectedValue(new ApiError("x", 422, "TARGET_STEP_UNREACHABLE"));
     await openForward();
-    fillReason("motivo valido");
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+    fillReason(REASON);
+    fireEvent.click(screen.getByRole("button", { name: "Mover senha" }));
     expect(await screen.findByText(/Não há sala\/operador disponível/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Confirmar" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Mover senha" })).toBeEnabled();
     expect(getActive).toHaveBeenCalledTimes(1);
   });
 
   it("INVALID_TICKET_STATUS: fecha o diálogo, avisa e refaz a busca", async () => {
     move.mockRejectedValue(new ApiError("x", 409, "INVALID_TICKET_STATUS"));
     await openForward();
-    fillReason("motivo valido");
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+    fillReason(REASON);
+    fireEvent.click(screen.getByRole("button", { name: "Mover senha" }));
     expect(await screen.findByText(/mudou de situação/)).toBeInTheDocument();
     await waitFor(() => expect(getActive).toHaveBeenCalledTimes(2));
     expect(screen.queryByLabelText(/Motivo/)).not.toBeInTheDocument();
@@ -123,8 +136,8 @@ describe("AdminTicketFlow", () => {
   it("erro não-ApiError: mensagem genérica no diálogo, sem refetch", async () => {
     move.mockRejectedValue(new Error("rede"));
     await openForward();
-    fillReason("motivo valido");
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+    fillReason(REASON);
+    fireEvent.click(screen.getByRole("button", { name: "Mover senha" }));
     expect(await screen.findByText("Não foi possível mover a senha. Tente novamente.")).toBeInTheDocument();
     expect(getActive).toHaveBeenCalledTimes(1);
   });
@@ -133,8 +146,8 @@ describe("AdminTicketFlow", () => {
     let resolve!: (v: never) => void;
     move.mockReturnValue(new Promise((r) => { resolve = r as never; }));
     await openForward();
-    fillReason("motivo valido");
-    const btn = screen.getByRole("button", { name: "Confirmar" });
+    fillReason(REASON);
+    const btn = screen.getByRole("button", { name: "Mover senha" });
     fireEvent.click(btn);
     fireEvent.click(btn);
     expect(move).toHaveBeenCalledTimes(1);
@@ -147,9 +160,9 @@ describe("AdminTicketFlow", () => {
     render(<AdminTicketFlow selectedUnit={1} />);
     await screen.findByText("A003");
     fireEvent.click(screen.getByRole("button", { name: "Voltar senha A003" }));
-    fillReason("motivo valido");
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-    await waitFor(() => expect(move).toHaveBeenCalledWith(3, "back", 3, "motivo valido"));
+    fillReason(REASON);
+    fireEvent.click(screen.getByRole("button", { name: "Mover senha" }));
+    await waitFor(() => expect(move).toHaveBeenCalledWith(3, "back", 3, REASON));
   });
 
   it("Cancelar fecha o diálogo sem mover", async () => {
@@ -240,8 +253,8 @@ describe("AdminTicketFlow", () => {
     render(<AdminTicketFlow selectedUnit={1} />);
     await screen.findByText("A001");
     fireEvent.click(screen.getByRole("button", { name: "Voltar senha A001" }));
-    fireEvent.change(screen.getByLabelText(/Motivo/), { target: { value: "motivo valido" } });
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+    fireEvent.change(screen.getByLabelText(/Motivo/), { target: { value: REASON } });
+    fireEvent.click(screen.getByRole("button", { name: "Mover senha" }));
     expect(await screen.findByText(/já mudou de etapa/)).toBeInTheDocument();
     await waitFor(() => expect(getActive).toHaveBeenCalledTimes(2));
   });
@@ -257,7 +270,6 @@ describe("AdminTicketFlow", () => {
       expect(triagem).toHaveTextContent("A001");
       expect(triagem).toHaveTextContent("Recepção");
       expect(triagem).toHaveTextContent("Consulta");
-      expect(screen.getByText("3 senhas ativas")).toBeInTheDocument();
       expect(screen.getByRole("list", { name: "Resumo por situação" })).toHaveTextContent("Aguardando");
     });
 
@@ -340,9 +352,9 @@ describe("AdminTicketFlow", () => {
       await screen.findByText("A001");
       fireEvent.change(searchBox(), { target: { value: "3" } });
       fireEvent.click(screen.getByRole("button", { name: "Voltar senha A003" }));
-      fireEvent.change(screen.getByLabelText(/Motivo/), { target: { value: "motivo valido" } });
-      fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-      await waitFor(() => expect(move).toHaveBeenCalledWith(3, "back", 3, "motivo valido"));
+      fireEvent.change(screen.getByLabelText(/Motivo/), { target: { value: REASON } });
+      fireEvent.click(screen.getByRole("button", { name: "Mover senha" }));
+      await waitFor(() => expect(move).toHaveBeenCalledWith(3, "back", 3, REASON));
     });
   });
 
@@ -420,6 +432,24 @@ describe("AdminTicketFlow", () => {
       expect([...col().querySelectorAll("[data-wait]")].map((e) => e.getAttribute("data-wait"))).toEqual(["critical", "warn", "normal"]); // mais antiga primeiro
     });
 
+    it("arrastar e soltar: etapa vizinha abre a confirmação; etapa distante avisa; soltar na própria etapa não faz nada", async () => {
+      render(<AdminTicketFlow selectedUnit={1} />);
+      await screen.findByText("A001");
+      const card = screen.getByRole("listitem", { name: /Senha A001/ });
+      // A001 está na etapa 2 (prev 1, next 3): soltar na etapa 3 = Pular
+      fireEvent.dragStart(card);
+      fireEvent.dragOver(screen.getByRole("region", { name: /^Etapa 3/ }));
+      fireEvent.drop(screen.getByRole("region", { name: /^Etapa 3/ }));
+      expect(screen.getByRole("heading", { name: /Pular A001 para Consulta\?/ })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+      // A003 está na etapa 3 (anterior = etapa 1): soltar na etapa 2 não é vizinha, avisa
+      fireEvent.dragStart(screen.getByRole("listitem", { name: /Senha A003/ }));
+      fireEvent.dragOver(screen.getByRole("region", { name: /^Etapa 2/ }));
+      fireEvent.drop(screen.getByRole("region", { name: /^Etapa 2/ }));
+      expect(await screen.findByText("Mova uma etapa por vez")).toBeInTheDocument();
+      expect(move).not.toHaveBeenCalled();
+    });
+
     describe("visualização em lista", () => {
       const viewBtn = (n: string) => screen.getByRole("button", { name: `Visualização em ${n}` });
 
@@ -467,9 +497,9 @@ describe("AdminTicketFlow", () => {
         await screen.findByText("A003");
         fireEvent.click(screen.getByRole("button", { name: "Voltar senha A003" }));
         expect(screen.getByLabelText(/Motivo/)).toBeInTheDocument();
-        fillReason("motivo valido");
-        fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-        await waitFor(() => expect(move).toHaveBeenCalledWith(3, "back", 3, "motivo valido"));
+        fillReason(REASON);
+        fireEvent.click(screen.getByRole("button", { name: "Mover senha" }));
+        await waitFor(() => expect(move).toHaveBeenCalledWith(3, "back", 3, REASON));
       });
     });
   });

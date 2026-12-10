@@ -30,6 +30,12 @@ services:
       CORS_ORIGINS: http://localhost:5174
       CAPTACAO_PUBLIC_ORIGINS: http://localhost:5174
       TRUST_PROXY_HOPS: "1"
+      # Captação sem CAPTCHA real (Turnstile): o back só aceita o bypass com NODE_ENV development/test + o opt-in abaixo.
+      # "development" (e não "test") para não habilitar o token mágico "test-token" do authMiddleware.
+      NODE_ENV: development
+      CAPTACAO_CAPTCHA_DISABLED: "true"
+      # Segredo (>= 32 caracteres) que gera as chaves HMAC de pessoa/rede dos agendamentos; sem ele o agendamento responde 503.
+      CAPTACAO_PEPPER: e2e-pepper-captacao-0123456789abcdef0123456789abcdef
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

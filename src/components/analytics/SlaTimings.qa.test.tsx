@@ -1,12 +1,11 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import type { AnalyticsMeta, SlaOperatorsResponse, SlaStepsResponse } from "@/shared/types";
+import type { AnalyticsMeta, SlaStepsResponse } from "@/shared/types";
 
 const api = vi.hoisted(() => ({ getSla: vi.fn(), getSlaSteps: vi.fn(), getSlaOperators: vi.fn() }));
 vi.mock("@/services/analyticsService", () => ({ analyticsService: api }));
 
 import { SlaStepsSection } from "./SlaStepsSection";
-import { SlaOperatorsSection } from "./SlaOperatorsSection";
 import { TimingNotice } from "./TimingNotice";
 
 const meta = {
@@ -15,7 +14,6 @@ const meta = {
 } as unknown as AnalyticsMeta;
 const props = { params: { from: "2026-10-19", to: "2026-10-19" }, paramsKey: "k", valid: true };
 const none = { negative: 0, outlier: 0 };
-const stat = (over = {}) => ({ count: 8, avg: 10, median: 9, p90: 15, lowSample: false, ...over });
 
 beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
@@ -82,41 +80,3 @@ describe("SlaStepsSection: valores renderizados", () => {
   });
 });
 
-describe("SlaOperatorsSection: valores e ordem", () => {
-  it("renderiza na ordem da API com médias, P90 nulo como '—' e contagens", async () => {
-    const r: SlaOperatorsResponse = {
-      meta, incompleteTickets: 0, discarded: none,
-      operators: [
-        { operatorId: 8, name: "Ana", response: stat({ avg: 1.5, count: 3, lowSample: true, p90: null }), service: stat({ avg: 40, count: 6, p90: 55 }) },
-        { operatorId: 7, name: "Operador #7", response: stat({ avg: 2, count: 9 }), service: stat({ avg: 10, count: 9, p90: 12 }) },
-      ],
-    };
-    api.getSlaOperators.mockResolvedValue(r);
-    render(<SlaOperatorsSection {...props} />);
-    const table = await screen.findByRole("table", { name: /por operador/ });
-    const [a, b] = rowsOf(table);
-    expect(a).toHaveTextContent("Ana");
-    expect(a).toHaveTextContent("40,0 min");
-    expect(a).toHaveTextContent("55,0 min");
-    expect(a).toHaveTextContent("1,5 min");
-    expect(a).toHaveTextContent("—"); // resp. P90 nulo
-    expect(a).toHaveTextContent("Amostra baixa");
-    expect(b).toHaveTextContent("Operador #7");
-    expect(b).toHaveTextContent("10,0 min");
-    expect(b).not.toHaveTextContent("Amostra baixa");
-  });
-
-  it("erro da API mostra alerta e nenhuma tabela", async () => {
-    api.getSlaOperators.mockRejectedValue(new Error("Falha X"));
-    render(<SlaOperatorsSection {...props} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Falha X");
-    expect(screen.queryByRole("table")).toBeNull();
-  });
-
-  it("vazio sem incompletos: mensagem amigável e sem tabela", async () => {
-    api.getSlaOperators.mockResolvedValue({ meta, operators: [], incompleteTickets: 0, discarded: none });
-    render(<SlaOperatorsSection {...props} />);
-    expect(await screen.findByText(/Nenhum atendimento com eventos completos/)).toBeInTheDocument();
-    expect(screen.queryByRole("table")).toBeNull();
-  });
-});

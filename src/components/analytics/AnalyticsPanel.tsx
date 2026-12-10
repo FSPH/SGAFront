@@ -6,6 +6,7 @@ import { analyticsService } from "@/services/analyticsService";
 import { AnalyticsFilters } from "./AnalyticsFilters";
 import { defaultFilters, periodLabel, toApiParams, validateFilters, type AnalyticsFilterState } from "./filterState";
 import { OverviewTab } from "./OverviewTab";
+import { OperatorsTab } from "./OperatorsTab";
 import { PerformanceTab } from "./PerformanceTab";
 import { DemandTab } from "./DemandTab";
 import { SlaTab } from "./SlaTab";
@@ -18,13 +19,13 @@ interface AnalyticsPanelProps {
   services: Option[];
 }
 
-type SubTab = "overview" | "performance" | "demand" | "sla" | "targets";
+type SubTab = "overview" | "performance" | "operators" | "demand" | "sla" | "targets";
 const EXPORTABLE: Partial<Record<SubTab, "performance" | "demand" | "sla">> = {
   performance: "performance", demand: "demand", sla: "sla",
 };
 
 const subTriggerCls =
-  "data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 px-4 py-2.5 rounded-lg flex-shrink-0 font-bold text-slate-600 min-h-[44px]";
+  "data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-none px-3.5 h-[34px] rounded-full flex-shrink-0 text-[13px] font-bold text-slate-700 min-h-[34px] flex-none";
 
 export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({ units, services }) => {
   const [filters, setFilters] = useState<AnalyticsFilterState>(() => defaultFilters());
@@ -58,35 +59,37 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({ units, services 
 
   return (
     <div className="space-y-4 analytics-root">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-lg font-black text-slate-900">Analytics</h2>
-          <p className="text-xs text-slate-600" data-testid="analytics-period">Período: {periodLabel(filters)}</p>
-        </div>
-        <div className="flex gap-2 no-print">
-          <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" disabled={!exportReport || !valid || exporting}
-            title={exportReport ? undefined : "Disponível nas abas Desempenho, Demanda e SLA"} onClick={doExport}>
-            <Download aria-hidden="true" /> {exporting ? "Exportando…" : "Exportar CSV"}
-          </Button>
-          <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" onClick={() => window.print()}>
-            <Printer aria-hidden="true" /> Imprimir
-          </Button>
-        </div>
-      </div>
-      {exportError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-800 no-print">{exportError}</p>}
-
-      <AnalyticsFilters value={filters} onChange={setFilters} units={units} services={services} />
-
       <Tabs value={sub} onValueChange={(v) => setSub(v as SubTab)} className="space-y-4">
-        <TabsList className="no-print w-full bg-white/70 backdrop-blur-md border border-slate-200/50 rounded-xl p-1 h-auto flex flex-nowrap overflow-x-auto justify-start gap-1 custom-scrollbar">
-          <TabsTrigger value="overview" className={subTriggerCls}>Visão geral</TabsTrigger>
-          <TabsTrigger value="performance" className={subTriggerCls}>Desempenho</TabsTrigger>
-          <TabsTrigger value="demand" className={subTriggerCls}>Demanda</TabsTrigger>
-          <TabsTrigger value="sla" className={subTriggerCls}>SLA</TabsTrigger>
-          <TabsTrigger value="targets" className={subTriggerCls}>Metas</TabsTrigger>
-        </TabsList>
+        <div className="no-print flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground" data-testid="analytics-period">Período: {periodLabel(filters)}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <TabsList className="h-auto flex-wrap justify-start gap-0 rounded-full border border-input bg-white p-[3px]">
+              <TabsTrigger value="overview" className={subTriggerCls}>Visão geral</TabsTrigger>
+              <TabsTrigger value="performance" className={subTriggerCls}>Desempenho</TabsTrigger>
+              <TabsTrigger value="operators" className={subTriggerCls}>Operadores</TabsTrigger>
+              <TabsTrigger value="demand" className={subTriggerCls}>Demanda</TabsTrigger>
+              <TabsTrigger value="sla" className={subTriggerCls}>SLA</TabsTrigger>
+              <TabsTrigger value="targets" className={subTriggerCls}>Metas</TabsTrigger>
+            </TabsList>
+            <Button type="button" variant="outline" className="h-[34px] rounded-full text-[13px] font-bold" disabled={!exportReport || !valid || exporting}
+              title={exportReport ? undefined : "Disponível nas abas Desempenho, Demanda e SLA"} onClick={doExport}>
+              <Download aria-hidden="true" /> {exporting ? "Exportando…" : "Exportar CSV"}
+            </Button>
+            <Button type="button" variant="outline" className="h-[34px] rounded-full text-[13px] font-bold" onClick={() => window.print()}>
+              <Printer aria-hidden="true" /> Imprimir
+            </Button>
+          </div>
+        </div>
+        {exportError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-800 no-print">{exportError}</p>}
+
+        <AnalyticsFilters value={filters} onChange={setFilters} units={units} services={services} />
+        <p className="-mt-2 text-xs leading-relaxed text-muted-foreground">
+          Todos os números seguem os filtros acima. <strong>Espera:</strong> da emissão da senha até o chamado. <strong>Atendimento:</strong> do chamado até encaminhar ou finalizar. <strong>Meta de espera:</strong> o SLA definido em cada serviço.
+        </p>
+
         <TabsContent value="overview"><OverviewTab {...tabProps} /></TabsContent>
         <TabsContent value="performance"><PerformanceTab {...tabProps} /></TabsContent>
+        <TabsContent value="operators"><OperatorsTab {...tabProps} /></TabsContent>
         <TabsContent value="demand"><DemandTab {...tabProps} /></TabsContent>
         <TabsContent value="sla"><SlaTab {...tabProps} /></TabsContent>
         <TabsContent value="targets"><TargetsEditor units={units} services={services} /></TabsContent>

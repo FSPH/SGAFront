@@ -2,8 +2,8 @@
 import { ApiError } from "@/lib/apiClient";
 import { formatDateISO } from "@/lib/format";
 import {
-  BLOOD_TYPES, CAMPAIGN_ACTION_TYPE_LABEL, CAMPAIGN_AUDIENCE_LABEL, CAMPAIGN_CODE_RE, CAMPAIGN_LOCATION_TYPE_LABEL, CAMPAIGN_LIMITS as L, campaignBlocksOffer, campaignInvariantErrors, canTransitionCampaign, isHttpsUrl, isValidDateKey, isValidTimeZone,
-  type BloodType, type CampaignAgendaPrefill, type CampaignActionType, type CampaignAudienceKind, type CampaignDto, type CampaignIndicators,
+  CAMPAIGN_AUDIENCE_LABEL, CAMPAIGN_CODE_RE, CAMPAIGN_LOCATION_TYPE_LABEL, CAMPAIGN_LIMITS as L, campaignBlocksOffer, campaignInvariantErrors, canTransitionCampaign, isHttpsUrl, isValidDateKey, isValidTimeZone,
+  type CampaignAgendaPrefill, type CampaignAudienceKind, type CampaignDto, type CampaignGoals, type CampaignIndicators,
   type CampaignInput, type CampaignListItem, type CampaignLocationType, type CampaignStatus, type CampaignUpdate,
 } from "@/shared/captacaoCampanha";
 import { CONFIGURABLE_DONOR_FIELDS, DONOR_FIELD_LABEL, SLUG_RE, type AgePolicy, type ConfigurableDonorField } from "@/shared/captacao";
@@ -11,10 +11,11 @@ import type { PartnerDto, PartnerRef } from "@/shared/captacaoParceiro";
 import type { AddressParts } from "@/services/geocodeService";
 import type { Service, Unit } from "@/services/adminService";
 import {
-  DEFAULT_REQUIRED_CHOICES, apiFields, askedFieldsOf, choicesOf, effectiveFieldChoice, errorMessage, slugify, todayKey,
+  DEFAULT_REQUIRED_CHOICES, apiFields, askedFieldsOf, choicesOf, effectiveFieldChoice, errorMessage, isPositiveInt, slugify, toIntOrNull, todayKey,
   type FieldChoice, type FormState as AgendaFormState,
 } from "../captacaoLogic";
 import { formatZip, isAddressBlank, sameAddress, toAddressValues, type AddressValues } from "../addressLogic";
+import { emptyGoalsForm, goalsToForm, goalsToPayload, validateGoals, type GoalsForm } from "./campanhaGoals";
 
 // ─── Formulário ─────────────────────────────────────────────────────────────
 
@@ -29,7 +30,10 @@ export interface CampanhaForm {
   name: string;
   slug: string;
   campaignCode: string;
-  actionType: CampaignActionType | "";
+  /** Id do tipo de ação cadastrado ("" = não escolhido). */
+  actionTypeId: string;
+  /** Nome do tipo escolhido (só para exibir na revisão; não vai no corpo). */
+  actionTypeName: string;
   description: string;
   startsOn: string;
   endsOn: string;
@@ -50,14 +54,14 @@ export interface CampanhaForm {
   locationNotes: string;
   goalDonors: string;
   goalFirstTimePct: string;
-  goalByBloodType: Record<BloodType, string>;
+  /** Metas personalizadas e situações prioritárias (substituem as metas por tipo sanguíneo). */
+  customGoals: GoalsForm;
   minAge: string;
   maxAge: string;
   acceptsMinors: boolean;
   minWeightKg: string;
   /** "Dados pedidos ao doador" herdados como valor inicial pelas agendas geradas. */
   requiredFields: Record<ConfigurableDonorField, FieldChoice>;
-  priorityBloodTypes: BloodType[];
   audienceKind: CampaignAudienceKind;
   preDonationGuidance: string;
   partner: PartnerSelection | null;
@@ -79,7 +83,6 @@ export const addressPartsOf = (f: CampanhaForm): AddressParts => ({
   street: f.addressLine, number: f.addressNumber, district: f.district, city: f.city, state: f.state, zip: f.zip,
 });
 
-const emptyBloodGoals = (): Record<BloodType, string> => Object.fromEntries(BLOOD_TYPES.map((t) => [t, ""])) as Record<BloodType, string>;
 const str = (v: string | number | null | undefined) => (v == null ? "" : String(v));
 
 // ─── Fuso: datetime-local <-> ISO ───────────────────────────────────────────
@@ -129,15 +132,15 @@ export function suggestCode(name: string): string {
   return code.length >= L.code.min ? code : "";
 }
 
-export function toForm(c: CampaignDto | null, defaults: { unitId?: number } = {}): CampanhaForm {
+/** Campanha (detalhe, com `goals`; a listagem não as traz) -> formulário; sem campanha, o formulário vazio. */
+export function toForm(c: (CampaignDto & { goals?: CampaignGoals }) | null, defaults: { unitId?: number } = {}): CampanhaForm {
   const tz = c?.timezone ?? DEFAULT_TIMEZONE;
-  const goals = emptyBloodGoals();
-  for (const t of BLOOD_TYPES) if (c?.goalByBloodType?.[t] != null) goals[t] = String(c.goalByBloodType[t]);
   return {
     name: c?.name ?? "",
     slug: c?.slug ?? "",
     campaignCode: c?.campaignCode ?? "",
-    actionType: c?.actionType ?? "",
+    actionTypeId: c ? String(c.actionTypeId) : "",
+    actionTypeName: c?.actionTypeName ?? "",
     description: c?.description ?? "",
     startsOn: c?.startsOn.slice(0, 10) ?? "",
     endsOn: c?.endsOn.slice(0, 10) ?? "",
@@ -157,14 +160,13 @@ export function toForm(c: CampaignDto | null, defaults: { unitId?: number } = {}
     locationNotes: c?.locationNotes ?? "",
     goalDonors: str(c?.goalDonors),
     goalFirstTimePct: str(c?.goalFirstTimePct),
-    goalByBloodType: goals,
+    customGoals: c ? goalsToForm(c.goals) : emptyGoalsForm(),
     minAge: str(c?.minAge),
     maxAge: str(c?.maxAge),
     acceptsMinors: c?.acceptsMinors ?? false,
     minWeightKg: str(c?.minWeightKg),
     // null/ausente = padrão da agenda; presente = chave ausente vira "não pedir".
     requiredFields: c?.requiredFields != null ? choicesOf(c.requiredFields) : { ...DEFAULT_REQUIRED_CHOICES },
-    priorityBloodTypes: [...(c?.priorityBloodTypes ?? [])],
     audienceKind: c?.audienceKind ?? "ABERTO",
     preDonationGuidance: c?.preDonationGuidance ?? "",
     partner: c?.partner ? { ...c.partner } : null,
@@ -198,15 +200,6 @@ const orNull = (v: string): string | null => v.trim() || null;
 export const splitUrls = (v: string): string[] => v.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 const nonNan = (n: number | null): number | null => (n === null || Number.isNaN(n) ? null : n);
 
-/** Metas por tipo sanguíneo preenchidas; null quando nenhuma (limpa o campo). */
-function bloodGoalsOf(form: CampanhaForm): Partial<Record<BloodType, number>> | null {
-  const entries = BLOOD_TYPES.flatMap((t) => {
-    const n = parseInt0(form.goalByBloodType[t]);
-    return n === null ? [] : [[t, n] as const];
-  });
-  return entries.length ? (Object.fromEntries(entries) as Partial<Record<BloodType, number>>) : null;
-}
-
 /** Política de idade do formulário (a campanha a repassa às agendas geradas). */
 export const campanhaAgePolicy = (f: Pick<CampanhaForm, "minAge" | "maxAge" | "acceptsMinors">): AgePolicy => ({
   minAge: nonNan(parseInt0(f.minAge)),
@@ -224,7 +217,7 @@ export function toPayload(f: CampanhaForm): CampaignInput {
     name: f.name.trim(),
     slug: f.slug.trim(),
     campaignCode: f.campaignCode.trim().toUpperCase(),
-    actionType: f.actionType as CampaignActionType,
+    actionTypeId: Number(f.actionTypeId),
     description: orNull(f.description),
     publicText: orNull(f.publicText),
     startsOn: f.startsOn,
@@ -245,13 +238,14 @@ export function toPayload(f: CampanhaForm): CampaignInput {
     locationNotes: orNull(f.locationNotes),
     goalDonors: Number(f.goalDonors),
     goalFirstTimePct: nonNan(parseInt0(f.goalFirstTimePct)),
-    goalByBloodType: bloodGoalsOf(f),
+    // Colunas legadas (o back ainda as exige/aceita): constantes, logo nunca entram no diff; quem manda é `customGoals`.
+    goalByBloodType: null,
     minAge: nonNan(parseInt0(f.minAge)),
     maxAge: nonNan(parseInt0(f.maxAge)),
     acceptsMinors: f.acceptsMinors,
     minWeightKg: nonNan(parseInt0(f.minWeightKg)),
     requiredFields: askedFieldsOf((k) => effectiveRequiredChoice(f, k)),
-    priorityBloodTypes: BLOOD_TYPES.filter((t) => f.priorityBloodTypes.includes(t)),
+    priorityBloodTypes: [],
     audienceKind: f.audienceKind,
     preDonationGuidance: orNull(f.preDonationGuidance),
     partnerId: f.partner?.id ?? null,
@@ -262,6 +256,7 @@ export function toPayload(f: CampanhaForm): CampaignInput {
     internalNotes: orNull(f.internalNotes),
     budgetPlanned: nonNan(parseDecimal(f.budgetPlanned)),
     budgetActual: nonNan(parseDecimal(f.budgetActual)),
+    customGoals: goalsToPayload(f.customGoals),
   };
 }
 
@@ -294,7 +289,7 @@ export function validateCampanhaForm(f: CampanhaForm): Record<string, string> {
   if (slug.length < L.slug.min || slug.length > L.slug.max || !SLUG_RE.test(slug)) e.slug = "Use letras minúsculas, números e hífens (2 a 80 caracteres)";
   const code = f.campaignCode.trim().toUpperCase();
   if (!CAMPAIGN_CODE_RE.test(code)) e.campaignCode = "3 a 20 caracteres: letras, números e hífen, começando e terminando por letra ou número";
-  if (!f.actionType) e.actionType = "Selecione o tipo de ação";
+  if (!isPositiveInt(toIntOrNull(f.actionTypeId))) e.actionTypeId = "Selecione o tipo de ação";
   text("description", L.description);
 
   // Período e inscrição
@@ -321,13 +316,10 @@ export function validateCampanhaForm(f: CampanhaForm): Record<string, string> {
 
   // Metas
   const donors = parseInt0(f.goalDonors);
-  if (donors === null) e.goalDonors = "Informe a meta de doadores";
+  if (donors === null) e.goalDonors = "Informe a meta de participantes";
   else if (!Number.isInteger(donors) || donors < 1 || donors > L.goalMax) e.goalDonors = `Inteiro entre 1 e ${L.goalMax.toLocaleString("pt-BR")}`;
   int("goalFirstTimePct", 0, 100);
-  for (const t of BLOOD_TYPES) {
-    const n = parseInt0(f.goalByBloodType[t]);
-    if (n !== null && (!Number.isInteger(n) || n < 0 || n > L.goalMax)) e[`goalByBloodType.${t}`] = `Inteiro entre 0 e ${L.goalMax.toLocaleString("pt-BR")}`;
-  }
+  Object.assign(e, validateGoals(f.customGoals));
 
   // Público
   const minAge = int("minAge", L.age.min, L.age.max);
@@ -377,14 +369,14 @@ export function validateCampanhaForm(f: CampanhaForm): Record<string, string> {
 // ─── Etapas do assistente ───────────────────────────────────────────────────
 
 export const CAMPANHA_STEPS = [
-  { id: "identificacao", label: "Identificação" },
-  { id: "periodo", label: "Período e inscrição" },
-  { id: "local", label: "Local" },
-  { id: "metas", label: "Metas" },
-  { id: "publico", label: "Público" },
-  { id: "divulgacao", label: "Divulgação" },
-  { id: "orcamento", label: "Orçamento e notas" },
-  { id: "revisao", label: "Revisão" },
+  { id: "identificacao", label: "Identificação", description: "Nome, código e tipo" },
+  { id: "periodo", label: "Período e inscrição", description: "Quando atende e inscreve" },
+  { id: "local", label: "Local", description: "Unidade, serviço e endereço" },
+  { id: "metas", label: "Metas", description: "Quanto se espera atender" },
+  { id: "publico", label: "Público", description: "Quem pode se inscrever" },
+  { id: "divulgacao", label: "Divulgação", description: "Texto público e origem" },
+  { id: "orcamento", label: "Orçamento e notas", description: "Orçamento e notas" },
+  { id: "revisao", label: "Revisão", description: "Conferir e criar" },
 ] as const;
 
 export const CAMPANHA_STEP = {
@@ -393,16 +385,16 @@ export const CAMPANHA_STEP = {
 
 /** Campos de cada etapa (na ordem visual; também serve para focar o primeiro com erro). */
 export const CAMPANHA_STEP_FIELDS: Record<number, readonly string[]> = {
-  0: ["name", "slug", "campaignCode", "actionType", "description"],
+  0: ["name", "slug", "campaignCode", "actionTypeId", "description"],
   1: ["timezone", "startsOn", "endsOn", "bookingOpensAt", "bookingClosesAt"],
   2: ["unitId", "serviceId", "locationType", "partnerId", "addressLine", "addressNumber", "addressComplement", "district", "city", "state", "zip", "locationNotes"],
-  3: ["goalDonors", "goalFirstTimePct", "goalByBloodType"],
-  4: ["minAge", "maxAge", "acceptsMinors", "minWeightKg", "requiredFields", "priorityBloodTypes", "audienceKind", "preDonationGuidance"],
+  3: ["goalDonors", "goalFirstTimePct", "customGoals"],
+  4: ["minAge", "maxAge", "acceptsMinors", "minWeightKg", "requiredFields", "audienceKind", "preDonationGuidance"],
   5: ["publicText", "utmSource", "utmMedium", "utmCampaign", "materialUrls"],
   6: ["budgetPlanned", "budgetActual", "internalNotes"],
 };
 
-/** Campo "raiz" de um caminho de erro ("goalByBloodType.A+" -> "goalByBloodType"; "materialUrls.2" -> "materialUrls"). */
+/** Campo "raiz" de um caminho de erro ("customGoals.metas.0.nome" -> "customGoals"; "materialUrls.2" -> "materialUrls"). */
 const rootField = (path: string) => path.split(".")[0];
 
 /** O que decide em qual etapa o parceiro é escolhido: no Local (local de parceiro) ou em Público (público fechado). */
@@ -577,15 +569,26 @@ export interface CampanhaServerError {
   code?: string;
 }
 
+/** Meta/opção/situação com resposta registrada não some: o histórico nunca é apagado. */
+export const GOALS_IN_USE_MESSAGE =
+  "Há metas, opções ou situações que já têm respostas registradas e não podem ser removidas. Mantenha-as e desligue \"Perguntar no agendamento\" para parar de coletar essa resposta.";
+
+/** Perguntar no agendamento coleta dado de saúde: sem o consentimento de saúde vigente o back recusa (400 em `customGoals.*.perguntar`). */
+export const HEALTH_CONSENT_REQUIRED_MESSAGE = "Para perguntar no agendamento é preciso ter o consentimento de saúde publicado em Configurações.";
+const isAskPath = (k: string) => /^customGoals\.(metas|situacoes)\.\d+\.perguntar$/.test(k);
+
 export function splitServerError(err: unknown): CampanhaServerError {
   const code = err instanceof ApiError ? err.code : undefined;
-  const entries = err instanceof ApiError && err.fields ? Object.entries(err.fields) : [];
+  const entries = (err instanceof ApiError && err.fields ? Object.entries(err.fields) : [])
+    .map(([k, v]): [string, string] => [k, isAskPath(k) ? HEALTH_CONSENT_REQUIRED_MESSAGE : v]);
   const known = Object.fromEntries(entries.filter(([k]) => stepOfField(k) !== undefined));
   const unknown = entries.filter(([k]) => stepOfField(k) === undefined).map(([, v]) => v);
   const hasKnown = Object.keys(known).length > 0;
   // Conflito de período com agendamentos existentes (a mensagem traz a contagem) e campos travados por agendas vinculadas: a mensagem do back orienta o que fazer.
-  const explained = code === "APPOINTMENTS_OUTSIDE_PERIOD" || code === "CAMPAIGN_LOCKED_FIELDS";
-  const summary = unknown.length ? unknown.join(" ") : explained || !hasKnown ? errorMessage(err) : "Revise os campos destacados.";
+  const explained = code === "APPOINTMENTS_OUTSIDE_PERIOD" || code === "CAMPAIGN_LOCKED_FIELDS" || code === "CUSTOM_GOALS_NAME_CONFLICT";
+  const summary = code === "CUSTOM_GOALS_IN_USE"
+    ? GOALS_IN_USE_MESSAGE
+    : unknown.length ? unknown.join(" ") : explained || !hasKnown ? errorMessage(err) : "Revise os campos destacados.";
   return { known, unknown, summary, code };
 }
 
@@ -594,6 +597,9 @@ export function campanhaActionError(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.code === "HAS_AGENDAS") {
       return "Esta campanha tem agendas vinculadas e não pode ser excluída. Exclua as agendas (quando não tiverem agendamentos) ou, se a ação não vai mais acontecer, cancele a campanha.";
+    }
+    if (e.code === "HAS_GOAL_ANSWERS") {
+      return "Esta campanha já tem respostas de metas registradas e não pode ser excluída. Se a ação não vai mais acontecer, cancele a campanha.";
     }
     if (e.code === "INVALID_TRANSITION") return "Esta mudança de status não é permitida no estado atual da campanha. Atualize a tela e tente de novo.";
     const field = apiFields(e).status;
@@ -661,6 +667,13 @@ export function offerNotice(
         text: `As agendas vinculadas oferecem vagas de ${formatDateISO(startsOn)} a ${formatDateISO(endsOn)}, respeitando as regras de cada agenda e a janela de inscrição. Fora do período, fora da janela ou com a campanha pausada/encerrada, elas saem do ar.`,
       };
   }
+}
+
+/** "01/12 a 12/12/2026" (mesmo ano: o ano aparece só no fim); anos diferentes: datas completas. */
+export function periodLabel(startsOn: string, endsOn: string): string {
+  const start = formatDateISO(startsOn.slice(0, 10));
+  const end = formatDateISO(endsOn.slice(0, 10));
+  return start.slice(-4) === end.slice(-4) ? `${start.slice(0, 5)} a ${end}` : `${start} a ${end}`;
 }
 
 export interface StatusAction {
@@ -739,12 +752,13 @@ export function summarizeForm(f: CampanhaForm, units: readonly Unit[], services:
   const unit = units.find((u) => String(u.id) === f.unitId)?.name;
   const service = services.find((s) => String(s.id) === f.serviceId)?.name;
   const address = [f.addressLine.trim(), f.addressNumber.trim(), f.addressComplement.trim(), f.district.trim(), [f.city.trim(), f.state.trim()].filter(Boolean).join("/"), f.zip.trim()].filter(Boolean).join(", ");
-  const bloodGoals = BLOOD_TYPES.filter((t) => f.goalByBloodType[t].trim()).map((t) => `${t}: ${f.goalByBloodType[t]}`).join(" · ");
+  const metas = f.customGoals.metas.map((m) => m.nome.trim() || "(sem nome)").join(", ");
+  const situacoes = f.customGoals.situacoes.map((s) => s.nome.trim() || "(sem nome)").join(", ");
   const ages = f.minAge || f.maxAge ? `${f.minAge || "—"} a ${f.maxAge || "—"} anos` : "Sem limite";
   return [
     { step: 0, title: "Identificação", rows: [
       { label: "Nome", value: dash(f.name) }, { label: "Identificador", value: dash(f.slug) }, { label: "Código", value: dash(f.campaignCode.toUpperCase()) },
-      { label: "Tipo de ação", value: f.actionType ? CAMPAIGN_ACTION_TYPE_LABEL[f.actionType] : "—" }, { label: "Descrição", value: dash(f.description) },
+      { label: "Tipo de ação", value: dash(f.actionTypeName) }, { label: "Descrição", value: dash(f.description) },
     ] },
     { step: 1, title: "Período e inscrição", rows: [
       { label: "Período", value: f.startsOn && f.endsOn ? `${formatDateISO(f.startsOn)} a ${formatDateISO(f.endsOn)}` : "—" },
@@ -757,13 +771,13 @@ export function summarizeForm(f: CampanhaForm, units: readonly Unit[], services:
       { label: "Observações", value: dash(f.locationNotes) },
     ] },
     { step: 3, title: "Metas (indicadores)", rows: [
-      { label: "Doadores", value: dash(f.goalDonors) },
-      { label: "Primeira vez", value: f.goalFirstTimePct ? `${f.goalFirstTimePct}%` : "—" }, { label: "Por tipo sanguíneo", value: dash(bloodGoals) },
+      { label: "Participantes", value: dash(f.goalDonors) },
+      { label: "Primeira vez", value: f.goalFirstTimePct ? `${f.goalFirstTimePct}%` : "—" },
+      { label: "Metas personalizadas", value: dash(metas) }, { label: "Situações prioritárias", value: dash(situacoes) },
     ] },
     { step: 4, title: "Público", rows: [
       { label: "Idade", value: ages }, { label: "Aceita menores", value: f.acceptsMinors ? "Sim" : "Não" },
       { label: "Peso mínimo", value: f.minWeightKg ? `${f.minWeightKg} kg` : "—" },
-      { label: "Tipos prioritários", value: f.priorityBloodTypes.length ? BLOOD_TYPES.filter((t) => f.priorityBloodTypes.includes(t)).join(", ") : "—" },
       { label: "Dados pedidos ao doador", value: donorDataSummary(f) },
       { label: "Quem participa", value: CAMPAIGN_AUDIENCE_LABEL[f.audienceKind] }, { label: "Orientações", value: dash(f.preDonationGuidance) },
       { label: "Parceiro", value: f.partner ? `${f.partner.name}${f.partner.active ? "" : " (inativo)"}` : "—" },

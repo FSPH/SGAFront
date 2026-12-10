@@ -17,20 +17,23 @@ interface FormFieldProps {
   className?: string;
   /** Contador "n/máx" ao lado do rótulo. */
   counter?: string;
+  /** Troca o estilo do rótulo / da dica (padrão: `formLabelCls` / `hintCls`). */
+  labelClassName?: string;
+  hintClassName?: string;
   children: (aria: FieldAria) => React.ReactNode;
 }
 
 /** Rótulo + controle + dica + erro, com os vínculos de acessibilidade (label/aria-describedby/aria-invalid). */
-export const FormField: React.FC<FormFieldProps> = ({ id, label, error, hint, className = "", counter, children }) => {
+export const FormField: React.FC<FormFieldProps> = ({ id, label, error, hint, className = "", counter, labelClassName = formLabelCls, hintClassName = hintCls, children }) => {
   const describedBy = [hint ? `${id}-hint` : "", error ? `${id}-err` : ""].filter(Boolean).join(" ") || undefined;
   return (
     <div className={`space-y-1.5 ${className}`}>
       <div className="flex items-end justify-between gap-2">
-        <Label htmlFor={id} className={formLabelCls}>{label}</Label>
+        <Label htmlFor={id} className={labelClassName}>{label}</Label>
         {counter && <span className="text-[11px] tabular-nums text-slate-600" aria-hidden="true">{counter}</span>}
       </div>
       {children({ id, "aria-invalid": error ? true : undefined, "aria-describedby": describedBy })}
-      {hint && <p id={`${id}-hint`} className={hintCls}>{hint}</p>}
+      {hint && <p id={`${id}-hint`} className={hintClassName}>{hint}</p>}
       {error && <p id={`${id}-err`} className={errorCls}>{error}</p>}
     </div>
   );

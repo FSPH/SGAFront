@@ -369,13 +369,20 @@ const EmailTemplatesSection: React.FC<StepProps> = (props) => {
   );
 };
 
-export const AudienceStep: React.FC<StepProps> = ({ form, errors, patch }) => {
+/** `audience`: idade e dados pedidos; `email`: política de e-mail e textos; `all` (padrão): tudo, como no assistente. */
+export type AudiencePart = "all" | "audience" | "email";
+
+export const AudienceStep: React.FC<StepProps & { part?: AudiencePart }> = ({ form, errors, patch, part = "all" }) => {
   const { renderErr, numberField } = useFieldKit(form, errors, patch);
   const policy = agePolicyOf(form);
   const birthDateLocked = hasAgePolicy(policy);
 
+  const showAudience = part !== "email";
+  const showEmail = part !== "audience";
+
   return (
     <div className="space-y-6">
+      {showAudience && (
       <fieldset className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <legend className="text-base font-black text-slate-800 mb-2">Idade e menores</legend>
         {numberField("minAge", "Idade mínima", `De ${LIMITS.age.min} a ${LIMITS.age.max}. Vazio = sem mínimo próprio.`, "Sem mínimo")}
@@ -394,12 +401,13 @@ export const AudienceStep: React.FC<StepProps> = ({ form, errors, patch }) => {
         </div>
         <p className="md:col-span-3 text-xs font-bold text-slate-700" aria-live="polite">{ageSummary(policy)}</p>
       </fieldset>
+      )}
 
-      <DeliveryPolicySection form={form} errors={errors} patch={patch} />
+      {showEmail && <DeliveryPolicySection form={form} errors={errors} patch={patch} />}
 
-      <EmailTemplatesSection form={form} errors={errors} patch={patch} />
+      {showEmail && <EmailTemplatesSection form={form} errors={errors} patch={patch} />}
 
-      <DonorFieldsFieldset
+      {showAudience && <DonorFieldsFieldset
         choices={Object.fromEntries(CONFIGURABLE_DONOR_FIELDS.map((k) => [k, effectiveChoice(form, k)])) as Record<ConfigurableDonorField, FieldChoice>}
         onChange={(field, choice) => patch({ requiredFields: { ...form.requiredFields, [field]: choice } })}
         locks={{
@@ -407,7 +415,7 @@ export const AudienceStep: React.FC<StepProps> = ({ form, errors, patch }) => {
           ...(cpfRequiredByEmailMode(form.donorEmailMode) ? { cpf: "Sempre obrigatório sem e-mail obrigatório: sem e-mail, o CPF identifica o doador." } : {}),
         }}
         intro="O nome é sempre obrigatório; o e-mail segue a seção acima. Peça só o necessário (LGPD): o que não for pedido não é aceito pela API."
-        errors={errors} fieldId={fieldId} />
+        errors={errors} fieldId={fieldId} />}
     </div>
   );
 };

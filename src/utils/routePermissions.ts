@@ -1,4 +1,6 @@
 import { readKey } from "./storage";
+import { isLocalAuth } from "@/lib/authMode";
+import { hasLocalRoutePermission, localCaptacaoAccess, localIsAdmin } from "./localPermissions";
 
 /** Normaliza rota/permissão: minúsculas, sem barra final ("/" fica "/"). */
 export function normalizeRoute(route: string): string {
@@ -61,7 +63,8 @@ const hasAny = (permissions: string[], routes: readonly string[]) =>
  * Administrador de fato (rota "/admin" ou "/administrador" exata). Diferente de `hasRoutePermission("/admin")`,
  * que também libera por sub-rotas como "/admin/totems": o back só aceita as duas rotas exatas em /consent-config.
  */
-export const isAdminUser = (permissions: string[] = readPermissions()): boolean => hasAny(permissions, ADMIN_ROUTES);
+export const isAdminUser = (permissions: string[] = readPermissions()): boolean =>
+  isLocalAuth() ? localIsAdmin(permissions) : hasAny(permissions, ADMIN_ROUTES);
 
 export interface CaptacaoAccess {
   management: boolean;
@@ -71,6 +74,7 @@ export interface CaptacaoAccess {
 
 /** Nível de acesso à Captação derivado das permissões (gestão = alguma rota de gestão). */
 export function captacaoAccess(permissions: string[] = readPermissions()): CaptacaoAccess {
+  if (isLocalAuth()) return localCaptacaoAccess(permissions);
   const management = hasAny(permissions, CAPTACAO_MANAGEMENT_ROUTES);
   return { management, attendance: management || hasAny(permissions, CAPTACAO_ATTENDANCE_ROUTES) };
 }
@@ -80,6 +84,7 @@ export function captacaoAccess(permissions: string[] = readPermissions()): Capta
  * as demais rotas casam por prefixo e aliases.
  */
 export function hasRoutePermission(pathname: string, permissions: string[] = readPermissions()): boolean {
+  if (isLocalAuth()) return hasLocalRoutePermission(pathname, permissions);
   if (permissions.length === 0) return false;
   const route = normalizeRoute(pathname);
   if (route === CAPTACAO_MANAGEMENT_PATH) return captacaoAccess(permissions).management;

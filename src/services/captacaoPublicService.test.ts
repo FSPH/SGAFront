@@ -40,12 +40,28 @@ describe("captacaoPublicService", () => {
     }
   });
 
+  it("usa a empresa da URL (?empresa=) nas rotas escopadas e mantém /agendamentos/:token na raiz", async () => {
+    sessionStorage.clear();
+    window.location.hash = "#/agendar?empresa=acme";
+    try {
+      api.mockResolvedValue({ agendas: [], nextCursor: null });
+      await captacaoPublicService.listAgendas();
+      expect(lastCall()[0]).toBe("/api/public/captacao/e/acme/agendas");
+      api.mockResolvedValue(makeAppointment());
+      await captacaoPublicService.getAppointment(TOKEN);
+      expect(lastCall()[0]).toBe(`/api/public/captacao/agendamentos/${TOKEN}`);
+    } finally {
+      window.location.hash = "";
+      sessionStorage.clear();
+    }
+  });
+
   it("lista monta a query só com os filtros informados e o cursor", async () => {
     api.mockResolvedValue({ agendas: [], nextCursor: null });
     await captacaoPublicService.listAgendas({ serviceId: 3, unitId: undefined, limit: 12, cursor: "abc" });
-    expect(lastCall()[0]).toBe("/api/public/captacao/agendas?serviceId=3&limit=12&cursor=abc");
+    expect(lastCall()[0]).toBe("/api/public/captacao/e/padrao/agendas?serviceId=3&limit=12&cursor=abc");
     await captacaoPublicService.listAgendas();
-    expect(lastCall()[0]).toBe("/api/public/captacao/agendas");
+    expect(lastCall()[0]).toBe("/api/public/captacao/e/padrao/agendas");
   });
 
   it("valida o contrato: resposta fora do formato vira erro sem vazar valores no log", async () => {
@@ -87,7 +103,7 @@ describe("captacaoPublicService: cadastro de doador", () => {
     api.mockResolvedValue({ ok: true });
     await captacaoPublicService.requestCode({ cpf: "52998224725", email: "a@b.com", purpose: "PREFILL", captchaToken: "t" });
     let [path, init] = lastCall();
-    expect(path).toBe("/api/public/captacao/doadores/codigo");
+    expect(path).toBe("/api/public/captacao/e/padrao/doadores/codigo");
     expect(path).not.toContain("52998224725");
     expect(init).toMatchObject({ method: "POST", credentials: "omit", skipAuthRedirect: true });
     expect(JSON.parse(init.body as string)).toEqual({ cpf: "52998224725", email: "a@b.com", purpose: "PREFILL", captchaToken: "t" });
@@ -96,12 +112,12 @@ describe("captacaoPublicService: cadastro de doador", () => {
     await expect(captacaoPublicService.verifyCode({ cpf: "52998224725", email: "a@b.com", code: "123456" }))
       .resolves.toEqual({ name: "Ana", phone: null, birthDate: "1990-01-02" });
     [path, init] = lastCall();
-    expect(path).toBe("/api/public/captacao/doadores/verificar");
+    expect(path).toBe("/api/public/captacao/e/padrao/doadores/verificar");
     expect(init.skipAuthRedirect).toBe(true);
 
     api.mockResolvedValue({ erased: true });
     await captacaoPublicService.eraseProfile({ cpf: "52998224725", email: "a@b.com", code: "123456" });
-    expect(lastCall()[0]).toBe("/api/public/captacao/doadores/excluir");
+    expect(lastCall()[0]).toBe("/api/public/captacao/e/padrao/doadores/excluir");
   });
 
   it("resposta fora do contrato é rejeitada sem vazar dado", async () => {

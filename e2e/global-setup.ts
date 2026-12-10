@@ -1,4 +1,5 @@
 import { API_URL, adminApi, waitForApi } from './support/api';
+import { limparResiduosCaptacao } from './support/captacao';
 import { SEED } from './support/seed';
 
 /**
@@ -13,6 +14,9 @@ export default async function globalSetup() {
   for (const w of (await api.get('/api/workflows')) as any[]) {
     if (String(w.name).startsWith('Fluxo E2E')) await api.delete(`/api/workflows/${w.id}`);
   }
+
+  // agendas e campanhas de execuções anteriores da Captação (nomes com prefixo próprio) saem do ar / são removidas
+  await limparResiduosCaptacao();
 
   const units: any[] = await api.get('/api/admin/units');
   const unit = units.find((u) => u.name === SEED.unit) ?? (await api.post('/api/admin/units', { name: SEED.unit }));

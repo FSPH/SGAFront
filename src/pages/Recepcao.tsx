@@ -8,7 +8,7 @@ import { WalkInTicketPanel } from "@/components/recepcao/WalkInTicketPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { captacaoAccess } from "@/utils/routePermissions";
 
-const triggerCls = "min-h-[44px] px-4 font-bold";
+const triggerCls = "min-h-[40px] rounded-full px-4 font-bold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground";
 
 /** Data e hora atuais (atualiza a cada 30s) para o operador se situar de relance. */
 function NowBadge() {
@@ -19,7 +19,7 @@ function NowBadge() {
   }, []);
   const date = now.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   return (
-    <p className="inline-flex items-center gap-2 rounded-full border border-slate-200/60 bg-white/70 px-4 py-2 text-sm font-bold text-slate-700">
+    <p className="inline-flex items-center gap-2 rounded-full border border-input bg-white px-4 py-2 text-sm font-bold text-slate-700">
       <Clock className="w-4 h-4" aria-hidden="true" />
       <span>{date.charAt(0).toUpperCase() + date.slice(1)}</span>
       <span className="font-black tabular-nums text-slate-800">{now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
@@ -46,7 +46,7 @@ export default function RecepcaoPage() {
           </div>
         ) : (
           <Tabs defaultValue="avulsa">
-            <TabsList aria-label="Modo de atendimento" className="h-auto">
+            <TabsList aria-label="Modo de atendimento" className="h-auto rounded-full border border-input bg-white p-[3px]">
               <TabsTrigger value="avulsa" className={triggerCls}><Ticket aria-hidden="true" /> Senha avulsa</TabsTrigger>
               <TabsTrigger value="agendados" className={triggerCls}><CalendarCheck aria-hidden="true" /> Agendados do dia</TabsTrigger>
             </TabsList>

@@ -47,3 +47,35 @@ export function missingForWorkflow(f: { name: string; serviceId: number | null; 
   if (f.editingStep) out.push('concluir a etapa em edição');
   return out;
 }
+
+/** Texto da alternância de uma etapa (0 = desligada). */
+export function stepAlternationText(count: number): string {
+  if (count <= 0) return 'Desligada: prioridades sempre na frente';
+  return `Chama 1 normal após ${count} ${count === 1 ? 'prioridade' : 'prioridades seguidas'}`;
+}
+
+/** Limites do contador de alternância da etapa (o back aceita 0 a 100). */
+export const clampAlternation = (n: number): number => Math.max(0, Math.min(100, Math.trunc(n) || 0));
+
+/**
+ * Alternância mostrada ao editar uma etapa. Etapa nova começa desligada; etapa antiga (sem regra própria, `null`) herda a
+ * regra que já valia pelas suas salas (a primeira sala com alternância ligada), para salvar o fluxo não mudar a fila.
+ */
+export function initialAlternation(step: { priority_alternation_count?: number | null; room_ids?: number[]; rooms?: { id: number }[] }, rooms: Pick<Room, 'id' | 'priority_alternation_count'>[]): number {
+  if (step.priority_alternation_count != null) return step.priority_alternation_count;
+  const ids = step.room_ids ?? (step.rooms ?? []).map((r) => r.id);
+  for (const id of ids) {
+    const legacy = rooms.find((r) => r.id === id)?.priority_alternation_count ?? 0;
+    if (legacy > 0) return legacy;
+  }
+  return 0;
+}
+
+/** Move o item `from` para a posição `to` e renumera step_order; fora do intervalo ou igual = sem mudança. */
+export function moveStepTo<T extends { step_order: number }>(list: T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return list;
+  const next = [...list];
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item);
+  return next.map((s, i) => ({ ...s, step_order: i + 1 }));
+}

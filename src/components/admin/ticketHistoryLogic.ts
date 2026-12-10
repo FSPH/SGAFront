@@ -136,3 +136,26 @@ export function formatTimestamp(iso: string | null | undefined): string {
   if (Number.isNaN(d.getTime())) return EMPTY_VALUE;
   return d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
+
+const STATUS_VIEW: Record<string, { label: string; chip: string }> = {
+  waiting: { label: "Aguardando", chip: "bg-slate-100 text-slate-700" },
+  called: { label: "Chamado", chip: "bg-accent text-secondary-foreground" },
+  in_service: { label: "Em atendimento", chip: "bg-accent text-secondary-foreground" },
+  paused: { label: "Pausado", chip: "bg-amber-100 text-amber-800" },
+  finished: { label: "Concluído", chip: "bg-green-100 text-green-800" },
+  absent: { label: "Não compareceu", chip: "bg-red-100 text-red-800" },
+  unfit: { label: "Inapto", chip: "bg-amber-100 text-amber-800" },
+  cancelled: { label: "Cancelado", chip: "bg-slate-100 text-slate-700" },
+  perdida: { label: "Perdida", chip: "bg-red-100 text-red-800" },
+  perdido: { label: "Perdida", chip: "bg-red-100 text-red-800" },
+};
+
+/** Rótulo e selo (cores do protótipo) da situação de uma senha no histórico. */
+export function historyStatus(status: string): { label: string; chip: string } {
+  return STATUS_VIEW[status] ?? { label: status, chip: "bg-slate-100 text-slate-700" };
+}
+
+/** Horário da senha (HH:mm) para a coluna "Horário". */
+export function formatClock(iso: string | null | undefined): string {
+  return iso ? new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "–";
+}

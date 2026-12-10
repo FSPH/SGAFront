@@ -1,329 +1,106 @@
-import { useState, useEffect } from 'react';
-import { useParams } from 'react-router';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Loader2, Ticket, Bell, Users } from 'lucide-react';
-import { useWebSocket } from '@/hooks/useWebSocket';
-import { useFetch } from '@/hooks/useFetch';
+import { useEffect, useRef } from "react";
+import { useParams } from "react-router";
+import { Loader2 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { headline, isActiveNow, isBeingCalled, issuedAt, peopleAhead, shouldVibrate, showQueue, statusLabel } from "@/components/ticket/ticketTrackingLogic";
+import { useTicketTracking } from "@/components/ticket/useTicketTracking";
+import sgaLogo from "@/asssets/logos/logo-sga.png";
 
-interface TicketData {
-  id: number;
-  ticketNumber: string;
-  service_name: string;
-  color: string;
-  status: string;
-  is_priority: number;
-  priority_type?: string;
-  createdAt: string;
-  service_id: number;
-  room_name?: string;
-}
+const card = "rounded-[18px] border border-border bg-white";
+const caption = "text-[11px] font-extrabold uppercase tracking-[0.06em] text-slate-500";
 
-interface CalledTicket {
-  ticket_number: string;
-  room_name: string;
-  color: string;
-  prefix: string;
-  called_at: string;
-  service_id: number;
-}
-
-interface DisplayData {
-  current: CalledTicket | null;
-  recent: CalledTicket[];
-  next: CalledTicket[];
-  waiting_count: number;
-}
-
+/** /ticket/:ticketId: acompanhamento da senha no celular (cartão azul, verde quando chamada, posição e fila). */
 export default function TicketView() {
   const { ticketId } = useParams<{ ticketId: string }>();
-  const [displayData, setDisplayData] = useState<DisplayData>({ current: null, recent: [], next: [], waiting_count: 0 });
+  const { loading, notFound, error, ticket } = useTicketTracking(ticketId);
+  const last = useRef<string | null>(null);
 
-  const { data: ticket, loading, refetch: refetchTicket } = useFetch<TicketData>(
-    ticketId ? `/api/tickets/${ticketId}` : ''
-  );
-
-  const { data: rawDisplayData, refetch: refetchDisplay } = useFetch<any>('/api/display');
-
-  // Efeito para vibrar o celular quando a senha for chamada
+  // Vibra uma vez quando a senha passa a ser chamada.
   useEffect(() => {
-    if (ticket && ['called', 'in_service'].includes(ticket.status)) {
-      if ('vibrate' in navigator && ticket.status === 'called') {
-        navigator.vibrate([200, 100, 200, 100, 500]);
-      }
-    }
+    if (!ticket) return;
+    if (shouldVibrate(last.current, ticket.status) && "vibrate" in navigator) navigator.vibrate([200, 100, 200, 100, 500]);
+    last.current = ticket.status;
   }, [ticket]);
 
-  // Efeito para processar e mapear os dados da fila de exibição
-  useEffect(() => {
-    if (!rawDisplayData) return;
-
-    const rawCurrent = rawDisplayData.currentCall || rawDisplayData.current;
-    const rawRecent = Array.isArray(rawDisplayData.lastCalls) ? rawDisplayData.lastCalls : (Array.isArray(rawDisplayData.recent) ? rawDisplayData.recent : []);
-    const rawNext = Array.isArray(rawDisplayData.nextCalls) ? rawDisplayData.nextCalls : [];
-    const countWaiting = Array.isArray(rawDisplayData.nextCalls) ? rawDisplayData.nextCalls.length : (typeof rawDisplayData.waiting_count === 'number' ? rawDisplayData.waiting_count : 0);
-
-    const mapDisplayTicket = (t: any & { room?: { name?: string }; service?: { color?: string; prefix?: string } }) => ({
-      ticket_number: (t.ticketNumber || t.ticket_number) as string,
-      room_name: t.room?.name || (t.room_name as string) || (t.roomId ? `Guichê ${t.roomId}` : '---'),
-      color: t.service?.color || (t.color as string) || '#6366f1',
-      prefix: t.service?.prefix || (t.prefix as string) || ' ',
-      called_at: t.calledAt || t.updatedAt || t.createdAt || t.called_at,
-      service_id: t.serviceId || t.service_id,
-      status: t.status
-    });
-
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDisplayData({
-      current: rawCurrent ? mapDisplayTicket(rawCurrent) : null,
-      recent: rawRecent.map(mapDisplayTicket),
-      next: rawNext.map(mapDisplayTicket),
-      waiting_count: countWaiting
-    });
-  }, [rawDisplayData]);
-
-  const { isConnected } = useWebSocket((message) => {
-    if (['ticket_created', 'ticket_called', 'ticket_started', 'ticket_finished'].includes(message.type)) {
-      refetchDisplay();
-      refetchTicket();
-    }
-  });
-
-  // Fallback de Polling: Se o WebSocket cair ou for bloqueado por proxies externos (ex: Cloudflare/Nginx),
-  // fazemos verificações periódicas para garantir que a tela atualize.
-  useEffect(() => {
-    const pollInterval = setInterval(() => {
-      refetchDisplay();
-      refetchTicket();
-    }, isConnected ? 40000 : 10000); // 10s se desconectado, 40s se conectado (como segurança)
-    
-    return () => clearInterval(pollInterval);
-  }, [isConnected, refetchDisplay, refetchTicket]);
-
   if (loading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-green-50 flex items-center justify-center">
-        <Loader2 className="w-12 h-12 animate-spin text-blue-600" />
-      </div>
-    );
+    return <div role="status" className="flex min-h-screen items-center justify-center bg-background"><Loader2 className="size-10 animate-spin text-primary" aria-label="Carregando a senha" /></div>;
   }
-
   if (!ticket) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-green-50 flex items-center justify-center p-4">
-        <Card className="w-full max-w-md">
-          <CardContent className="pt-6 text-center">
-            <p className="text-lg text-gray-600">Senha não encontrada</p>
-          </CardContent>
-        </Card>
+      <div className="flex min-h-screen items-center justify-center bg-background p-4">
+        <p role="alert" className={cn(card, "max-w-sm p-6 text-center text-base font-semibold text-slate-700")}>
+          {notFound ? "Senha não encontrada." : "Não foi possível carregar a senha agora. Tente de novo em instantes."}
+        </p>
       </div>
     );
   }
 
-  const getStatusText = (status: string) => {
-    const statusMap: Record<string, string> = {
-      waiting: 'Aguardando',
-      called: 'Sendo Chamado',
-      in_service: 'Em Atendimento',
-      finished: 'Finalizado',
-      absent: 'Ausente',
-      paused: 'Pausado'
-    };
-    return statusMap[status] || status;
-  };
-
-  const getStatusColor = (status: string) => {
-    const colorMap: Record<string, string> = {
-      waiting: 'bg-amber-500',
-      called: 'bg-green-600 animate-pulse',
-      in_service: 'bg-blue-600',
-      finished: 'bg-slate-500',
-      absent: 'bg-red-500',
-      paused: 'bg-gray-400'
-    };
-    return colorMap[status] || 'bg-gray-500';
-  };
-
-  const isMyTicketCalled = ['called', 'in_service'].includes(ticket.status);
+  const called = isBeingCalled(ticket.status);
+  const now = isActiveNow(ticket.status);
+  const q = ticket.queue;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-emerald-50 p-3 sm:p-4 pb-16 sm:pb-20">
-      <div className="max-w-md mx-auto space-y-4 sm:space-y-6">
-        {/* Minha Senha */}
-        <Card className={`border-2 shadow-2xl transition-all duration-500 overflow-hidden rounded-3xl ${isMyTicketCalled ? 'border-green-500 ring-4 ring-green-100' : 'border-white'}`}>
-          <CardContent className="p-0">
-            {/* Header da Senha */}
-            <div className={`p-5 sm:p-8 text-center ${isMyTicketCalled ? 'bg-green-600 text-white' : 'bg-gradient-to-br from-indigo-500 to-violet-600 text-white'}`}>
-               <div className="flex justify-center mb-3 sm:mb-4">
-                <div className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl sm:rounded-3xl flex items-center justify-center shadow-lg ${isMyTicketCalled ? 'bg-white/20' : 'bg-white/10 backdrop-blur-sm'}`}>
-                  {isMyTicketCalled ? (
-                    <Bell className="w-8 h-8 sm:w-10 sm:h-10 text-white animate-ring" />
-                  ) : (
-                    <Ticket className="w-8 h-8 sm:w-10 sm:h-10 text-white/90" />
-                  )}
-                </div>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-black mb-1.5 sm:mb-2 tracking-tight">
-                {ticket.status === 'called' ? 'VOCÊ ESTÁ SENDO CHAMADO!' : 
-                 ticket.status === 'in_service' ? 'SEU ATENDIMENTO' : 'Sua Senha'}
-              </h1>
-              {ticket.status === 'called' && (
-                 <p className="text-green-100 text-xs sm:text-sm font-medium animate-pulse">Dirija-se ao guichê imediatamente</p>
-              )}
-            </div>
+    <div className="min-h-screen bg-background px-4 py-[18px]">
+      <div className="mx-auto flex max-w-[420px] flex-col gap-3.5">
+        <header className="flex items-center gap-2.5">
+          <img src={sgaLogo} alt="" className="size-[34px] object-contain" />
+          <span className="flex flex-col"><strong className="text-lg leading-none text-primary">SGA</strong><span className="text-xs text-slate-600">{ticket.unit_name ?? "Gestão de Atendimento"}</span></span>
+          {error && <span role="status" className="ml-auto rounded-full bg-[#FFFBEB] px-3 py-1 text-xs font-bold text-[#92400E]">Sem conexão. Tentando de novo…</span>}
+        </header>
 
-            <div className="p-5 sm:p-8 space-y-4 sm:space-y-6">
-              <div className="text-center">
-                <div className="text-5xl sm:text-6xl md:text-7xl font-black tracking-tighter text-slate-800 mb-2">
-                  {ticket.ticketNumber}
-                </div>
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-black uppercase tracking-widest">
-                  {ticket.service_name}
-                </div>
-              </div>
+        <section aria-live="polite" className={cn("flex flex-col items-center gap-2 rounded-[22px] p-[22px] text-center text-white", called ? "bg-[#16A34A]" : "bg-primary")}>
+          <span className="text-[13px] font-extrabold uppercase tracking-[0.08em]">{headline(ticket.status)}</span>
+          <span className="text-[64px] font-extrabold leading-none tracking-[-0.03em]">{ticket.ticket_number}</span>
+          {now && (
+            <>
+              <span className="text-base font-extrabold">{called ? "Dirija-se ao guichê imediatamente" : "Você está em atendimento"}</span>
+              {ticket.room_name && <span className="rounded-[14px] bg-white px-[18px] py-1.5 text-[26px] font-extrabold text-[#1D4ED8]">{ticket.room_name}</span>}
+            </>
+          )}
+          <span className="text-sm font-semibold">{ticket.service_name}</span>
+        </section>
 
-              {isMyTicketCalled && (
-                <div className="bg-slate-50 rounded-2xl p-4 sm:p-6 text-center border-2 border-dashed border-slate-200">
-                  <p className="text-xs sm:text-sm font-black text-slate-400 uppercase tracking-widest mb-1.5 sm:mb-2">
-                    Local de Atendimento:
-                  </p>
-                  <p className="text-3xl sm:text-4xl font-black text-indigo-600">
-                    {ticket.room_name || 'Guichê'}
-                  </p>
-                </div>
-              )}
+        <section className={cn(card, "grid grid-cols-2 gap-3 px-4 py-3.5")}>
+          <div className="flex flex-col gap-1"><span className={caption}>Estado</span>
+            <span className={cn("self-start rounded-full px-2.5 py-1 text-[12.5px] font-extrabold", called ? "bg-[#DCFCE7] text-[#166534]" : "bg-[#EAF1FF] text-[#1D4ED8]")}>{statusLabel(ticket.status)}</span>
+          </div>
+          <div className="flex flex-col gap-1"><span className={caption}>Emitida em</span><strong className="text-[15px]">{issuedAt(ticket.createdAt)}</strong></div>
+          {ticket.priority_name && (
+            <span className="col-span-2 flex items-center justify-center gap-1.5 rounded-[10px] bg-[#FEF3C7] px-2.5 py-1.5 text-center text-[12.5px] font-extrabold text-[#92400E]">
+              Atendimento prioritário · {ticket.priority_name}
+            </span>
+          )}
+        </section>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex flex-col items-center justify-center text-center">
-                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Estado</span>
-                  <Badge className={`${getStatusColor(ticket.status)} shadow-sm border-0 font-black px-3 py-0.5 text-[10px]`}>
-                    {getStatusText(ticket.status)}
-                  </Badge>
-                </div>
+        <section className={cn(card, "flex flex-col gap-2.5 px-4 py-3.5")}>
+          <span className={caption}>Chamada atual no painel</span>
+          {q.current ? (
+            <div className="flex items-center justify-between"><strong className="text-[26px]">{q.current.ticket_number}</strong><span className="text-sm font-bold text-slate-700">{q.current.room_name ?? ""}</span></div>
+          ) : <span className="text-sm text-slate-600">Nenhuma chamada no momento.</span>}
+        </section>
 
-                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex flex-col items-center justify-center text-center">
-                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Emitida em</span>
-                  <div className="flex flex-col">
-                    <span className="text-xs font-black text-slate-700">
-                      {new Date(ticket.createdAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
-                    </span>
-                    <span className="text-[10px] font-bold text-slate-500">
-                      {new Date(ticket.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                  </div>
-                </div>
+        {ticket.status === "waiting" && (
+          <div className="grid grid-cols-2 gap-2.5">
+            <section className={cn(card, "flex flex-col gap-1 p-3.5")}><span className="text-xs font-bold text-slate-600">Sua posição aproximada</span><strong className="text-[30px] leading-tight">{peopleAhead(ticket)}</strong><span className="text-xs text-slate-600">{peopleAhead(ticket) === 1 ? "pessoa na sua frente" : "pessoas na sua frente"}</span></section>
+            <section className={cn(card, "flex flex-col gap-1 p-3.5")}><span className="text-xs font-bold text-slate-600">Pessoas aguardando</span><strong className="text-[30px] leading-tight">{q.waiting_total}</strong><span className="text-xs text-slate-600">em toda a unidade</span></section>
+          </div>
+        )}
 
-                {ticket.is_priority === 1 && (
-                  <div className="col-span-2 bg-amber-50 p-3 rounded-2xl border border-amber-100 flex items-center justify-center gap-3">
-                     <div className="w-8 h-8 rounded-full bg-amber-200 flex items-center justify-center text-amber-700 font-black text-xs">P</div>
-                     <span className="text-xs font-black text-amber-700 uppercase tracking-widest">Atendimento Prioritário</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        {showQueue(ticket) && (
+          <section className={cn(card, "flex flex-col gap-1.5 px-4 py-3.5")}>
+            <span className={caption}>Fila de espera</span>
+            <ol aria-label="Fila de espera" className="flex flex-col gap-1.5">
+              {q.line.map((f) => (
+                <li key={f.position} aria-current={f.mine ? "true" : undefined} className={cn("flex items-center gap-3 rounded-[10px] px-2.5 py-2 text-sm", f.mine ? "bg-[#EAF1FF] font-extrabold text-[#1D4ED8]" : "text-slate-700")}>
+                  <span>{f.position}º</span><strong className="flex-1">{f.ticketNumber}</strong>{f.mine && <span>Você</span>}
+                </li>
+              ))}
+            </ol>
+            {q.more > 0 && <span className="px-2.5 text-xs font-semibold text-slate-500">+{q.more} {q.more === 1 ? "pessoa" : "pessoas"} depois</span>}
+          </section>
+        )}
 
-        {/* Mini Painel de Chamadas */}
-        {/* Painel de Fila de Espera */}
-        <Card className="border-2 shadow-xl ring-1 ring-slate-100 rounded-3xl overflow-hidden">
-          <CardHeader className="pb-4 bg-slate-50/50 border-b border-slate-100">
-            <CardTitle className="text-lg flex items-center gap-2 text-slate-800 font-black tracking-tight">
-              <Users className="w-5 h-5 text-indigo-500" />
-              Fila de Atendimento
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-5 space-y-5">
-            {/* Chamada Atual */}
-            {displayData.current && !isMyTicketCalled && (
-              <div className="bg-indigo-50/80 border border-indigo-200 rounded-2xl p-4 shadow-sm">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-[10px] font-black text-indigo-600 uppercase tracking-widest flex items-center gap-2">
-                    <div className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></div>
-                    Sendo Atendido Agora
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-2xl font-black tracking-tighter" style={{ color: displayData.current.color }}>
-                      {displayData.current.ticket_number}
-                    </div>
-                    <div className="text-xs font-bold text-slate-500">{displayData.current.room_name}</div>
-                  </div>
-                  <Badge className="shadow-sm border-0 font-black uppercase text-xs" style={{ backgroundColor: displayData.current.color }}>
-                    {displayData.current.prefix}
-                  </Badge>
-                </div>
-              </div>
-            )}
-
-            {/* Próximas Senhas (Fila ao vivo) */}
-            {displayData.next && displayData.next.length > 0 && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between px-1">
-                  <p className="text-[10px] text-slate-400 uppercase font-black tracking-widest">Sua Posição Aproximada</p>
-                  <div className="flex gap-1">
-                     <div className="w-1.5 h-1.5 rounded-full bg-slate-300"></div>
-                     <div className="w-1.5 h-1.5 rounded-full bg-slate-300"></div>
-                     <div className="w-1.5 h-1.5 rounded-full bg-slate-300"></div>
-                  </div>
-                </div>
-                
-                <div className="flex gap-3 overflow-x-auto pt-4 pb-4 px-3 scrollbar-hide snap-x">
-                  {displayData.next.slice(0, 4).map((call, index) => {
-                    const isMyTicket = ticket && call.ticket_number === ticket.ticketNumber;
-                    
-                    return (
-                      <div 
-                        key={`next-${index}`} 
-                        className={`flex-shrink-0 snap-center border-2 shadow-sm rounded-2xl px-5 py-3 flex items-center justify-center gap-3 min-w-[100px] relative transition-all duration-500
-                          ${isMyTicket 
-                            ? 'bg-gradient-to-br from-indigo-500 to-indigo-600 border-indigo-400 text-white scale-105 ring-2 ring-indigo-200 ring-offset-2 z-10' 
-                            : 'bg-white border-slate-100 text-slate-700'}`}
-                      >
-                        {isMyTicket && (
-                          <div className="absolute -top-2 -right-2 bg-green-500 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-md animate-bounce">
-                            É VOCÊ
-                          </div>
-                        )}
-                        <span className={`text-[11px] font-black uppercase ${isMyTicket ? 'text-indigo-200 opacity-90' : 'text-slate-600 opacity-40'}`}>
-                          {call.prefix || 'S'}
-                        </span>
-                        <span className={`font-black text-lg tracking-tight ${isMyTicket ? 'text-white' : 'text-slate-700'}`}>
-                          {call.ticket_number?.split('-').pop()}
-                        </span>
-                      </div>
-                    );
-                  })}
-                  {displayData.waiting_count > 4 && (
-                    <div className="flex-shrink-0 snap-center bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl px-5 py-3 flex flex-col items-center justify-center min-w-[100px]">
-                      <span className="text-sm font-black text-slate-400">+{displayData.waiting_count - 4}</span>
-                      <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Pessoas</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Pessoas Aguardando (Contador Global) */}
-            <div className="flex items-center justify-between bg-gradient-to-r from-amber-50 to-orange-50 px-5 py-4 rounded-2xl border border-amber-100 shadow-inner">
-              <span className="text-sm font-black text-amber-800 uppercase tracking-widest">Fila de Espera</span>
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-bold text-amber-600/80">Pessoas Aguardando</span>
-                <Badge className="bg-amber-500 hover:bg-amber-600 text-white font-black px-4 py-1.5 rounded-xl text-base shadow-md">
-                  {displayData.waiting_count}
-                </Badge>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Informações */}
-        <div className="text-center py-6">
-          <p className="text-sm tracking-tight text-slate-500 font-medium">
-            Mantenha esta tela aberta para receber alertas vibratórios.
-          </p>
-        </div>
+        <p className="m-0 text-center text-[12.5px] text-slate-600">Mantenha esta tela aberta para receber alertas vibratórios.</p>
       </div>
     </div>
   );

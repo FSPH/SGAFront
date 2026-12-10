@@ -5,7 +5,7 @@ import { describeCepFill, formatZip, mergeCepAddress } from "../addressLogic";
 import { services, units } from "../testFixtures";
 import {
   aggregateIndicators, barWidth, campanhaActionError, campanhaHref, clearedFieldErrors, diffPayload, errorsOfStep, errorsUpToStep, fieldId, firstErrorStep,
-  addressPartsOf, isoToZonedLocal, offerNotice, parseCampanhaId, parseDecimal, parseInt0, prefillToAgendaForm, reviewWarnings, splitServerError, splitUrls,
+  addressPartsOf, GOALS_IN_USE_MESSAGE, HEALTH_CONSENT_REQUIRED_MESSAGE, isoToZonedLocal, offerNotice, periodLabel, parseCampanhaId, parseDecimal, parseInt0, prefillToAgendaForm, reviewWarnings, splitServerError, splitUrls,
   stepOfField, stepsWithErrors, clearPartnerPatch, currentInheritedAddress, inheritableAddress, locationTypePatch, selectPartnerPatch, unitAddressValues, unitPatch, withInheritedAddress, CAMPANHA_STEP_FIELDS, statusActions, suggestCode, summarizeForm, toForm, toPayload, validateCampanhaForm, zonedLocalToIso, type CampanhaForm,
 } from "./campanhaLogic";
 import { makeCampanha, makeListItem } from "./testFixtures";
@@ -62,34 +62,35 @@ describe("parsers", () => {
     expect(barWidth(-4)).toBe(0);
     expect(barWidth(null)).toBe(0);
     expect(campanhaHref(5)).toBe("#/captacao/campanhas/5");
-    expect(fieldId("goalByBloodType.A+")).not.toBe(fieldId("goalByBloodType.A-"));
+    expect(fieldId("customGoals.metas.0.opcoes.1.nome")).toBe("campanha-customGoals_metas_0_opcoes_1_nome");
   });
 });
 
 describe("toForm / toPayload", () => {
   it("campanha nova: padrões do formulário", () => {
     const f = toForm(null, { unitId: 4 });
-    expect(f).toMatchObject({ name: "", actionType: "", locationType: "UNIDADE_FIXA", audienceKind: "ABERTO", timezone: "America/Sao_Paulo", unitId: "4", acceptsMinors: false });
-    expect(f.priorityBloodTypes).toEqual([]);
-    expect(Object.values(f.goalByBloodType).every((v) => v === "")).toBe(true);
+    expect(f).toMatchObject({ name: "", actionTypeId: "", actionTypeName: "", locationType: "UNIDADE_FIXA", audienceKind: "ABERTO", timezone: "America/Sao_Paulo", unitId: "4", acceptsMinors: false });
+    expect(f.customGoals).toEqual({ metas: [], situacoes: [] });
   });
 
-  it("round-trip: campanha -> formulário -> corpo mantém os valores (fuso, CEP, metas por tipo, URLs)", () => {
+  it("round-trip: campanha -> formulário -> corpo mantém os valores (fuso, CEP, metas personalizadas, URLs)", () => {
     const c = makeCampanha();
     const f = toForm(c);
     expect(f).toMatchObject({ zip: "01001-000", bookingOpensAt: "2026-11-01T08:00", goalDonors: "300", materialUrls: "https://exemplo.org/cartaz.pdf" });
     const p = toPayload(f);
     expect(p).toMatchObject({
       name: "Mutirão de Verão", campaignCode: "MUTIRAO-VERAO", zip: "01001000", bookingOpensAt: "2026-11-01T11:00:00.000Z", bookingClosesAt: null,
-      unitId: 1, serviceId: 10, goalByBloodType: { "A+": 60, "O-": 40 }, priorityBloodTypes: ["A+", "O-"], budgetPlanned: 1500.5, budgetActual: null,
+      unitId: 1, serviceId: 10, goalByBloodType: null, priorityBloodTypes: [], budgetPlanned: 1500.5, budgetActual: null,
       materialUrls: ["https://exemplo.org/cartaz.pdf"]
     });
+    expect(p.customGoals.metas[0]).toMatchObject({ id: 7, nome: "Tipo sanguíneo", tipoResposta: "LISTA" });
+    expect(p.customGoals.situacoes).toEqual([{ id: 9, nome: "Primeira doação", meta: 50, perguntar: false, perguntaTexto: null }]);
     expect(validateCampanhaForm(f)).toEqual({});
   });
 
-  it("vazios viram null; metas por tipo todas vazias viram null; UF e código em maiúsculas; e-mail em minúsculas", () => {
+  it("vazios viram null; colunas legadas de tipo sanguíneo sempre neutras; UF e código em maiúsculas", () => {
     const p = toPayload(valid({
-      description: "  ", goalFirstTimePct: "", state: "sp", campaignCode: " abc-1 ", goalByBloodType: toForm(null).goalByBloodType,
+      description: "  ", goalFirstTimePct: "", state: "sp", campaignCode: " abc-1 ",
       zip: "", addressComplement: "  ",
     }));
     expect(p).toMatchObject({ description: null, goalFirstTimePct: null, state: "SP", campaignCode: "ABC-1", goalByBloodType: null, addressComplement: null, zip: null });
@@ -126,7 +127,7 @@ describe("validateCampanhaForm (espelha o zod e as invariantes do back)", () => 
   it("formulário válido não tem erros; vazio acusa os obrigatórios", () => {
     expect(validateCampanhaForm(valid())).toEqual({});
     const e = validateCampanhaForm(toForm(null));
-    expect(Object.keys(e)).toEqual(expect.arrayContaining(["name", "slug", "campaignCode", "actionType", "startsOn", "endsOn", "unitId", "serviceId", "goalDonors"]));
+    expect(Object.keys(e)).toEqual(expect.arrayContaining(["name", "slug", "campaignCode", "actionTypeId", "startsOn", "endsOn", "unitId", "serviceId", "goalDonors"]));
   });
 
   it("fim anterior ao início", () => {
@@ -186,13 +187,14 @@ describe("validateCampanhaForm (espelha o zod e as invariantes do back)", () => 
     expect(validateCampanhaForm(valid({ locationType: "PARCEIRO", audienceKind: "FECHADO_PARCEIRO", partner: null })).partnerId).toBe("Público fechado exige um parceiro");
   });
 
-  it("metas: doadores 1..1.000.000; por tipo 0..máx; percentual 0..100", () => {
+  it("metas: participantes 1..1.000.000; percentual 0..100; metas personalizadas entram na validação", () => {
     expect(validateCampanhaForm(valid({ goalDonors: "0" })).goalDonors).toBeDefined();
     expect(validateCampanhaForm(valid({ goalDonors: "1000001" })).goalDonors).toBeDefined();
     expect(validateCampanhaForm(valid({ goalFirstTimePct: "101" })).goalFirstTimePct).toBeDefined();
+    expect(validateCampanhaForm(valid({ goalDonors: "" })).goalDonors).toBe("Informe a meta de participantes");
     const f = valid();
-    expect(validateCampanhaForm({ ...f, goalByBloodType: { ...f.goalByBloodType, "B+": "0" } })).toEqual({});
-    expect(validateCampanhaForm({ ...f, goalByBloodType: { ...f.goalByBloodType, "B+": "1000001" } })["goalByBloodType.B+"]).toBeDefined();
+    const metas = f.customGoals.metas.map((m, i) => (i === 0 ? { ...m, nome: "" } : m));
+    expect(validateCampanhaForm({ ...f, customGoals: { ...f.customGoals, metas } })["customGoals.metas.0.nome"]).toBe("Informe o nome do campo");
   });
 
   it("orçamento: 0..máx, no máximo 2 casas", () => {
@@ -214,7 +216,7 @@ describe("etapas e erros", () => {
     expect(stepOfField("name")).toBe(0);
     expect(stepOfField("endsOn")).toBe(1);
     expect(stepOfField("zip")).toBe(2);
-    expect(stepOfField("goalByBloodType.A+")).toBe(3);
+    expect(stepOfField("customGoals.metas.0.opcoes.1.nome")).toBe(3);
     expect(stepOfField("materialUrls.2")).toBe(5);
     expect(stepOfField("budgetActual")).toBe(6);
     // o parceiro fica no Local (local de parceiro) ou em Público (público fechado)
@@ -233,7 +235,7 @@ describe("etapas e erros", () => {
   });
 
   it("clearedFieldErrors limpa o campo alterado e seus subcampos", () => {
-    expect(clearedFieldErrors({ goalByBloodType: "x", "goalByBloodType.A+": "y", name: "z" }, { goalByBloodType: toForm(null).goalByBloodType })).toEqual({ name: "z" });
+    expect(clearedFieldErrors({ customGoals: "x", "customGoals.metas.0.nome": "y", name: "z" }, { customGoals: toForm(null).customGoals })).toEqual({ name: "z" });
   });
 });
 
@@ -260,16 +262,47 @@ describe("splitServerError", () => {
     expect(r.summary).toMatch(/unidade, fuso/);
     expect(Object.keys(r.known)).toEqual(["unitId", "timezone"]);
   });
+  it("metas em uso (409): resumo orienta a desligar 'Perguntar'; erros por campo das metas são conhecidos", () => {
+    const r = splitServerError(new ApiError("Há respostas", 409, "CUSTOM_GOALS_IN_USE", { "customGoals.metas.0.opcoes": "Em uso" }));
+    expect(r.summary).toBe(GOALS_IN_USE_MESSAGE);
+    expect(r.summary).toMatch(/desligue "Perguntar no agendamento"/);
+    expect(Object.keys(r.known)).toEqual(["customGoals.metas.0.opcoes"]);
+  });
+  it("400 em customGoals.*.perguntar (sem consentimento de saúde vigente): mensagem fixa no campo, nome do back ignorado", () => {
+    const r = splitServerError(new ApiError("x", 400, "VALIDATION_ERROR", {
+      "customGoals.metas.0.perguntar": "texto do back", "customGoals.situacoes.1.perguntar": "outro", "customGoals.metas.0.nome": "Nome inválido",
+    }));
+    expect(r.known["customGoals.metas.0.perguntar"]).toBe(HEALTH_CONSENT_REQUIRED_MESSAGE);
+    expect(r.known["customGoals.situacoes.1.perguntar"]).toBe(HEALTH_CONSENT_REQUIRED_MESSAGE);
+    expect(r.known["customGoals.metas.0.nome"]).toBe("Nome inválido");
+    expect(HEALTH_CONSENT_REQUIRED_MESSAGE).toBe("Para perguntar no agendamento é preciso ter o consentimento de saúde publicado em Configurações.");
+  });
+  it("conflito de nome nas metas mostra a mensagem do servidor", () => {
+    const r = splitServerError(new ApiError("Nome já usado por outra meta", 409, "CUSTOM_GOALS_NAME_CONFLICT", { "customGoals.metas.1.nome": "Nome repetido" }));
+    expect(r.summary).toBe("Nome já usado por outra meta");
+    expect(Object.keys(r.known)).toEqual(["customGoals.metas.1.nome"]);
+  });
   it("erro sem campos usa a mensagem; erro de rede também", () => {
     expect(splitServerError(new ApiError("Fora do ar", 500)).summary).toBe("Fora do ar");
     expect(splitServerError(new Error("offline")).summary).toBe("offline");
     expect(splitServerError("?").summary).toBe("Não foi possível concluir a operação.");
+  });
+  it("campanhaActionError traduz HAS_GOAL_ANSWERS (excluir campanha com respostas de metas)", () => {
+    expect(campanhaActionError(new ApiError("x", 409, "HAS_GOAL_ANSWERS"))).toMatch(/respostas de metas.*cancele a campanha/);
   });
   it("campanhaActionError traduz HAS_AGENDAS e INVALID_TRANSITION e usa fields.status", () => {
     expect(campanhaActionError(new ApiError("x", 409, "HAS_AGENDAS"))).toMatch(/agendas vinculadas/);
     expect(campanhaActionError(new ApiError("x", 409, "INVALID_TRANSITION"))).toMatch(/não é permitida/);
     expect(campanhaActionError(new ApiError("Dados inválidos", 400, "VALIDATION_ERROR", { status: "O período já terminou; ajuste a data de fim antes de ativar" }))).toMatch(/período já terminou/);
     expect(campanhaActionError(new ApiError("Falhou", 500))).toBe("Falhou");
+  });
+});
+
+describe("periodLabel", () => {
+  it("mesmo ano mostra o ano só no fim; anos diferentes mostram tudo", () => {
+    expect(periodLabel("2026-12-01", "2026-12-12")).toBe("01/12 a 12/12/2026");
+    expect(periodLabel("2026-11-01T00:00:00.000Z", "2026-11-30")).toBe("01/11 a 30/11/2026");
+    expect(periodLabel("2026-12-20", "2027-01-10")).toBe("20/12/2026 a 10/01/2027");
   });
 });
 
@@ -374,7 +407,7 @@ describe("prefill da agenda e resumo", () => {
     const sections = summarizeForm(valid(), units, services);
     expect(sections.map((s) => s.step)).toEqual([0, 1, 2, 3, 4, 5, 6]);
     const flat = Object.fromEntries(sections.flatMap((s) => s.rows.map((r) => [r.label, r.value])));
-    expect(flat).toMatchObject({ Nome: "Mutirão de Verão", Período: "01/11/2026 a 30/11/2026", Unidade: "Hemocentro", Serviço: "Coleta", "Tipos prioritários": "A+, O-", Doadores: "300" });
+    expect(flat).toMatchObject({ Nome: "Mutirão de Verão", Período: "01/11/2026 a 30/11/2026", Unidade: "Hemocentro", Serviço: "Coleta", Participantes: "300", "Metas personalizadas": "Tipo sanguíneo", "Situações prioritárias": "Primeira doação" });
     expect(summarizeForm(toForm(null), units, services)[0].rows[0].value).toBe("—");
   });
 
@@ -434,7 +467,7 @@ describe("endereço e CEP", () => {
 describe("stepsWithErrors", () => {
   it("agrupa os erros por etapa (parceiro segue o tipo de local)", () => {
     expect(stepsWithErrors({})).toEqual(new Set());
-    expect(stepsWithErrors({ name: "x", slug: "y", goalDonors: "z", "goalByBloodType.A+": "w", unitId: "u" })).toEqual(new Set([0, 2, 3]));
+    expect(stepsWithErrors({ name: "x", slug: "y", goalDonors: "z", "customGoals.metas.0.nome": "w", unitId: "u" })).toEqual(new Set([0, 2, 3]));
     expect(stepsWithErrors({ partnerId: "p" }, { locationType: "PARCEIRO" })).toEqual(new Set([2]));
     expect(stepsWithErrors({ partnerId: "p" }, { locationType: "UNIDADE_FIXA" })).toEqual(new Set([4]));
     expect(stepsWithErrors({ campoDesconhecido: "x" })).toEqual(new Set());
@@ -517,3 +550,25 @@ describe("herança de endereço (parceiro e unidade)", () => {
     expect(clearPartnerPatch(blank({ addressLine: "digitado", locationType: "PARCEIRO" }), unitsAddr)).toEqual({ partner: null });
   });
 });
+
+describe("tipo de ação da campanha (actionTypeId)", () => {
+  it("toForm lê id e nome do tipo; toPayload envia só actionTypeId numérico (nunca o legado actionType)", () => {
+    const f = toForm(makeCampanha());
+    expect(f).toMatchObject({ actionTypeId: "2", actionTypeName: "Mutirão" });
+    const body = toPayload(f);
+    expect(body.actionTypeId).toBe(2);
+    expect(body).not.toHaveProperty("actionType");
+    expect(body).not.toHaveProperty("actionTypeName");
+  });
+
+  it("validação exige um tipo escolhido; a revisão mostra o nome", () => {
+    const f = toForm(makeCampanha());
+    expect(validateCampanhaForm({ ...f, actionTypeId: "" }).actionTypeId).toBe("Selecione o tipo de ação");
+    expect(validateCampanhaForm({ ...f, actionTypeId: "0" }).actionTypeId).toBeDefined();
+    expect(validateCampanhaForm(f).actionTypeId).toBeUndefined();
+    expect(stepOfField("actionTypeId")).toBe(0);
+    const row = summarizeForm(f, [], [])[0].rows.find((r) => r.label === "Tipo de ação");
+    expect(row?.value).toBe("Mutirão");
+  });
+});
+

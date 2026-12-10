@@ -1,10 +1,10 @@
 import React from 'react';
-import { AlertTriangle, ArrowLeft, ArrowRight, Clock, DoorOpen, User } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, Clock, GripVertical } from 'lucide-react';
 import type { ActiveTicketDTO, MoveDirection } from '@/services/adminService';
 import { PriorityBadge } from '@/components/PriorityBadge';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { WAIT_STYLE, statusStyle } from './ticketFlowStyles';
+import { STATUS_DOT, WAIT_STYLE } from './ticketFlowStyles';
 import { DIRECTION_LABELS, canMove, splitHighlight, statusLabel, targetStep, ticketTimer, waitSeverity } from './ticketFlowLogic';
 
 /** Texto com o termo buscado destacado (acessível: <mark> mantém o texto contínuo para leitores de tela). */
@@ -54,9 +54,9 @@ export function MoveButton({
       onClick={() => onMove(ticket, direction)}
       aria-label={check.allowed ? label : `${label} (indisponível: ${check.reason})`}
       title={check.allowed && targetName ? `${DIRECTION_LABELS[direction]} para ${targetName}` : undefined}
-      className={`justify-center gap-1 border-slate-200 bg-white text-slate-700 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 ${
-        compact ? 'min-h-10 max-w-40 px-2.5 lg:min-h-8' : 'min-h-10 w-full sm:min-h-9'
-      }`}
+      className={`justify-center gap-1 rounded-full text-[12.5px] font-bold ${
+        direction === 'forward' ? 'border-primary bg-accent text-secondary-foreground hover:bg-accent/70' : 'border-input bg-white text-foreground hover:bg-muted'
+      } ${compact ? 'min-h-10 max-w-40 px-2.5 lg:min-h-8' : 'min-h-10 flex-1 sm:min-h-8'}`}
     >
       {direction === 'back' && <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
       <span className="truncate">{check.allowed ? targetName : DIRECTION_LABELS[direction]}</span>
@@ -67,7 +67,7 @@ export function MoveButton({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span tabIndex={0} className={`${compact ? 'inline-flex' : 'flex w-full'} rounded-4xl focus-visible:ring-2 focus-visible:ring-blue-500 outline-none`}>
+        <span tabIndex={0} className={`${compact ? 'inline-flex' : 'flex flex-1'} rounded-4xl focus-visible:ring-2 focus-visible:ring-blue-500 outline-none`}>
           {button}
         </span>
       </TooltipTrigger>
@@ -82,46 +82,44 @@ interface Props {
   now: number;
   /** Deve ser estável (useCallback) para o memo funcionar. */
   onMove: (ticket: ActiveTicketDTO, direction: MoveDirection) => void;
+  dragging?: boolean;
+  onDragStart?: () => void;
+  onDragEnd?: () => void;
 }
 
-function TicketFlowCardBase({ ticket: t, query, now, onMove }: Props) {
-  const st = statusStyle(t.status);
-  const StatusIcon = st.icon;
-  const accent = t.color && /^#[0-9a-f]{3,8}$/i.test(t.color) ? t.color : '#94a3b8';
+function TicketFlowCardBase({ ticket: t, query, now, onMove, dragging = false, onDragStart, onDragEnd }: Props) {
+  const dot = STATUS_DOT[t.status] ?? STATUS_DOT.waiting;
+  const timer = ticketTimer(t, now);
+  const severity = waitSeverity(t, now);
+  const long = severity !== 'normal';
   return (
     <li
-      className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm border-l-4 flex flex-col gap-2"
-      style={{ borderLeftColor: accent }}
+      draggable={!!onDragStart}
+      onDragStart={(e) => { try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(t.id)); } catch { /* jsdom */ } onDragStart?.(); }}
+      onDragEnd={onDragEnd}
+      aria-label={`Senha ${t.ticket_number}. Arraste para outra etapa.`}
+      className={`flex flex-col gap-2 rounded-xl border bg-white p-3 shadow-sm select-none ${onDragStart ? 'cursor-grab' : ''} ${dragging ? 'border-blue-300 opacity-45' : 'border-border'}`}
     >
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-2xl font-black leading-none tracking-tight text-slate-900">
-          <Highlight text={t.ticket_number} query={query} />
-        </span>
-        <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-bold ${st.chip}`}>
-          <StatusIcon className="w-3 h-3" aria-hidden="true" />
-          {statusLabel(t.status)}
-        </span>
+      <div className="flex items-center gap-2">
+        <GripVertical className="size-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+        <strong className="text-base"><Highlight text={t.ticket_number} query={query} /></strong>
+        <span className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-extrabold ${dot.chip}`}>{statusLabel(t.status)}</span>
+        {timer && <span data-wait={severity} className="ml-auto text-xs font-bold text-muted-foreground">{timer.label}</span>}
       </div>
-      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-        <span className="text-sm font-semibold text-slate-700 truncate"><Highlight text={t.service_name ?? '—'} query={query} /></span>
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <span className="truncate text-sm font-bold"><Highlight text={t.service_name ?? '—'} query={query} /></span>
         <PriorityBadge ticket={t} size="sm" />
       </div>
-      <div className="flex flex-col gap-0.5 text-xs text-slate-600">
-        <span className="inline-flex items-center gap-1.5 min-w-0">
-          <DoorOpen className="w-3.5 h-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-          <span className="sr-only">Sala:</span>
-          <span className="truncate">{t.room_name ? <Highlight text={t.room_name} query={query} /> : 'Sem sala'}</span>
+      {long && (
+        <span className="self-start rounded-lg bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">
+          <span className="sr-only">Espera longa:</span>Espera longa{timer ? `: ${timer.label.replace(/^[^0-9]*/, '')}` : ''}
         </span>
-        {t.operator_name && (
-          <span className="inline-flex items-center gap-1.5 min-w-0">
-            <User className="w-3.5 h-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-            <span className="sr-only">Operador:</span>
-            <span className="truncate"><Highlight text={t.operator_name} query={query} /></span>
-          </span>
-        )}
-        <WaitTime ticket={t} now={now} />
-      </div>
-      <div className="grid grid-cols-2 gap-2 pt-1">
+      )}
+      <span className="text-[12.5px] text-slate-700">
+        <span className="sr-only">Sala:</span>Sala: {t.room_name ? <Highlight text={t.room_name} query={query} /> : '–'}
+        {' · '}<span className="sr-only">Operador:</span>Operador: {t.operator_name ? <Highlight text={t.operator_name} query={query} /> : '–'}
+      </span>
+      <div className="flex gap-1.5">
         <MoveButton ticket={t} direction="back" onMove={onMove} />
         <MoveButton ticket={t} direction="forward" onMove={onMove} />
       </div>

@@ -1,34 +1,35 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Columns3, GitBranch, List, Loader2, RefreshCw, Search, SearchX, X } from 'lucide-react';
+import { AlertTriangle, GitBranch, Loader2, RefreshCw, SearchX, X } from 'lucide-react';
 import { adminService, type ActiveTicketDTO, type MoveDirection } from '@/services/adminService';
 import { ApiError } from '@/lib/apiClient';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { useAlert } from '@/hooks/useAlert';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCaption, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { TicketFlowCard } from './TicketFlowCard';
 import { TicketFlowRow } from './TicketFlowRow';
-import { statusStyle } from './ticketFlowStyles';
+import { STATUS_DOT } from './ticketFlowStyles';
 import {
-  COLUMN_PAGE_SIZE, DIRECTION_LABELS, LIST_PAGE_SIZE, REASON_MAX, SORT_LABELS, WS_REFETCH_EVENTS, buildFlowGroups, columnKey, countByStatus,
+  COLUMN_PAGE_SIZE, DIRECTION_LABELS, LIST_PAGE_SIZE, MOVE_REASONS, SORT_LABELS, UNDO_REASON, WS_REFETCH_EVENTS, buildFlowGroups, columnKey, countByStatus,
   filterTickets, loadViewMode, moveErrorMessage, nextLimit, normalizeText, operatorLosesTicket, pageView, saveViewMode, shouldRefetchOnError,
   sortActiveTickets, sortTickets, statusLabel, targetStep, validateReason, GENERIC_ERROR,
   type SortOrder, type ViewMode,
 } from './ticketFlowLogic';
 
-const selectCls =
-  'min-h-[44px] sm:min-h-[36px] text-sm bg-white border border-slate-300 rounded-lg px-2.5 text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600';
+const pillCls = 'h-10 rounded-full border border-input bg-white px-3.5 text-[13px] font-bold text-foreground';
 const scrollCls =
   'overflow-auto rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600';
 
 interface Props {
-  /** Unidade selecionada no filtro do Admin; undefined = "Todas Unidades". */
+  /** Unidade escolhida (a lista precisa de uma unidade). */
   selectedUnit?: number;
+  units?: { id?: number; name: string }[];
+  services?: { id?: number; name: string; unit_id?: number | null }[];
+  onUnitChange?: (id?: number) => void;
+  /** Total de senhas ativas (selo ao lado do título da página). */
+  onTotal?: (n: number | null) => void;
 }
 
 type LoadState =
@@ -44,16 +45,21 @@ interface Pending {
 const stepText = (s: { step: number; name?: string | null } | null | undefined) =>
   s ? `${s.step}${s.name ? ` · ${s.name}` : ''}` : '—';
 
-export const AdminTicketFlow: React.FC<Props> = ({ selectedUnit }) => {
+export const AdminTicketFlow: React.FC<Props> = ({ selectedUnit, units = [], services = [], onUnitChange, onTotal }) => {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [pending, setPending] = useState<Pending | null>(null);
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useState<string>(MOVE_REASONS[0]);
   const [submitting, setSubmitting] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [view, setView] = useState<ViewMode>(loadViewMode);
   const [sort, setSort] = useState<SortOrder>('stage');
+  const [serviceFilter, setServiceFilter] = useState('');
+  const [dragId, setDragId] = useState<number | null>(null);
+  const [overStep, setOverStep] = useState<string | null>(null);
+  /** Última movida de uma senha ainda aguardando: o "Desfazer" a devolve à etapa de origem. */
+  const [undo, setUndo] = useState<{ ticketId: number; ticketNumber: string; direction: MoveDirection; toStep: number; message: string } | null>(null);
   /** Limite de cards por coluna (chave = fluxo|etapa); sobrevive a refetch/WS, zera ao trocar de unidade. */
   const [limits, setLimits] = useState<Record<string, number>>({});
   const [listLimit, setListLimit] = useState(LIST_PAGE_SIZE);
@@ -103,6 +109,8 @@ export const AdminTicketFlow: React.FC<Props> = ({ selectedUnit }) => {
     return () => { stop(); document.removeEventListener('visibilitychange', onVisibility); };
   }, []);
 
+  useEffect(() => { onTotal?.(state.status === 'ready' ? state.tickets.length : null); }, [state, onTotal]);
+
   const changeView = (mode: ViewMode) => { setView(mode); saveViewMode(mode); };
 
   // Atalho "/" foca a busca (ignorado ao digitar em campos ou com diálogo aberto).
@@ -121,19 +129,20 @@ export const AdminTicketFlow: React.FC<Props> = ({ selectedUnit }) => {
   }, []);
 
   const allTickets = useMemo(() => (state.status === 'ready' ? state.tickets : []), [state]);
-  const hasQuery = normalizeText(search) !== '';
-  const visible = useMemo(() => filterTickets(allTickets, search), [allTickets, search]);
+  const hasQuery = normalizeText(search) !== '' || serviceFilter !== '';
+  const scoped = useMemo(() => (serviceFilter ? allTickets.filter((t) => String(t.service_id) === serviceFilter) : allTickets), [allTickets, serviceFilter]);
+  const visible = useMemo(() => filterTickets(scoped, search), [scoped, search]);
   // "stage" já é a ordem de allTickets (filtrar preserva); só reordena para oldest/newest.
   const effectiveSort: SortOrder = view === 'kanban' && sort === 'stage' ? 'oldest' : sort;
   const displayed = useMemo(() => (effectiveSort === 'stage' ? visible : sortTickets(visible, effectiveSort)), [visible, effectiveSort]);
   const groups = useMemo(() => buildFlowGroups(allTickets, displayed, hasQuery), [allTickets, displayed, hasQuery]);
   const listPage = pageView(displayed.length, listLimit, LIST_PAGE_SIZE);
   const showFlowName = groups.length > 1;
-  const statusCounts = useMemo(() => countByStatus(allTickets), [allTickets]);
+  const statusCounts = useMemo(() => countByStatus(scoped), [scoped]);
   const clearSearch = () => { setSearch(''); searchRef.current?.focus(); };
 
   const openDialog = useCallback((ticket: ActiveTicketDTO, direction: MoveDirection) => {
-    setReason('');
+    setReason(MOVE_REASONS[0]);
     setDialogError(null);
     setPending({ ticket, direction });
   }, []);
@@ -154,11 +163,10 @@ export const AdminTicketFlow: React.FC<Props> = ({ selectedUnit }) => {
     try {
       const res = await adminService.moveTicketStep(ticket.id, direction, ticket.current_step, check.trimmed);
       setPending(null);
-      showAlert({
-        type: 'success',
-        title: 'Senha movida',
-        description: `A senha ${ticket.ticket_number} foi movida para a etapa ${res.to_step}${res.to_step_name ? ` (${res.to_step_name})` : ''}.`,
-      });
+      const message = `${ticket.ticket_number} movida de ${ticket.current_step_name ?? `etapa ${ticket.current_step}`} para ${res.to_step_name || `etapa ${res.to_step}`}.`;
+      // Só dá para desfazer sem perder nada quando a senha ainda aguardava (a situação não mudou ao mover).
+      setUndo(res.from_status === 'waiting' ? { ticketId: ticket.id, ticketNumber: ticket.ticket_number, direction, toStep: res.to_step, message } : null);
+      if (res.from_status !== 'waiting') showAlert({ type: 'success', title: 'Senha movida', description: message });
       if (selectedUnit != null) void load(selectedUnit, true);
     } catch (err) {
       const code = err instanceof ApiError ? err.code : undefined;
@@ -176,118 +184,127 @@ export const AdminTicketFlow: React.FC<Props> = ({ selectedUnit }) => {
     }
   };
 
+  const doUndo = async () => {
+    const u = undo;
+    if (!u || submittingRef.current) return;
+    submittingRef.current = true;
+    setUndo(null);
+    try {
+      await adminService.moveTicketStep(u.ticketId, u.direction === 'forward' ? 'back' : 'forward', u.toStep, UNDO_REASON);
+    } catch {
+      showAlert({ type: 'warning', title: 'Não foi possível desfazer', description: 'A senha mudou desde a movimentação. Confira a lista.' });
+    } finally {
+      submittingRef.current = false;
+      if (selectedUnit != null) void load(selectedUnit, true);
+    }
+  };
+
+  /** Soltar um cartão numa coluna: só vizinhas (uma etapa por vez, como o back exige); abre a confirmação. */
+  const dropOn = (step: number | null) => {
+    const t = allTickets.find((x) => x.id === dragId);
+    setDragId(null);
+    setOverStep(null);
+    if (!t || step == null || t.current_step === step) return;
+    if (t.prev_step?.step === step) openDialog(t, 'back');
+    else if (t.next_step?.step === step) openDialog(t, 'forward');
+    else showAlert({ type: 'warning', title: 'Mova uma etapa por vez', description: 'Solte a senha na etapa vizinha, ou use Voltar e Pular no cartão.' });
+  };
+
   const ready = selectedUnit != null && state.status === 'ready' && allTickets.length > 0;
 
+  const unitServices = services.filter((sv) => sv.unit_id == null || sv.unit_id === selectedUnit);
   const header = (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap justify-between items-start gap-3">
-        <div className="min-w-0">
-          <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight flex flex-wrap items-center gap-2">
-            Fluxo de senhas
-            {ready && (
-              <span className="rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-bold px-2 py-0.5 normal-case tracking-normal">
-                {allTickets.length} {allTickets.length === 1 ? 'senha ativa' : 'senhas ativas'}
-              </span>
-            )}
-          </h3>
-          <p className="text-xs text-slate-600 font-medium mt-0.5">
-            Mova uma senha ativa uma etapa para frente (Pular) ou para trás (Voltar) sem usar o painel do operador.
-          </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <select aria-label="Unidade" className={`${pillCls} w-full sm:w-[210px]`} value={selectedUnit ?? ''}
+          onChange={(e) => { onUnitChange?.(e.target.value ? Number(e.target.value) : undefined); setServiceFilter(''); }}>
+          <option value="">Escolha a unidade</option>
+          {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+        </select>
+        <select aria-label="Serviço" className={`${pillCls} w-full sm:w-[190px]`} value={serviceFilter} disabled={selectedUnit == null} onChange={(e) => setServiceFilter(e.target.value)}>
+          <option value="">Todos os serviços</option>
+          {unitServices.map((sv) => <option key={sv.id} value={sv.id}>{sv.name}</option>)}
+        </select>
+        <div className="relative min-w-[220px] flex-1">
+          <input
+            ref={searchRef}
+            type="text"
+            value={search}
+            disabled={!ready}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape' && search) { e.preventDefault(); setSearch(''); } }}
+            placeholder="Buscar senha, serviço, sala ou operador"
+            aria-label="Buscar senha, serviço, sala ou operador"
+            aria-keyshortcuts="/"
+            autoComplete="off"
+            className="h-10 w-full rounded-full border border-input bg-white px-4 pr-10 text-[13px] disabled:opacity-60"
+          />
+          {search && (
+            <button type="button" onClick={clearSearch} aria-label="Limpar busca"
+              className="absolute right-2 top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-primary outline-none">
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
-        {selectedUnit != null && (
-          <Button type="button" variant="outline" size="sm" onClick={() => void load(selectedUnit, false)} aria-label="Atualizar lista de senhas" className="border-slate-200 bg-white text-slate-700">
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Atualizar
-          </Button>
+        {ready && (
+          <div role="group" aria-label="Modo de visualização" className="ml-auto flex rounded-full border border-input bg-white p-[3px]">
+            {([['kanban', 'Kanban'], ['list', 'Lista']] as const).map(([mode, label]) => (
+              <button key={mode} type="button" aria-pressed={view === mode} aria-label={`Visualização em ${label}`} onClick={() => changeView(mode)}
+                className={`h-8 rounded-full px-3.5 text-[13px] font-bold ${view === mode ? 'bg-primary text-primary-foreground' : 'text-slate-700'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
         )}
       </div>
 
       {ready && (
-        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-          <ul className="flex flex-wrap gap-2" aria-label="Resumo por situação">
-            {Object.entries(statusCounts).map(([status, n]) => {
-              const st = statusStyle(status);
-              const Icon = st.icon;
-              return (
-                <li key={status} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold ${st.chip}`}>
-                  <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                  {statusLabel(status)}
-                  <span className="rounded-full bg-white/70 px-1.5 tabular-nums">{n}</span>
-                </li>
-              );
-            })}
+        <div className="grid items-center gap-3 md:grid-cols-[1fr_auto_1fr]">
+          <div>
+            <Button type="button" variant="outline" onClick={() => selectedUnit != null && void load(selectedUnit, false)} aria-label="Atualizar lista de senhas" className="h-10 rounded-full border-input bg-white font-bold text-foreground">
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Atualizar
+            </Button>
+          </div>
+          <ul className="flex flex-wrap justify-center gap-2" aria-label="Resumo por situação">
+            {Object.entries(statusCounts).map(([status, n]) => (
+              <li key={status} className="flex h-[34px] items-center gap-1.5 rounded-full border border-border bg-white px-3.5 text-[13px] font-bold">
+                <span aria-hidden="true" className={`size-2 rounded-full ${(STATUS_DOT[status] ?? STATUS_DOT.waiting).dot}`} />
+                {statusLabel(status)}
+                <span className="tabular-nums">{n}</span>
+              </li>
+            ))}
           </ul>
-          <div className="flex flex-col gap-1 w-full md:w-80">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none" aria-hidden="true" />
-              <Input
-                ref={searchRef}
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Escape' && search) { e.preventDefault(); setSearch(''); } }}
-                placeholder="Buscar senha, serviço, sala ou operador"
-                aria-label="Buscar senha, serviço, sala ou operador"
-                aria-keyshortcuts="/"
-                autoComplete="off"
-                className="pl-9 pr-12 bg-white border-slate-200 text-slate-800 placeholder:text-slate-500"
-              />
-              {search ? (
-                <button
-                  type="button"
-                  onClick={clearSearch}
-                  aria-label="Limpar busca"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex size-7 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500 outline-none"
-                >
-                  <X className="w-4 h-4" aria-hidden="true" />
-                </button>
-              ) : (
-                <kbd aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 rounded border border-slate-200 bg-slate-50 px-1.5 text-[11px] font-mono text-slate-500">/</kbd>
-              )}
-            </div>
-            <p role="status" aria-live="polite" className="text-xs text-slate-600 md:text-right tabular-nums">
+          <div className="flex flex-col items-end gap-1">
+            <label htmlFor="flow-sort" className="sr-only">Ordenar</label>
+            <select id="flow-sort" className={pillCls} value={effectiveSort} onChange={(e) => setSort(e.target.value as SortOrder)}>
+              {(view === 'list' ? (['stage', 'oldest', 'newest'] as const) : (['oldest', 'newest'] as const)).map((o) => (
+                <option key={o} value={o}>{SORT_LABELS[o]}</option>
+              ))}
+            </select>
+            <p role="status" aria-live="polite" className="text-xs text-muted-foreground tabular-nums">
               {hasQuery ? `${visible.length} de ${allTickets.length} senhas` : `${allTickets.length} ${allTickets.length === 1 ? 'senha' : 'senhas'}`}
             </p>
           </div>
         </div>
       )}
 
-      {ready && (
-        <div className="flex flex-wrap items-end gap-3">
-          <div role="group" aria-label="Modo de visualização" className="inline-flex gap-1 rounded-xl border border-slate-200 bg-white p-1">
-            {([['kanban', 'Kanban', Columns3], ['list', 'Lista', List]] as const).map(([mode, label, Icon]) => (
-              <Button
-                key={mode}
-                type="button"
-                size="sm"
-                variant={view === mode ? 'default' : 'ghost'}
-                aria-pressed={view === mode}
-                aria-label={`Visualização em ${label}`}
-                onClick={() => changeView(mode)}
-                className={`min-h-10 sm:min-h-8 ${view === mode ? '' : 'text-slate-700'}`}
-              >
-                <Icon className="w-3.5 h-3.5" aria-hidden="true" /> {label}
-              </Button>
-            ))}
-          </div>
-          <div>
-            <label htmlFor="flow-sort" className="block text-[11px] font-black uppercase tracking-wider text-slate-600 mb-1">Ordenar</label>
-            <select id="flow-sort" className={selectCls} value={effectiveSort} onChange={(e) => setSort(e.target.value as SortOrder)}>
-              {(view === 'list' ? (['stage', 'oldest', 'newest'] as const) : (['oldest', 'newest'] as const)).map((o) => (
-                <option key={o} value={o}>{SORT_LABELS[o]}</option>
-              ))}
-            </select>
-          </div>
+      {undo && (
+        <div role="status" className="flex items-center gap-2.5 rounded-xl bg-slate-900 px-3.5 py-2.5 text-[13.5px] text-white">
+          <span aria-hidden="true" className="text-green-400">✓</span>
+          <span className="flex-1">{undo.message}</span>
+          <button type="button" onClick={() => void doUndo()} className="h-[30px] rounded-full border border-slate-500 px-3.5 text-[12.5px] font-bold">Desfazer</button>
+          <button type="button" aria-label="Fechar aviso" onClick={() => setUndo(null)} className="size-[30px] rounded-full text-base text-slate-300">×</button>
         </div>
       )}
     </div>
   );
 
   const showMore = (label: string, onClick: () => void) => (
-    <Button type="button" variant="outline" size="sm" onClick={onClick} className="min-h-10 border-slate-200 bg-white text-slate-700">{label}</Button>
+    <Button type="button" variant="outline" size="sm" onClick={onClick} className="min-h-10 rounded-full border-input bg-white font-bold text-foreground">{label}</Button>
   );
 
   const panel = (children: React.ReactNode) => (
-    <div className="bg-white/70 backdrop-blur-md rounded-2xl border-2 border-dashed border-slate-200 p-10 text-center">{children}</div>
+    <div className="rounded-[14px] border-2 border-dashed border-border bg-card p-10 text-center">{children}</div>
   );
 
   let body: React.ReactNode;
@@ -340,16 +357,16 @@ export const AdminTicketFlow: React.FC<Props> = ({ selectedUnit }) => {
   } else if (view === 'list') {
     body = (
       <div className="space-y-3">
-        <div role="region" aria-label="Lista de senhas ativas" tabIndex={0} className={`${scrollCls} max-h-[70vh] border border-slate-200 bg-white`}>
+        <div role="region" aria-label="Lista de senhas ativas" tabIndex={0} className={`${scrollCls} max-h-[70vh] rounded-[14px] border border-border bg-card px-3`}>
           <Table containerClassName="overflow-visible">
             <TableCaption className="sr-only">Senhas ativas, uma por linha</TableCaption>
-            <TableHeader className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
-              <TableRow className="hover:bg-slate-50">
+            <TableHeader className="sticky top-0 z-10 bg-card">
+              <TableRow className="hover:bg-card">
                 {[
                   ['Senha', ''], ['Serviço', 'hidden sm:table-cell'], ['Situação', ''], ['Etapa', 'hidden md:table-cell'],
                   ['Tempo', ''], ['Sala / operador', 'hidden lg:table-cell'], ['Ações', 'text-right'],
                 ].map(([label, cls]) => (
-                  <TableHead key={label} scope="col" className={`h-9 text-xs font-black uppercase tracking-wider text-slate-600 ${cls}`}>{label}</TableHead>
+                  <TableHead key={label} scope="col" className={`h-10 ${cls}`}>{label}</TableHead>
                 ))}
               </TableRow>
             </TableHeader>
@@ -373,33 +390,46 @@ export const AdminTicketFlow: React.FC<Props> = ({ selectedUnit }) => {
         {groups.map((g) => (
           <section key={g.key} aria-label={`Fluxo ${g.name}`} className="space-y-2">
             {groups.length > 1 && (
-              <h4 className="text-sm font-black text-slate-700 uppercase tracking-tight">
-                {g.name} <span className="font-medium normal-case text-slate-500">({g.count})</span>
+              <h4 className="text-sm font-extrabold text-slate-700">
+                {g.name} <span className="font-medium text-slate-500">({g.count})</span>
               </h4>
             )}
-            <div className="flex flex-col gap-4 md:flex-row md:overflow-x-auto md:pb-2">
+            <div className="grid grid-cols-1 items-stretch gap-3.5 md:grid-cols-3">
               {g.columns.map((col) => {
                 const ck = columnKey(g.key, col.step);
                 const page = pageView(col.tickets.length, limits[ck], COLUMN_PAGE_SIZE, hasQuery);
                 const stageName = `${col.step ?? 'sem etapa'}${col.name ? ` ${col.name}` : ''}`;
+                const dragging = dragId != null ? allTickets.find((x) => x.id === dragId) : undefined;
+                const isTarget = !!dragging && col.step != null && dragging.current_step !== col.step;
+                const isOver = isTarget && overStep === ck;
                 return (
                 <section
                   key={col.step ?? 'none'}
                   aria-label={`Etapa ${stageName}`}
-                  className="flex max-h-[70vh] flex-col rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3 md:min-w-[17rem] md:flex-1 md:max-w-sm"
+                  onDragOver={(e) => { if (!isTarget) return; e.preventDefault(); if (overStep !== ck) setOverStep(ck); }}
+                  onDrop={(e) => { e.preventDefault(); dropOn(col.step); }}
+                  className={`flex max-h-[70vh] min-h-[220px] flex-col gap-2.5 rounded-2xl p-3 transition-colors ${isOver ? 'bg-accent outline outline-2 outline-primary' : 'bg-[#EEF2F7]'}`}
                 >
-                  <header className="flex items-center justify-between gap-2 mb-3 shrink-0">
-                    <h5 className="text-sm font-black text-slate-800 truncate">
-                      {col.step != null ? <><span className="text-blue-700">{col.step}</span> · {col.name ?? 'Etapa'}</> : 'Sem etapa'}
+                  <header className="flex shrink-0 items-center justify-between gap-2 px-1.5 py-1">
+                    <h5 className="truncate text-sm font-extrabold">
+                      {col.step != null ? `Etapa ${col.step}: ${col.name ?? 'Etapa'}` : 'Sem etapa'}
                     </h5>
-                    <span className="rounded-full bg-white border border-slate-200 px-2 text-xs font-bold text-slate-700 tabular-nums">{col.tickets.length}</span>
+                    <span className="text-sm font-extrabold text-muted-foreground tabular-nums">{col.tickets.length}</span>
                   </header>
+                  {isTarget && (
+                    <div className={`rounded-xl border-2 border-dashed p-3.5 text-center text-[13px] font-bold ${isOver ? 'border-primary bg-white text-secondary-foreground' : 'border-slate-300 text-slate-500'}`}>
+                      {isOver ? `Solte para mover para ${col.name ?? `etapa ${col.step}`}` : 'Arraste até aqui'}
+                    </div>
+                  )}
                   {col.tickets.length === 0 ? (
-                    <p className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-xs text-slate-500">Nenhuma senha nesta etapa</p>
+                    <p className="px-2 py-[18px] text-center text-[12.5px] text-slate-500">Nenhuma senha nesta etapa.</p>
                   ) : (
                     <div role="region" aria-label={`Senhas da etapa ${stageName}`} tabIndex={0} className={`${scrollCls} min-h-0 flex-1 pr-1`}>
-                      <ul className="flex flex-col gap-3">
-                        {col.tickets.slice(0, page.shown).map((t) => <TicketFlowCard key={t.id} ticket={t} query={search} now={now} onMove={openDialog} />)}
+                      <ul className="flex flex-col gap-2.5">
+                        {col.tickets.slice(0, page.shown).map((t) => (
+                          <TicketFlowCard key={t.id} ticket={t} query={search} now={now} onMove={openDialog} dragging={dragId === t.id}
+                            onDragStart={() => setDragId(t.id)} onDragEnd={() => { setDragId(null); setOverStep(null); }} />
+                        ))}
                       </ul>
                       {(page.canMore || page.canLess) && (
                         <div className="mt-3 flex flex-wrap gap-2">
@@ -429,13 +459,15 @@ export const AdminTicketFlow: React.FC<Props> = ({ selectedUnit }) => {
       {body}
 
       <Dialog open={!!pending} onOpenChange={(open) => { if (!open) closeDialog(); }}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="rounded-[18px] p-[22px] sm:max-w-[460px]">
           {pending && (
             <>
-              <DialogHeader>
-                <DialogTitle>{DIRECTION_LABELS[pending.direction]} senha {pending.ticket.ticket_number}</DialogTitle>
-                <DialogDescription>
-                  Etapa {stepText({ step: pending.ticket.current_step ?? 0, name: pending.ticket.current_step_name })}
+              <DialogHeader className="text-left">
+                <DialogTitle className="text-lg font-extrabold">
+                  {DIRECTION_LABELS[pending.direction]} {pending.ticket.ticket_number} para {target?.name || `etapa ${target?.step ?? ''}`}?
+                </DialogTitle>
+                <DialogDescription className="text-sm leading-relaxed text-slate-700">
+                  Da etapa {stepText({ step: pending.ticket.current_step ?? 0, name: pending.ticket.current_step_name })}
                   {' '}<span aria-hidden="true">→</span><span className="sr-only">para</span>{' '}
                   {stepText(target)}. Situação atual: {statusLabel(pending.ticket.status)}.
                 </DialogDescription>
@@ -448,39 +480,26 @@ export const AdminTicketFlow: React.FC<Props> = ({ selectedUnit }) => {
                     {pending.ticket.operator_name || pending.ticket.room_name
                       ? `${pending.ticket.operator_name ?? 'O operador'}${pending.ticket.room_name ? ` (${pending.ticket.room_name})` : ''} perderá esta senha`
                       : 'O operador perderá esta senha'}
-                    {' '}e as notas ainda não salvas serão descartadas.
+                    {' '}e as notas ainda não salvas serão descartadas. Ao mover, esse atendimento é encerrado e a senha entra como Aguardando na nova etapa.
                   </p>
                 </div>
               )}
 
-              <div className="space-y-2">
-                <Label htmlFor="move-reason">Motivo (obrigatório)</Label>
-                <Textarea
-                  id="move-reason"
-                  autoFocus
-                  value={reason}
-                  maxLength={REASON_MAX + 20}
-                  onChange={(e) => setReason(e.target.value)}
-                  disabled={submitting}
-                  aria-invalid={reason.length > 0 && !reasonCheck.valid}
-                  aria-describedby="move-reason-help"
-                  placeholder="Ex.: senha encaminhada por engano ao guichê"
-                  className="min-h-24"
-                />
-                <div id="move-reason-help" className="flex justify-between gap-3 text-xs text-slate-600">
-                  <span>Não inclua dados pessoais do paciente.</span>
-                  <span className={reason.trim().length > REASON_MAX ? 'text-red-600 font-bold' : ''}>{reason.trim().length}/{REASON_MAX}</span>
-                </div>
-                {reason.length > 0 && reasonCheck.error && <p className="text-xs text-red-600">{reasonCheck.error}</p>}
-              </div>
+              <label htmlFor="move-reason" className="flex flex-col gap-1 text-[12.5px] font-bold text-slate-700">
+                Motivo (fica no histórico)
+                <select id="move-reason" value={reason} disabled={submitting} onChange={(e) => setReason(e.target.value)}
+                  className="h-10 rounded-[10px] border border-input bg-white px-3 text-[13.5px] font-normal text-foreground">
+                  {MOVE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                </select>
+              </label>
 
               {dialogError && <p role="alert" className="text-sm text-red-700 font-medium">{dialogError}</p>}
 
               <DialogFooter>
-                <Button type="button" variant="outline" onClick={closeDialog} disabled={submitting}>Cancelar</Button>
-                <Button type="button" onClick={() => void confirm()} disabled={!reasonCheck.valid || submitting}>
+                <Button type="button" variant="outline" onClick={closeDialog} disabled={submitting} className="h-10 rounded-full font-bold">Cancelar</Button>
+                <Button type="button" onClick={() => void confirm()} disabled={!reasonCheck.valid || submitting} className="h-10 rounded-full font-bold">
                   {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-                  Confirmar
+                  Mover senha
                 </Button>
               </DialogFooter>
             </>

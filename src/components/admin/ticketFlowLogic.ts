@@ -3,6 +3,11 @@ import type { ActiveTicketDTO, MoveDirection } from "@/services/adminService";
 export const REASON_MIN = 5;
 export const REASON_MAX = 120;
 
+/** Motivos catalogados da movimentação de senha (nunca texto livre: o motivo vai para o histórico da senha). */
+export const MOVE_REASONS = ["Ajuste de fluxo pela coordenação", "Etapa feita fora do sistema", "Senha na etapa errada"] as const;
+/** Motivo registrado ao desfazer uma movimentação. */
+export const UNDO_REASON = "Desfazer movimentação";
+
 export const STATUS_LABELS: Record<string, string> = {
   waiting: "Aguardando",
   called: "Chamada",

@@ -206,6 +206,7 @@ describe("AgendaManager", () => {
       vi.mocked(captacaoService.updateAgenda).mockResolvedValue(makeAgenda({ status: "DRAFT", regras: regra }));
       render(<AgendaManager {...props} onBack={vi.fn()} />);
       await screen.findByLabelText("Nome *");
+      fireEvent.click(screen.getByRole("button", { name: /^Situação/ }));
       fireEvent.click(screen.getByLabelText(/Publicar \(ativa\)/));
       expect(await screen.findByRole("region", { name: /Consentimento \(LGPD\) incompleto/ })).toBeInTheDocument();
       expect(screen.getByText(/Para publicar, ajuste antes/)).toBeInTheDocument();

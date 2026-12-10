@@ -23,10 +23,10 @@ function setup(props: Partial<React.ComponentProps<typeof FinishDecisionDialog>>
 describe('FinishDecisionDialog', () => {
   it('mostra a pergunta e as duas opções com aviso textual', () => {
     setup();
-    expect(screen.getByText('O que deseja fazer com esta senha?')).toBeInTheDocument();
+    expect(screen.getByText('O que deseja fazer com este atendimento?')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Passar para a próxima etapa/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Cancelar atendimento/ })).toBeInTheDocument();
-    expect(screen.getByText(/NÃO segue para a próxima etapa/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Finalizar atendimento/ })).toBeInTheDocument();
+    expect(screen.getByText(/não segue para a próxima etapa/)).toBeInTheDocument();
   });
 
   it('usa "Concluir atendimento" na última etapa', () => {
@@ -36,7 +36,7 @@ describe('FinishDecisionDialog', () => {
 
   it('aciona apenas o callback escolhido', () => {
     const { onProceed, onCancel } = setup();
-    fireEvent.click(screen.getByRole('button', { name: /Cancelar atendimento/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Finalizar atendimento/ }));
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onProceed).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /Passar para a próxima etapa/ }));
@@ -56,6 +56,6 @@ describe('FinishDecisionDialog', () => {
   it('desabilita as opções durante o loading (evita duplo clique)', () => {
     setup({ loading: true });
     expect(screen.getByRole('button', { name: /Passar para a próxima etapa/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Cancelar atendimento/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Finalizar atendimento/ })).toBeDisabled();
   });
 });

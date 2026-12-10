@@ -29,11 +29,11 @@ const PAGE_SIZE = 20;
 
 /** Cores com texto -800 sobre fundo -50 (AA em 11px bold); EXPIRADO usa borda tracejada para não depender só da cor. */
 export const STATUS_STYLE: Record<AppointmentStatus, string> = {
-  PENDENTE_CONFIRMACAO: "bg-violet-50 text-violet-800 border-violet-200",
-  AGENDADO: "bg-blue-50 text-blue-800 border-blue-200",
+  PENDENTE_CONFIRMACAO: "bg-amber-100 text-amber-800 border-amber-200",
+  AGENDADO: "bg-accent text-secondary-foreground border-primary/20",
   CANCELADO: "bg-slate-100 text-slate-700 border-slate-200",
-  COMPARECEU: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  FALTOU: "bg-amber-50 text-amber-900 border-amber-300",
+  COMPARECEU: "bg-green-100 text-green-800 border-green-200",
+  FALTOU: "bg-red-100 text-red-800 border-red-200",
   EXPIRADO: "bg-white text-slate-700 border-slate-400 border-dashed",
 };
 
@@ -45,7 +45,7 @@ const EMAIL_STYLE: Record<EmailStatus, string> = {
   SKIPPED: "bg-slate-100 text-slate-700 border-slate-200",
 };
 
-const pill = "inline-flex items-center rounded-lg border px-2 py-0.5 text-[11px] font-black uppercase tracking-wide";
+const pill = "inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11.5px] font-extrabold";
 
 export const StatusPill: React.FC<{ status: AppointmentStatus }> = ({ status }) => (
   <span className={`${pill} ${STATUS_STYLE[status]}`}>{APPOINTMENT_STATUS_LABEL[status]}</span>

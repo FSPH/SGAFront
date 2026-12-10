@@ -1,6 +1,7 @@
 import { readKey, storeKey } from './storage';
 import { APP_ID } from './authHelpers';
 import { apiClient } from '@/lib/apiClient';
+import { isLocalAuth } from '@/lib/authMode';
 
 function normalizeRouteValue(value: unknown): string | null {
   if (typeof value === 'string') {
@@ -87,6 +88,8 @@ function extractApplicationId(item: JsonRecord): number | null {
 }
 
 export async function syncPermissions(force = false) {
+  // Modo local: as permissões vêm de /api/auth/me (localSession); nunca do barramento.
+  if (isLocalAuth()) return readKey<string[]>('_nav_m') ?? [];
   const cache = readKey('_nav_m');
   if (Array.isArray(cache) && cache.length > 0 && !force) {
     return cache;
@@ -114,13 +117,10 @@ export async function syncPermissions(force = false) {
       
       const response = await apiClient<JsonRecord[] | { data?: JsonRecord[] }>(url, { method: 'GET' });
       const items = Array.isArray(response) ? response : response?.data || [];
-      console.log(`[PERMISSIONS DEBUG] Fetched ${items.length} items for group ${gid} from ${url}`);
       
       for (const item of items) {
         const applicationId = extractApplicationId(item);
         const route = normalizeRouteValue(item);
-        
-        console.log(`[PERMISSIONS DEBUG] Item route: "${route}", Item APP_ID: ${applicationId}, Expected APP_ID: ${APP_ID}`);
 
         if (applicationId === APP_ID && route) {
           results.push(route);
@@ -132,7 +132,6 @@ export async function syncPermissions(force = false) {
   }
 
   const unique = Array.from(new Set(results));
-  console.log('[PERMISSIONS DEBUG] Final allowed routes:', unique);
   storeKey('_nav_m', unique);
   
   return unique;

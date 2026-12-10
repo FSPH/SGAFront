@@ -1,40 +1,42 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { adminService, Ticket } from '@/services/adminService';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { TicketDetailsModal } from '@/components/TicketDetailsModal';
 import { SummaryBadges } from './TicketHistoryBadges';
-import { formatMinutes, formatOperator } from './ticketHistoryLogic';
-import {
-  Search, ChevronLeft, ChevronRight, Clock, ClipboardList
-} from 'lucide-react';
+import { TicketDetailsAside } from './TicketDetailsAside';
+import { formatClock, formatMinutes, formatOperator, historyStatus } from './ticketHistoryLogic';
 
 interface AdminTicketsProps {
   unitId?: number;
-  fromDate?: string;
-  toDate?: string;
+  serviceId?: number;
+  /** Busca por senha, usuário ou serviço (aplicada no servidor). */
+  search?: string;
+  /** Início e fim do período (ISO 8601). */
+  from?: string;
+  to?: string;
 }
 
-export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, fromDate, toDate }) => {
+const PAGE_SIZE = 10;
+const GRID = 'lg:grid lg:grid-cols-[0.7fr_1.4fr_1.2fr_0.6fr_1.1fr_0.9fr_0.9fr_0.6fr_0.8fr] lg:gap-2';
+
+export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, serviceId, search = '', from, to }) => {
   const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
-  const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
-  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const [selected, setSelected] = useState<Ticket | null>(null);
 
   const fetchTickets = useCallback(async () => {
     setIsLoading(true);
     try {
       const data = await adminService.getTickets({
         page,
-        limit: 10,
-        search,
+        limit: PAGE_SIZE,
+        search: search.trim(),
         unitId,
-        from: fromDate ? new Date(fromDate + 'T00:00:00').toISOString() : undefined,
-        to: toDate ? new Date(toDate + 'T23:59:59').toISOString() : undefined,
+        serviceId,
+        from,
+        to,
       });
       setTickets(data.tickets);
       setTotalPages(data.pages);
@@ -44,194 +46,80 @@ export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, fromDate, to
     } finally {
       setIsLoading(false);
     }
-  }, [page, search, unitId, fromDate, toDate]);
+  }, [page, search, unitId, serviceId, from, to]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPage(1);
-  }, [search, unitId, fromDate, toDate]);
+  }, [search, unitId, serviceId, from, to]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchTickets();
+    void fetchTickets();
   }, [fetchTickets]);
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'waiting': return 'bg-blue-100 text-blue-700';
-      case 'called': return 'bg-orange-100 text-orange-700';
-      case 'in_service': return 'bg-green-100 text-green-700';
-      case 'finished': return 'bg-emerald-100 text-emerald-700 border border-emerald-200';
-      case 'absent': return 'bg-amber-100 text-amber-700 border border-amber-200';
-      case 'unfit': return 'bg-orange-100 text-orange-800 border border-orange-300';
-      case 'perdido':
-      case 'perdida': return 'bg-red-600 text-white shadow-lg font-bold';
-      default: return 'bg-gray-100 text-gray-700';
-    }
-  };
-
-  const getStatusLabel = (status: string) => {
-    switch (status) {
-      case 'waiting': return 'Aguardando';
-      case 'called': return 'Chamado';
-      case 'in_service': return 'Em Atendimento';
-      case 'finished': return 'Finalizado';
-      case 'absent': return 'Ausente';
-      case 'unfit': return 'Inapto';
-      case 'paused': return 'Pausado';
-      case 'perdido':
-      case 'perdida': return 'Perdida';
-      default: return status;
-    }
-  };
-
-  const formatDateTime = (dateStr?: string) => {
-    if (!dateStr) return '-';
-    return new Date(dateStr).toLocaleString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  };
-
-  const handleShowDetails = (ticket: Ticket) => {
-    setSelectedTicket(ticket);
-    setIsDetailsOpen(true);
-  };
-
   return (
-    <div className="space-y-6">
-      <Card className="border-none shadow-sm overflow-hidden bg-white/50 backdrop-blur-sm">
-        {/* ... (Header and Table Content remains the same, just calling handleShowDetails) */}
-        <CardHeader className="pb-4">
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-            <CardTitle className="text-xl font-bold flex items-center gap-2">
-              <ClipboardList className="w-5 h-5 text-orange-500" />
-              Histórico de Atendimentos
-              <span className="ml-2 text-sm font-normal text-slate-500">
-                ({totalItems} registros)
-              </span>
-            </CardTitle>
-            <div className="relative w-full md:w-80">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <Input
-                placeholder="Buscar por senha ou serviço..."
-                className="pl-10 bg-white border-slate-200 focus:ring-orange-500"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto" role="region" aria-label="Tabela de histórico de atendimentos" tabIndex={0}>
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-slate-100">
-                  <th className="text-left py-4 px-4 font-semibold text-slate-600 text-sm">Senha</th>
-                  <th className="text-left py-4 px-4 font-semibold text-slate-600 text-sm">Serviço</th>
-                  <th className="text-left py-4 px-4 font-semibold text-slate-600 text-sm">Unidade</th>
-                  <th className="text-left py-4 px-4 font-semibold text-slate-600 text-sm">Horário</th>
-                  <th className="text-left py-4 px-4 font-semibold text-slate-600 text-sm">Status</th>
-                  <th scope="col" className="hidden xl:table-cell text-left py-4 px-4 font-semibold text-slate-600 text-sm whitespace-nowrap">Iniciou por</th>
-                  <th scope="col" className="hidden xl:table-cell text-left py-4 px-4 font-semibold text-slate-600 text-sm whitespace-nowrap">Finalizou por</th>
-                  <th scope="col" className="hidden md:table-cell text-left py-4 px-4 font-semibold text-slate-600 text-sm">Espera</th>
-                  <th scope="col" className="hidden md:table-cell text-left py-4 px-4 font-semibold text-slate-600 text-sm">Atendimento</th>
-                  <th className="text-left py-4 px-4 font-semibold text-slate-600 text-sm text-center">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {isLoading ? (
-                  Array.from({ length: 5 }).map((_, i) => (
-                    <tr key={i} className="animate-pulse">
-                      <td colSpan={10} className="py-4 px-4"><div className="h-4 bg-slate-100 rounded w-full"></div></td>
-                    </tr>
-                  ))
-                ) : tickets.length === 0 ? (
-                  <tr>
-                    <td colSpan={10} className="py-12 text-center text-slate-400">Nenhum ticket encontrado.</td>
-                  </tr>
-                ) : (
-                  tickets.map((ticket) => (
-                    <tr key={ticket.id} className="hover:bg-slate-50/50 transition-colors group">
-                      <td className="py-5 px-4">
-                        <div className="flex items-center gap-3">
-                          <span className="font-extrabold text-slate-800 text-xl tracking-tight">{ticket.ticket_number}</span>
-                          {ticket.is_priority === 1 && (
-                            <span className="px-2 py-0.5 bg-amber-100 text-amber-700 text-[9px] font-black rounded-md uppercase tracking-wider border border-amber-200">
-                              Prioritário
-                            </span>
-                          )}
-                        </div>
-                        {ticket.summary && (
-                          <div className="mt-1"><SummaryBadges summary={ticket.summary} /></div>
-                        )}
-                      </td>
-                      <td className="py-5 px-4 text-sm font-semibold text-slate-600">{ticket.service_name}</td>
-                      <td className="py-5 px-4 text-sm text-slate-500 font-medium">{ticket.unit_name}</td>
-                      <td className="py-5 px-4">
-                        <div className="flex items-center gap-2 text-slate-500">
-                          <Clock className="w-4 h-4 text-slate-300" />
-                          <span className="text-[13px] font-medium">{formatDateTime(ticket.created_at)}</span>
-                        </div>
-                      </td>
-                      <td className="py-5 px-4">
-                        <span className={`px-4 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wider shadow-sm ${getStatusColor(ticket.status)}`}>
-                          {getStatusLabel(ticket.status)}
-                        </span>
-                      </td>
-                      <td className="hidden xl:table-cell py-5 px-4 text-sm text-slate-600 font-medium whitespace-nowrap">{formatOperator(ticket.summary?.started_by)}</td>
-                      <td className="hidden xl:table-cell py-5 px-4 text-sm text-slate-600 font-medium whitespace-nowrap">{formatOperator(ticket.summary?.finished_by)}</td>
-                      <td className="hidden md:table-cell py-5 px-4 text-sm text-slate-600 font-medium whitespace-nowrap">{formatMinutes(ticket.summary?.total_wait_min)}</td>
-                      <td className="hidden md:table-cell py-5 px-4 text-sm text-slate-600 font-medium whitespace-nowrap">{formatMinutes(ticket.summary?.total_service_min)}</td>
-                      <td className="py-5 px-4 text-center">
-                        <button
-                          onClick={() => handleShowDetails(ticket)}
-                          className="px-4 py-2 bg-white hover:bg-orange-600 text-orange-600 hover:text-white rounded-xl text-xs font-black transition-all border border-orange-200 hover:border-orange-600 shadow-sm hover:shadow-orange-200 active:scale-95"
-                        >
-                          Detalhes
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+    <div className="flex flex-col items-start gap-4 lg:flex-row">
+      <section aria-label="Tabela de histórico de atendimentos" className="w-full min-w-0 flex-1 rounded-[14px] border border-border bg-card px-4 pb-2.5 pt-1.5">
+        <div aria-hidden="true" className={`hidden py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-slate-500 ${GRID}`}>
+          <span>Senha</span><span>Usuário</span><span>Serviço</span><span>Horário</span><span>Status</span><span>Iniciou por</span><span>Finalizou por</span><span>Espera</span><span>Atendimento</span>
+        </div>
 
-          <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row justify-between items-center bg-slate-50/80 p-3 sm:p-4 rounded-2xl gap-3 border border-slate-100">
-            <span className="text-xs sm:text-sm text-slate-500 font-medium text-center sm:text-left">
-              Mostrando {tickets.length} de {totalItems} registros
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setPage(p => Math.max(1, p - 1))}
-                disabled={page === 1}
-                className="p-2 border border-slate-200 rounded-xl hover:bg-white disabled:opacity-40 disabled:hover:bg-transparent transition-all bg-white shadow-sm"
-              >
-                <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5 text-slate-600" />
-              </button>
-              <div className="flex items-center px-3 sm:px-4 py-1.5 font-bold text-xs sm:text-sm text-slate-700 bg-white border border-slate-200 rounded-xl shadow-sm">
-                {page} / {totalPages}
-              </div>
-              <button
-                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
-                className="p-2 border border-slate-200 rounded-xl hover:bg-white disabled:opacity-40 disabled:hover:bg-transparent transition-all bg-white shadow-sm"
-              >
-                <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-600" />
-              </button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+        {isLoading && tickets.length === 0 && (
+          <p role="status" className="py-8 text-center text-sm text-muted-foreground">Carregando…</p>
+        )}
+        {!isLoading && tickets.length === 0 && (
+          <p className="py-10 text-center text-sm text-muted-foreground">Nenhum ticket encontrado.</p>
+        )}
 
-      <TicketDetailsModal
-        ticket={selectedTicket}
-        isOpen={isDetailsOpen}
-        onClose={() => setIsDetailsOpen(false)}
-      />
+        <ul className="flex flex-col">
+          {tickets.map((t) => {
+            const st = historyStatus(t.status);
+            const on = selected?.id === t.id;
+            return (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  aria-pressed={on}
+                  aria-label={`Ver detalhes da senha ${t.ticket_number}`}
+                  onClick={() => setSelected(t)}
+                  className={`flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border-t border-slate-100 px-1.5 py-[11px] text-left text-[13px] first:border-t-0 ${GRID} ${on ? 'bg-accent/50' : 'hover:bg-muted/60'}`}
+                >
+                  <span className="flex flex-col gap-1">
+                    <strong>{t.ticket_number}</strong>
+                    {t.summary && <SummaryBadges summary={t.summary} />}
+                  </span>
+                  <span className={t.customer_name ? 'font-bold' : 'italic text-slate-500'}>{t.customer_name?.trim() || 'Não informado'}</span>
+                  <span>{t.service_name}</span>
+                  <span>{formatClock(t.created_at)}</span>
+                  <span><span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11.5px] font-extrabold ${st.chip}`}>{st.label}</span></span>
+                  <span>{formatOperator(t.summary?.started_by)}</span>
+                  <span>{formatOperator(t.summary?.finished_by)}</span>
+                  <span>{formatMinutes(t.summary?.total_wait_min)}</span>
+                  <span>{formatMinutes(t.summary?.total_service_min)}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+
+        <nav aria-label="Paginação do histórico" className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+          <span className="text-xs text-muted-foreground">Mostrando {tickets.length} de {totalItems} registros</span>
+          <div className="flex items-center gap-2">
+            <button type="button" aria-label="Página anterior" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}
+              className="flex size-9 items-center justify-center rounded-full border border-input bg-white disabled:opacity-40">
+              <ChevronLeft className="size-4" aria-hidden="true" />
+            </button>
+            <span className="rounded-full border border-input bg-white px-3 py-1.5 text-xs font-bold tabular-nums">{page} / {totalPages}</span>
+            <button type="button" aria-label="Próxima página" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages}
+              className="flex size-9 items-center justify-center rounded-full border border-input bg-white disabled:opacity-40">
+              <ChevronRight className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        </nav>
+      </section>
+
+      {selected && <TicketDetailsAside ticket={selected} onClose={() => setSelected(null)} />}
     </div>
   );
 };

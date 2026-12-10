@@ -11,6 +11,9 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // Testes herméticos: o .env local (ex.: VITE_AUTH_MODE=local) não pode mudar o resultado da suíte.
+    // Os testes do modo local usam vi.stubEnv.
+    env: { VITE_AUTH_MODE: "barramento", VITE_EMPRESA_PADRAO: "padrao" },
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
     coverage: {

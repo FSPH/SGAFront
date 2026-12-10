@@ -1,160 +1,92 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { DoorOpen, Layers } from 'lucide-react';
-import { Service, Room } from '@/services/adminService';
+import React, { useEffect, useState } from "react";
+import { X } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import type { Room, Service } from "@/services/adminService";
+import { roomTypeLabel } from "./roomLogic";
+import { Segmented } from "./crud/fields";
+import { roomsOfService } from "./serviceLogic";
 
 interface ServiceRoomsDialogProps {
-  isOpen: boolean;
-  onClose: () => void;
   service: Service | null;
+  /** Todas as salas (cada uma com os serviços que já atende). */
   rooms: Room[];
-  selectedRoomIds: number[];
-  onToggleRoom: (roomId: number) => void;
-  onSave: () => void;
+  onClose: () => void;
+  /** Recebe os ids das salas marcadas; devolve erro em texto (mantém aberto) ou `null`. */
+  onSave: (roomIds: number[]) => Promise<string | null>;
 }
 
-export const ServiceRoomsDialog: React.FC<ServiceRoomsDialogProps> = ({
-  isOpen, onClose, service, rooms, selectedRoomIds, onToggleRoom, onSave
-}) => {
-  const [filterServiceId, setFilterServiceId] = useState<number | 'all' | 'none'>('all');
+type Filter = "todas" | "sem" | "marcadas";
 
-  // Set default filter to current service on open
+/** "Gerenciar salas" do serviço: marque as salas e guichês da unidade onde ele é atendido. */
+export const ServiceRoomsDialog: React.FC<ServiceRoomsDialogProps> = ({ service, rooms, onClose, onSave }) => {
+  const [checked, setChecked] = useState<number[]>([]);
+  const [filter, setFilter] = useState<Filter>("todas");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const serviceId = service?.id;
   useEffect(() => {
-    if (service && service.id !== undefined) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setFilterServiceId(service.id);
-    } else {
-      setFilterServiceId('all');
-    }
-  }, [service, isOpen]);
+    if (serviceId === undefined) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setChecked(roomsOfService(rooms, serviceId).map((r) => r.id as number));
+    setFilter("todas");
+    setError(null);
+    // Só ao abrir para outro serviço: atualizações em tempo real da lista de salas não podem desmarcar o que a pessoa escolheu.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serviceId]);
 
-  // Extract all unique services from all rooms in this unit
-  const allRoomServices = useMemo(() => {
-    const serviceMap = new Map<number, { id: number; name: string }>();
-    rooms.forEach(r => {
-      r.services?.forEach((s: any) => {
-        serviceMap.set(s.id, { id: s.id, name: s.name });
-      });
-    });
-    // Ensure the current service is in the list
-    if (service && service.id !== undefined) {
-      serviceMap.set(service.id, { id: service.id, name: service.name });
-    }
-    return Array.from(serviceMap.values());
-  }, [rooms, service]);
-
-  const unitRooms = service ? rooms.filter(r => r.unit_id === service.unit_id) : [];
-
-  const filteredRooms = unitRooms.filter(room => {
-    if (filterServiceId === 'all') return true;
-    if (filterServiceId === 'none') return !room.services || room.services.length === 0;
-    return room.services?.some((s: any) => s.id === filterServiceId);
-  });
+  // Só salas da unidade do serviço (impede vínculo entre unidades).
+  const unitRooms = rooms.filter((r) => !service?.unit_id || r.unit_id === service.unit_id);
+  const others = (room: Room) => ((room.services ?? []) as { id: number; name: string }[]).filter((s) => s.id !== serviceId).map((s) => s.name);
+  const shown = unitRooms.filter((r) => filter === "todas" || (filter === "sem" && others(r).length === 0 && !checked.includes(r.id as number)) || (filter === "marcadas" && checked.includes(r.id as number)));
 
   if (!service) return null;
+  const toggle = (id: number) => setChecked((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
+  const save = async () => {
+    setSaving(true);
+    const problem = await onSave(checked);
+    setSaving(false);
+    if (problem) setError(problem);
+  };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-2xl flex flex-col max-h-[90vh]">
-        <DialogHeader className="space-y-3 pb-4 border-b flex-shrink-0">
-          <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center mx-auto">
-            <DoorOpen className="w-6 h-6 text-green-600" />
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent showCloseButton={false} className="flex max-h-[90vh] w-[94vw] flex-col gap-0 rounded-[20px] p-0 sm:max-w-[640px]">
+        <div className="flex items-start gap-3 border-b border-slate-100 px-6 py-5">
+          <span aria-hidden="true" className="flex size-10 flex-none items-center justify-center rounded-xl text-[13px] font-extrabold text-white" style={{ background: service.color || "#2563EB" }}>{service.prefix}</span>
+          <div className="flex flex-1 flex-col gap-0.5">
+            <DialogTitle className="text-[19px] font-extrabold">Salas do serviço: {service.name}</DialogTitle>
+            <DialogDescription className="text-[13px] text-slate-600">Marque as salas e guichês onde este serviço é atendido. O operador só verá este serviço ao entrar numa dessas salas.</DialogDescription>
           </div>
-          <DialogTitle className="text-2xl text-center font-black text-slate-800">Atribuir Salas ao Serviço</DialogTitle>
-          <DialogDescription className="text-center text-base">
-            Selecione as salas que o serviço <strong>{service.name}</strong> utilizará
-          </DialogDescription>
-        </DialogHeader>
-
-        {/* Filter Toolbar */}
-        <div className="pt-4 px-1 flex-shrink-0">
-          <div className="flex items-center justify-between gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200/50">
-            <span className="text-xs font-black text-slate-550 uppercase tracking-wider flex items-center gap-1.5 ml-1">
-              <Layers className="w-3.5 h-3.5 text-indigo-500" /> Filtrar Salas:
-            </span>
-            <Select 
-              value={filterServiceId.toString()} 
-              onValueChange={(v) => setFilterServiceId(v === 'all' ? 'all' : v === 'none' ? 'none' : parseInt(v))}
-            >
-              <SelectTrigger className="w-[240px] h-10 rounded-xl border-slate-200 bg-white shadow-sm font-semibold text-xs text-slate-700">
-                <SelectValue placeholder="Filtrar por serviço" />
-              </SelectTrigger>
-              <SelectContent className="rounded-xl">
-                <SelectItem value="all" className="font-semibold text-xs">Todos os Locais</SelectItem>
-                <SelectItem value="none" className="font-semibold text-xs text-amber-600">Sem Serviço Vinculado</SelectItem>
-                {allRoomServices.map(s => (
-                  <SelectItem key={s.id} value={s.id.toString()} className="font-medium text-xs">
-                    {s.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <button type="button" aria-label="Fechar" onClick={onClose} className="flex size-[34px] flex-none items-center justify-center rounded-full bg-background hover:bg-muted"><X className="size-4" aria-hidden="true" /></button>
         </div>
-        
-        <div className="py-4 overflow-y-auto flex-1 min-h-0">
-          {filteredRooms.length === 0 ? (
-            <div className="p-8 border-2 border-dashed border-slate-200 rounded-2xl text-center bg-slate-50/50">
-              <DoorOpen className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-              <p className="text-sm font-bold text-slate-400">Nenhuma sala correspondente ao filtro</p>
-            </div>
-          ) : (
-            <div className="space-y-2 pr-1">
-              {filteredRooms.map(room => {
-                const isSelected = room.id !== undefined && selectedRoomIds.includes(room.id);
-                return (
-                  <div
-                    key={room.id}
-                    onClick={() => room.id !== undefined && onToggleRoom(room.id)}
-                    className={`p-4 rounded-xl cursor-pointer transition-all border-2 flex items-center gap-3 ${
-                      isSelected ? 'bg-green-50 border-green-500 shadow-sm' : 'bg-white border-slate-100 hover:border-green-300'
-                    }`}
-                  >
-                    <div className={`w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0 transition-all ${
-                      isSelected ? 'bg-green-600 border-green-600' : 'border-slate-350 bg-white'
-                    }`}>
-                      {isSelected && (
-                        <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3.5} d="M5 13l4 4L19 7" />
-                        </svg>
-                      )}
-                    </div>
-                    <DoorOpen className="w-5 h-5 text-purple-600 flex-shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-base font-black text-slate-800 truncate">{room.name}</span>
-                        {room.is_active === 0 && <Badge variant="outline" className="text-[9px] font-black uppercase text-slate-400 border-slate-200">Inativa</Badge>}
-                      </div>
-                      
-                      {/* Badge list of currently assigned services */}
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {room.services && room.services.length > 0 ? (
-                          room.services.map((s: any) => (
-                            <span 
-                              key={s.id} 
-                              className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200"
-                            >
-                              {s.name}
-                            </span>
-                          ))
-                        ) : (
-                          <span className="text-[9px] font-medium text-slate-400 italic">Nenhum serviço</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+        <div className="flex items-center gap-2 px-6 pt-3.5">
+          <Segmented kind="pressed" label="Filtrar salas" value={filter} onChange={setFilter} options={[{ value: "todas", label: "Todos os locais" }, { value: "sem", label: "Sem serviço vinculado" }, { value: "marcadas", label: "Selecionadas" }]} />
+          <span className="ml-auto text-[12.5px] font-bold text-[#1D4ED8]">{checked.length} selecionada(s)</span>
         </div>
-
-        <div className="flex gap-3 pt-4 border-t flex-shrink-0">
-          <Button variant="outline" onClick={onClose} className="h-11 rounded-xl font-bold flex-1 md:flex-initial">Cancelar</Button>
-          <Button onClick={onSave} className="h-11 bg-green-600 hover:bg-green-700 font-black text-white rounded-xl flex-1 md:flex-initial">Salvar Salas</Button>
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-6 py-3">
+          {shown.length === 0 && <p className="rounded-xl border-2 border-dashed border-border p-6 text-center text-sm font-semibold text-slate-500">Nenhuma sala corresponde ao filtro.</p>}
+          {shown.map((r) => {
+            const on = checked.includes(r.id as number);
+            const o = others(r);
+            return (
+              <button key={r.id} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(r.id as number)}
+                className={cn("flex items-center gap-3 rounded-xl px-3.5 py-3 text-left", on ? "border-2 border-primary bg-[#F5F8FF]" : "border border-border bg-white")}>
+                <span aria-hidden="true" className={cn("flex size-[22px] flex-none items-center justify-center rounded-md", on ? "bg-primary" : "border-2 border-slate-400")}>
+                  {on && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4 4L19 7" /></svg>}
+                </span>
+                <span className="flex flex-1 flex-col gap-0.5"><strong className="text-sm">{r.name}</strong><span className="text-xs text-slate-600">{roomTypeLabel(r.room_type)} · também atende: {o.length ? o.join(", ") : "nenhum outro serviço"}</span></span>
+                {r.is_active !== 1 && <span className="rounded-full bg-slate-100 px-[9px] py-[3px] text-[11.5px] font-extrabold text-slate-700">Inativa</span>}
+              </button>
+            );
+          })}
+        </div>
+        {error && <p role="alert" className="mx-6 mb-2 rounded-lg bg-[#FFFBEB] px-3 py-2 text-xs font-bold text-[#92400E]">{error}</p>}
+        <div className="flex justify-end gap-2 border-t border-slate-100 px-6 py-4">
+          <Button type="button" variant="outline" onClick={onClose} disabled={saving} className="h-[42px] rounded-full px-[18px] font-bold">Cancelar</Button>
+          <Button type="button" onClick={() => void save()} disabled={saving} className="h-[42px] rounded-full px-5 font-bold">{saving ? "Salvando…" : "Salvar salas"}</Button>
         </div>
       </DialogContent>
     </Dialog>

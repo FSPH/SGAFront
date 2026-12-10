@@ -3,7 +3,7 @@ import { campanhaAlerts, campanhaClock, campanhaPace, type AlertCampaign } from 
 import { makeCampanha } from "./testFixtures";
 
 const base = (p: Partial<AlertCampaign> & { attended?: number; noShow?: number; totalAgendas?: number } = {}): AlertCampaign => {
-  const { attended = 150, noShow = 5, totalAgendas = 2, ...rest } = p;
+  const { attended = 200, noShow = 5, totalAgendas = 2, ...rest } = p;
   const c = makeCampanha();
   return {
     ...c,
@@ -46,7 +46,7 @@ describe("campanhaPace", () => {
 
 describe("campanhaAlerts", () => {
   it("sem alertas quando tudo vai bem", () => {
-    expect(campanhaAlerts(base(), MID)).toEqual([]);
+    expect(campanhaAlerts(base({ attended: 200 }), MID)).toEqual([]);
   });
   it("termina em até 3 dias / hoje", () => {
     expect(campanhaAlerts(base({ attended: 300 }), at("2026-11-27T15:00:00Z")).map((a) => a.message)).toEqual(["A campanha termina em 3 dias."]);
@@ -64,14 +64,27 @@ describe("campanhaAlerts", () => {
     expect(campanhaAlerts(base({ bookingClosesAt: "2026-11-15T21:30:00.000Z" }), MID)).toEqual([]);
     expect(campanhaAlerts(base({ bookingClosesAt: "lixo" }), MID)).toEqual([]);
   });
-  it("ritmo de doadores abaixo do necessário só em ACTIVE e iniciada", () => {
-    const slow = campanhaAlerts(base({ attended: 50 }), MID);
+  it("ritmo abaixo do necessário só em ACTIVE e iniciada, com os números na mensagem", () => {
+    const slow = campanhaAlerts(base({ attended: 50, noShow: 0 }), MID);
     expect(slow).toHaveLength(1);
-    expect(slow[0]).toMatchObject({ id: "donors-pace", tone: "danger" });
+    expect(slow[0]).toMatchObject({ id: "donors-pace", tone: "danger", title: "ritmo abaixo do necessário" });
+    // 50 em 16 dias = 3,1/dia; faltam 250 em 14 dias = 17,9/dia
+    expect(slow[0].message).toBe("Para bater a meta são precisos 17,9 participantes por dia; o ritmo atual é 3,1.");
+    expect(campanhaAlerts(base({ attended: 150, noShow: 0 }), MID).map((a) => a.id)).toEqual(["donors-pace"]); // 9,4 < 10,7
+    expect(campanhaAlerts(base({ attended: 160, noShow: 0 }), MID)).toEqual([]); // 10 >= 10
     expect(campanhaAlerts(base({ attended: 50, effectiveStatus: "PAUSED" }), MID)).toEqual([]);
-    expect(campanhaAlerts(base({ attended: 0 }), at("2026-11-01T15:00:00Z"))).toEqual([]); // 1o dia: sem avaliação
-    expect(campanhaAlerts(base({ attended: 0 }), at("2026-10-20T15:00:00Z"))).toEqual([]);
-    expect(campanhaAlerts(base({ attended: 0, goalDonors: 0 }), MID)).toEqual([]);
+    expect(campanhaAlerts(base({ attended: 0, noShow: 0 }), at("2026-11-01T15:00:00Z"))).toEqual([]); // 1o dia: sem avaliação
+    expect(campanhaAlerts(base({ attended: 0, noShow: 0 }), at("2026-10-20T15:00:00Z"))).toEqual([]);
+    expect(campanhaAlerts(base({ attended: 0, noShow: 0, goalDonors: 0 }), MID)).toEqual([]);
+  });
+  it("taxa de comparecimento em queda: amostra mínima, limiar e só ACTIVE", () => {
+    const low = campanhaAlerts(base({ attended: 200, noShow: 100 }), MID);
+    expect(low).toHaveLength(1);
+    expect(low[0]).toMatchObject({ id: "attendance-drop", tone: "warn", title: "taxa de comparecimento em queda" });
+    expect(low[0].message).toContain("67%");
+    expect(campanhaAlerts(base({ attended: 200, noShow: 60 }), MID)).toEqual([]); // 77%
+    expect(campanhaAlerts(base({ attended: 1, noShow: 3 }), at("2026-11-01T15:00:00Z"))).toEqual([]); // amostra pequena
+    expect(campanhaAlerts(base({ attended: 200, noShow: 100, effectiveStatus: "PAUSED" }), MID)).toEqual([]);
   });
   it("ACTIVE sem agendas", () => {
     expect(campanhaAlerts(base({ totalAgendas: 0 }), MID).map((a) => a.id)).toEqual(["no-agendas"]);
@@ -79,7 +92,7 @@ describe("campanhaAlerts", () => {
   });
   it("rascunho, encerrada e cancelada não geram alerta", () => {
     for (const s of ["DRAFT", "ENDED", "CANCELLED"] as const) {
-      expect(campanhaAlerts(base({ effectiveStatus: s, totalAgendas: 0, attended: 0 }), MID)).toEqual([]);
+      expect(campanhaAlerts(base({ effectiveStatus: s, totalAgendas: 0, attended: 0, noShow: 0 }), MID)).toEqual([]);
     }
   });
 });

@@ -1,4 +1,5 @@
 import type { PublicAgenda, PublicAppointment, PublicBookingResponse } from "@/shared/captacao";
+import type { PublicInviteResponse } from "@/shared/captacaoConvite";
 
 // jsdom não implementa ResizeObserver (Radix Checkbox) nem scrollTo.
 if (!("ResizeObserver" in globalThis)) {
@@ -37,6 +38,7 @@ export const makePublicAgenda = (p: Partial<PublicAgenda> = {}): PublicAgenda =>
   healthConsentText: null,
   questionario: null,
   campaign: null,
+  campaignQuestions: null,
   ...p,
 });
 
@@ -57,4 +59,25 @@ export const makeBooking = (p: Partial<PublicBookingResponse> = {}): PublicBooki
   nextStep: "BOOKED",
   manageToken: TOKEN,
   ...p,
+});
+
+export const INVITE_TOKEN = "B".repeat(43);
+
+/** Resposta OK do convite público (campanha fechada com parceiro e duas agendas). */
+export const makeInviteOk = (p: Partial<Extract<PublicInviteResponse, { state: "OK" }>["campaign"]> = {}): Extract<PublicInviteResponse, { state: "OK" }> => ({
+  state: "OK",
+  campaign: {
+    nome: "Doe com a Igreja Central", slug: "igreja-central", tipoAcao: "Mutirão",
+    periodo: { startsOn: "2026-12-01", endsOn: "2026-12-12" },
+    inscricaoAte: "2026-12-11T21:00:00.000Z",
+    faixaEtaria: { min: 16, max: 69, acceptsMinors: true },
+    textoPublico: "Venha doar sangue com a sua comunidade.",
+    orientacoes: "Leve documento com foto e se alimente bem.",
+    parceiro: { nome: "Igreja Central", logoUrl: null },
+    ...p,
+  },
+  agendas: [
+    { slug: "igreja-manha", name: "Salão paroquial", description: "Manhã", unit: { id: 1, name: "Hemocentro" }, service: { id: 2, name: "Doação de sangue" } },
+    { slug: "igreja-tarde", name: "Pátio", description: null, unit: null, service: null },
+  ],
 });

@@ -11,7 +11,6 @@ import { DataTable, type Column } from "./DataTable";
 import { useAnalyticsData } from "./useAnalyticsData";
 import type { AnalyticsTabProps } from "./tabTypes";
 import { SlaStepsSection } from "./SlaStepsSection";
-import { SlaOperatorsSection } from "./SlaOperatorsSection";
 
 const PAGE_SIZE = 10;
 
@@ -63,7 +62,7 @@ export const SlaTab: React.FC<AnalyticsTabProps> = ({ params, paramsKey, valid }
         <div className="space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3" data-testid="sla-summary">
             {cards.map(([label, value, hint]) => (
-              <div key={label} className="rounded-2xl border border-slate-200/60 bg-white/75 p-3 shadow-sm">
+              <div key={label} className="rounded-[14px] border border-border bg-card p-3">
                 <p className="text-[11px] font-black uppercase tracking-wider text-slate-500">{label}</p>
                 <p className="text-xl font-black text-slate-900 tabular-nums">{value}</p>
                 {hint && <p className="text-[11px] text-slate-600">{hint}</p>}
@@ -114,7 +113,6 @@ export const SlaTab: React.FC<AnalyticsTabProps> = ({ params, paramsKey, valid }
         </div>
       </AsyncBlock>
       <SlaStepsSection params={params} paramsKey={paramsKey} valid={valid} />
-      <SlaOperatorsSection params={params} paramsKey={paramsKey} valid={valid} />
     </div>
   );
 };

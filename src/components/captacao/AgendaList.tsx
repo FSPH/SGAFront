@@ -1,19 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import {
-  CalendarCheck, CheckCircle2, Clock, FileQuestion, Plus, Search, Settings2, Trash2,
-} from "lucide-react";
+import { CalendarCheck, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AsyncBlock } from "@/components/analytics/AsyncBlock";
 import { useAlert } from "@/hooks/useAlert";
 import type { Service, Unit } from "@/services/adminService";
 import { captacaoService } from "@/services/captacaoService";
 import { AGENDA_STATUS_LABEL, AGENDA_STATUSES, type Agenda, type AgendaStatus } from "@/shared/captacao";
-import { AgendaStatusBadge, badge } from "./AgendaStatusBadge";
+import { AgendaStatusBadge } from "./AgendaStatusBadge";
 import { CampanhaLink } from "./campanha/CampanhaLink";
 import { PersonSearchDialog } from "./PersonSearchDialog";
 import { errorMessage } from "./captacaoLogic";
-import { fieldCls, smallLabelCls } from "./fieldStyles";
+
+
+const pillCls = "h-10 rounded-full border border-input bg-white px-3.5 text-[13px] font-bold";
 
 interface AgendaListProps {
   units: Unit[];
@@ -69,50 +69,48 @@ export const AgendaList: React.FC<AgendaListProps> = ({ units, services }) => {
       }
     });
 
+  const setStatus = async (a: Agenda, status: AgendaStatus) => {
+    try {
+      const updated = await captacaoService.updateAgenda(a.id, { status });
+      setAgendas((list) => list.map((x) => (x.id === a.id ? updated : x)));
+      showAlert({ title: status === "ACTIVE" ? "Agenda ativada" : "Agenda desativada", description: `"${a.name}" agora está ${AGENDA_STATUS_LABEL[status].toLowerCase()}.`, type: "success" });
+    } catch (e) {
+      showAlert({ title: "Não foi possível alterar a situação", description: errorMessage(e), type: "error" });
+    }
+  };
+
+  const GRID = "lg:grid lg:grid-cols-[2fr_0.8fr_1.6fr_1.2fr_1.5fr] lg:gap-2.5";
+  const small = "h-[30px] rounded-full px-3 text-xs font-bold";
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap justify-between items-center gap-3">
-        <div>
-          <h3 className="text-lg font-black text-slate-800 uppercase tracking-tight">Agendas de Captação</h3>
-          <p className="text-xs text-slate-600 font-medium mt-0.5">
-            Agendamento de doadores consumido pelo site da instituição. {agendas.length} agenda{agendas.length !== 1 ? "s" : ""}.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" className="min-h-[44px] rounded-xl font-bold" onClick={() => setSearchOpen(true)}>
-            <Search aria-hidden="true" /> Buscar titular
-          </Button>
-          <button type="button" onClick={openCreate}
-            className="flex items-center gap-2 px-4 py-2 min-h-[44px] bg-gradient-to-r from-emerald-600 to-teal-700 text-white text-sm font-black rounded-xl shadow-sm hover:-translate-y-0.5 active:scale-95 transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
-            <Plus className="w-4 h-4" aria-hidden="true" /> Nova agenda
-          </button>
-        </div>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button type="button" variant="outline" className="h-10 rounded-full font-bold" onClick={() => setSearchOpen(true)}>
+          <Search aria-hidden="true" /> Buscar titular
+        </Button>
+        <Button type="button" onClick={openCreate} className="h-[42px] rounded-full px-5 text-sm font-bold">
+          <Plus aria-hidden="true" /> Criar agenda
+        </Button>
       </div>
 
-      <div role="search" aria-label="Filtrar agendas" className="flex flex-wrap items-end gap-3 bg-white/70 backdrop-blur-md p-3 rounded-2xl border border-slate-200/50 shadow-sm">
-        <div className="w-48">
-          <label htmlFor="cap-f-unit" className={smallLabelCls}>Unidade</label>
-          <select id="cap-f-unit" className={fieldCls} value={unitFilter} onChange={(e) => { setUnitFilter(e.target.value); setServiceFilter(""); }}>
-            <option value="">Todas</option>
-            {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-          </select>
-        </div>
-        <div className="w-48">
-          <label htmlFor="cap-f-service" className={smallLabelCls}>Serviço</label>
-          <select id="cap-f-service" className={fieldCls} value={serviceFilter} onChange={(e) => setServiceFilter(e.target.value)}>
-            <option value="">Todos</option>
-            {filterServices.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-        </div>
-        <div className="w-40">
-          <label htmlFor="cap-f-status" className={smallLabelCls}>Situação</label>
-          <select id="cap-f-status" className={fieldCls} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as AgendaStatus | "")}>
-            <option value="">Todas</option>
-            {AGENDA_STATUSES.map((s) => <option key={s} value={s}>{AGENDA_STATUS_LABEL[s]}</option>)}
-          </select>
-        </div>
+      <div role="search" aria-label="Filtrar agendas" className="flex flex-wrap items-center gap-2.5">
+        <label htmlFor="cap-f-unit" className="sr-only">Unidade</label>
+        <select id="cap-f-unit" className={pillCls} value={unitFilter} onChange={(e) => { setUnitFilter(e.target.value); setServiceFilter(""); }}>
+          <option value="">Todas as unidades</option>
+          {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+        </select>
+        <label htmlFor="cap-f-service" className="sr-only">Serviço</label>
+        <select id="cap-f-service" className={pillCls} value={serviceFilter} onChange={(e) => setServiceFilter(e.target.value)}>
+          <option value="">Todos os serviços</option>
+          {filterServices.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+        <label htmlFor="cap-f-status" className="sr-only">Situação</label>
+        <select id="cap-f-status" className={pillCls} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as AgendaStatus | "")}>
+          <option value="">Todas as situações</option>
+          {AGENDA_STATUSES.map((s) => <option key={s} value={s}>{AGENDA_STATUS_LABEL[s]}</option>)}
+        </select>
         {hasFilters && (
-          <Button type="button" variant="ghost" className="min-h-[44px] sm:min-h-9" onClick={() => { setUnitFilter(""); setServiceFilter(""); setStatusFilter(""); }}>
+          <Button type="button" variant="ghost" className="h-10 rounded-full font-bold text-secondary-foreground" onClick={() => { setUnitFilter(""); setServiceFilter(""); setStatusFilter(""); }}>
             Limpar filtros
           </Button>
         )}
@@ -121,56 +119,53 @@ export const AgendaList: React.FC<AgendaListProps> = ({ units, services }) => {
       <AsyncBlock loading={loading} error={error} onRetry={load} skeletonClassName="h-40">
         {visible.length === 0 ? (
           hasFilters ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white/50 p-8 text-center text-sm text-slate-600">
+            <div className="rounded-[14px] border border-dashed border-border bg-card p-8 text-center text-sm text-slate-600">
               Nenhuma agenda para os filtros selecionados.
             </div>
           ) : (
-            <div className="bg-white/70 backdrop-blur-md rounded-2xl border-2 border-dashed border-emerald-200/60 p-12 text-center">
-              <div className="w-20 h-20 mx-auto rounded-full bg-emerald-100 flex items-center justify-center mb-4">
-                <CalendarCheck className="w-10 h-10 text-emerald-700" aria-hidden="true" />
+            <div className="rounded-[14px] border-2 border-dashed border-border bg-card p-12 text-center">
+              <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-accent">
+                <CalendarCheck className="size-8 text-primary" aria-hidden="true" />
               </div>
-              <h4 className="text-xl font-black text-slate-800 mb-2">Nenhuma agenda de captação</h4>
-              <p className="text-slate-600 text-sm font-medium mb-6">Crie uma agenda para que o site da instituição ofereça horários aos doadores.</p>
-              <button type="button" onClick={openCreate}
-                className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] bg-gradient-to-r from-emerald-600 to-teal-700 text-white text-sm font-black rounded-xl shadow-sm hover:-translate-y-0.5 transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
-                <Plus className="w-4 h-4" aria-hidden="true" /> Criar primeira agenda
-              </button>
+              <h4 className="mb-2 text-xl font-extrabold">Nenhuma agenda de captação</h4>
+              <p className="mb-6 text-sm text-slate-600">Crie uma agenda para que o site da instituição ofereça horários aos doadores.</p>
+              <Button type="button" onClick={openCreate} className="h-11 rounded-full px-5 font-bold">
+                <Plus aria-hidden="true" /> Criar primeira agenda
+              </Button>
             </div>
           )
         ) : (
-          <ul className="grid grid-cols-1 md:grid-cols-2 gap-4" aria-label="Agendas">
-            {visible.map((a) => (
-              <li key={a.id} className="bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/50 shadow-sm p-4 sm:p-5 hover:shadow-md transition-all flex flex-col justify-between gap-4">
-                <div className="min-w-0 space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <h4 className="font-black text-slate-800 text-sm sm:text-base leading-tight break-words">{a.name}</h4>
-                    <AgendaStatusBadge status={a.status} />
-                  </div>
-                  <p className="text-xs font-mono text-slate-600 truncate">/{a.slug}</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    <span className={`${badge} bg-indigo-50 text-indigo-800 border-indigo-100 max-w-[180px] truncate`}>{unitName(a.unitId)}</span>
-                    <span className={`${badge} bg-sky-50 text-sky-800 border-sky-100 max-w-[180px] truncate`}>{serviceName(a.serviceId)}</span>
-                    {a.publishedQuestionnaireId
-                      ? <span className={`${badge} bg-emerald-50 text-emerald-800 border-emerald-200`}><CheckCircle2 className="w-3 h-3" aria-hidden="true" /> Triagem publicada</span>
-                      : <span className={`${badge} bg-slate-50 text-slate-700 border-slate-200`}><FileQuestion className="w-3 h-3" aria-hidden="true" /> Sem triagem publicada</span>}
+          <section aria-label="Tabela de agendas" className="rounded-[14px] border border-border bg-card px-4 pb-2.5 pt-1.5">
+            <div aria-hidden="true" className={`hidden py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-slate-500 ${GRID}`}>
+              <span>Agenda</span><span>Situação</span><span>Capacidade</span><span>Triagem</span><span className="text-center">Ações</span>
+            </div>
+            <ul aria-label="Agendas" className="flex flex-col">
+              {visible.map((a) => (
+                <li key={a.id} className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-100 py-3 first:border-t-0 ${GRID}`}>
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <strong className="break-words text-sm">{a.name}</strong>
+                    <span className="truncate text-xs text-slate-600">/agendar/{a.slug} · {unitName(a.unitId)} · {serviceName(a.serviceId)}</span>
                     {a.campanhaId != null && <CampanhaLink campanhaId={a.campanhaId} agendaName={a.name} />}
-                  </div>
-                  <p className="flex items-center gap-1.5 text-xs text-slate-600">
-                    <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                    {a.slotCapacity} vaga(s)/horário{a.dailyCapacity ? ` · ${a.dailyCapacity}/dia` : ""} · até {a.maxAdvanceDays} dia(s)
-                  </p>
-                </div>
-                <div className="flex items-center justify-end gap-1.5 pt-3 border-t border-slate-100/80 flex-wrap">
-                  <Button type="button" size="sm" onClick={() => navigate(`/captacao/agendas/${a.id}/configurar`)} aria-label={`Configurar agenda ${a.name}`}>
-                    <Settings2 aria-hidden="true" /> Configurar
-                  </Button>
-                  <Button type="button" variant="outline" size="icon-sm" className="hover:text-red-700" onClick={() => remove(a)} aria-label={`Excluir agenda ${a.name}`} title="Excluir">
-                    <Trash2 aria-hidden="true" />
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
+                  </span>
+                  <span><AgendaStatusBadge status={a.status} /></span>
+                  <span className="text-[13px] text-slate-700">{a.slotCapacity} vaga(s)/horário{a.dailyCapacity ? ` · ${a.dailyCapacity}/dia` : ""} · até {a.maxAdvanceDays} dia(s)</span>
+                  <span className="text-[13px] text-slate-700">{a.publishedQuestionnaireId ? "Triagem publicada" : "Sem triagem publicada"}</span>
+                  <span className="flex flex-wrap items-center justify-center gap-1.5">
+                    <Button type="button" variant="outline" onClick={() => navigate(`/captacao/agendas/${a.id}/configurar`)} aria-label={`Configurar agenda ${a.name}`}
+                      className={`${small} border-primary bg-accent text-secondary-foreground hover:bg-accent/70`}>
+                      Editar
+                    </Button>
+                    {a.status === "INACTIVE" ? (
+                      <Button type="button" variant="outline" onClick={() => void setStatus(a, "ACTIVE")} aria-label={`Ativar agenda ${a.name}`} className={`${small} border-green-300 text-green-800`}>Ativar</Button>
+                    ) : (
+                      <Button type="button" variant="outline" onClick={() => void setStatus(a, "INACTIVE")} aria-label={`Desativar agenda ${a.name}`} className={`${small} border-amber-300 text-amber-800`}>Desativar</Button>
+                    )}
+                    <Button type="button" variant="outline" onClick={() => remove(a)} aria-label={`Excluir agenda ${a.name}`} className={`${small} border-red-300 text-destructive`}>Excluir</Button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
       </AsyncBlock>
 
@@ -179,4 +174,3 @@ export const AgendaList: React.FC<AgendaListProps> = ({ units, services }) => {
     </div>
   );
 };
-

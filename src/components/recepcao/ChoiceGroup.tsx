@@ -35,10 +35,10 @@ export const ChoiceGroup: React.FC<ChoiceGroupProps> = ({ id, label, value, opti
   return (
     <div>
       <span id={`${id}-label`} className={smallLabelCls}>{label}</span>
-      <RadioGroup aria-labelledby={`${id}-label`} value={value} disabled={disabled} onValueChange={onChange} className="grid-cols-1 sm:grid-cols-2 gap-2">
+      <RadioGroup aria-labelledby={`${id}-label`} value={value} disabled={disabled} onValueChange={onChange} className="flex flex-wrap gap-2">
         {options.map((o) => (
           <RadioGroupPrimitive.Item key={o.value} value={o.value}
-            className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-left text-sm font-bold text-slate-800 transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 data-[state=checked]:border-emerald-700 data-[state=checked]:bg-emerald-700 data-[state=checked]:text-white disabled:cursor-not-allowed disabled:opacity-50">
+            className="h-[38px] rounded-full border border-input bg-white px-4 text-left text-[13px] font-bold text-foreground transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary data-[state=checked]:border-primary data-[state=checked]:bg-accent data-[state=checked]:text-secondary-foreground data-[state=checked]:ring-1 data-[state=checked]:ring-primary disabled:cursor-not-allowed disabled:opacity-50">
             {o.label}
           </RadioGroupPrimitive.Item>
         ))}

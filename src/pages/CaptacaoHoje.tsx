@@ -8,7 +8,7 @@ import { captacaoAccess } from "@/utils/routePermissions";
 export default function CaptacaoHojePage() {
   const { units, loading, error } = useCaptacaoCatalog();
   return (
-    <CaptacaoShell title="Agendados do dia" subtitle="Check-in dos doadores">
+    <CaptacaoShell title="Agendados do dia" subtitle="Faça o check-in de quem chegou: a senha é gerada e impressa na hora.">
       <AsyncBlock loading={loading} error={error} skeletonClassName="h-40">
         <DayAppointments units={units} canManage={captacaoAccess().management} />
       </AsyncBlock>

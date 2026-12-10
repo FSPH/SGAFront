@@ -24,6 +24,8 @@ interface AddressFieldsProps {
   limits: AddressLimits;
   /** Chamado depois de um CEP encontrado e aplicado (ex.: reposicionar o mapa). */
   onCepApplied?: () => void;
+  /** Estilo do rótulo (os painéis laterais de cadastro usam rótulo sem caixa alta). */
+  labelClassName?: string;
 }
 
 const ZIP_STATUS: Partial<Record<CepStatus, { tone: "ok" | "bad"; text: string }>> = {
@@ -37,7 +39,7 @@ const ZIP_STATUS: Partial<Record<CepStatus, { tone: "ok" | "bad"; text: string }
  * Bloco de endereço com busca de CEP (ViaCEP): CEP, logradouro, número, complemento, bairro, cidade e UF. Renderiza os
  * campos como filhos diretos do grid do pai (fragmento de `md:grid-cols-2`). Mesmo comportamento na campanha e no parceiro.
  */
-export const AddressFields: React.FC<AddressFieldsProps> = ({ values, errors, patch, idPrefix, limits, onCepApplied }) => {
+export const AddressFields: React.FC<AddressFieldsProps> = ({ values, errors, patch, idPrefix, limits, onCepApplied, labelClassName }) => {
   const cep = useCepLookup();
   const valuesRef = useRef(values);
   useEffect(() => { valuesRef.current = values; });
@@ -73,7 +75,7 @@ export const AddressFields: React.FC<AddressFieldsProps> = ({ values, errors, pa
   const zipStatus = ZIP_STATUS[cep.status] ?? (cep.status === "ok" && cepMessage ? { tone: "ok" as const, text: cepMessage } : null);
 
   const text = (key: Exclude<keyof AddressValues, "zip" | "state">, label: string, o: { max: number; className?: string; placeholder?: string }) => (
-    <FormField id={id(key)} label={label} error={errors[key]} className={o.className}>
+    <FormField id={id(key)} label={label} error={errors[key]} className={o.className} labelClassName={labelClassName}>
       {(aria) => (
         <Input {...aria} value={values[key]} maxLength={o.max} placeholder={o.placeholder} className={inputCls(errors[key])}
           onChange={(e) => patch({ [key]: e.target.value })} />
@@ -83,7 +85,7 @@ export const AddressFields: React.FC<AddressFieldsProps> = ({ values, errors, pa
 
   return (
     <>
-      <FormField id={id("zip")} label="CEP" error={errors.zip} className="md:col-span-2"
+      <FormField id={id("zip")} label="CEP" error={errors.zip} className="md:col-span-2" labelClassName={labelClassName}
         hint="Ao completar os 8 dígitos, logradouro, bairro, cidade e UF são atualizados pelo CEP (número e complemento ficam como estão).">
         {(aria) => (
           <div className="flex gap-2">
@@ -105,7 +107,7 @@ export const AddressFields: React.FC<AddressFieldsProps> = ({ values, errors, pa
       {text("addressComplement", "Complemento", { max: limits.addressComplement, placeholder: "Bloco, sala, andar…" })}
       {text("district", "Bairro", { max: limits.district })}
       {text("city", "Cidade", { max: limits.city })}
-      <FormField id={id("state")} label="UF" error={errors.state}>
+      <FormField id={id("state")} label="UF" error={errors.state} labelClassName={labelClassName}>
         {(aria) => (
           <Input {...aria} value={values.state} maxLength={2} placeholder="SP" className={`${inputCls(errors.state)} font-mono`}
             onChange={(e) => patch({ state: e.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase() })} />

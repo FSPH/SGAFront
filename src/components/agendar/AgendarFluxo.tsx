@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { AlertTriangle, ArrowLeft, ArrowRight, CalendarX2, Info, Loader2, Megaphone, Send } from "lucide-react";
-import { Stepper } from "@/components/captacao/wizard/Stepper";
+import { StepperBar } from "@/components/captacao/wizard/StepperBar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/apiClient";
 import { formatDateISO } from "@/lib/format";
@@ -11,11 +11,13 @@ import type { DonorProfile, PublicAgenda, PublicAvailability, PublicBookingRespo
 import { Comprovante } from "./Comprovante";
 import { DonorForm } from "./DonorForm";
 import { DonorRecovery } from "./DonorRecovery";
+import { usePublicPage } from "./PublicPageContext";
+import { postToHost } from "./embedMode";
 import { SlotPicker } from "./SlotPicker";
 import { TurnstileWidget } from "./TurnstileWidget";
 import { turnstileSiteKey } from "./turnstileConfig";
 import {
-  buildBookingInput, dayWindow, describeBookingError, describeReadError, donorRecoveryAvailable, emptyForm, fieldMode, formatSlotLong, hasNextWindow, todayInTz,
+  buildBookingInput, dayWindow, describeBookingError, describeReadError, donorRecoveryAvailable, emptyForm, fieldMode, formatSlotLong, hasNextWindow, isCampaignErrorKey, todayInTz,
   validateForm, type FormErrors, type FormState,
 } from "./agendarLogic";
 import { cardCls, primaryBtn, secondaryBtn } from "./styles";
@@ -28,12 +30,18 @@ const STEPS = [
 
 interface AgendarFluxoProps {
   slug: string;
+  /**
+   * Token do convite de uma campanha FECHADA: vai em `?c=` na agenda e na disponibilidade e em `inviteToken` no POST.
+   * Nunca é exibido, logado nem guardado (só props/closures em memória).
+   */
+  inviteToken?: string;
   /** Notifica o título (nome da agenda) para o cabeçalho da página. */
   onAgendaLoaded?: (agenda: PublicAgenda) => void;
 }
 
 /** Fluxo do doador: data/horário -> dados + consentimentos (+ CAPTCHA) -> comprovante. Nada é guardado em storage. */
-export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded }) => {
+export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, inviteToken, onAgendaLoaded }) => {
+  const { page: pageConfig } = usePublicPage();
   const [agenda, setAgenda] = useState<PublicAgenda | null>(null);
   const [agendaState, setAgendaState] = useState<"loading" | "ready" | "notfound" | "error">("loading");
   const [agendaError, setAgendaError] = useState<string | null>(null);
@@ -64,7 +72,7 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
   const loadAgenda = useCallback(async (silent = false) => {
     if (!silent) setAgendaState("loading");
     try {
-      const a = await captacaoPublicService.getAgenda(slug);
+      const a = await captacaoPublicService.getAgenda(slug, inviteToken);
       setAgenda(a);
       setAgendaState("ready");
       onAgendaLoaded?.(a);
@@ -77,7 +85,7 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
       }
       return null;
     }
-  }, [slug, onAgendaLoaded]);
+  }, [slug, inviteToken, onAgendaLoaded]);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void loadAgenda(); }, [loadAgenda]);
@@ -93,7 +101,7 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setAvailLoading(true);
     setAvailError(null);
-    captacaoPublicService.getAvailability(agenda.slug, window31.from, window31.to)
+    captacaoPublicService.getAvailability(agenda.slug, window31.from, window31.to, inviteToken)
       .then((a) => { if (!cancelled) setAvailability(a); })
       .catch((e) => { if (!cancelled) setAvailError(describeReadError(e, "Não foi possível carregar os horários.")); })
       .finally(() => { if (!cancelled) setAvailLoading(false); });
@@ -115,6 +123,7 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
       for (const k of Object.keys(patch)) {
         delete next[k];
         if (k === "answers") for (const key of Object.keys(next)) if (key.startsWith("q:")) delete next[key];
+        if (k === "campaign") for (const key of Object.keys(next)) if (isCampaignErrorKey(key)) delete next[key];
       }
       return next;
     });
@@ -154,7 +163,7 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
       showBanner("Confira os campos destacados e tente novamente.");
       const first = Object.keys(found)[0];
       window.setTimeout(() => {
-        const id = first === "name" ? "donor-name" : first === "consent" ? "consent-privacy" : first.startsWith("q:") ? `q-${first.slice(2)}` : first === "email" ? "donor-email" : first === "phone" ? "donor-phone" : first === "cpf" ? "donor-cpf" : first === "birthDate" ? "donor-birth" : first === "healthConsent" ? "consent-health" : first === "guardianConsent" ? "consent-guardian" : "";
+        const id = first === "name" ? "donor-name" : first === "consent" ? "consent-privacy" : first.startsWith("q:") ? `q-${first.slice(2)}` : isCampaignErrorKey(first) ? first : first === "email" ? "donor-email" : first === "phone" ? "donor-phone" : first === "cpf" ? "donor-cpf" : first === "birthDate" ? "donor-birth" : first === "healthConsent" ? "consent-health" : first === "guardianConsent" ? "consent-guardian" : "";
         if (id) document.getElementById(id)?.focus();
       }, 0);
       return;
@@ -163,10 +172,12 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
     setSubmitting(true);
     setBanner(null);
     try {
-      const res = await captacaoPublicService.book(agenda.slug, buildBookingInput(agenda, form, selectedSlot.start, slotDate, captchaToken));
+      const res = await captacaoPublicService.book(agenda.slug, buildBookingInput(agenda, form, selectedSlot.start, slotDate, captchaToken), inviteToken);
       // Dado pessoal sai da memória do formulário; só o comprovante (e o manageToken, uma vez) permanece no estado.
       setForm(emptyForm());
       setResult(res);
+      // Incorporado em outro site: avisa que concluiu (só agenda e data; nenhum dado pessoal), se a página permitir.
+      if (pageConfig.embed.events) postToHost({ type: "sga:agendamento-concluido", servico: "", agenda: agenda.name, data: slotDate });
       setMaxReached(2);
       goToStep(2);
     } catch (err) {
@@ -236,7 +247,7 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
   const done = step === 2;
   return (
     <div className="space-y-5">
-      <Stepper
+      <StepperBar
         steps={STEPS}
         current={step}
         // Concluído: não dá para voltar e reenviar o mesmo formulário.
@@ -308,7 +319,7 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, onAgendaLoaded
             <button type="button" className={secondaryBtn} onClick={() => goToStep(0)}>Alterar</button>
           </div>
 
-          {donorRecoveryAvailable(agenda) && (
+          {donorRecoveryAvailable(agenda) && pageConfig.rules.recover && (
             <DonorRecovery purposes={["PREFILL", "ERASE"]} onRecovered={applyRecovered} />
           )}
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeAll, afterAll, beforeEach } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
-vi.mock("@/services/captacaoService", () => ({ captacaoService: { createCampanha: vi.fn(), listParceiros: vi.fn() } }));
+vi.mock("@/services/captacaoService", () => ({ captacaoService: { createCampanha: vi.fn(), listParceiros: vi.fn(), listActionTypes: vi.fn(), createActionType: vi.fn() } }));
 
 import { captacaoService } from "@/services/captacaoService";
 import { ApiError } from "@/lib/apiClient";
@@ -25,21 +25,24 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.clear(); });
 
 const create = vi.mocked(captacaoService.createCampanha);
 vi.mocked(captacaoService.listParceiros).mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 });
+const tipo = (id: number, nome: string, descricao: string | null = null) => ({ id, nome, descricao, ativo: true, campaignCount: 0, createdAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z" });
+beforeEach(() => vi.mocked(captacaoService.listActionTypes).mockResolvedValue({ items: [tipo(2, "Mutirão", "Coleta em local público."), tipo(3, "Campanha online")], total: 2 }));
 const renderWizard = (onDone = vi.fn(), onCancel = vi.fn()) =>
   render(<CampanhaWizard units={units} services={services} onDone={onDone} onCancel={onCancel} />);
 
-const next = () => fireEvent.click(screen.getByRole("button", { name: /Avançar/ }));
+const next = () => fireEvent.click(screen.getByRole("button", { name: /Continuar/ }));
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const pick = async (trigger: string, option: string) => {
   fireEvent.keyDown(screen.getByRole("combobox", { name: trigger }), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: option }));
 };
+const pickType = async (name: string) => fireEvent.click(await screen.findByRole("radio", { name }));
 const stepText = (n: number, label: string) => screen.findByText(new RegExp(`Etapa ${n} de 8: ${label}`));
 
 /** Preenche só os obrigatórios e para na revisão (etapa 8). */
 async function fillToReview(overrides: { start?: string; end?: string } = {}) {
   type(/Nome da campanha/, "Mutirão de Verão");
-  await pick("Tipo de ação *", "Mutirão");
+  await pickType("Mutirão");
   next();
   await stepText(2, "Período e inscrição");
   type(/^Início/, overrides.start ?? "2026-11-01");
@@ -50,7 +53,7 @@ async function fillToReview(overrides: { start?: string; end?: string } = {}) {
   await pick("Serviço da unidade *", "Coleta");
   next();
   await stepText(4, "Metas");
-  type(/Meta de doadores/, "300");
+  type(/Meta de participantes/, "300");
   next();
   await stepText(5, "Público");
   next();
@@ -87,7 +90,7 @@ describe("CampanhaWizard", () => {
   it("período: avisa que fora do período/não ativa tira as agendas do ar e que ativa não iniciada fica fechada", async () => {
     renderWizard();
     type(/Nome da campanha/, "Mutirão");
-    await pick("Tipo de ação *", "Mutirão");
+    await pickType("Mutirão");
     next();
     await stepText(2, "Período e inscrição");
     const notes = screen.getAllByRole("note").map((n) => n.textContent).join(" ");
@@ -107,7 +110,7 @@ describe("CampanhaWizard", () => {
   it("local: serviços só da unidade escolhida; trocar a unidade limpa o serviço", async () => {
     renderWizard();
     type(/Nome da campanha/, "Mutirão");
-    await pick("Tipo de ação *", "Mutirão");
+    await pickType("Mutirão");
     next();
     type(/^Início/, "2026-11-01");
     type(/^Fim/, "2026-11-30");
@@ -121,36 +124,100 @@ describe("CampanhaWizard", () => {
     expect(screen.getByRole("combobox", { name: "Serviço da unidade *" })).not.toHaveTextContent("Coleta");
   });
 
-  it("metas: avisa que a meta por tipo sanguíneo não reserva vaga; público: prioritários em multi-seleção", async () => {
+  it("metas: só indicadores, sem a UI antiga de tipo sanguíneo; público sem tipos prioritários; dicas com Ocultar/Mostrar", async () => {
     renderWizard();
     type(/Nome da campanha/, "Mutirão");
-    await pick("Tipo de ação *", "Mutirão");
+    await pickType("Mutirão");
+    // dicas da etapa, recolhíveis
+    expect(screen.getByText("Identificação", { selector: "h3" })).toBeInTheDocument();
+    expect(screen.getByText(/Identificador \(slug\):/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ocultar dicas" }));
+    expect(screen.queryByText(/Identificador \(slug\):/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar dicas" }));
+    expect(screen.getByText(/Identificador \(slug\):/)).toBeInTheDocument();
+    next(); type(/^Início/, "2026-11-01"); type(/^Fim/, "2026-11-30");
+    expect(screen.getByText("Janela de inscrição (opcional)")).toBeInTheDocument();
+    next(); await pick("Unidade *", "Hemocentro"); await pick("Serviço da unidade *", "Coleta");
+    next();
+    await stepText(4, "Metas");
+    expect(screen.getByText(/somente indicadores/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Tipo O-")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Metas personalizadas" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Situações prioritárias" })).toBeInTheDocument();
+    type(/Meta de participantes/, "300");
+    next();
+    await stepText(5, "Público");
+    expect(screen.queryByRole("checkbox", { name: "A+" })).toBeNull();
+    expect(screen.getByRole("radio", { name: /Aberto ao público/ })).toBeChecked();
+    // no assistente ainda não há agendas: sem a nota de "Ver agendas vinculadas"
+    expect(screen.queryByRole("button", { name: "Ver agendas vinculadas" })).toBeNull();
+  });
+
+  it("metas personalizadas e situações: criadas no assistente, resumidas na revisão e enviadas em customGoals", async () => {
+    create.mockResolvedValue(makeCampanha());
+    renderWizard();
+    type(/Nome da campanha/, "Mutirão de Verão");
+    await pickType("Mutirão");
     next(); type(/^Início/, "2026-11-01"); type(/^Fim/, "2026-11-30");
     next(); await pick("Unidade *", "Hemocentro"); await pick("Serviço da unidade *", "Coleta");
     next();
     await stepText(4, "Metas");
-    expect(screen.getByText(/Não reserva vagas/)).toBeInTheDocument();
-    expect(screen.getByText(/somente indicadores/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Tipo O-")).toBeInTheDocument();
-    type("Tipo O-", "40");
-    type(/Meta de doadores/, "300");
+    type(/Meta de participantes/, "300");
+    fireEvent.click(screen.getByRole("button", { name: /Criar meta/ }));
+    type("Nome do campo", "Tipo sanguíneo");
+    type("Nome da opção 1", "O-");
+    type("Meta de O-", "40");
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar opção/ }));
+    type("Nome da opção 2", "A+");
+    fireEvent.click(screen.getByRole("button", { name: /O-: normal/ }));
+    expect(screen.getByRole("button", { name: /O-: prioritária/ })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByLabelText("Perguntar no agendamento"));
+    type("Texto da pergunta", "Qual é o seu tipo sanguíneo?");
+    expect(screen.getByRole("complementary", { name: "Perguntas extras no agendamento" })).toHaveTextContent(/\(1\).*Qual é o seu tipo sanguíneo\?/);
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar situação/ }));
+    type("Situação", "Primeira doação");
     next();
     await stepText(5, "Público");
-    fireEvent.click(screen.getByRole("checkbox", { name: "A+" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "O-" }));
-    expect(screen.getByRole("checkbox", { name: "A+" })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "B+" })).not.toBeChecked();
-    fireEvent.click(screen.getByRole("checkbox", { name: "A+" }));
-    expect(screen.getByRole("checkbox", { name: "A+" })).not.toBeChecked();
+    next(); await stepText(6, "Divulgação");
+    next(); await stepText(7, "Orçamento e notas");
+    next(); await stepText(8, "Revisão");
+    const metasSection = screen.getByRole("region", { name: "Metas (indicadores)" });
+    expect(within(metasSection).getByText("Tipo sanguíneo")).toBeInTheDocument();
+    expect(within(metasSection).getByText("Primeira doação")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Criar campanha/ }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0][0].customGoals).toEqual({
+      metas: [{
+        id: null, nome: "Tipo sanguíneo", tipoResposta: "LISTA", perguntar: true, perguntaTexto: "Qual é o seu tipo sanguíneo?", obrigatoria: false,
+        opcoes: [{ id: null, nome: "O-", meta: 40, prioritaria: true }, { id: null, nome: "A+", meta: null, prioritaria: false }],
+      }],
+      situacoes: [{ id: null, nome: "Primeira doação", meta: null, perguntar: false, perguntaTexto: null }],
+    });
+  });
+
+  it("meta incompleta barra a etapa Metas e mostra o erro no campo", async () => {
+    renderWizard();
+    type(/Nome da campanha/, "Mutirão");
+    await pickType("Mutirão");
+    next(); type(/^Início/, "2026-11-01"); type(/^Fim/, "2026-11-30");
+    next(); await pick("Unidade *", "Hemocentro"); await pick("Serviço da unidade *", "Coleta");
+    next();
+    await stepText(4, "Metas");
+    type(/Meta de participantes/, "300");
+    fireEvent.click(screen.getByRole("button", { name: /Criar meta/ }));
+    next();
+    expect(await screen.findByText("Informe o nome do campo")).toBeInTheDocument();
+    expect(screen.getByText("Informe o nome da opção")).toBeInTheDocument();
+    expect(screen.getByText(/Etapa 4 de 8/)).toBeInTheDocument();
   });
 
   it("idade mínima abaixo de 18 sem aceitar menores bloqueia a etapa Público", async () => {
     renderWizard();
     type(/Nome da campanha/, "Mutirão");
-    await pick("Tipo de ação *", "Mutirão");
+    await pickType("Mutirão");
     next(); type(/^Início/, "2026-11-01"); type(/^Fim/, "2026-11-30");
     next(); await pick("Unidade *", "Hemocentro"); await pick("Serviço da unidade *", "Coleta");
-    next(); type(/Meta de doadores/, "300");
+    next(); type(/Meta de participantes/, "300");
     next();
     await stepText(5, "Público");
     type(/Idade mínima/, "16");
@@ -165,10 +232,10 @@ describe("CampanhaWizard", () => {
     create.mockResolvedValue(makeCampanha({ id: 9, status: "DRAFT", effectiveStatus: "DRAFT" }));
     renderWizard();
     type(/Nome da campanha/, "Mutirão");
-    await pick("Tipo de ação *", "Mutirão");
+    await pickType("Mutirão");
     next(); type(/^Início/, "2026-11-01"); type(/^Fim/, "2026-11-30");
     next(); await pick("Unidade *", "Hemocentro"); await pick("Serviço da unidade *", "Coleta");
-    next(); type(/Meta de doadores/, "300");
+    next(); type(/Meta de participantes/, "300");
     next(); await stepText(5, "Público");
     const group = (name: string) => within(screen.getByRole("radiogroup", { name }));
     expect(screen.getByText(/Vale como padrão para agendas geradas depois\. Agendas já existentes não mudam\./)).toBeInTheDocument();
@@ -197,14 +264,19 @@ describe("CampanhaWizard", () => {
   it("público fechado exige o parceiro, escolhido na própria etapa Público", async () => {
     renderWizard();
     type(/Nome da campanha/, "Mutirão");
-    await pick("Tipo de ação *", "Mutirão");
+    await pickType("Mutirão");
     next(); type(/^Início/, "2026-11-01"); type(/^Fim/, "2026-11-30");
     next(); await pick("Unidade *", "Hemocentro"); await pick("Serviço da unidade *", "Coleta");
-    next(); type(/Meta de doadores/, "300");
+    next(); type(/Meta de participantes/, "300");
     next(); await stepText(5, "Público");
     fireEvent.click(screen.getByRole("radio", { name: /Fechado/ }));
     // o seletor de parceiro aparece na etapa Público assim que o público é fechado
     expect(screen.getByRole("combobox", { name: /^Parceiro/ })).toBeInTheDocument();
+    // sem link ainda: só a nota (o token nasce depois de criar)
+    expect(screen.getByText("O link de convite é gerado depois de criar a campanha.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /Aberto/ }));
+    expect(screen.queryByText("O link de convite é gerado depois de criar a campanha.")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: /Fechado/ }));
     next();
     expect(await screen.findByText("Público fechado exige um parceiro")).toBeInTheDocument();
     // a etapa não avança
@@ -230,11 +302,30 @@ describe("CampanhaWizard", () => {
     fireEvent.click(screen.getByRole("button", { name: /Criar campanha/ }));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(created));
     expect(create.mock.calls[0][0]).toMatchObject({
-      name: "Mutirão de Verão", slug: "mutirao-de-verao", campaignCode: "MUTIRAO-DE-VERAO", actionType: "MUTIRAO", startsOn: "2026-11-01", endsOn: "2026-11-30",
+      name: "Mutirão de Verão", slug: "mutirao-de-verao", campaignCode: "MUTIRAO-DE-VERAO", actionTypeId: 2, startsOn: "2026-11-01", endsOn: "2026-11-30",
       timezone: "America/Sao_Paulo", unitId: 1, serviceId: 10, locationType: "UNIDADE_FIXA", goalDonors: 300, goalFirstTimePct: null, goalByBloodType: null,
       acceptsMinors: false, priorityBloodTypes: [], audienceKind: "ABERTO", partnerId: null, materialUrls: [], budgetPlanned: null,
+      customGoals: { metas: [], situacoes: [] },
     });
     expect(create.mock.calls[0][0]).not.toHaveProperty("status");
+  });
+
+  it("Tipo de ação: '+ Outro' cria o tipo, seleciona e segue com o id novo no corpo; sem tipo escolhido a etapa não avança", async () => {
+    vi.mocked(captacaoService.createActionType).mockResolvedValue(tipo(9, "Corrida solidária", "Evento esportivo"));
+    renderWizard();
+    type(/Nome da campanha/, "Corrida do Bem");
+    next();
+    expect(await screen.findByText("Selecione o tipo de ação")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /Outro/ }));
+    fireEvent.change(screen.getByLabelText("Nome do tipo *"), { target: { value: "Corrida solidária" } });
+    fireEvent.change(screen.getByLabelText("Para que serve (opcional)"), { target: { value: "Evento esportivo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Criar e selecionar" }));
+    expect(await screen.findByText("Tipo “Corrida solidária” criado e selecionado.")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Corrida solidária" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText("Corrida solidária: Evento esportivo")).toBeInTheDocument();
+    expect(screen.queryByText("Selecione o tipo de ação")).not.toBeInTheDocument();
+    next();
+    await stepText(2, "Período e inscrição");
   });
 
   it("revisão avisa quando o período já terminou ou ainda não começou", async () => {
@@ -264,10 +355,10 @@ describe("CampanhaWizard", () => {
   it("cancelar sem dados sai direto; com dados pede confirmação", async () => {
     const onCancel = vi.fn();
     renderWizard(vi.fn(), onCancel);
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
     expect(onCancel).toHaveBeenCalledTimes(1);
     type(/Nome da campanha/, "Algo");
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
     expect(onCancel).toHaveBeenCalledTimes(1);
     fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
     expect(onCancel).toHaveBeenCalledTimes(2);
@@ -277,7 +368,7 @@ describe("CampanhaWizard", () => {
     renderWizard();
     expect(screen.queryByRole("button", { name: /Período e inscrição/ })).not.toBeInTheDocument();
     type(/Nome da campanha/, "Mutirão");
-    await pick("Tipo de ação *", "Mutirão");
+    await pickType("Mutirão");
     next();
     await stepText(2, "Período e inscrição");
     fireEvent.click(screen.getByRole("button", { name: /Voltar/ }));
@@ -289,7 +380,7 @@ describe("CampanhaWizard", () => {
     renderWizard();
     expect(screen.queryByText(/\(com erro\)/)).toBeNull();
     type(/Nome da campanha/, "Mutirão de Verão");
-    await pick("Tipo de ação *", "Mutirão");
+    await pickType("Mutirão");
     next();
     await stepText(2, "Período e inscrição");
     expect(screen.queryByText(/\(com erro\)/)).toBeNull();
@@ -303,10 +394,10 @@ describe("CampanhaWizard", () => {
     expect(screen.getAllByText(/\(com erro\)/)).toHaveLength(1);
   });
 
-  it("metas: aviso amarelo quando a soma por tipo passa da meta e sugestão de primeira vez", async () => {
+  it("metas: sugestão de primeira vez preenche o campo e some", async () => {
     renderWizard();
     type(/Nome da campanha/, "Mutirão de Verão");
-    await pick("Tipo de ação *", "Mutirão");
+    await pickType("Mutirão");
     next();
     await stepText(2, "Período e inscrição");
     type(/^Início/, "2026-11-01");
@@ -317,15 +408,11 @@ describe("CampanhaWizard", () => {
     await pick("Serviço da unidade *", "Coleta");
     next();
     await stepText(4, "Metas");
-    type(/Meta de doadores/, "100");
-    expect(screen.queryByText(/maior que a meta de doadores/)).toBeNull();
-    type(/Tipo A\+/, "70");
-    type(/Tipo O-/, "40");
-    expect(screen.getByText(/maior que a meta de doadores/).closest("[role='note']")).not.toBeNull();
+    type(/Meta de participantes/, "100");
     fireEvent.click(screen.getByRole("button", { name: /Aplicar sugestão \(30%\)/ }));
     expect(screen.getByLabelText(/primeira vez/)).toHaveValue("30");
     expect(screen.queryByRole("button", { name: /Aplicar sugestão/ })).toBeNull();
-    next(); // o aviso não bloqueia
+    next();
     await stepText(5, "Público");
   });
 
@@ -347,10 +434,31 @@ describe("CampanhaWizard", () => {
       expect(screen.getByLabelText(/Slug|Endereço público/i)).toHaveValue("salva-antes");
     });
 
+    it("selo 'Rascunho salvo neste navegador': aparece com rascunho existente e depois de gravar; some ao descartar; sem usuário não aparece", async () => {
+      renderWizard();
+      expect(screen.queryByText("Rascunho salvo neste navegador")).toBeNull();
+      type(/Nome da campanha/, "Em andamento");
+      expect(await screen.findByText("Rascunho salvo neste navegador")).toBeInTheDocument();
+      cleanup();
+      localStorage.clear();
+      seed();
+      renderWizard();
+      expect(screen.getByText("Rascunho salvo neste navegador")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Descartar rascunho" }));
+      fireEvent.click(screen.getByRole("button", { name: "Confirmar descarte" }));
+      expect(screen.queryByText("Rascunho salvo neste navegador")).toBeNull();
+      cleanup();
+      sessionStorage.removeItem("_upf");
+      renderWizard();
+      type(/Nome da campanha/, "Sem usuario");
+      await new Promise((r) => setTimeout(r, 800));
+      expect(screen.queryByText("Rascunho salvo neste navegador")).toBeNull();
+    });
+
     it("Descartar remove o rascunho", () => {
       seed();
       renderWizard();
-      fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
+      fireEvent.click(screen.getByRole("button", { name: "Descartar rascunho" }));
       expect(localStorage.getItem(KEY)).not.toBeNull(); // ainda pede confirmação
       fireEvent.click(screen.getByRole("button", { name: "Confirmar descarte" }));
       expect(localStorage.getItem(KEY)).toBeNull();
@@ -379,7 +487,7 @@ describe("CampanhaWizard", () => {
       seed();
       const onCancel = vi.fn();
       renderWizard(vi.fn(), onCancel);
-      fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+      fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
       expect(onCancel).toHaveBeenCalled();
       expect(localStorage.getItem(KEY)).toBeNull();
       cleanup();

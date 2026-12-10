@@ -1,3 +1,4 @@
+import { PriorityIcon } from "@/components/PriorityIcon";
 import { priorityLabel } from "@/utils/ticketPrint";
 
 /** Campos de prioridade que Display/Operador recebem do backend. */
@@ -6,6 +7,7 @@ export interface PriorityBadgeTicket {
   priority_type?: string | null;
   priority_name?: string | null;
   priority_emoji?: string | null;
+  priority_icon?: string | null;
 }
 
 interface PriorityBadgeProps {
@@ -37,7 +39,7 @@ export function PriorityBadge({ ticket, size = "md", className = "" }: PriorityB
       data-testid="priority-badge"
       className={`inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 text-amber-800 font-black uppercase tracking-tight max-w-full ${SIZE_STYLE[size]} ${className}`}
     >
-      {ticket.priority_emoji && <span aria-hidden="true">{ticket.priority_emoji}</span>}
+      {(ticket.priority_icon || ticket.priority_emoji) && <PriorityIcon icon={ticket.priority_icon} emoji={ticket.priority_emoji} className="size-[1.1em]" />}
       <span className="truncate">{label}</span>
     </span>
   );

@@ -1,10 +1,10 @@
 import { PublicShell } from "@/components/agendar/PublicShell";
 import { AgendarLista } from "@/components/agendar/AgendarLista";
 
-/** /#/agendar: lista pública de agendas (sem login). */
+/** /#/agendar: serviços e agendas abertas (sem login). Título e apresentação vêm da Página de agendamento configurada. */
 export default function AgendarPage() {
   return (
-    <PublicShell title="Agende sua doação" subtitle="Escolha o serviço, depois a agenda, o dia e o horário que ficam melhor para você.">
+    <PublicShell>
       <AgendarLista />
     </PublicShell>
   );

@@ -54,18 +54,18 @@ export const OverviewTab: React.FC<AnalyticsTabProps> = ({ params, paramsKey, va
   if (error) return <AsyncBlock loading={false} error={error} onRetry={reload}>{null}</AsyncBlock>;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <SourceNotice meta={data?.meta} />
-      {GROUPS.map((g) => (
-        <section key={g.title} aria-label={g.title} className="space-y-2 print-avoid-break">
-          <h3 className="text-xs font-black uppercase tracking-wider text-slate-600">{g.title}</h3>
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+        {GROUPS.map((g) => (
+          <section key={g.title} aria-label={g.title} className="print-avoid-break flex flex-col gap-1 rounded-[14px] border border-border bg-card px-[18px] py-4">
+            <h3 className="mb-1 text-[13px] font-extrabold uppercase tracking-[0.06em] text-slate-700">{g.title}</h3>
             {g.items.map(([key, label]) => (
-              <KpiCard key={key} kpi={byKey.get(key)} label={label} loading={loading} />
+              <KpiCard key={key} variant="row" kpi={byKey.get(key)} label={label} loading={loading} />
             ))}
-          </div>
-        </section>
-      ))}
+          </section>
+        ))}
+      </div>
     </div>
   );
 };

@@ -1,49 +1,30 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, expect, it, vi, afterEach } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Stepper } from "./Stepper";
 
 afterEach(cleanup);
-
 const steps = [{ id: "a", label: "Primeira" }, { id: "b", label: "Segunda" }, { id: "c", label: "Terceira" }];
 
 describe("Stepper", () => {
-  it("marca só a etapa atual com aria-current=step e informa o progresso", () => {
-    render(<Stepper steps={steps} current={1} maxReached={1} onSelect={vi.fn()} />);
-    const current = document.querySelectorAll("[aria-current='step']");
-    expect(current).toHaveLength(1);
-    expect(current[0]).toHaveTextContent("Segunda");
-    expect(screen.getByText(/Etapa 2 de 3: Segunda/)).toBeInTheDocument();
-    expect(screen.getByRole("progressbar", { name: /Progresso/ })).toBeInTheDocument();
+  it("padrão: etapas anteriores aparecem como concluídas", () => {
+    render(<Stepper steps={steps} current={2} maxReached={2} onSelect={vi.fn()} />);
+    expect(screen.getAllByText(/\(concluída\)/)).toHaveLength(2);
   });
 
-  it("só permite voltar às etapas já liberadas", () => {
+  it("showDone=false (navegação por seções): sem visto nem 'concluída'; todas clicáveis menos a atual", () => {
     const onSelect = vi.fn();
-    render(<Stepper steps={steps} current={1} maxReached={1} onSelect={onSelect} />);
+    render(<Stepper steps={steps} current={1} maxReached={2} showDone={false} navLabel="Seções" onSelect={onSelect} />);
+    expect(screen.queryByText(/\(concluída\)/)).toBeNull();
+    expect(screen.getByRole("navigation", { name: "Seções" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Terceira/ }));
+    expect(onSelect).toHaveBeenCalledWith(2);
     fireEvent.click(screen.getByRole("button", { name: /Primeira/ }));
-    expect(onSelect).toHaveBeenCalledWith(0);
-    // A terceira ainda não foi liberada e a atual não é botão.
-    expect(screen.queryByRole("button", { name: /Terceira/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Segunda/ })).not.toBeInTheDocument();
+    expect(onSelect).toHaveBeenLastCalledWith(0);
+    expect(screen.queryByRole("button", { name: /Segunda/ })).toBeNull();
   });
 
-  it("mantém os rótulos de acessibilidade do wizard admin por padrão e aceita outros por props", () => {
-    const { rerender } = render(<Stepper steps={steps} current={0} maxReached={0} onSelect={vi.fn()} />);
-    expect(screen.getByRole("navigation", { name: "Etapas da agenda" })).toBeInTheDocument();
-    expect(screen.getByRole("progressbar", { name: "Progresso do cadastro da agenda" })).toBeInTheDocument();
-    rerender(<Stepper steps={steps} current={0} maxReached={0} onSelect={vi.fn()} navLabel="Etapas do agendamento" progressLabel="Progresso do agendamento" />);
-    expect(screen.getByRole("navigation", { name: "Etapas do agendamento" })).toBeInTheDocument();
-    expect(screen.getByRole("progressbar", { name: "Progresso do agendamento" })).toBeInTheDocument();
-  });
-
-  it("sinaliza etapas com erro por ícone e texto (não só cor), exceto a atual", () => {
-    render(<Stepper steps={steps} current={1} maxReached={2} onSelect={vi.fn()} invalidSteps={new Set([0, 1])} />);
-    expect(screen.getByRole("button", { name: /Primeira.*\(com erro\)/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Primeira/ }).querySelector("svg.lucide-triangle-alert, svg.lucide-alert-triangle")).not.toBeNull();
-    expect(screen.getAllByText(/\(com erro\)/)).toHaveLength(1);
-  });
-
-  it("sem invalidSteps nada é marcado", () => {
-    render(<Stepper steps={steps} current={0} maxReached={2} onSelect={vi.fn()} />);
-    expect(screen.queryByText(/\(com erro\)/)).toBeNull();
+  it("etapa com erro é sinalizada em texto", () => {
+    render(<Stepper steps={steps} current={0} maxReached={2} invalidSteps={new Set([2])} onSelect={vi.fn()} />);
+    expect(screen.getByRole("button", { name: /Terceira.*\(com erro\)/ })).toBeInTheDocument();
   });
 });

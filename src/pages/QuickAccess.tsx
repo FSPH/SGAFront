@@ -1,96 +1,132 @@
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { MonitorSmartphone, Monitor, ArrowRight, Zap } from 'lucide-react';
+import { Headphones, Ticket, CalendarCheck, QrCode, Monitor, LayoutDashboard, type LucideIcon } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { PainelAlertas, PainelFila, PainelKpis, PainelRitmo, PainelSalas } from '@/components/painel/PainelBlocks';
+import { AtendimentosPorSala } from '@/components/painel/AtendimentosPorSala';
+import { adminService, type Unit } from '@/services/adminService';
+import { liveService, type LiveDashboard } from '@/services/liveService';
+import { captacaoService } from '@/services/captacaoService';
+import { pendingConfirmationAlert } from '@/components/painel/pendingAlert';
+import { readKey } from '@/utils/storage';
+import { CAPTACAO_ATTENDANCE_PATH, RECEPCAO_PATH, captacaoAccess, hasRoutePermission, normalizePermissionList } from '@/utils/routePermissions';
+
+const REFRESH_MS = 15_000;
+
+const SHORTCUTS: { label: string; to: string; icon: LucideIcon }[] = [
+    { label: 'Chamar próxima senha', to: '/operator', icon: Headphones },
+    { label: 'Emitir senha avulsa', to: RECEPCAO_PATH, icon: Ticket },
+    { label: 'Check-in de agendados', to: CAPTACAO_ATTENDANCE_PATH, icon: CalendarCheck },
+    { label: 'Totens', to: '/totem-selection', icon: QrCode },
+    { label: 'Painéis de TV', to: '/display', icon: Monitor },
+    { label: 'Administração', to: '/admin', icon: LayoutDashboard },
+];
+
+const clock = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
 export default function QuickAccess() {
-    const quickLinks = [
-        {
-            icon: MonitorSmartphone,
-            title: 'Gerenciar Totens',
-            description: 'Acesse os totems de cada unidade e copie seus links exclusivos',
-            to: '/admin/totems',
-            gradient: 'from-blue-600 to-indigo-600',
-            iconBg: 'bg-blue-100/10',
-        },
-        {
-            icon: Monitor,
-            title: 'Painel Digital',
-            description: 'Exibição de chamadas em tempo real com mídia e entretenimento',
-            to: '/display',
-            gradient: 'from-blue-600 to-indigo-600',
-            iconBg: 'bg-blue-100/10',
-        },
-    ];
+    const [units, setUnits] = useState<Unit[]>([]);
+    const [unitId, setUnitId] = useState<number | undefined>(undefined);
+    const [data, setData] = useState<LiveDashboard | null>(null);
+    const [failed, setFailed] = useState(false);
+    const [pendingAlert, setPendingAlert] = useState<LiveDashboard['alerts'][number] | null>(null);
+
+    const shortcuts = useMemo(() => {
+        const permissions = normalizePermissionList(readKey('_nav_m'));
+        return SHORTCUTS.filter((s) => hasRoutePermission(s.to, permissions));
+    }, []);
+
+    useEffect(() => {
+        adminService.getUnits().then(setUnits).catch(() => setUnits([]));
+    }, []);
+
+    useEffect(() => {
+        // `cancelled` descarta respostas atrasadas de uma unidade já trocada.
+        let cancelled = false;
+        const permissions = normalizePermissionList(readKey('_nav_m'));
+        const seesAppointments = captacaoAccess(permissions).attendance;
+        const load = async () => {
+            if (document.hidden) return;
+            try {
+                const next = await liveService.get(unitId);
+                if (cancelled) return;
+                setData(next);
+                setFailed(false);
+            } catch {
+                if (!cancelled) setFailed(true);
+            }
+            // Agendados aguardando confirmação vêm da Captação (só para quem tem acesso); falha aqui não afeta o resto.
+            if (!seesAppointments) return;
+            try {
+                const page = await captacaoService.listDayAppointments({ unitId, status: 'PENDENTE_CONFIRMACAO', page: 1, limit: 20 });
+                if (!cancelled) setPendingAlert(pendingConfirmationAlert(page));
+            } catch {
+                if (!cancelled) setPendingAlert(null);
+            }
+        };
+        void load();
+        const timer = setInterval(() => void load(), REFRESH_MS);
+        return () => {
+            cancelled = true;
+            clearInterval(timer);
+        };
+    }, [unitId]);
 
     return (
-        <div className="md:pl-64 pt-16 md:pt-0">
+        <div className="min-h-screen bg-background text-foreground md:pl-[var(--sidebar-w,15rem)] pt-16 md:pt-0">
             <Navbar />
-            <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-blue-50">
-                <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-16">
-                    {/* Header */}
-                    <div className="text-center mb-12">
-                        <div className="inline-flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-full px-4 py-2 mb-6">
-                            <Zap className="w-4 h-4 text-blue-600" />
-                            <span className="text-sm font-semibold text-blue-700">Acesso Rápido</span>
+            <main className="mx-auto flex max-w-[1400px] flex-col gap-3.5 px-3 py-6 sm:px-8">
+                <PageHeader
+                    title="Painel"
+                    subtitle={
+                        failed
+                            ? 'Não foi possível atualizar agora. Tentando novamente…'
+                            : data
+                              ? `Atendimento em tempo real · atualizado às ${clock(data.generatedAt)}`
+                              : 'Carregando…'
+                    }
+                    actions={
+                        <select
+                            aria-label="Unidade"
+                            value={unitId ?? ''}
+                            onChange={(e) => setUnitId(e.target.value ? Number(e.target.value) : undefined)}
+                            className="h-10 rounded-full border border-input bg-white px-3.5 text-[13px] font-bold"
+                        >
+                            <option value="">Todas as unidades</option>
+                            {units.map((u) => (
+                                <option key={u.id} value={u.id}>{u.name}</option>
+                            ))}
+                        </select>
+                    }
+                />
+
+                <nav aria-label="Acessos rápidos" className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
+                    {shortcuts.map(({ label, to, icon: Icon }) => (
+                        <Link key={to} to={to} className="flex h-14 items-center gap-2.5 rounded-[14px] border border-border bg-card px-3.5 text-[13px] font-bold leading-tight hover:border-primary/40">
+                            <span className="flex size-[34px] flex-none items-center justify-center rounded-[10px] bg-accent">
+                                <Icon className="size-[18px] text-secondary-foreground" aria-hidden="true" />
+                            </span>
+                            {label}
+                        </Link>
+                    ))}
+                </nav>
+
+                {data && (
+                    <>
+                        <PainelKpis k={data.kpis} />
+                        <div className="grid gap-3.5 lg:grid-cols-[1.7fr_1fr]">
+                            <PainelFila stages={data.stages} />
+                            <PainelAlertas alerts={pendingAlert ? [...data.alerts, pendingAlert] : data.alerts} />
                         </div>
-                        <h1 className="text-4xl sm:text-5xl font-black text-slate-900 mb-4">
-                            Links de Acesso Direto
-                        </h1>
-                        <p className="text-xl text-slate-600 max-w-2xl mx-auto">
-                            Acesse rapidamente as principais ferramentas do sistema
-                        </p>
-                    </div>
-
-                    {/* Quick Access Cards */}
-                    <div className="grid md:grid-cols-2 gap-8 max-w-5xl mx-auto">
-                        {quickLinks.map((link, index) => {
-                            const Icon = link.icon;
-                            return (
-                                <Link key={index} to={link.to} className="group">
-                                    <Card className="h-full border-2 border-slate-200 hover:border-blue-400 hover:shadow-2xl transition-all duration-300 overflow-hidden">
-                                        <CardHeader className={`bg-gradient-to-r ${link.gradient} text-white py-12 px-8`}>
-                                            <div className="flex items-start justify-between mb-6">
-                                                <div className={`${link.iconBg} p-5 rounded-2xl backdrop-blur-sm bg-white/20`}>
-                                                    <Icon className="w-10 h-10 text-white" />
-                                                </div>
-                                                <ArrowRight className="w-7 h-7 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
-                                            </div>
-                                            <CardTitle className="text-3xl font-bold mb-3">{link.title}</CardTitle>
-                                            <CardDescription className="text-white/90 text-lg leading-relaxed">
-                                                {link.description}
-                                            </CardDescription>
-                                        </CardHeader>
-                                        <CardContent className="p-8">
-                                            <Button
-                                                className="w-full h-14 text-lg font-semibold group-hover:bg-blue-600 transition-colors"
-                                            >
-                                                Acessar agora
-                                                <ArrowRight className="ml-2 w-5 h-5" />
-                                            </Button>
-                                        </CardContent>
-                                    </Card>
-                                </Link>
-                            );
-                        })}
-                    </div>
-
-                    {/* Info Section */}
-                    <div className="mt-16 max-w-3xl mx-auto">
-                        <Card className="border-2 border-blue-200 bg-blue-50/50">
-                            <CardContent className="p-8">
-                                <h3 className="text-xl font-bold text-slate-900 mb-4">💡 Dica</h3>
-                                <p className="text-slate-700 leading-relaxed">
-                                    Esta página oferece acesso direto às ferramentas mais utilizadas do sistema.
-                                    Você pode adicionar esta página aos seus favoritos para acessar rapidamente
-                                    os totems e painéis digitais sem precisar navegar pelo menu administrativo.
-                                </p>
-                            </CardContent>
-                        </Card>
-                    </div>
-                </div>
-            </div>
+                        <div className="grid gap-3.5 lg:grid-cols-[1.7fr_1fr]">
+                            <PainelSalas rooms={data.rooms} />
+                            <PainelRitmo rhythm={data.rhythm} />
+                        </div>
+                        <AtendimentosPorSala unitId={unitId} />
+                    </>
+                )}
+            </main>
         </div>
     );
 }

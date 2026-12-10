@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { purgeCampanhaDrafts } from "@/utils/campanhaDraftPurge";
 import { DRAFT_TTL_MS, DRAFT_VERSION, draftKey, localStorageDraft, noopDraftStorage, normalizeDraftUserId, parseDraft, serializeDraft } from "./campanhaDraft";
-import { toForm } from "./campanhaLogic";
+import { withoutGoalIds } from "./campanhaGoals";
+import { toForm, type CampanhaForm } from "./campanhaLogic";
+import { makeCampanha } from "./testFixtures";
 
 const NOW = 1_800_000_000_000;
+/** Rascunho é de campanha nova: as metas vão sem os ids da campanha de origem. */
+const withCopy = (f: CampanhaForm): CampanhaForm => ({ ...f, customGoals: withoutGoalIds(f.customGoals) });
 const filled = () => ({ ...toForm(null), name: "Mutirão", partner: { id: 4, name: "Igreja", active: true, address: { addressLine: "Rua X" } } as never });
 
 describe("campanhaDraft", () => {
@@ -26,9 +30,8 @@ describe("campanhaDraft", () => {
     const bad = (patch: object) => JSON.stringify({ v: DRAFT_VERSION, savedAt: NOW, form: { ...toForm(null), ...patch } });
     expect(parseDraft(bad({ name: 5 }), NOW)).toBeNull();
     expect(parseDraft(bad({ partner: { id: "x" } }), NOW)).toBeNull();
-    expect(parseDraft(bad({ goalByBloodType: { "O-": 1 } }), NOW)).toBeNull();
-    expect(parseDraft(bad({ goalByBloodType: null }), NOW)).toBeNull();
-    expect(parseDraft(bad({ priorityBloodTypes: ["X"] }), NOW)).toBeNull();
+    expect(parseDraft(bad({ customGoals: { metas: [{ nome: 1 }], situacoes: [] } }), NOW)).toBeNull();
+    expect(parseDraft(bad({ customGoals: null }), NOW)).toBeNull();
     expect(parseDraft(JSON.stringify({ v: DRAFT_VERSION, savedAt: NOW, form: null }), NOW)).toBeNull();
   });
 
@@ -43,6 +46,19 @@ describe("campanhaDraft", () => {
     expect(parseDraft(bad(null), NOW)).toBeNull();
     expect(parseDraft(bad({ phone: "REQUIRED" }), NOW)).toBeNull();
     expect(parseDraft(bad({ phone: "X", cpf: "OFF", birthDate: "OFF" }), NOW)).toBeNull();
+  });
+
+  it("metas personalizadas: round-trip sem ids; rascunho antigo (sem a chave) fica sem metas; legado de tipo sanguíneo é ignorado", () => {
+    const f = { ...toForm(makeCampanha()), name: "Mutirão" };
+    const back = parseDraft(serializeDraft(withCopy(f), NOW), NOW)!;
+    expect(back.customGoals.metas[0]).toMatchObject({ id: null, nome: "Tipo sanguíneo", perguntar: true });
+    expect(back.customGoals.metas[0].opcoes.map((o) => o.nome)).toEqual(["O-", "A+", "B+"]);
+    expect(back.customGoals.situacoes[0]).toMatchObject({ id: null, nome: "Primeira doação", meta: "50" });
+    const old: Record<string, unknown> = { ...toForm(null), goalByBloodType: { "O-": "1" }, priorityBloodTypes: ["O-"] };
+    delete old.customGoals;
+    const parsed = parseDraft(JSON.stringify({ v: DRAFT_VERSION, savedAt: NOW, form: old }), NOW)!;
+    expect(parsed.customGoals).toEqual({ metas: [], situacoes: [] });
+    expect(parsed).not.toHaveProperty("goalByBloodType");
   });
 
   it("descarta chaves desconhecidas", () => {

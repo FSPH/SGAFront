@@ -1,3 +1,4 @@
+import { PriorityIcon } from "@/components/PriorityIcon";
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -29,6 +30,8 @@ interface PriorityType {
   name: string;
   description: string;
   emoji: string;
+  /** Ícone Lucide escolhido no cadastro (null = usa o emoji). */
+  icon?: string | null;
   code: string;
   is_active: number;
   display_order: number;
@@ -47,6 +50,8 @@ interface Totem {
   name: string;
   unit_id: number;
   services?: number[];
+  /** 0 = totem desativado: o link público fica fora do ar. */
+  is_active?: number;
 }
 
 export default function Totem() {
@@ -218,7 +223,12 @@ export default function Totem() {
 
   async function fetchServices() {
     try {
-      const data = await apiClient<Service[]>('/api/services');
+      // Sem login o back só lista serviços de um totem/unidade (a empresa vem do recurso); sem nenhum dos dois exige sessão.
+      const scope = new URLSearchParams();
+      if (totemId) scope.set('totem_id', totemId);
+      if (unitId) scope.set('unit_id', unitId);
+      const qs = scope.toString();
+      const data = await apiClient<Service[]>(`/api/services${qs ? `?${qs}` : ''}`);
       const filteredServices = unitId
         ? data.filter((s: Service) => s.unit_id === parseInt(unitId))
         : data;
@@ -347,6 +357,15 @@ export default function Totem() {
           <Loader2 className="w-12 h-12 text-blue-600 animate-spin mx-auto mb-4" />
           <p className="text-slate-400 font-bold uppercase tracking-widest text-xs">Carregando Totem...</p>
         </div>
+      </div>
+    );
+  }
+
+  if (totem?.is_active === 0) {
+    return (
+      <div role="alert" className="fixed inset-0 flex flex-col items-center justify-center gap-3 bg-slate-50 p-8 text-center">
+        <h1 className="text-3xl font-extrabold text-slate-800">Totem fora de serviço</h1>
+        <p className="max-w-md text-lg text-slate-600">Este totem foi desativado. Procure a recepção para retirar sua senha.</p>
       </div>
     );
   }
@@ -775,7 +794,7 @@ export default function Totem() {
                     className="focusable-totem focusable-priority p-4 sm:p-6 rounded-2xl border-2 border-gray-200 hover:border-yellow-500 hover:bg-yellow-50 transition-all transform hover:scale-[1.02] active:scale-95 bg-white"
                   >
                     <div className="flex flex-col items-center gap-2 sm:gap-3">
-                      <div className="text-3xl sm:text-5xl">{priority.emoji}</div>
+                      <div className="flex h-10 items-center justify-center text-3xl sm:h-14 sm:text-5xl"><PriorityIcon icon={priority.icon} emoji={priority.emoji} className="size-9 sm:size-12" /></div>
                       <span className="text-base sm:text-xl font-bold text-gray-800">{priority.name}</span>
                       <span className="text-xs sm:text-sm text-gray-600 text-center">{priority.description}</span>
                     </div>
