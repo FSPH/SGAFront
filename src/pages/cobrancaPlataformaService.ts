@@ -1,41 +1,28 @@
 /**
  * Serviço do painel de cobrança de plataforma.
  * Todos os fetches para /api/platform/billing/*.
+ * Mapeia os campos do backend (camelCase backend) para o shape esperado pelo front.
  */
 import { apiClient } from "@/lib/apiClient";
 
-// ── Tipos ──────────────────────────────────────────────────────────────────────
+// ── Tipos front ───────────────────────────────────────────────────────────────
 
 export type EstadoAcesso =
-  | "ISENTA"
-  | "TRIAL"
-  | "ATIVA"
-  | "AVISO"
-  | "RESTRITA"
-  | "SUSPENSA"
-  | "CORTADA";
+  | "ISENTA" | "TRIAL" | "ATIVA" | "AVISO" | "RESTRITA" | "SUSPENSA" | "CORTADA";
 
 export interface EmpresaCobranca {
   id: number;
   nome: string;
   estado: EstadoAcesso;
-  /** Dias em atraso (presente quando > 0). */
   diasAtraso?: number;
-  /** Data ISO da próxima cobrança (ausente quando ISENTA/TRIAL). */
   proximoPagamento?: string;
-  /** Valor da assinatura vigente em R$ (centavos). */
   precoVigenteCentavos?: number;
-  /** Data de fim do trial (apenas estado TRIAL). */
   trialFim?: string;
-  /** Empresa está isenta de cobrança. */
   isenta: boolean;
-  /** Motivo da isenção (quando isenta=true). */
   motivoIsencao?: string;
 }
 
-export interface ListaEmpresasCobrancaResult {
-  items: EmpresaCobranca[];
-}
+export interface ListaEmpresasCobrancaResult { items: EmpresaCobranca[]; }
 
 export interface Modulo {
   id: number;
@@ -44,13 +31,12 @@ export interface Modulo {
   is_active: boolean;
   descricao?: string;
   permission_modules?: string;
-  /** Preço vigente em centavos. */
   precoVigenteCentavos?: number;
+  stripeSincronizado?: boolean;
+  stripeSyncError?: string | null;
 }
 
-export interface ListaModulosResult {
-  items: Modulo[];
-}
+export interface ListaModulosResult { items: Modulo[]; }
 
 export interface ModuloCreateInput {
   nome: string;
@@ -63,10 +49,10 @@ export interface ModuloUpdateInput {
   nome?: string;
   descricao?: string;
   permission_modules?: string;
+  is_active?: boolean;
 }
 
 export interface PrecoCreateInput {
-  /** Valor em centavos. */
   valorCentavos: number;
   motivo: string;
 }
@@ -82,19 +68,102 @@ export interface ReguaConfig {
 
 export type ReguaOverride = Partial<ReguaConfig>;
 
-export interface ReguaUpdateInput extends ReguaConfig {
-  motivo: string;
+export interface ReguaUpdateInput extends ReguaConfig { motivo: string; }
+export interface ReguaOverrideUpdateInput extends ReguaOverride { motivo: string; }
+
+// ── Tipos backend ─────────────────────────────────────────────────────────────
+
+interface BackendConta {
+  empresaId: number;
+  empresaNome: string;
+  empresaSlug: string;
+  empresaAtiva: boolean;
+  exempt: boolean;
+  exemptReason: string | null;
+  trialEndsAt: string | null;
+  accessState: string;
+  accessStateSince: string;
+  nextReviewAt: string | null;
+  factsVerifiedAt: string | null;
+  entitlementsVersion: number;
 }
 
-export interface ReguaOverrideUpdateInput extends ReguaOverride {
-  motivo: string;
+interface BackendModulo {
+  id: number;
+  code: string;
+  nome: string;
+  descricao: string | null;
+  permissionModules: string[];
+  ativo: boolean;
+  ordem: number;
+  stripeSincronizado: boolean;
+  stripeSyncError: string | null;
+  precoAtual: { amountCents: number; } | null;
+}
+
+interface BackendRegua {
+  trialDays?: number;
+  diasAviso?: number;
+  diasRestrita?: number;
+  diasSuspensa?: number;
+  diasCortada?: number;
+  staleHours?: number;
+  trial_days?: number;
+  dias_aviso?: number;
+  dias_restrita?: number;
+  dias_suspensa?: number;
+  dias_cortada?: number;
+  stale_hours?: number;
+}
+
+// ── Mapeamento ────────────────────────────────────────────────────────────────
+
+function mapConta(b: BackendConta): EmpresaCobranca {
+  return {
+    id: b.empresaId,
+    nome: b.empresaNome,
+    estado: b.accessState as EstadoAcesso,
+    isenta: b.exempt,
+    motivoIsencao: b.exemptReason ?? undefined,
+    trialFim: b.trialEndsAt ?? undefined,
+    proximoPagamento: b.nextReviewAt ?? undefined,
+  };
+}
+
+function mapModulo(b: BackendModulo): Modulo {
+  return {
+    id: b.id,
+    code: b.code,
+    nome: b.nome,
+    is_active: b.ativo,
+    descricao: b.descricao ?? undefined,
+    permission_modules: b.permissionModules?.join(", ") ?? "",
+    precoVigenteCentavos: b.precoAtual?.amountCents,
+    stripeSincronizado: b.stripeSincronizado,
+    stripeSyncError: b.stripeSyncError,
+  };
+}
+
+function mapRegua(b: BackendRegua): ReguaConfig {
+  return {
+    trial_days: b.trial_days ?? b.trialDays ?? 14,
+    dias_aviso: b.dias_aviso ?? b.diasAviso ?? 0,
+    dias_restrita: b.dias_restrita ?? b.diasRestrita ?? 10,
+    dias_suspensa: b.dias_suspensa ?? b.diasSuspensa ?? 30,
+    dias_cortada: b.dias_cortada ?? b.diasCortada ?? 60,
+    stale_hours: b.stale_hours ?? b.staleHours ?? 48,
+  };
 }
 
 // ── Empresas ──────────────────────────────────────────────────────────────────
 
-async function listEmpresas(): Promise<EmpresaCobranca[]> {
-  const res = await apiClient<ListaEmpresasCobrancaResult>("/api/platform/billing/empresas");
-  return res.items;
+async function listEmpresas(params?: { estado?: string; busca?: string }): Promise<EmpresaCobranca[]> {
+  const qs = new URLSearchParams();
+  if (params?.estado) qs.set("estado", params.estado);
+  if (params?.busca) qs.set("busca", params.busca);
+  const q = qs.toString();
+  const res = await apiClient<{ items: BackendConta[] }>(`/api/platform/billing/empresas${q ? "?" + q : ""}`);
+  return (res.items ?? []).map(mapConta);
 }
 
 async function reavaliarEmpresa(id: number): Promise<void> {
@@ -106,30 +175,34 @@ async function reconciliarEmpresa(id: number): Promise<void> {
 }
 
 async function estenderTrial(id: number, trialFim: string): Promise<EmpresaCobranca> {
-  return apiClient<EmpresaCobranca>(`/api/platform/billing/empresas/${id}/trial`, {
+  const b = await apiClient<BackendConta>(`/api/platform/billing/empresas/${id}/trial`, {
     method: "PUT",
-    body: JSON.stringify({ trialFim }),
+    body: JSON.stringify({ trialEndsAt: trialFim, motivo: "Extensão de trial" }),
   });
+  return mapConta(b);
 }
 
 async function setIsencao(id: number, isenta: boolean, motivo?: string): Promise<EmpresaCobranca> {
-  return apiClient<EmpresaCobranca>(`/api/platform/billing/empresas/${id}/isencao`, {
+  const b = await apiClient<BackendConta>(`/api/platform/billing/empresas/${id}/isencao`, {
     method: "PUT",
-    body: JSON.stringify({ isenta, motivo }),
+    body: JSON.stringify({ exempt: isenta, motivo: motivo ?? null }),
   });
+  return mapConta(b);
 }
 
 // ── Régua por empresa ──────────────────────────────────────────────────────────
 
 async function getReguaEmpresa(id: number): Promise<ReguaOverride> {
-  return apiClient<ReguaOverride>(`/api/platform/billing/empresas/${id}/regua`);
+  const b = await apiClient<BackendRegua>(`/api/platform/billing/empresas/${id}/regua`);
+  return mapRegua(b);
 }
 
 async function setReguaEmpresa(id: number, data: ReguaOverrideUpdateInput): Promise<ReguaOverride> {
-  return apiClient<ReguaOverride>(`/api/platform/billing/empresas/${id}/regua`, {
+  const b = await apiClient<BackendRegua>(`/api/platform/billing/empresas/${id}/regua`, {
     method: "PUT",
     body: JSON.stringify(data),
   });
+  return mapRegua(b);
 }
 
 async function deleteReguaEmpresa(id: number): Promise<void> {
@@ -139,53 +212,66 @@ async function deleteReguaEmpresa(id: number): Promise<void> {
 // ── Módulos ───────────────────────────────────────────────────────────────────
 
 async function listModulos(): Promise<Modulo[]> {
-  const res = await apiClient<ListaModulosResult>("/api/platform/billing/modulos");
-  return res.items;
+  const res = await apiClient<{ items: BackendModulo[] }>("/api/platform/billing/modulos");
+  return (res.items ?? []).map(mapModulo);
 }
 
 async function createModulo(data: ModuloCreateInput): Promise<Modulo> {
-  return apiClient<Modulo>("/api/platform/billing/modulos", {
+  const b = await apiClient<BackendModulo>("/api/platform/billing/modulos", {
     method: "POST",
-    body: JSON.stringify(data),
+    body: JSON.stringify({
+      nome: data.nome,
+      code: data.code,
+      descricao: data.descricao,
+      permissionModules: data.permission_modules?.split(",").map(s => s.trim()).filter(Boolean) ?? [],
+    }),
   });
+  return mapModulo(b);
 }
 
 async function updateModulo(id: number, data: ModuloUpdateInput): Promise<Modulo> {
-  return apiClient<Modulo>(`/api/platform/billing/modulos/${id}`, {
+  const b = await apiClient<BackendModulo>(`/api/platform/billing/modulos/${id}`, {
     method: "PUT",
-    body: JSON.stringify(data),
+    body: JSON.stringify({
+      nome: data.nome,
+      descricao: data.descricao,
+      ativo: data.is_active,
+      permissionModules: data.permission_modules?.split(",").map(s => s.trim()).filter(Boolean),
+    }),
   });
+  return mapModulo(b);
 }
 
 async function toggleModulo(id: number, is_active: boolean): Promise<Modulo> {
-  return apiClient<Modulo>(`/api/platform/billing/modulos/${id}`, {
-    method: "PUT",
-    body: JSON.stringify({ is_active }),
-  });
+  return updateModulo(id, { is_active });
 }
 
 async function addPreco(id: number, data: PrecoCreateInput): Promise<Modulo> {
-  return apiClient<Modulo>(`/api/platform/billing/modulos/${id}/precos`, {
+  const b = await apiClient<BackendModulo>(`/api/platform/billing/modulos/${id}/precos`, {
     method: "POST",
-    body: JSON.stringify(data),
+    body: JSON.stringify({ amountCents: data.valorCentavos, motivo: data.motivo }),
   });
+  return mapModulo(b);
 }
 
 async function sincronizarModulo(id: number): Promise<Modulo> {
-  return apiClient<Modulo>(`/api/platform/billing/modulos/${id}/sincronizar`, { method: "POST" });
+  const b = await apiClient<BackendModulo>(`/api/platform/billing/modulos/${id}/sincronizar`, { method: "POST" });
+  return mapModulo(b);
 }
 
 // ── Régua global ──────────────────────────────────────────────────────────────
 
 async function getRegua(): Promise<ReguaConfig> {
-  return apiClient<ReguaConfig>("/api/platform/billing/regua");
+  const b = await apiClient<BackendRegua>("/api/platform/billing/regua");
+  return mapRegua(b);
 }
 
 async function updateRegua(data: ReguaUpdateInput): Promise<ReguaConfig> {
-  return apiClient<ReguaConfig>("/api/platform/billing/regua", {
+  const b = await apiClient<BackendRegua>("/api/platform/billing/regua", {
     method: "PUT",
     body: JSON.stringify(data),
   });
+  return mapRegua(b);
 }
 
 // ── Export ────────────────────────────────────────────────────────────────────
