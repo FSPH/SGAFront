@@ -1,6 +1,6 @@
 import {
   LayoutGrid, Headphones, Ticket, Columns3, Clock, LineChart, CalendarCheck, CalendarPlus, Flag, Users, Building2, Package, GitBranch,
-  DoorOpen, Star, Tag, Globe, Smartphone, Tv, SlidersHorizontal, Building, UserCog, ShieldCheck, type LucideIcon,
+  DoorOpen, Star, Tag, Globe, Smartphone, Tv, SlidersHorizontal, Building, UserCog, ShieldCheck, CreditCard, type LucideIcon,
 } from 'lucide-react'
 import { CAPTACAO_ATTENDANCE_PATH, CAPTACAO_MANAGEMENT_PATH, RECEPCAO_PATH } from '@/utils/routePermissions'
 import { ADMIN_ROUTES } from '@/lib/adminRoutes'
@@ -35,6 +35,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: '/plataforma', label: 'Empresas', icon: Building, localOnly: true },
       { to: '/plataforma/papeis', label: 'Papéis das empresas', icon: ShieldCheck, localOnly: true },
       { to: '/plataforma/usuarios', label: 'Usuários das empresas', icon: UserCog, localOnly: true },
+      { to: '/plataforma/cobranca', label: 'Cobrança', icon: CreditCard, access: 'plataforma.cobranca.gerir', localOnly: true },
     ],
   },
   {

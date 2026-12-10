@@ -48,6 +48,7 @@ import LoginPage from "@/pages/Login";
 import TrocarSenhaPage from "@/pages/TrocarSenha";
 import PlataformaEmpresasPage from "@/pages/PlataformaEmpresas";
 import { PlataformaPapeisPage, PlataformaUsuariosPage } from "@/pages/PlataformaIdentidade";
+import PlataformaCobrancaPage from "@/pages/PlataformaCobranca";
 import { isLocalAuth } from '@/lib/authMode';
 import { ApiError } from '@/lib/apiClient';
 import { loadMe, readLocalSession } from '@/utils/localSession';
@@ -194,6 +195,7 @@ export default function App() {
           <Route path="/plataforma" element={<ProtectedRoute requiredPath="/plataforma"><PlataformaEmpresasPage /></ProtectedRoute>} />
           <Route path="/plataforma/papeis" element={isLocalAuth() ? <ProtectedRoute requiredPath="/plataforma"><PlataformaPapeisPage /></ProtectedRoute> : <Navigate to="/403" replace />} />
           <Route path="/plataforma/usuarios" element={isLocalAuth() ? <ProtectedRoute requiredPath="/plataforma"><PlataformaUsuariosPage /></ProtectedRoute> : <Navigate to="/403" replace />} />
+          <Route path="/plataforma/cobranca" element={isLocalAuth() ? <ProtectedRoute requiredPath="/plataforma/cobranca"><PlataformaCobrancaPage /></ProtectedRoute> : <Navigate to="/403" replace />} />
           <Route path="/" element={<RootRedirect />} />
           <Route path="/quick-access" element={<ProtectedRoute requiredPath="/quick-access"><QuickAccessPage /></ProtectedRoute>} />
           <Route path="/totem-selection" element={<ProtectedRoute requiredPath="/totem-selection"><TotemSelectionPage /></ProtectedRoute>} />

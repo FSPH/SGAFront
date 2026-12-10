@@ -188,7 +188,7 @@ export function Navbar() {
           <img src={sgaLogo} alt="" className="h-9 w-9 shrink-0 object-contain" />
           {!collapsed && (
             <span className="flex min-w-0 flex-col gap-px">
-              <span className="text-[22px] font-extrabold leading-none tracking-tight text-primary">SGA</span>
+              <span className="text-[22px] font-extrabold leading-none tracking-tight text-primary">SIGA</span>
               <span className="text-[10px] font-bold uppercase leading-tight tracking-[0.05em] text-slate-500">Gestão de Atendimento</span>
             </span>
           )}

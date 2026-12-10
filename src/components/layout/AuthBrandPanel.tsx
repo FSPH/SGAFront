@@ -6,7 +6,7 @@ export const AuthBrand: React.FC<{ className?: string }> = ({ className }) => (
   <div className={`flex items-center gap-2.5 ${className ?? ""}`}>
     <img src={sgaLogo} alt="" className="h-10 w-10 object-contain" />
     <span className="flex flex-col gap-px">
-      <span className="text-[22px] font-extrabold leading-none tracking-tight text-primary">SGA</span>
+      <span className="text-[22px] font-extrabold leading-none tracking-tight text-primary">SIGA</span>
       <span className="text-[10px] font-bold uppercase leading-tight tracking-[0.05em] text-slate-600">Gestão de Atendimento</span>
     </span>
   </div>
