@@ -16,11 +16,19 @@ const respond = (status: number, body: unknown) =>
 
 describe("assinaturaService.getAssinatura", () => {
   it("retorna o estado da assinatura", async () => {
+    // Backend usa camelCase; o serviço mapeia para snake_case do front
     const payload = {
-      estado: "ATIVA",
-      trial: false,
-      modulos: [{ code: "mod_a", nome: "Módulo A", precoCentavos: 5000 }],
-      temAssinatura: true,
+      accessState: "ATIVA",
+      trialEndsAt: null,
+      assinatura: { status: "active", collectionMethod: "charge_automatically", currentPeriodEnd: null, trialEnd: null, cancelAtPeriodEnd: false, canceledAt: null },
+      modulosContratados: [{ code: "mod_a", nome: "Módulo A", amountCents: 5000, quantity: 1, pendingRemovalAt: null }],
+      totalMensalCents: 5000,
+      currency: "brl",
+      banner: null,
+      faturaAberta: null,
+      integracaoDisponivel: true,
+      exempt: false,
+      accessStateSince: new Date().toISOString(),
     };
     respond(200, payload);
     const result = await assinaturaService.getAssinatura();
@@ -37,10 +45,11 @@ describe("assinaturaService.getAssinatura", () => {
 
 describe("assinaturaService.getFaturas", () => {
   it("retorna lista de faturas", async () => {
+    // Backend retorna status em inglês ("paid", "open"); o serviço converte para PT
     respond(200, {
       items: [
-        { id: "inv_1", data: "2026-11-01", valorCentavos: 9900, status: "pago" },
-        { id: "inv_2", data: "2026-10-01", valorCentavos: 9900, status: "pendente" },
+        { stripeInvoiceId: "inv_1", dueDate: "2026-11-01", amountDueCents: 9900, amountPaidCents: 9900, status: "paid" },
+        { stripeInvoiceId: "inv_2", dueDate: "2026-10-01", amountDueCents: 9900, amountPaidCents: 0, status: "open" },
       ],
     });
     const faturas = await assinaturaService.getFaturas();
@@ -53,7 +62,7 @@ describe("assinaturaService.getModulos", () => {
   it("retorna catálogo de módulos", async () => {
     respond(200, {
       items: [
-        { code: "mod_a", nome: "Módulo A", precoCentavos: 5000, is_active: true },
+        { code: "mod_a", nome: "Módulo A", descricao: null, amountCents: 5000, currency: "brl", interval: "month", contratado: false, pendingRemovalAt: null, disponivel: true },
       ],
     });
     const modulos = await assinaturaService.getModulos();
@@ -79,7 +88,8 @@ describe("assinaturaService.postPortal", () => {
 
 describe("assinaturaService.previewModulos", () => {
   it("retorna prévia de cobrança", async () => {
-    respond(200, { cobrancaImediataCentavos: 1500, novoMensalCentavos: 9900 });
+    // Backend retorna imediatoCents/totalMensalCents; o serviço mapeia para o front
+    respond(200, { imediatoCents: 1500, totalMensalCents: 9900 });
     const result = await assinaturaService.previewModulos({ modulos: ["mod_a"] });
     expect(result.cobrancaImediataCentavos).toBe(1500);
     expect(result.novoMensalCentavos).toBe(9900);

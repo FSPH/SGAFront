@@ -155,6 +155,18 @@ function mapRegua(b: BackendRegua): ReguaConfig {
   };
 }
 
+/** Override de régua por empresa: só mapeia os campos presentes (sem defaults). */
+function mapReguaOverride(b: BackendRegua): ReguaOverride {
+  const r: ReguaOverride = {};
+  const td = b.trial_days ?? b.trialDays; if (td != null) r.trial_days = td;
+  const av = b.dias_aviso ?? b.diasAviso; if (av != null) r.dias_aviso = av;
+  const re = b.dias_restrita ?? b.diasRestrita; if (re != null) r.dias_restrita = re;
+  const su = b.dias_suspensa ?? b.diasSuspensa; if (su != null) r.dias_suspensa = su;
+  const co = b.dias_cortada ?? b.diasCortada; if (co != null) r.dias_cortada = co;
+  const sh = b.stale_hours ?? b.staleHours; if (sh != null) r.stale_hours = sh;
+  return r;
+}
+
 // ── Empresas ──────────────────────────────────────────────────────────────────
 
 async function listEmpresas(params?: { estado?: string; busca?: string }): Promise<EmpresaCobranca[]> {
@@ -194,7 +206,7 @@ async function setIsencao(id: number, isenta: boolean, motivo?: string): Promise
 
 async function getReguaEmpresa(id: number): Promise<ReguaOverride> {
   const b = await apiClient<BackendRegua>(`/api/platform/billing/empresas/${id}/regua`);
-  return mapRegua(b);
+  return mapReguaOverride(b);
 }
 
 async function setReguaEmpresa(id: number, data: ReguaOverrideUpdateInput): Promise<ReguaOverride> {
