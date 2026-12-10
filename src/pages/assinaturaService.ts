@@ -1,6 +1,7 @@
 /**
  * Serviço da tela de assinatura da empresa.
  * Todos os fetches para /api/admin/assinatura/*.
+ * O backend usa camelCase diferente do front: mapeamos aqui.
  */
 import { apiClient } from "@/lib/apiClient";
 
@@ -29,7 +30,7 @@ export interface AssinaturaEstado {
   trialFim?: string;
   /** Dias em atraso (presente quando > 0). */
   diasAtraso?: number;
-  /** Mensagem de banner de aviso/restrição (presente quando estado é AVISO/RESTRITA/SUSPENSA/CORTADA). */
+  /** Mensagem de banner de aviso/restrição. */
   bannerMensagem?: string;
   /** Módulos ativos contratados pela empresa. */
   modulos: ModuloContratado[];
@@ -39,13 +40,9 @@ export interface AssinaturaEstado {
 
 export interface Fatura {
   id: string;
-  /** Data ISO de vencimento/emissão. */
   data: string;
-  /** Valor em centavos. */
   valorCentavos: number;
-  /** Status: pago, pendente ou vencido. */
   status: "pago" | "pendente" | "vencido";
-  /** URL da fatura no Stripe (hosted_invoice_url). */
   url?: string;
 }
 
@@ -57,7 +54,6 @@ export interface ModuloCatalogo {
   code: string;
   nome: string;
   descricao?: string;
-  /** Preço vigente em centavos. */
   precoCentavos: number;
   is_active: boolean;
 }
@@ -71,43 +67,125 @@ export interface CheckoutBody {
   metodo: "cartao" | "boleto_pix";
 }
 
-export interface CheckoutResult {
-  url: string;
-}
-
-export interface PortalResult {
-  url: string;
-}
-
-export interface PreviewBody {
-  modulos: string[];
-}
+export interface CheckoutResult { url: string; }
+export interface PortalResult { url: string; }
+export interface PreviewBody { modulos: string[]; }
 
 export interface PreviewResult {
-  /** Valor cobrado agora (pró-rata) em centavos. */
   cobrancaImediataCentavos: number;
-  /** Novo valor mensal em centavos. */
   novoMensalCentavos: number;
 }
 
-export interface UpdateModulosBody {
-  modulos: string[];
+export interface UpdateModulosBody { modulos: string[]; }
+
+// ── Tipos do backend (shape real da API) ──────────────────────────────────────
+
+interface BackendModuloContratado {
+  code: string;
+  nome: string;
+  amountCents: number;
+  quantity: number;
+  pendingRemovalAt: string | null;
+}
+
+interface BackendBanner {
+  tipo: string;
+  mensagem: string;
+  diasAtraso?: number;
+}
+
+interface BackendAssinatura {
+  exempt: boolean;
+  accessState: string;
+  accessStateSince: string;
+  trialEndsAt: string | null;
+  assinatura: { status: string; collectionMethod: string; currentPeriodEnd: string | null; trialEnd: string | null; cancelAtPeriodEnd: boolean; canceledAt: string | null; } | null;
+  modulosContratados: BackendModuloContratado[];
+  totalMensalCents: number;
+  currency: string;
+  banner: BackendBanner | null;
+  faturaAberta: unknown;
+  integracaoDisponivel: boolean;
+}
+
+interface BackendFatura {
+  stripeInvoiceId?: string;
+  id?: string;
+  dueDate?: string | null;
+  createdAt?: string;
+  amountDueCents: number;
+  amountPaidCents: number;
+  status: string;
+  hostedInvoiceUrl?: string | null;
+}
+
+interface BackendFaturasResult { items: BackendFatura[]; }
+
+interface BackendModuloCatalogo {
+  code: string;
+  nome: string;
+  descricao: string | null;
+  amountCents: number;
+  currency: string;
+  interval: string;
+  contratado: boolean;
+  pendingRemovalAt: string | null;
+  disponivel: boolean;
+}
+
+interface BackendModulosCatalogoResult { items: BackendModuloCatalogo[]; }
+
+// ── Mapeamento backend → front ────────────────────────────────────────────────
+
+function mapFaturaStatus(s: string): Fatura["status"] {
+  if (s === "paid") return "pago";
+  if (s === "open") return "pendente";
+  return "vencido";
+}
+
+function mapAssinatura(b: BackendAssinatura): AssinaturaEstado {
+  return {
+    estado: b.accessState as EstadoAcesso,
+    trial: b.accessState === "TRIAL",
+    trialFim: b.trialEndsAt ?? undefined,
+    diasAtraso: b.banner?.diasAtraso,
+    bannerMensagem: b.banner?.mensagem,
+    modulos: (b.modulosContratados ?? []).map((m) => ({
+      code: m.code,
+      nome: m.nome,
+      precoCentavos: m.amountCents,
+    })),
+    temAssinatura: b.assinatura !== null,
+  };
 }
 
 // ── Funções ───────────────────────────────────────────────────────────────────
 
 async function getAssinatura(): Promise<AssinaturaEstado> {
-  return apiClient<AssinaturaEstado>("/api/admin/assinatura");
+  const raw = await apiClient<BackendAssinatura>("/api/admin/assinatura");
+  return mapAssinatura(raw);
 }
 
 async function getFaturas(): Promise<Fatura[]> {
-  const res = await apiClient<ListaFaturasResult>("/api/admin/assinatura/faturas");
-  return res.items;
+  const res = await apiClient<BackendFaturasResult>("/api/admin/assinatura/faturas");
+  return (res.items ?? []).map((f) => ({
+    id: f.stripeInvoiceId ?? f.id ?? "",
+    data: f.dueDate ?? f.createdAt ?? new Date().toISOString(),
+    valorCentavos: f.amountDueCents,
+    status: mapFaturaStatus(f.status),
+    url: f.hostedInvoiceUrl ?? undefined,
+  }));
 }
 
 async function getModulos(): Promise<ModuloCatalogo[]> {
-  const res = await apiClient<ListaModulosCatalogoResult>("/api/admin/assinatura/modulos");
-  return res.items;
+  const res = await apiClient<BackendModulosCatalogoResult>("/api/admin/assinatura/modulos");
+  return (res.items ?? []).map((m) => ({
+    code: m.code,
+    nome: m.nome,
+    descricao: m.descricao ?? undefined,
+    precoCentavos: m.amountCents,
+    is_active: m.disponivel,
+  }));
 }
 
 async function postCheckout(body: CheckoutBody): Promise<CheckoutResult> {
@@ -122,10 +200,14 @@ async function postPortal(): Promise<PortalResult> {
 }
 
 async function previewModulos(body: PreviewBody): Promise<PreviewResult> {
-  return apiClient<PreviewResult>("/api/admin/assinatura/modulos?preview=true", {
+  const raw = await apiClient<{ totalMensalCents: number; imediatoCents: number }>("/api/admin/assinatura/modulos?preview=true", {
     method: "PUT",
     body: JSON.stringify(body),
   });
+  return {
+    cobrancaImediataCentavos: raw.imediatoCents ?? 0,
+    novoMensalCentavos: raw.totalMensalCents ?? 0,
+  };
 }
 
 async function updateModulos(body: UpdateModulosBody): Promise<void> {
