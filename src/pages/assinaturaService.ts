@@ -65,6 +65,8 @@ export interface ListaModulosCatalogoResult {
 export interface CheckoutBody {
   modulos: string[];
   metodo: "cartao" | "boleto_pix";
+  /** Obrigatório para boleto_pix: o Stripe envia a fatura mensal para este e-mail. */
+  email?: string;
 }
 
 export interface CheckoutResult { url: string; }

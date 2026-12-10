@@ -289,6 +289,7 @@ function ModulosPanel({
     () => new Set(assinatura.modulos.map((m) => m.code))
   );
   const [metodo, setMetodo] = useState<"cartao" | "boleto_pix">("cartao");
+  const [emailCobranca, setEmailCobranca] = useState("");
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
@@ -328,7 +329,11 @@ function ModulosPanel({
     try {
       const modulosList = Array.from(selecionados);
       if (!assinatura.temAssinatura) {
-        const { url } = await assinaturaService.postCheckout({ modulos: modulosList, metodo });
+        const { url } = await assinaturaService.postCheckout({
+          modulos: modulosList,
+          metodo,
+          ...(metodo === "boleto_pix" && emailCobranca ? { email: emailCobranca } : {}),
+        });
         window.location.href = url;
       } else {
         await assinaturaService.updateModulos({ modulos: modulosList });
@@ -399,8 +404,29 @@ function ModulosPanel({
         </fieldset>
       )}
 
+      {/* E-mail de cobrança (boleto/Pix) */}
+      {!assinatura.temAssinatura && metodo === "boleto_pix" && (
+        <fieldset>
+          <legend className="mb-2 text-xs font-extrabold uppercase tracking-wide text-slate-500">E-mail de cobrança</legend>
+          <input
+            type="email"
+            value={emailCobranca}
+            onChange={(e) => setEmailCobranca(e.target.value)}
+            placeholder="financeiro@suaempresa.com.br"
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/50"
+            aria-label="E-mail para receber faturas de boleto/Pix"
+          />
+          <p className="mt-1 text-xs text-slate-500">O Stripe enviará a fatura mensal para este e-mail.</p>
+        </fieldset>
+      )}
+
       {/* Prévia de cobrança */}
-      {preview && (
+      {!assinatura.temAssinatura && selecionados.size > 0 && catalogo && (
+        <div role="status" className="rounded-xl border border-border bg-background p-3 text-xs text-slate-700 space-y-1">
+          <p><strong>Total mensal:</strong> {formatBRL(catalogo.filter((m) => selecionados.has(m.code)).reduce((s, m) => s + m.precoCentavos, 0))}</p>
+        </div>
+      )}
+      {assinatura.temAssinatura && preview && (
         <div role="status" className="rounded-xl border border-border bg-background p-3 text-xs text-slate-700 space-y-1">
           <p><strong>Cobrança imediata (pró-rata):</strong> {formatBRL(preview.cobrancaImediataCentavos)}</p>
           <p><strong>Novo valor mensal:</strong> {formatBRL(preview.novoMensalCentavos)}</p>
@@ -415,20 +441,22 @@ function ModulosPanel({
       )}
 
       <div className="flex gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          loading={previewBusy}
-          disabled={selecionados.size === 0}
-          onClick={() => void verPrevia()}
-          className="h-[42px] flex-1 rounded-full text-sm font-bold"
-        >
-          {previewBusy ? "Calculando…" : "Ver prévia"}
-        </Button>
+        {assinatura.temAssinatura && (
+          <Button
+            type="button"
+            variant="outline"
+            loading={previewBusy}
+            disabled={selecionados.size === 0}
+            onClick={() => void verPrevia()}
+            className="h-[42px] flex-1 rounded-full text-sm font-bold"
+          >
+            {previewBusy ? "Calculando…" : "Ver prévia"}
+          </Button>
+        )}
         <Button
           type="button"
           loading={confirmBusy}
-          disabled={selecionados.size === 0}
+          disabled={selecionados.size === 0 || (!assinatura.temAssinatura && metodo === "boleto_pix" && !emailCobranca.trim())}
           onClick={() => void confirmar()}
           className="h-[42px] flex-1 rounded-full text-sm font-bold"
         >

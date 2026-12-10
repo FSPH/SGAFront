@@ -200,7 +200,15 @@ async function getReguaEmpresa(id: number): Promise<ReguaOverride> {
 async function setReguaEmpresa(id: number, data: ReguaOverrideUpdateInput): Promise<ReguaOverride> {
   const b = await apiClient<BackendRegua>(`/api/platform/billing/empresas/${id}/regua`, {
     method: "PUT",
-    body: JSON.stringify(data),
+    body: JSON.stringify({
+      trialDays: data.trial_days ?? null,
+      diasAviso: data.dias_aviso ?? null,
+      diasRestrita: data.dias_restrita ?? null,
+      diasSuspensa: data.dias_suspensa ?? null,
+      diasCortada: data.dias_cortada ?? null,
+      staleHours: data.stale_hours ?? null,
+      motivo: data.motivo,
+    }),
   });
   return mapRegua(b);
 }
@@ -269,7 +277,15 @@ async function getRegua(): Promise<ReguaConfig> {
 async function updateRegua(data: ReguaUpdateInput): Promise<ReguaConfig> {
   const b = await apiClient<BackendRegua>("/api/platform/billing/regua", {
     method: "PUT",
-    body: JSON.stringify(data),
+    body: JSON.stringify({
+      trialDays: data.trial_days,
+      diasAviso: data.dias_aviso,
+      diasRestrita: data.dias_restrita,
+      diasSuspensa: data.dias_suspensa,
+      diasCortada: data.dias_cortada,
+      staleHours: data.stale_hours,
+      motivo: data.motivo,
+    }),
   });
   return mapRegua(b);
 }
