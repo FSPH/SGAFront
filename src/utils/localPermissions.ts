@@ -46,6 +46,7 @@ export const LOCAL_ROUTE_PERMISSIONS: Readonly<Record<string, readonly string[]>
   '/captacao/tipos-acao': ['captacao.tiposacao.gerir'],
   '/plataforma': ['plataforma.empresas.gerir'],
   '/plataforma/cobranca': ['plataforma.cobranca.gerir'],
+  '/admin/assinatura': ['assinatura.ler', 'assinatura.gerir'],
 };
 
 const norm = (s: string) => { const t = s.trim().toLowerCase().replace(/\/+$/, ''); return t || '/'; };

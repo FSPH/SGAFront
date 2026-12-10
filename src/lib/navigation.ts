@@ -88,6 +88,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: ADMIN_ROUTES.usuarios, label: 'Usuários', icon: UserCog, access: ADMIN, localOnly: true },
       { to: ADMIN_ROUTES.papeis, label: 'Papéis', icon: ShieldCheck, access: ADMIN, localOnly: true },
+      { to: '/admin/assinatura', label: 'Assinatura', icon: CreditCard, access: '/admin/assinatura', localOnly: true },
     ],
   },
 ]

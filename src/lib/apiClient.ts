@@ -16,6 +16,16 @@ import { purgeCampanhaDrafts } from '@/utils/campanhaDraftPurge';
 import { clearSessionCache } from '@/utils/storage';
 import { isLocalAuth } from '@/lib/authMode';
 import { requestFinished, requestStarted } from '@/lib/requestActivity';
+import { setBillingState } from '@/lib/billingState';
+import type { EstadoAcesso } from '@/pages/assinaturaService';
+
+const BILLING_ESTADOS: ReadonlySet<string> = new Set([
+  'ISENTA', 'TRIAL', 'ATIVA', 'AVISO', 'RESTRITA', 'SUSPENSA', 'CORTADA',
+]);
+
+const BILLING_RESTRICTED_CODES: ReadonlySet<string> = new Set([
+  'BILLING_RESTRICTED', 'BILLING_SUSPENDED',
+]);
 
 /** Base da API quando o app roda via file:// (Electron) sem VITE_API_BASE. */
 export const API_FALLBACK: string = import.meta.env.VITE_API_FALLBACK || 'http://172.23.84.102:3001';
@@ -141,6 +151,12 @@ export async function apiClient<T>(
     const response = await fetch(targetUrl, config);
     const contentType = response.headers.get('content-type');
 
+    // X-Billing-State: atualiza o estado global de cobrança se presente.
+    const billingHeader = response.headers.get('x-billing-state');
+    if (billingHeader && BILLING_ESTADOS.has(billingHeader)) {
+      setBillingState(billingHeader as EstadoAcesso);
+    }
+
     // If backend sent a rotated token for front usage, expose it in-memory
     const newToken = response.headers.get('x-new-token');
     if (newToken) {
@@ -179,6 +195,14 @@ export async function apiClient<T>(
         Number.isFinite(retryAfterHdr) && retryAfterHdr > 0 ? retryAfterHdr : undefined,
         data,
       );
+      // 402 com código BILLING_RESTRICTED / BILLING_SUSPENDED: redireciona para /admin/assinatura.
+      if (response.status === 402 && data?.code != null && BILLING_RESTRICTED_CODES.has(String(data.code))) {
+        if (!/^#\/?admin\/assinatura/.test(window.location.hash)) {
+          window.location.hash = '#/admin/assinatura';
+        }
+        throw failure;
+      }
+
       if (isLocalAuth()) {
         if (!skipAuthRedirect && response.status === 401 && !NO_REFRESH_RE.test(url)) {
           let renewed = false;
