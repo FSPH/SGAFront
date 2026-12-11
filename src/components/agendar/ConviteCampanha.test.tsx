@@ -56,7 +56,7 @@ describe("página do convite", () => {
     expect(screen.getByText("IC")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Consultar meu agendamento" })).toHaveAttribute("href", "/agendar");
     expect(screen.getByText("Aviso de privacidade.")).toBeInTheDocument();
-    expect(document.title).toContain("Doe com a Igreja Central");
+    await waitFor(() => expect(document.title).toContain("Doe com a Igreja Central"));
   });
 
   it("OK sem prazo, sem idade, sem orientações e sem parceiro usa textos neutros", async () => {
