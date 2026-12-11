@@ -43,8 +43,10 @@ COPY nginx.conf /etc/nginx/conf.d/default.conf
 # a partir de FRAME_ANCESTORS / CSP_MODE / CSP_CONNECT_EXTRA. Também roda no build para o `nginx -t` ter um padrão.
 COPY nginx/security-headers.conf.template /etc/nginx/templates-sga/security-headers.conf.template
 COPY nginx/40-sga-security-headers.sh /docker-entrypoint.d/40-sga-security-headers.sh
-RUN sed -i 's/
-$//' /docker-entrypoint.d/40-sga-security-headers.sh     && chmod +x /docker-entrypoint.d/40-sga-security-headers.sh     && /docker-entrypoint.d/40-sga-security-headers.sh     && nginx -t
+RUN sed -i 's/\r$//' /docker-entrypoint.d/40-sga-security-headers.sh \
+    && chmod +x /docker-entrypoint.d/40-sga-security-headers.sh \
+    && /docker-entrypoint.d/40-sga-security-headers.sh \
+    && nginx -t
 
 # Copia os arquivos gerados no build para a pasta do Nginx
 COPY --from=builder /app/dist/renderer /usr/share/nginx/html
