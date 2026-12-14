@@ -426,7 +426,9 @@ export default function Display() {
   let activeCallFresh = activeCall;
   if (activeCall) {
     const fresh = data?.lastCalls?.find(t => t.id === activeCall.id) || (data?.currentCall?.id === activeCall.id ? data?.currentCall : null);
-    if (fresh) {
+    // Só mescla dados frescos quando o called_at bate — evita que flags legadas
+    // (is_finished, atendido) de uma chamada anterior contaminem uma rechamada.
+    if (fresh && fresh.called_at === activeCall.called_at) {
       activeCallFresh = { ...activeCall, ...fresh };
     }
   }
