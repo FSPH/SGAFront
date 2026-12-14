@@ -117,7 +117,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, workflows,
     },
     { key: "status", header: "Situação", width: "minmax(0,0.7fr)", render: (r) => <ActiveChip active={r.is_active === 1} /> },
     {
-      key: "actions", header: "Ações", width: "350px", align: "center",
+      key: "actions", header: "Ações", width: "400px", align: "center",
       render: (r) => {
         const n = getOccupiedCount(r);
         const on = expanded === r.id;
