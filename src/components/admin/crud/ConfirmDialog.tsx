@@ -21,7 +21,7 @@ interface ConfirmDialogProps {
 /** Confirmação do protótipo: título 18px, texto, observação âmbar e botões em pílula (Cancelar, alternativa, ação). */
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({ open, title, children, note, confirmLabel, onConfirm, onClose, alternative, tone = "danger" }) => (
   <AlertDialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-    <AlertDialogContent className="rounded-2xl">
+    <AlertDialogContent className="rounded-2xl data-[size=default]:max-w-sm data-[size=default]:sm:max-w-xl">
       <AlertDialogHeader>
         <AlertDialogTitle className="text-lg font-extrabold">{title}</AlertDialogTitle>
         <AlertDialogDescription asChild><div className="text-sm leading-relaxed text-slate-700">{children}</div></AlertDialogDescription>
