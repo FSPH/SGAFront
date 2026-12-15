@@ -70,7 +70,7 @@ export const AgendaRulesEditor: React.FC<AgendaRulesEditorProps> = ({ agenda, on
     }
   };
 
-  const defaults = `${agenda.slotCapacity} vaga(s) por horário${agenda.dailyCapacity ? `, ${agenda.dailyCapacity} por dia` : ""}`;
+  const defaults = `${agenda.slotCapacity} vaga(s) por horário`;
   const serverGeneral = Object.values(serverErrors);
 
   return (
@@ -124,12 +124,10 @@ export const AgendaRulesEditor: React.FC<AgendaRulesEditorProps> = ({ agenda, on
                       ["endTime", "Fim", "time"],
                       ["slotIntervalMinutes", "Intervalo (min)", "num"],
                       ["slotCapacity", "Vagas/horário", "num"],
-                      ["dailyCapacity", "Vagas/dia", "num"],
                     ] as const).map(([field, label, kind]) => {
                       const id = `rule-${field}-${i}`;
                       const err = errorFor(i, field);
-                      const placeholder = field === "slotCapacity" ? String(agenda.slotCapacity)
-                        : field === "dailyCapacity" ? (agenda.dailyCapacity ? String(agenda.dailyCapacity) : "Sem limite") : undefined;
+                      const placeholder = field === "slotCapacity" ? String(agenda.slotCapacity) : undefined;
                       return (
                         <div key={field} className={kind === "time" ? "w-28" : "w-32"}>
                           <label htmlFor={id} className={smallLabelCls}>{label}</label>

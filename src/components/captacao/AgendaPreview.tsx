@@ -30,7 +30,6 @@ const DayCard: React.FC<{ day: PreviewDay }> = ({ day }) => {
         <h4 className="text-sm font-black text-slate-800">{label}</h4>
         <p className="text-xs text-slate-600">
           {day.slots.length} horário(s) · {remaining} de {total} vaga(s) livre(s)
-          {day.dailyCapacity != null && ` · limite diário ${day.dailyBooked}/${day.dailyCapacity}`}
         </p>
       </header>
       {day.slots.length === 0 ? (

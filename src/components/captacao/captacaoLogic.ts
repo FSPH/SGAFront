@@ -146,8 +146,6 @@ export function validateRuleRow(r: RuleRow): Partial<Record<keyof RuleRow, strin
   }
   const cap = toIntOrNull(r.slotCapacity);
   if (cap !== null && !isPositiveInt(cap)) e.slotCapacity = "Inteiro ≥ 1";
-  const daily = toIntOrNull(r.dailyCapacity);
-  if (daily !== null && !isPositiveInt(daily)) e.dailyCapacity = "Inteiro ≥ 1";
   return e;
 }
 
@@ -645,8 +643,6 @@ export function validateAgendaForm(f: FormState): Record<string, string> {
   if (!f.unitId) e.unitId = "Selecione a unidade";
   if (!f.serviceId) e.serviceId = "Selecione o serviço";
   if (!isPositiveInt(toIntOrNull(f.slotCapacity))) e.slotCapacity = "Inteiro maior ou igual a 1";
-  const daily = toIntOrNull(f.dailyCapacity);
-  if (daily !== null && !isPositiveInt(daily)) e.dailyCapacity = "Inteiro maior ou igual a 1 (ou vazio)";
   const minAdv = toIntOrNull(f.minAdvanceMinutes);
   if (minAdv === null || !Number.isInteger(minAdv) || minAdv < 0 || minAdv > LIMITS.minAdvanceMinutesMax) e.minAdvanceMinutes = "Entre 0 e 86400 minutos";
   const maxAdv = toIntOrNull(f.maxAdvanceDays);
@@ -734,7 +730,7 @@ export function ageSummary(p: AgePolicy): string {
 
 /** Campos do formulário, na ordem visual (para focar o primeiro com erro). */
 export const FIELD_ORDER = [
-  "name", "slug", "unitId", "serviceId", "status", "description", "instructions", "slotCapacity", "dailyCapacity",
+  "name", "slug", "unitId", "serviceId", "status", "description", "instructions", "slotCapacity",
   "minAdvanceMinutes", "maxAdvanceDays", "timezone", "minAge", "maxAge", "acceptsMinors",
   "donorEmailMode", "confirmationMode", "confirmRequestSubject", "confirmRequestBody", "confirmedSubject", "confirmedBody",
   "requiredFields.phone", "requiredFields.cpf", "requiredFields.birthDate",
@@ -744,7 +740,7 @@ export const fieldId = (path: string) => `agenda-${path.replace(/\./g, "-")}`;
 /** Campos de {@link FormState} que cada etapa (índice) do wizard edita; as etapas só de editor (2, 3, 5) não têm campos. */
 export const WIZARD_STEP_FIELDS: Record<number, readonly string[]> = {
   0: ["name", "slug", "unitId", "serviceId", "timezone", "description", "instructions"],
-  1: ["slotCapacity", "dailyCapacity", "minAdvanceMinutes", "maxAdvanceDays"],
+  1: ["slotCapacity", "minAdvanceMinutes", "maxAdvanceDays"],
   4: ["minAge", "maxAge", "acceptsMinors", "donorEmailMode", "confirmationMode", "confirmRequestSubject", "confirmRequestBody", "confirmedSubject", "confirmedBody", "requiredFields.phone", "requiredFields.cpf", "requiredFields.birthDate"],
   6: ["status"],
 };

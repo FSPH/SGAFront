@@ -162,7 +162,6 @@ export const CapacityStep: React.FC<StepProps> = ({ form, errors, patch }) => {
       <legend className="text-base font-black text-slate-800 mb-2">Capacidade e antecedência</legend>
       <p className={`md:col-span-2 ${hintCls}`}>O intervalo entre horários é definido em cada janela de atendimento (Horários).</p>
       {numberField("slotCapacity", "Vagas por horário *", "Padrão da agenda; cada janela pode ter o seu valor.")}
-      {numberField("dailyCapacity", "Vagas por dia", "Vazio = sem limite diário.", "Sem limite")}
       {numberField("minAdvanceMinutes", "Antecedência mínima (min) *", "Ex.: 120 = agendar até 2 h antes.")}
       {numberField("maxAdvanceDays", "Antecedência máxima (dias) *", `De ${LIMITS.maxAdvanceDays.min} a ${LIMITS.maxAdvanceDays.max}.`)}
     </fieldset>
