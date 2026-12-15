@@ -64,7 +64,7 @@ export function ListTable<T>({ label, rows, rowKey, columns, panelOpen = false, 
                   onRowClick && "cursor-pointer",
                 )}
               >
-                {visible.map((c) => <div key={c.key} role="cell" className={cn(cell(c), "flex flex-wrap items-center gap-1.5", flex(c))}>{c.render(row)}</div>)}
+                {visible.map((c) => <div key={c.key} role="cell" className={cn(cell(c), "flex items-center gap-1.5", c.align === "center" ? "flex-nowrap overflow-x-auto" : "flex-wrap", flex(c))}>{c.render(row)}</div>)}
               </div>
               {extra}
               </div>
