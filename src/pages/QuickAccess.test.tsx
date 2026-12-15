@@ -8,7 +8,8 @@ const get = vi.hoisted(() => vi.fn());
 const rooms = vi.hoisted(() => vi.fn());
 vi.mock("@/services/liveService", () => ({ liveService: { get, rooms } }));
 const getUnits = vi.hoisted(() => vi.fn());
-vi.mock("@/services/adminService", () => ({ adminService: { getUnits } }));
+const getServices = vi.hoisted(() => vi.fn());
+vi.mock("@/services/adminService", () => ({ adminService: { getUnits, getServices } }));
 const perms = vi.hoisted(() => ({ list: ["/admin"] as string[] }));
 vi.mock("@/utils/storage", () => ({ readKey: vi.fn(() => perms.list) }));
 const listDay = vi.hoisted(() => vi.fn());
@@ -35,6 +36,11 @@ beforeEach(() => {
   perms.list = ["/admin"];
   get.mockResolvedValue(live);
   getUnits.mockResolvedValue([{ id: 2, name: "HEMOSE" }]);
+  getServices.mockResolvedValue([
+    { id: 10, name: "Triagem", unit_id: 2 },
+    { id: 11, name: "Coleta", unit_id: 3 },
+    { id: 12, name: "Recepção", unit_id: null },
+  ]);
   rooms.mockResolvedValue({ period: "today", from: "2026-12-02T03:00:00Z", to: "2026-12-02T13:24:00Z", rows: [], total: { attended: 0, avgServiceMin: null, absent: 0, cancelled: 0 } });
   listDay.mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 });
 });
@@ -64,9 +70,23 @@ describe("Painel (QuickAccess)", () => {
     renderPage();
     await screen.findByLabelText("Indicadores agora");
     fireEvent.change(screen.getByLabelText("Unidade"), { target: { value: "2" } });
-    await waitFor(() => expect(get).toHaveBeenLastCalledWith(2));
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith(2, undefined));
     fireEvent.change(screen.getByLabelText("Unidade"), { target: { value: "" } });
-    await waitFor(() => expect(get).toHaveBeenLastCalledWith(undefined));
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith(undefined, undefined));
+  });
+
+  it("filtra o painel por serviço (painel e atendimentos por sala); trocar a unidade limpa o serviço", async () => {
+    renderPage();
+    await screen.findByLabelText("Indicadores agora");
+    fireEvent.change(screen.getByLabelText("Unidade"), { target: { value: "2" } });
+    const options = await screen.findAllByRole("option", { name: /Triagem|Coleta|Recepção/ });
+    expect(options.map((o) => o.textContent)).toEqual(["Triagem", "Recepção"]);
+    fireEvent.change(screen.getByLabelText("Serviço"), { target: { value: "10" } });
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith(2, 10));
+    await waitFor(() => expect(rooms).toHaveBeenLastCalledWith(expect.objectContaining({ unitId: 2, serviceId: 10 })));
+    fireEvent.change(screen.getByLabelText("Unidade"), { target: { value: "" } });
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith(undefined, undefined));
+    expect(screen.getByLabelText("Serviço")).toHaveValue("");
   });
 
   it("com acesso à Captação mostra o alerta de agendados aguardando confirmação (e envia o filtro e a unidade)", async () => {
