@@ -26,7 +26,6 @@ import {
   addressPartsOf, audienceKindPatch, campanhaAgePolicy, clearPartnerPatch, currentInheritedAddress, effectiveRequiredChoice, fieldId, inheritableAddress, locationTypePatch, parseInt0, partnerAddressOffer,
   selectPartnerPatch, unitPatch, withInheritedAddress, type CampanhaForm,
 } from "./campanhaLogic";
-import { FIRST_TIME_PCT_SUGGESTION } from "./campanhaGoals";
 import { MetasEditor } from "./MetasEditor";
 import { CampanhaMapPreview } from "./CampanhaMapPreview";
 import { DateTimeField } from "./DateTimeField";
@@ -343,18 +342,6 @@ export const GoalsStep: React.FC<CampanhaStepProps> = (props) => {
           Servem para acompanhar o andamento e nunca bloqueiam agendamentos.
         </p>
         {integer("goalDonors", "Meta de participantes", { required: true, hint: `Comparecimentos esperados. De 1 a ${max}.`, placeholder: "Ex.: 300" })}
-        <div className="space-y-2">
-          {integer("goalFirstTimePct", "Participantes de primeira vez (%)", { hint: "Opcional. De 0 a 100.", placeholder: "Sem meta" })}
-          {form.goalFirstTimePct.trim() === "" && (
-            <Button type="button" variant="outline" className={pillBtn} onClick={() => {
-              patch({ goalFirstTimePct: String(FIRST_TIME_PCT_SUGGESTION) });
-              // O botão some ao preencher: devolve o foco ao campo para não perdê-lo (teclado/leitor de tela).
-              document.getElementById(fieldId("goalFirstTimePct"))?.focus();
-            }}>
-              Aplicar sugestão ({FIRST_TIME_PCT_SUGGESTION}%)
-            </Button>
-          )}
-        </div>
       </fieldset>
       <div className="border-t border-slate-100 pt-4">
         <MetasEditor goals={form.customGoals} errors={errors} onChange={(customGoals) => patch({ customGoals })} />

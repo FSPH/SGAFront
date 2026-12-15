@@ -394,7 +394,7 @@ describe("CampanhaWizard", () => {
     expect(screen.getAllByText(/\(com erro\)/)).toHaveLength(1);
   });
 
-  it("metas: sugestão de primeira vez preenche o campo e some", async () => {
+  it("metas: campo 'primeira vez' não aparece (removido; usar Criar metas)", async () => {
     renderWizard();
     type(/Nome da campanha/, "Mutirão de Verão");
     await pickType("Mutirão");
@@ -409,8 +409,7 @@ describe("CampanhaWizard", () => {
     next();
     await stepText(4, "Metas");
     type(/Meta de participantes/, "100");
-    fireEvent.click(screen.getByRole("button", { name: /Aplicar sugestão \(30%\)/ }));
-    expect(screen.getByLabelText(/primeira vez/)).toHaveValue("30");
+    expect(screen.queryByLabelText(/primeira vez/)).toBeNull();
     expect(screen.queryByRole("button", { name: /Aplicar sugestão/ })).toBeNull();
     next();
     await stepText(5, "Público");
