@@ -52,10 +52,12 @@ export const CampanhaAgendasTab: React.FC<Props> = ({ campanha, closed, busy, on
           <p className="text-xs text-slate-600">As agendas herdam o período e o status da campanha: só oferecem vagas com a campanha ativa e dentro das datas.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" className={pill} disabled={closed || busy} onClick={onLink}>
+          <Button type="button" variant="outline" className={pill} disabled={closed || busy} onClick={onLink}
+            title={closed ? "Campanhas encerradas ou canceladas não recebem agendas" : undefined}>
             <Link2 aria-hidden="true" /> Vincular agenda existente
           </Button>
-          <Button type="button" className={pill} disabled={closed} onClick={onGenerate}>
+          <Button type="button" className={pill} disabled={closed} onClick={onGenerate}
+            title={closed ? "Campanhas encerradas ou canceladas não geram agendas" : undefined}>
             <Plus aria-hidden="true" /> Gerar agenda
           </Button>
         </div>
@@ -63,7 +65,9 @@ export const CampanhaAgendasTab: React.FC<Props> = ({ campanha, closed, busy, on
       {closed && <p className="text-sm text-slate-700">Campanhas encerradas ou canceladas não geram nem recebem agendas.</p>}
       {agendas.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-600">
-          Nenhuma agenda vinculada ainda. Use <strong>Gerar agenda</strong> para criar uma já preenchida com os dados da campanha ou <strong>Vincular agenda existente</strong> para trazer uma agenda comum.
+          {closed
+            ? "Esta campanha foi encerrada sem agendas vinculadas."
+            : <>Nenhuma agenda vinculada ainda. Use <strong>Gerar agenda</strong> para criar uma já preenchida com os dados da campanha ou <strong>Vincular agenda existente</strong> para trazer uma agenda comum.</>}
         </div>
       ) : (
         <Table aria-label="Agendas vinculadas">
