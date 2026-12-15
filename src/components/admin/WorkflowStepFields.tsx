@@ -67,13 +67,13 @@ export default function WorkflowStepFields({ values, onChange, rooms, hasService
                   role="checkbox"
                   aria-checked={selected}
                   onClick={() => room.id !== undefined && onChange({ ...values, room_ids: toggleId(values.room_ids, room.id) })}
+                  title={room.name}
                   className={`flex items-center gap-3 p-3 rounded-xl text-left transition-all border ${selected ? 'bg-indigo-50 border-indigo-400 ring-1 ring-indigo-200' : 'bg-white border-slate-200 hover:border-slate-400'}`}
                 >
                   <span className={`w-5 h-5 rounded-md border-2 flex items-center justify-center flex-shrink-0 ${selected ? 'bg-indigo-600 border-indigo-600' : 'bg-white border-slate-300'}`}>
                     {selected && <Check className="w-3 h-3 text-white" />}
                   </span>
                   <span className="font-bold text-slate-800 text-sm flex-1 truncate">{room.name}</span>
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{room.room_type}</span>
                 </button>
               );
             })}
