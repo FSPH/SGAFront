@@ -186,10 +186,10 @@ export const PeriodStep: React.FC<PeriodProps> = ({ timezoneLocked = false, ...p
 
       <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
         <legend className={subLegendCls}>Atendimentos</legend>
-        <DateTimeField id={fieldId("startsOn")} label="Início dos atendimentos" required value={form.startsOn} fixedTime="00:00" error={errors.startsOn}
-          hint="Começa às 00:00 do primeiro dia, no fuso da campanha." onChange={(startsOn) => patch({ startsOn })} />
-        <DateTimeField id={fieldId("endsOn")} label="Fim dos atendimentos" required value={form.endsOn} fixedTime="23:59" error={errors.endsOn}
-          hint="Inclusive: vai até 23:59 do último dia, que ainda oferece vagas." onChange={(endsOn) => patch({ endsOn })} />
+        <DateTimeField id={fieldId("startsOn")} label="Início dos atendimentos" required value={form.startsOn} error={errors.startsOn}
+          hint="Data e horário de início no fuso da campanha." onChange={(startsOn) => patch({ startsOn })} />
+        <DateTimeField id={fieldId("endsOn")} label="Fim dos atendimentos" required value={form.endsOn} error={errors.endsOn}
+          hint="Inclusivo: a oferta fica aberta até esta data e hora no fuso da campanha." onChange={(endsOn) => patch({ endsOn })} />
       </fieldset>
 
       <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-100 pt-4">

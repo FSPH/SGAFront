@@ -131,8 +131,8 @@ describe("validateCampanhaForm (espelha o zod e as invariantes do back)", () => 
   });
 
   it("fim anterior ao início", () => {
-    expect(validateCampanhaForm(valid({ startsOn: "2026-12-01", endsOn: "2026-11-30" })).endsOn).toBe("O fim deve ser igual ou posterior ao início");
-    expect(validateCampanhaForm(valid({ startsOn: "2026-11-30", endsOn: "2026-11-30" })).endsOn).toBeUndefined();
+    expect(validateCampanhaForm(valid({ startsOn: "2026-12-01T08:00", endsOn: "2026-11-30T23:59" })).endsOn).toBe("O fim deve ser igual ou posterior ao início");
+    expect(validateCampanhaForm(valid({ startsOn: "2026-11-30T08:00", endsOn: "2026-11-30T23:59" })).endsOn).toBeUndefined();
   });
 
   it("complemento: até 100 caracteres; não existe mais validação de coordenadas", () => {
@@ -407,7 +407,7 @@ describe("prefill da agenda e resumo", () => {
     const sections = summarizeForm(valid(), units, services);
     expect(sections.map((s) => s.step)).toEqual([0, 1, 2, 3, 4, 5, 6]);
     const flat = Object.fromEntries(sections.flatMap((s) => s.rows.map((r) => [r.label, r.value])));
-    expect(flat).toMatchObject({ Nome: "Mutirão de Verão", Período: "01/11/2026 a 30/11/2026", Unidade: "Hemocentro", Serviço: "Coleta", Participantes: "300", "Metas personalizadas": "Tipo sanguíneo", "Situações prioritárias": "Primeira doação" });
+    expect(flat).toMatchObject({ Nome: "Mutirão de Verão", Período: "01/11/2026 00:00 a 30/11/2026 23:59", Unidade: "Hemocentro", Serviço: "Coleta", Participantes: "300", "Metas personalizadas": "Tipo sanguíneo", "Situações prioritárias": "Primeira doação" });
     expect(summarizeForm(toForm(null), units, services)[0].rows[0].value).toBe("—");
   });
 
