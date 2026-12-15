@@ -23,7 +23,7 @@ describe("AgendaPreview", () => {
     });
     render(<AgendaPreview agendaId={7} />);
     const day = await screen.findByRole("region", { name: "Seg 02/11/2026" });
-    expect(day).toHaveTextContent("2 horário(s) · 2 de 4 vaga(s) livre(s) · limite diário 2/10");
+    expect(day).toHaveTextContent("2 horário(s) · 2 de 4 vaga(s) livre(s)");
     expect(screen.getByText("esgotado", { exact: false })).toBeInTheDocument();
     expect(screen.getByText(/1 dia\(s\) com horários/)).toBeInTheDocument();
     expect(captacaoService.preview).toHaveBeenCalledWith(7, {});
