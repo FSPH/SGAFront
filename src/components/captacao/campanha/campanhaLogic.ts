@@ -142,8 +142,8 @@ export function toForm(c: (CampaignDto & { goals?: CampaignGoals }) | null, defa
     actionTypeId: c ? String(c.actionTypeId) : "",
     actionTypeName: c?.actionTypeName ?? "",
     description: c?.description ?? "",
-    startsOn: c?.startsOn ? (c.startsOn.includes("T") ? isoToZonedLocal(c.startsOn, tz) : `${c.startsOn.slice(0, 10)}T00:00`) : "",
-    endsOn: c?.endsOn ? (c.endsOn.includes("T") ? isoToZonedLocal(c.endsOn, tz) : `${c.endsOn.slice(0, 10)}T23:59`) : "",
+    startsOn: c?.startsOn ? c.startsOn.slice(0, 10) : "",
+    endsOn: c?.endsOn ? c.endsOn.slice(0, 10) : "",
     timezone: tz,
     bookingOpensAt: isoToZonedLocal(c?.bookingOpensAt, tz),
     bookingClosesAt: isoToZonedLocal(c?.bookingClosesAt, tz),
@@ -220,8 +220,8 @@ export function toPayload(f: CampanhaForm): CampaignInput {
     actionTypeId: Number(f.actionTypeId),
     description: orNull(f.description),
     publicText: orNull(f.publicText),
-    startsOn: f.startsOn ? (zonedLocalToIso(f.startsOn, f.timezone.trim()) ?? f.startsOn) : f.startsOn,
-    endsOn: f.endsOn ? (zonedLocalToIso(f.endsOn, f.timezone.trim()) ?? f.endsOn) : f.endsOn,
+    startsOn: f.startsOn ? f.startsOn.slice(0, 10) : f.startsOn,
+    endsOn: f.endsOn ? f.endsOn.slice(0, 10) : f.endsOn,
     timezone: f.timezone.trim(),
     bookingOpensAt: f.bookingOpensAt ? zonedLocalToIso(f.bookingOpensAt, f.timezone.trim()) : null,
     bookingClosesAt: f.bookingClosesAt ? zonedLocalToIso(f.bookingClosesAt, f.timezone.trim()) : null,
@@ -295,12 +295,10 @@ export function validateCampanhaForm(f: CampanhaForm): Record<string, string> {
   // Período e inscrição
   const tzOk = f.timezone.trim() !== "" && f.timezone.trim().length <= 64 && isValidTimeZone(f.timezone.trim());
   if (!tzOk) e.timezone = "Fuso horário inválido (ex.: America/Sao_Paulo)";
-  const startsOnIso = f.startsOn && tzOk ? zonedLocalToIso(f.startsOn, f.timezone.trim()) : null;
-  if (!f.startsOn) e.startsOn = "Informe a data e horário de início";
-  else if (tzOk && !startsOnIso) e.startsOn = "Data e hora inválidas";
-  const endsOnIso = f.endsOn && tzOk ? zonedLocalToIso(f.endsOn, f.timezone.trim()) : null;
-  if (!f.endsOn) e.endsOn = "Informe a data e horário de fim";
-  else if (tzOk && !endsOnIso) e.endsOn = "Data e hora inválidas";
+  if (!f.startsOn) e.startsOn = "Informe a data de início";
+  else if (!isValidDateKey(f.startsOn)) e.startsOn = "Data inválida";
+  if (!f.endsOn) e.endsOn = "Informe a data de fim";
+  else if (!isValidDateKey(f.endsOn)) e.endsOn = "Data inválida";
   const opens = f.bookingOpensAt ? (tzOk ? zonedLocalToIso(f.bookingOpensAt, f.timezone.trim()) : null) : null;
   const closes = f.bookingClosesAt ? (tzOk ? zonedLocalToIso(f.bookingClosesAt, f.timezone.trim()) : null) : null;
   if (f.bookingOpensAt && tzOk && !opens) e.bookingOpensAt = "Data e hora inválidas";
@@ -765,7 +763,7 @@ export function summarizeForm(f: CampanhaForm, units: readonly Unit[], services:
       { label: "Tipo de ação", value: dash(f.actionTypeName) }, { label: "Descrição", value: dash(f.description) },
     ] },
     { step: 1, title: "Período e inscrição", rows: [
-      { label: "Período", value: f.startsOn && f.endsOn ? `${dateTimeBr(f.startsOn)} a ${dateTimeBr(f.endsOn)}` : "—" },
+      { label: "Período", value: f.startsOn && f.endsOn ? `${dateTimeBr(`${f.startsOn}T00:00`)} a ${dateTimeBr(`${f.endsOn}T23:59`)}` : "—" },
       { label: "Fuso horário", value: dash(f.timezone) },
       { label: "Janela de inscrição", value: f.bookingOpensAt || f.bookingClosesAt ? `${dateTimeBr(f.bookingOpensAt)} até ${dateTimeBr(f.bookingClosesAt)}` : "—" },
     ] },

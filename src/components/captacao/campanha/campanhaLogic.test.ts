@@ -131,8 +131,8 @@ describe("validateCampanhaForm (espelha o zod e as invariantes do back)", () => 
   });
 
   it("fim anterior ao início", () => {
-    expect(validateCampanhaForm(valid({ startsOn: "2026-12-01T08:00", endsOn: "2026-11-30T23:59" })).endsOn).toBe("O fim deve ser igual ou posterior ao início");
-    expect(validateCampanhaForm(valid({ startsOn: "2026-11-30T08:00", endsOn: "2026-11-30T23:59" })).endsOn).toBeUndefined();
+    expect(validateCampanhaForm(valid({ startsOn: "2026-12-01", endsOn: "2026-11-30" })).endsOn).toBe("O fim deve ser igual ou posterior ao início");
+    expect(validateCampanhaForm(valid({ startsOn: "2026-11-30", endsOn: "2026-11-30" })).endsOn).toBeUndefined();
   });
 
   it("complemento: até 100 caracteres; não existe mais validação de coordenadas", () => {
