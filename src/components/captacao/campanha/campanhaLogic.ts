@@ -772,7 +772,6 @@ export function summarizeForm(f: CampanhaForm, units: readonly Unit[], services:
     ] },
     { step: 3, title: "Metas (indicadores)", rows: [
       { label: "Participantes", value: dash(f.goalDonors) },
-      { label: "Primeira vez", value: f.goalFirstTimePct ? `${f.goalFirstTimePct}%` : "—" },
       { label: "Metas personalizadas", value: dash(metas) }, { label: "Situações prioritárias", value: dash(situacoes) },
     ] },
     { step: 4, title: "Público", rows: [

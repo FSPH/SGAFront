@@ -11,6 +11,11 @@ export const QUESTIONNAIRE_STATUSES = ["DRAFT", "PUBLISHED", "ARCHIVED"] as cons
 export const QUESTION_TYPES = ["BOOLEAN", "SINGLE_CHOICE", "MULTI_CHOICE", "NUMBER", "TEXT"] as const;
 export const RULE_OPERATORS = ["EQ", "NEQ", "IN", "GT", "GTE", "LT", "LTE"] as const;
 /**
+ * O que acontece quando uma regra do questionário é atendida: INELIGIBLE recusa o agendamento (comportamento
+ * histórico e padrão); ALERT deixa o agendamento seguir e gera um alerta para a equipe.
+ */
+export const RULE_ACTIONS = ["INELIGIBLE", "ALERT"] as const;
+/**
  * PENDENTE_CONFIRMACAO: pedido do público que segura a vaga até o doador clicar no link do e-mail
  * (double opt-in) ou o prazo vencer (=> EXPIRADO, dados apagados pela varredura). AGENDADO: confirmado.
  */
@@ -32,6 +37,8 @@ export type RuleKind = (typeof RULE_KINDS)[number];
 export type QuestionnaireStatus = (typeof QUESTIONNAIRE_STATUSES)[number];
 export type QuestionType = (typeof QUESTION_TYPES)[number];
 export type RuleOperator = (typeof RULE_OPERATORS)[number];
+export type RuleAction = (typeof RULE_ACTIONS)[number];
+export const DEFAULT_RULE_ACTION: RuleAction = "INELIGIBLE";
 export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
 export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
 export type EmailStatus = (typeof EMAIL_STATUSES)[number];
@@ -104,6 +111,11 @@ export const QUESTION_TYPE_LABEL: Record<QuestionType, string> = {
   MULTI_CHOICE: "Múltipla escolha",
   NUMBER: "Número",
   TEXT: "Texto",
+};
+
+export const RULE_ACTION_LABEL: Record<RuleAction, string> = {
+  INELIGIBLE: "Tornar inelegível",
+  ALERT: "Gerar alerta",
 };
 
 export const OPERATOR_LABEL: Record<RuleOperator, string> = {
@@ -296,6 +308,8 @@ export const RegraInelegibilidadeSchema = z.object({
   operator: z.enum(RULE_OPERATORS),
   value: RuleValueSchema,
   description: z.string().nullable().optional(),
+  /** Ausente nas regras antigas e em backends sem suporte: vale INELIGIBLE. */
+  action: z.enum(RULE_ACTIONS).optional(),
 });
 export type RegraInelegibilidade = z.infer<typeof RegraInelegibilidadeSchema>;
 
@@ -655,7 +669,8 @@ export interface BloqueioInput {
 export interface QuestionarioInput {
   title: string | null;
   perguntas: { key: string; text: string; helpText: string | null; type: QuestionType; required: boolean; opcoes: Opcao[] }[];
-  regras: { perguntaKey: string; operator: RuleOperator; value: RuleValue; description: string | null }[];
+  /** `action` só vai no corpo quando for ALERT; omitido = INELIGIBLE (mantém o contrato anterior). */
+  regras: { perguntaKey: string; operator: RuleOperator; value: RuleValue; description: string | null; action?: RuleAction }[];
 }
 
 // ─── Público (página /#/agendar, sem login) ─────────────────────────────────
