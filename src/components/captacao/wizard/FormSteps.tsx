@@ -162,7 +162,6 @@ export const CapacityStep: React.FC<StepProps> = ({ form, errors, patch }) => {
       <legend className="text-base font-black text-slate-800 mb-2">Capacidade e antecedência</legend>
       <p className={`md:col-span-2 ${hintCls}`}>O intervalo entre horários é definido em cada janela de atendimento (Horários).</p>
       {numberField("slotCapacity", "Vagas por horário *", "Padrão da agenda; cada janela pode ter o seu valor.")}
-      {numberField("dailyCapacity", "Vagas por dia", "Vazio = sem limite diário.", "Sem limite")}
       {numberField("minAdvanceMinutes", "Antecedência mínima (min) *", "Ex.: 120 = agendar até 2 h antes.")}
       {numberField("maxAdvanceDays", "Antecedência máxima (dias) *", `De ${LIMITS.maxAdvanceDays.min} a ${LIMITS.maxAdvanceDays.max}.`)}
     </fieldset>
@@ -403,10 +402,6 @@ export const AudienceStep: React.FC<StepProps & { part?: AudiencePart }> = ({ fo
       </fieldset>
       )}
 
-      {showEmail && <DeliveryPolicySection form={form} errors={errors} patch={patch} />}
-
-      {showEmail && <EmailTemplatesSection form={form} errors={errors} patch={patch} />}
-
       {showAudience && <DonorFieldsFieldset
         choices={Object.fromEntries(CONFIGURABLE_DONOR_FIELDS.map((k) => [k, effectiveChoice(form, k)])) as Record<ConfigurableDonorField, FieldChoice>}
         onChange={(field, choice) => patch({ requiredFields: { ...form.requiredFields, [field]: choice } })}
@@ -414,8 +409,12 @@ export const AudienceStep: React.FC<StepProps & { part?: AudiencePart }> = ({ fo
           ...(birthDateLocked ? { birthDate: BIRTH_DATE_LOCK_TEXT } : {}),
           ...(cpfRequiredByEmailMode(form.donorEmailMode) ? { cpf: "Sempre obrigatório sem e-mail obrigatório: sem e-mail, o CPF identifica o doador." } : {}),
         }}
-        intro="O nome é sempre obrigatório; o e-mail segue a seção acima. Peça só o necessário (LGPD): o que não for pedido não é aceito pela API."
+        intro="O nome é sempre obrigatório; o e-mail segue a seção abaixo. Peça só o necessário (LGPD): o que não for pedido não é aceito pela API."
         errors={errors} fieldId={fieldId} />}
+
+      {showEmail && <DeliveryPolicySection form={form} errors={errors} patch={patch} />}
+
+      {showEmail && <EmailTemplatesSection form={form} errors={errors} patch={patch} />}
     </div>
   );
 };

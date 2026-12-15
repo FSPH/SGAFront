@@ -70,7 +70,7 @@ export const AgendaRulesEditor: React.FC<AgendaRulesEditorProps> = ({ agenda, on
     }
   };
 
-  const defaults = `${agenda.slotCapacity} vaga(s) por horário${agenda.dailyCapacity ? `, ${agenda.dailyCapacity} por dia` : ""}`;
+  const defaults = `${agenda.slotCapacity} vaga(s) por horário`;
   const serverGeneral = Object.values(serverErrors);
 
   return (
@@ -110,13 +110,23 @@ export const AgendaRulesEditor: React.FC<AgendaRulesEditorProps> = ({ agenda, on
                           {errorFor(i, "weekdays") && <p id={`rule-weekdays-${i}-err`} className={errorCls}>{errorFor(i, "weekdays")}</p>}
                         </>
                       ) : (
-                        <>
-                          <label htmlFor={`rule-date-${i}`} className="sr-only">Data da janela {i + 1}</label>
-                          <input id={`rule-date-${i}`} type="date" className={`${fieldCls} w-40`} value={r.date}
-                            aria-invalid={!!errorFor(i, "date")} aria-describedby={errorFor(i, "date") ? `rule-date-${i}-err` : undefined}
-                            onChange={(e) => patch(i, { date: e.target.value })} />
-                          {errorFor(i, "date") && <p id={`rule-date-${i}-err`} className={errorCls}>{errorFor(i, "date")}</p>}
-                        </>
+                        <div className="flex flex-wrap items-end gap-2">
+                          <div>
+                            <label htmlFor={`rule-date-${i}`} className={smallLabelCls}>De</label>
+                            <input id={`rule-date-${i}`} type="date" className={`${fieldCls} w-40`} value={r.date}
+                              aria-invalid={!!errorFor(i, "date")} aria-describedby={errorFor(i, "date") ? `rule-date-${i}-err` : undefined}
+                              onChange={(e) => patch(i, { date: e.target.value, dateTo: r.dateTo || e.target.value })} />
+                            {errorFor(i, "date") && <p id={`rule-date-${i}-err`} className={errorCls}>{errorFor(i, "date")}</p>}
+                          </div>
+                          <div>
+                            <label htmlFor={`rule-dateto-${i}`} className={smallLabelCls}>Até</label>
+                            <input id={`rule-dateto-${i}`} type="date" className={`${fieldCls} w-40`} value={r.dateTo || r.date}
+                              min={r.date || undefined}
+                              aria-invalid={!!errorFor(i, "dateTo")} aria-describedby={errorFor(i, "dateTo") ? `rule-dateto-${i}-err` : undefined}
+                              onChange={(e) => patch(i, { dateTo: e.target.value })} />
+                            {errorFor(i, "dateTo") && <p id={`rule-dateto-${i}-err`} className={errorCls}>{errorFor(i, "dateTo")}</p>}
+                          </div>
+                        </div>
                       )}
                     </div>
                     {([
@@ -124,12 +134,10 @@ export const AgendaRulesEditor: React.FC<AgendaRulesEditorProps> = ({ agenda, on
                       ["endTime", "Fim", "time"],
                       ["slotIntervalMinutes", "Intervalo (min)", "num"],
                       ["slotCapacity", "Vagas/horário", "num"],
-                      ["dailyCapacity", "Vagas/dia", "num"],
                     ] as const).map(([field, label, kind]) => {
                       const id = `rule-${field}-${i}`;
                       const err = errorFor(i, field);
-                      const placeholder = field === "slotCapacity" ? String(agenda.slotCapacity)
-                        : field === "dailyCapacity" ? (agenda.dailyCapacity ? String(agenda.dailyCapacity) : "Sem limite") : undefined;
+                      const placeholder = field === "slotCapacity" ? String(agenda.slotCapacity) : undefined;
                       return (
                         <div key={field} className={kind === "time" ? "w-28" : "w-32"}>
                           <label htmlFor={id} className={smallLabelCls}>{label}</label>

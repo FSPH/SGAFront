@@ -9,8 +9,8 @@ import {
 } from "./captacaoLogic";
 import type { Bloqueio } from "@/shared/captacao";
 
-const q = (p: Partial<QuestionDraft>): QuestionDraft => ({ uid: "q1", key: "peso", text: "Peso", helpText: "", type: "NUMBER", required: true, opcoes: [], ...p });
-const r = (p: Partial<RuleDraft>): RuleDraft => ({ uid: "r1", questionUid: "q1", operator: "LT", value: "50", values: [], description: "", ...p });
+const q =(p: Partial<QuestionDraft>): QuestionDraft => ({ uid: "q1", key: "peso", text: "Peso", helpText: "", type: "NUMBER", required: true, opcoes: [], ...p });
+const r = (p: Partial<RuleDraft>): RuleDraft => ({ uid: "r1", questionUid: "q1", operator: "LT", value: "50", values: [], description: "", action: "INELIGIBLE", ...p });
 
 describe("captacaoLogic", () => {
   it("slugify e keyFromText normalizam acentos e símbolos", () => {
@@ -212,6 +212,34 @@ describe("captacaoLogic", () => {
       title: "Triagem",
       perguntas: [{ key: "peso", text: "Peso", helpText: null, type: "NUMBER", required: true, opcoes: [] }],
       regras: [{ perguntaKey: "peso", operator: "LT", value: 50, description: "mínimo" }],
+    });
+  });
+
+  describe("ação da regra: inelegível ou alerta (DDSGA-32)", () => {
+    const questionario = (regras: Questionario["regras"]): Questionario => ({
+      id: 1, version: 2, status: "PUBLISHED", title: null, publishedAt: null,
+      perguntas: [{ key: "peso", text: "Peso", helpText: null, type: "NUMBER", required: true, opcoes: [] }],
+      regras,
+    });
+
+    it("regra sem `action` (antiga ou de backend sem suporte) é lida como INELIGIBLE e o corpo não ganha o campo", () => {
+      const draft = questionnaireToDraft(questionario([{ perguntaKey: "peso", operator: "LT", value: 50, description: null }]));
+      expect(draft.rules[0].action).toBe("INELIGIBLE");
+      expect(draftToInput(draft).regras[0]).not.toHaveProperty("action");
+    });
+
+    it("regra ALERT faz a ida e volta e envia `action: ALERT`", () => {
+      const draft = questionnaireToDraft(questionario([{ perguntaKey: "peso", operator: "LT", value: 50, description: "atenção", action: "ALERT" }]));
+      expect(draft.rules[0].action).toBe("ALERT");
+      expect(draftToInput(draft).regras).toEqual([{ perguntaKey: "peso", operator: "LT", value: 50, description: "atenção", action: "ALERT" }]);
+    });
+
+    it("regras com ações diferentes convivem no mesmo questionário", () => {
+      const draft = questionnaireToDraft(questionario([
+        { perguntaKey: "peso", operator: "LT", value: 50, description: null, action: "INELIGIBLE" },
+        { perguntaKey: "peso", operator: "GT", value: 150, description: null, action: "ALERT" },
+      ]));
+      expect(draftToInput(draft).regras.map((x) => x.action)).toEqual([undefined, "ALERT"]);
     });
   });
 

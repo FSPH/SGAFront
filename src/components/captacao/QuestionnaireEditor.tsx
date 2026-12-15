@@ -9,8 +9,8 @@ import { useAlert } from "@/hooks/useAlert";
 import { formatDateTime } from "@/lib/format";
 import { captacaoService } from "@/services/captacaoService";
 import {
-  CHOICE_TYPES, LIMITS, OPERATOR_LABEL, OPERATORS_BY_TYPE, QUESTION_TYPE_LABEL, QUESTION_TYPES,
-  type QuestionnaireState, type QuestionType, type RuleOperator,
+  CHOICE_TYPES, DEFAULT_RULE_ACTION, LIMITS, OPERATOR_LABEL, OPERATORS_BY_TYPE, QUESTION_TYPE_LABEL, QUESTION_TYPES, RULE_ACTIONS, RULE_ACTION_LABEL,
+  type QuestionnaireState, type QuestionType, type RuleAction, type RuleOperator,
 } from "@/shared/captacao";
 import {
   ADMIN_CONSENT_HREF, apiFields, consentErrorMessage, draftToInput, emptyQuestion, errorMessage, keyFromText, moveItem, nextUid, questionnaireToDraft, validateQuestionnaire,
@@ -33,7 +33,7 @@ interface QuestionnaireEditorProps {
 
 /**
  * Triagem versionada: edita-se o rascunho; "Publicar" o transforma em nova versão imutável usada pelos
- * novos agendamentos. As regras de inelegibilidade nunca são expostas ao público.
+ * novos agendamentos. As regras (inelegibilidade ou alerta) nunca são expostas ao público.
  */
 export const QuestionnaireEditor: React.FC<QuestionnaireEditorProps> = ({ agendaId, healthConsentMissing = false, onPublished, onDirtyChange }) => {
   const [state, setState] = useState<QuestionnaireState | null>(null);
@@ -112,7 +112,7 @@ export const QuestionnaireEditor: React.FC<QuestionnaireEditorProps> = ({ agenda
     if (!q) return;
     update((d) => ({
       ...d,
-      rules: [...d.rules, { uid: nextUid("r"), questionUid: q.uid, operator: "EQ", value: q.type === "BOOLEAN" ? "true" : "", values: [], description: "" }],
+      rules: [...d.rules, { uid: nextUid("r"), questionUid: q.uid, operator: "EQ", value: q.type === "BOOLEAN" ? "true" : "", values: [], description: "", action: DEFAULT_RULE_ACTION }],
     }));
   };
 
@@ -215,8 +215,8 @@ export const QuestionnaireEditor: React.FC<QuestionnaireEditorProps> = ({ agenda
           )}
         </ChartCard>
 
-        <ChartCard title="Regras de inelegibilidade"
-          description="Se qualquer regra for atendida, o agendamento é recusado com uma mensagem genérica e nada é gravado. As regras não são exibidas ao público."
+        <ChartCard title="Regras"
+          description="Cada regra define o que acontece quando é atendida: tornar o agendamento inelegível (ele é recusado com uma mensagem genérica e nada é gravado) ou gerar um alerta (o agendamento segue e a equipe é avisada). As regras não são exibidas ao público."
           actions={
             <Button type="button" variant="outline" size="sm" disabled={draft.questions.length === 0 || draft.rules.length >= LIMITS.rulesMax} onClick={addRule}>
               <Ban aria-hidden="true" /> Adicionar regra
@@ -436,10 +436,10 @@ const RuleItem: React.FC<RuleItemProps> = ({ rule, index: i, questions, err, onP
 
   return (
     <li className="rounded-xl border border-slate-200 bg-white p-3">
-      <fieldset className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr_auto] gap-2 items-end">
+      <fieldset className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr_auto_auto] gap-2 items-end">
         <legend className="sr-only">Regra {n}</legend>
         <div>
-          <label htmlFor={`r-q-${rule.uid}`} className={smallLabelCls}>Inelegível se a resposta de</label>
+          <label htmlFor={`r-q-${rule.uid}`} className={smallLabelCls}>Se a resposta de</label>
           <select id={`r-q-${rule.uid}`} className={fieldCls} value={rule.questionUid}
             onChange={(e) => {
               const nq = questions.find((x) => x.uid === e.target.value);
@@ -460,10 +460,17 @@ const RuleItem: React.FC<RuleItemProps> = ({ rule, index: i, questions, err, onP
           {valueControl()}
           <FieldErr id={`${valueId}-err`} msg={valueErr} />
         </div>
+        <div>
+          <label htmlFor={`r-action-${rule.uid}`} className={smallLabelCls}>Então</label>
+          <select id={`r-action-${rule.uid}`} className={fieldCls} value={rule.action}
+            onChange={(e) => onPatch({ action: e.target.value as RuleAction })}>
+            {RULE_ACTIONS.map((a) => <option key={a} value={a}>{RULE_ACTION_LABEL[a]}</option>)}
+          </select>
+        </div>
         <Button type="button" variant="ghost" className="min-h-[44px] sm:min-h-9 text-slate-600 hover:text-red-700" aria-label={`Remover regra ${n}`} onClick={onRemove}>
           <Trash2 aria-hidden="true" /> Remover
         </Button>
-        <div className="md:col-span-4">
+        <div className="md:col-span-5">
           <label htmlFor={`r-desc-${rule.uid}`} className={smallLabelCls}>Descrição interna (não exibida ao doador)</label>
           <input id={`r-desc-${rule.uid}`} className={fieldCls} value={rule.description} maxLength={300}
             placeholder="Ex.: peso mínimo de 50 kg" onChange={(e) => onPatch({ description: e.target.value })} />
