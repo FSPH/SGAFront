@@ -51,7 +51,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: ADMIN_ROUTES.fluxo, label: 'Fluxo de senhas', icon: Columns3, access: ADMIN },
       { to: ADMIN_ROUTES.historico, label: 'Histórico', icon: Clock, access: ADMIN },
-      { to: ADMIN_ROUTES.analytics, label: 'Analytics', icon: LineChart, access: ADMIN },
+      { to: ADMIN_ROUTES.analytics, label: 'Estatísticas', icon: LineChart, access: ADMIN },
     ],
   },
   {
