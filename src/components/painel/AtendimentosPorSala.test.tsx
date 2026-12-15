@@ -31,20 +31,37 @@ describe("AtendimentosPorSala", () => {
     expect(rows[2]).toHaveTextContent("Consultório 1Ambulatório0–00Sem atendimento");
     expect(rows[3]).toHaveTextContent("Total314 min10");
     expect(screen.getByText("Hoje, 02/12/2026, até agora (10:24)")).toBeInTheDocument();
-    expect(rooms).toHaveBeenCalledWith({ period: "today", unitId: 2, from: expect.any(String), to: expect.any(String) });
+    expect(rooms).toHaveBeenCalledWith(expect.objectContaining({ period: "today", unitId: 2 }));
   });
 
-  it("trocar o período recarrega; personalizado mostra datas e valida o intervalo", async () => {
+  it("trocar o período recarrega; personalizado (igual ao Histórico) só consulta após Aplicar", async () => {
     render(<AtendimentosPorSala />);
     await screen.findByRole("table");
     fireEvent.click(screen.getByRole("radio", { name: "Semana" }));
     await waitFor(() => expect(rooms).toHaveBeenLastCalledWith(expect.objectContaining({ period: "week" })));
     fireEvent.click(screen.getByRole("radio", { name: "Personalizado" }));
-    fireEvent.change(screen.getByLabelText("De"), { target: { value: "2026-11-01" } });
-    fireEvent.change(screen.getByLabelText("Até"), { target: { value: "2026-11-03" } });
-    await waitFor(() => expect(rooms).toHaveBeenLastCalledWith({ period: "custom", unitId: undefined, from: "2026-11-01", to: "2026-11-03" }));
     const calls = rooms.mock.calls.length;
-    fireEvent.change(screen.getByLabelText("De"), { target: { value: "2026-11-09" } });
+    fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2026-11-01" } });
+    fireEvent.change(screen.getByLabelText("Data final"), { target: { value: "2026-11-03" } });
+    expect(rooms.mock.calls.length).toBe(calls);
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    await waitFor(() => expect(rooms).toHaveBeenLastCalledWith({ period: "custom", unitId: undefined, from: "2026-11-01", to: "2026-11-03" }));
+    expect(screen.getByText("Período personalizado aplicado.")).toBeInTheDocument();
+  });
+
+  it("personalizado com horas ajustadas envia o instante (ISO) e valida o intervalo", async () => {
+    render(<AtendimentosPorSala />);
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("radio", { name: "Personalizado" }));
+    fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2026-11-01" } });
+    fireEvent.change(screen.getByLabelText("Hora inicial"), { target: { value: "08:30" } });
+    fireEvent.change(screen.getByLabelText("Data final"), { target: { value: "2026-11-01" } });
+    fireEvent.change(screen.getByLabelText("Hora final"), { target: { value: "12:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    await waitFor(() => expect(rooms).toHaveBeenLastCalledWith({ period: "custom", unitId: undefined, from: new Date("2026-11-01T08:30:00").toISOString(), to: new Date("2026-11-01T12:00:59").toISOString() }));
+    const calls = rooms.mock.calls.length;
+    fireEvent.change(screen.getByLabelText("Hora final"), { target: { value: "07:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("intervalo válido");
     expect(rooms.mock.calls.length).toBe(calls);
   });

@@ -99,6 +99,39 @@ describe("QuestionnaireEditor", () => {
     expect(await screen.findByText("Questionário publicado")).toBeInTheDocument();
   });
 
+  it("cada regra escolhe o resultado: inelegível (padrão) ou gerar alerta (DDSGA-32)", async () => {
+    const draft = { ...published, id: 2, version: 2, status: "DRAFT" as const, publishedAt: null };
+    vi.mocked(captacaoService.getQuestionnaire).mockResolvedValue(state({ draft }));
+    vi.mocked(captacaoService.saveQuestionnaire).mockResolvedValue(draft);
+    render(<QuestionnaireEditor agendaId={7} />);
+    await screen.findByText(/Rascunho v2 não publicado/);
+
+    expect(screen.getByRole("heading", { name: "Regras" })).toBeInTheDocument(); // não é mais só "inelegibilidade"
+    const resultado = screen.getByLabelText("Então");
+    expect(resultado).toHaveValue("INELIGIBLE"); // regra existente, sem `action`, segue inelegível
+    expect(within(resultado).getAllByRole("option").map((o) => o.textContent)).toEqual(["Tornar inelegível", "Gerar alerta"]);
+
+    fireEvent.change(resultado, { target: { value: "ALERT" } });
+    expect(screen.getByText("Alterações não salvas")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Salvar rascunho/ }));
+    await waitFor(() => expect(captacaoService.saveQuestionnaire).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(captacaoService.saveQuestionnaire).mock.calls[0][1].regras).toEqual([
+      { perguntaKey: "peso", operator: "LT", value: 50, description: "peso mínimo", action: "ALERT" },
+    ]);
+  });
+
+  it("regra nova nasce como inelegível e a opção de alerta fica por regra", async () => {
+    vi.mocked(captacaoService.getQuestionnaire).mockResolvedValue(state());
+    render(<QuestionnaireEditor agendaId={7} />);
+    await screen.findByText(/Publicado v1/);
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar regra/ }));
+    const selects = screen.getAllByLabelText("Então");
+    expect(selects).toHaveLength(2);
+    expect(selects[1]).toHaveValue("INELIGIBLE");
+    fireEvent.change(selects[1], { target: { value: "ALERT" } });
+    expect(selects[0]).toHaveValue("INELIGIBLE"); // mudar uma regra não afeta as outras
+  });
+
   it("agenda ativa sem consentimento de saúde global: publicação bloqueada com explicação e atalho para Admin > Configurações", async () => {
     const draft = { ...published, id: 2, version: 2, status: "DRAFT" as const, publishedAt: null };
     vi.mocked(captacaoService.getQuestionnaire).mockResolvedValue(state({ draft }));
