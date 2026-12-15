@@ -11,6 +11,12 @@ import { cardCls, inputCls, labelCls, primaryBtn, secondaryBtn } from "./styles"
 
 const PAGE_SIZE = 12;
 
+/** Faixa colorida do topo do card de agenda (campanha x atendimento permanente/sem categoria). */
+const BANNER_SHINE = "radial-gradient(circle at 88% 15%, rgba(255,255,255,0.65), transparent 45%)";
+const BANNER_CAMPAIGN = `${BANNER_SHINE}, linear-gradient(120deg, #BAE6FD 0%, #C7D2FE 55%, #E9D5FF 100%)`;
+const BANNER_DEFAULT = `${BANNER_SHINE}, linear-gradient(120deg, #DBEAFE 0%, #C7D2FE 60%, #E0F2FE 100%)`;
+const bannerChip = "max-w-full rounded-full bg-white/[0.88] px-2.5 py-1 text-xs font-bold text-[#1E3A8A]";
+
 /**
  * Página pública em dois passos: 1) escolher o serviço; 2) ver as agendas daquele serviço (`?servico=<id>`, então o
  * "voltar" do navegador funciona). Filtro de unidade no passo 2.
@@ -110,19 +116,39 @@ export const AgendarLista: React.FC = () => {
     );
   }
 
+  // Com mais de uma categoria o cabeçalho do grupo já mostra Campanha/Permanente; o selo no card só aparece sem ele.
+  const showCardBadge = groups.length <= 1;
   const agendaCard = (a: PublicAgendaListItem) => (
-    <li key={a.slug} className={`${cardCls} flex flex-col justify-between gap-4 p-4 shadow-[0_4px_14px_rgba(15,23,42,0.06)] sm:p-5`}>
-      <div className="min-w-0 space-y-2">
-        <h3 className="break-words text-[19px] font-extrabold leading-tight tracking-[-0.01em]">{a.name}</h3>
-        {a.description && <p className="line-clamp-3 whitespace-pre-line text-[13px] leading-relaxed text-slate-600">{a.description}</p>}
-        <div className="flex flex-wrap gap-1.5">
-          {a.service && <span className="max-w-full truncate rounded-full border border-[#BFDBFE] bg-[#EAF1FF] px-2.5 py-1 text-xs font-bold text-[#1E3A8A]">{a.service.name}</span>}
-          {a.unit && <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700"><MapPin className="size-3 shrink-0" aria-hidden="true" /><span className="truncate">{a.unit.name}</span></span>}
+    <li key={a.slug} className={`${cardCls} flex flex-col overflow-hidden shadow-[0_4px_14px_rgba(15,23,42,0.06)]`}>
+      <div className="flex h-[76px] items-start gap-2 overflow-hidden px-3.5 py-3"
+        style={{ background: a.category?.campaign ? BANNER_CAMPAIGN : BANNER_DEFAULT }}>
+        <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+          {a.service && <span className={`${bannerChip} truncate`}>{a.service.name}</span>}
+          {a.unit && <span className={`${bannerChip} inline-flex items-center gap-1`}><MapPin className="size-3 shrink-0" aria-hidden="true" /><span className="truncate">{a.unit.name}</span></span>}
         </div>
+        {showCardBadge && a.category && (
+          <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-[0.06em] ${a.category.campaign ? "bg-[#EAF1FF] text-[#1D4ED8]" : "bg-[#F1F5F9] text-[#475569]"}`}>
+            {a.category.campaign ? "Campanha" : "Permanente"}
+          </span>
+        )}
       </div>
-      <Link to={`/agendar/${encodeURIComponent(a.slug)}`} className={`${primaryBtn} w-full sm:w-auto sm:self-end`} aria-label={`Agendar: ${a.name}`}>
-        Agendar <ArrowRight className="size-4" aria-hidden="true" />
-      </Link>
+      <div className="flex flex-1 flex-col justify-between gap-3 p-4 sm:p-5">
+        <div className="min-w-0 space-y-2">
+          <h3 className="break-words text-[19px] font-extrabold leading-tight tracking-[-0.01em]">{a.name}</h3>
+          {a.description && <p className="line-clamp-3 whitespace-pre-line text-[13px] leading-relaxed text-slate-600">{a.description}</p>}
+          {a.availableSlots != null && (
+            <span className={"inline-block text-[12.5px] font-extrabold px-2.5 py-1 rounded-full " + (
+              a.availableSlots.available === 0 ? "bg-slate-100 text-slate-500" :
+              a.availableSlots.available < 10 ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"
+            )}>
+              {a.availableSlots.available === 0 ? "Sem vagas no momento" : `${a.availableSlots.available} de ${a.availableSlots.total} vagas`}
+            </span>
+          )}
+        </div>
+        <Link to={`/agendar/${encodeURIComponent(a.slug)}`} className={`${primaryBtn} w-full sm:w-auto sm:self-end`} aria-label={`Agendar: ${a.name}`}>
+          Agendar <ArrowRight className="size-4" aria-hidden="true" />
+        </Link>
+      </div>
     </li>
   );
 
@@ -143,7 +169,12 @@ export const AgendarLista: React.FC = () => {
                 <li key={sv.id}>
                   <Link to={`/agendar?servico=${sv.id}`} className={`${cardCls} flex min-h-[44px] items-center gap-3.5 p-[18px] transition-shadow hover:shadow-md`} aria-label={`Ver agendas de ${sv.name}`}>
                     <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-primary text-sm font-extrabold text-white">{sv.name.slice(0, 2).toUpperCase()}</span>
-                    <span className="min-w-0 flex-1 break-words text-base font-extrabold">{sv.name}</span>
+                    <span className="min-w-0 flex-1 flex flex-col gap-0.5">
+                      <span className="break-words text-base font-extrabold">{sv.name}</span>
+                      {sv.agendaCount != null && sv.agendaCount > 0 && (
+                        <span className="text-[13px] text-slate-500">{sv.agendaCount} {sv.agendaCount === 1 ? "agenda aberta" : "agendas abertas"}</span>
+                      )}
+                    </span>
                     <ArrowRight className="size-5 shrink-0 text-[#1D4ED8]" aria-hidden="true" />
                   </Link>
                 </li>
