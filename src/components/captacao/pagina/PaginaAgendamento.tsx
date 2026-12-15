@@ -7,6 +7,7 @@ import { CaptacaoShell } from "@/components/captacao/CaptacaoShell";
 import { useCaptacaoCatalog } from "@/components/captacao/useCaptacaoCatalog";
 import { apiFields, errorMessage } from "@/components/captacao/captacaoLogic";
 import { cn } from "@/lib/utils";
+import { copyToClipboard } from "@/lib/clipboard";
 import { captacaoService } from "@/services/captacaoService";
 import type { Agenda } from "@/shared/captacao";
 import type { BookingPageDto, BookingPageInput } from "@/shared/captacaoPagina";
@@ -85,7 +86,7 @@ export function PaginaAgendamento() {
   };
 
   const copy = async () => {
-    try { await navigator.clipboard.writeText(publicUrl); } catch { /* sem permissão: o link continua visível */ }
+    await copyToClipboard(publicUrl);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

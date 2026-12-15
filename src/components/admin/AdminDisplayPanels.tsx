@@ -15,6 +15,7 @@ import { ListSkeleton } from "./crud/ListSkeleton";
 import { ListTable, type Column } from "./crud/ListTable";
 import { RowActions, RowButton } from "./crud/RowActions";
 import { ActiveChip } from "./crud/StatusChip";
+import { copyToClipboard } from "@/lib/clipboard";
 import { PanelForm } from "./PanelForm";
 import { mediaSummary, panelRoomsText, panelServicesText, videoLabel } from "./panelLogic";
 
@@ -52,7 +53,7 @@ export default function AdminDisplayPanels() {
   const active = (p: DisplayPanel) => p.is_active !== 0;
 
   const copy = async (p: DisplayPanel) => {
-    try { await navigator.clipboard.writeText(url(p)); } catch { /* sem permissão: Abrir continua */ }
+    await copyToClipboard(url(p));
     setCopied(p.id);
     setTimeout(() => setCopied((c) => (c === p.id ? null : c)), 2000);
   };

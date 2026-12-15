@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import type { Agenda } from "@/shared/captacao";
 import type { BookingPageInput } from "@/shared/captacaoPagina";
 import type { Service } from "@/shared/types";
+import { copyToClipboard } from "@/lib/clipboard";
 import { addDomain, buildEmbedCode, embedMailto, embedNote, isHex, type EmbedFormat, type EmbedOptions } from "./embedCode";
 
 interface Props {
@@ -53,7 +54,7 @@ export const IncorporarTab: React.FC<Props> = ({ draft, patch, embed, setEmbed, 
     setDomainError(null);
   };
   const copy = async () => {
-    try { await navigator.clipboard.writeText(code); } catch { /* sem permissão: o código continua visível */ }
+    await copyToClipboard(code);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
