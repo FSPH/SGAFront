@@ -686,7 +686,13 @@ export interface StatusAction {
 }
 
 const ACTION_COPY: Record<CampaignStatus, Omit<StatusAction, "to"> | null> = {
-  DRAFT: null,
+  DRAFT: {
+    label: "Reativar",
+    confirmTitle: "Reativar campanha?",
+    confirmText: "A campanha volta para rascunho. As agendas vinculadas permanecem fora do ar até a campanha ser ativada novamente.",
+    confirmLabel: "Sim, reativar",
+    danger: false,
+  },
   ACTIVE: {
     label: "Ativar",
     confirmTitle: "Ativar campanha?",
@@ -711,15 +717,15 @@ const ACTION_COPY: Record<CampaignStatus, Omit<StatusAction, "to"> | null> = {
   CANCELLED: {
     label: "Cancelar campanha",
     confirmTitle: "Cancelar campanha?",
-    confirmText: "Ação definitiva: a campanha não poderá ser reativada nem gerar novas agendas. As agendas vinculadas saem do ar.",
+    confirmText: "As agendas vinculadas saem do ar imediatamente. Os agendamentos já feitos são mantidos. Você poderá reativar a campanha depois se necessário.",
     confirmLabel: "Sim, cancelar campanha",
     danger: true,
   },
 };
 
-/** Ações de status permitidas a partir do status EFETIVO (transições do back). Rascunho -> "Ativar"; pausada -> "Retomar". */
+/** Ações de status permitidas a partir do status EFETIVO (transições do back). Rascunho -> "Ativar"; pausada -> "Retomar"; cancelada -> "Reativar". */
 export function statusActions(effective: CampaignStatus): StatusAction[] {
-  return (["ACTIVE", "PAUSED", "ENDED", "CANCELLED"] as const)
+  return (["DRAFT", "ACTIVE", "PAUSED", "ENDED", "CANCELLED"] as const)
     .filter((to) => canTransitionCampaign(effective, to))
     .map((to) => {
       const copy = ACTION_COPY[to]!;

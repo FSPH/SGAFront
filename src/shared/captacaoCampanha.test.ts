@@ -59,7 +59,7 @@ describe("respostas das campanhas (zod)", () => {
 
 describe("domínio espelhado", () => {
   it("transições: terminais sem saída; ativar só de rascunho/pausada", () => {
-    expect(CAMPAIGN_STATUSES.filter((s) => CAMPAIGN_TRANSITIONS[s].length === 0)).toEqual(["ENDED", "CANCELLED"]);
+    expect(CAMPAIGN_STATUSES.filter((s) => CAMPAIGN_TRANSITIONS[s].length === 0)).toEqual(["ENDED"]);
     expect(canTransitionCampaign("DRAFT", "ACTIVE")).toBe(true);
     expect(canTransitionCampaign("DRAFT", "PAUSED")).toBe(false);
     expect(canTransitionCampaign("PAUSED", "ACTIVE")).toBe(true);

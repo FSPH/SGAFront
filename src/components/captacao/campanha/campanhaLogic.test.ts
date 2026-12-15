@@ -351,12 +351,12 @@ describe("offerNotice (campanha fora do período / não ativa fecha as agendas)"
 
 describe("statusActions (transições do back)", () => {
   const labels = (s: Parameters<typeof statusActions>[0]) => statusActions(s).map((a) => `${a.to}:${a.label}`);
-  it("rascunho ativa ou cancela; ativa pausa/encerra/cancela; pausada retoma/encerra/cancela; terminais sem ação", () => {
+  it("rascunho ativa ou cancela; ativa pausa/encerra/cancela; pausada retoma/encerra/cancela; encerrada sem ação; cancelada pode reativar", () => {
     expect(labels("DRAFT")).toEqual(["ACTIVE:Ativar", "CANCELLED:Cancelar campanha"]);
     expect(labels("ACTIVE")).toEqual(["PAUSED:Pausar", "ENDED:Encerrar", "CANCELLED:Cancelar campanha"]);
     expect(labels("PAUSED")).toEqual(["ACTIVE:Retomar", "ENDED:Encerrar", "CANCELLED:Cancelar campanha"]);
     expect(statusActions("ENDED")).toEqual([]);
-    expect(statusActions("CANCELLED")).toEqual([]);
+    expect(labels("CANCELLED")).toEqual(["DRAFT:Reativar"]);
   });
   it("ações definitivas são marcadas como perigosas e explicam o efeito nas agendas", () => {
     const [, ended] = statusActions("ACTIVE");

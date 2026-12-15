@@ -102,7 +102,7 @@ export const CAMPAIGN_TRANSITIONS: Readonly<Record<CampaignStatus, readonly Camp
   ACTIVE: ["PAUSED", "ENDED", "CANCELLED"],
   PAUSED: ["ACTIVE", "ENDED", "CANCELLED"],
   ENDED: [],
-  CANCELLED: [],
+  CANCELLED: ["DRAFT"],
 };
 
 export const canTransitionCampaign = (from: CampaignStatus, to: CampaignStatus): boolean => CAMPAIGN_TRANSITIONS[from].includes(to);
