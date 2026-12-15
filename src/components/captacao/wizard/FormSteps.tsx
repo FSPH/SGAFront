@@ -5,6 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { FormattedTextarea } from "@/components/ui/formatted-textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Service, Unit } from "@/services/adminService";
@@ -339,8 +340,9 @@ const EmailTemplateBlock: React.FC<StepProps & { kind: EmailTemplateKind }> = ({
           <Label htmlFor={bodyId} className={formLabelCls}>Texto do e-mail</Label>
           <span id={`${bodyId}-count`}>{counter(body.length, bodyMax)}</span>
         </div>
-        <Textarea {...errProps(copy.bodyField)} aria-describedby={describe(copy.bodyField)} value={body} maxLength={bodyMax} rows={7}
-          placeholder={copy.defaultBody} className="rounded-xl border-slate-200 bg-slate-50" onChange={(e) => patch({ [copy.bodyField]: e.target.value })} />
+        <FormattedTextarea {...errProps(copy.bodyField)} aria-describedby={describe(copy.bodyField)} value={body} maxLength={bodyMax} rows={7}
+          placeholder={copy.defaultBody} className="rounded-xl border-slate-200 bg-slate-50" onValueChange={(v) => patch({ [copy.bodyField]: v })} />
+        <p className={hintCls}>Negrito, itálico e lista aparecem no e-mail. O link do e-mail só entra pela variável {"{link}"}.</p>
         {varList(copy.bodyField)}
         {renderErr(copy.bodyField)}
       </div>
