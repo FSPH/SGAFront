@@ -21,9 +21,8 @@ interface Props {
 const pill = "h-9 rounded-full px-3.5 text-[13px] font-bold";
 const headCls = "text-[11px] font-extrabold uppercase tracking-wider text-slate-500";
 
-/** "N por horário" (+ "M por dia" quando há teto diário). */
-const capacityLabel = (a: Pick<Agenda, "slotCapacity" | "dailyCapacity">): string =>
-  `${a.slotCapacity} por horário${a.dailyCapacity != null ? ` · ${a.dailyCapacity} por dia` : ""}`;
+const capacityLabel = (a: Pick<Agenda, "slotCapacity">): string =>
+  `${a.slotCapacity} por horário`;
 
 /**
  * Aba "Agendas vinculadas": tabela com situação e capacidade (vem da lista de agendas da unidade/serviço; "—" se indisponível).

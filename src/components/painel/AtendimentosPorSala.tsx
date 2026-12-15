@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Section } from "@/components/ui/section";
 import { liveService, type RoomReport, type RoomReportPeriod } from "@/services/liveService";
-import { isoDay, periodCaption } from "./periodCaption";
+import { periodCaption } from "./periodCaption";
+import { DEFAULT_CUSTOM, customQuery } from "./customPeriod";
 import { cn } from "@/lib/utils";
 
 const REFRESH_MS = 30_000;
@@ -11,20 +12,29 @@ const PERIODS: { id: RoomReportPeriod; label: string }[] = [
   { id: "month", label: "Mês" },
   { id: "custom", label: "Personalizado" },
 ];
+const pillInput = "border-none bg-transparent";
 const min = (n: number | null) => (n === null ? "–" : `${n} min`);
 /** Tabela "Atendimentos realizados por sala" do Painel, com período (Hoje, Semana, Mês ou personalizado). */
 export function AtendimentosPorSala({ unitId, serviceId }: { unitId?: number; serviceId?: number }) {
-  const today = isoDay(new Date());
   const [period, setPeriod] = useState<RoomReportPeriod>("today");
-  const [from, setFrom] = useState(today);
-  const [to, setTo] = useState(today);
+  const [custom, setCustom] = useState(DEFAULT_CUSTOM);
+  const [applied, setApplied] = useState<{ from: string; to: string } | null>(null);
+  const [invalid, setInvalid] = useState(false);
   const [report, setReport] = useState<RoomReport | null>(null);
   const [failed, setFailed] = useState(false);
 
-  const customInvalid = period === "custom" && (!from || !to || from > to);
+  // No personalizado só consulta depois de "Aplicar" (igual ao Histórico).
+  const customPending = period === "custom" && !applied;
+  const from = applied?.from;
+  const to = applied?.to;
+  const apply = () => {
+    const next = customQuery(custom);
+    setInvalid(!next);
+    if (next) setApplied(next);
+  };
 
   useEffect(() => {
-    if (customInvalid) return;
+    if (customPending) return;
     let cancelled = false;
     const load = async () => {
       if (document.hidden) return;
@@ -43,7 +53,7 @@ export function AtendimentosPorSala({ unitId, serviceId }: { unitId?: number; se
       cancelled = true;
       clearInterval(timer);
     };
-  }, [period, unitId, serviceId, from, to, customInvalid]);
+  }, [period, unitId, serviceId, from, to, customPending]);
 
   return (
     <Section
@@ -65,22 +75,24 @@ export function AtendimentosPorSala({ unitId, serviceId }: { unitId?: number; se
         </div>
       }
     >
-      {report && !customInvalid && <p className="-mt-1.5 text-xs text-muted-foreground">{periodCaption(report)}</p>}
+      {report && !customPending && <p className="-mt-1.5 text-xs text-muted-foreground">{periodCaption(report)}</p>}
       {period === "custom" && (
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          {applied && !invalid && <span className="mr-auto text-xs text-muted-foreground">Período personalizado aplicado.</span>}
+          {invalid && <span role="alert" className="mr-auto text-xs font-semibold text-warning">Informe um intervalo válido (a data inicial não pode ser depois da final).</span>}
+          <span className="flex min-h-9 flex-wrap items-center gap-2 rounded-full border border-input bg-card px-3 py-1 text-[13px] font-bold">
             De
-            <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className="h-9 rounded-[10px] border border-input bg-card px-3 text-[13px] font-medium" />
-          </label>
-          <label className="flex flex-col gap-1 text-xs font-bold text-slate-700">
-            Até
-            <input type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} className="h-9 rounded-[10px] border border-input bg-card px-3 text-[13px] font-medium" />
-          </label>
-          {customInvalid && <span role="alert" className="text-xs font-semibold text-warning">Informe um intervalo válido (a data inicial não pode ser depois da final).</span>}
+            <input aria-label="Data inicial" type="date" value={custom.fromDate} onChange={(e) => setCustom({ ...custom, fromDate: e.target.value })} className={pillInput} />
+            <input aria-label="Hora inicial" type="time" value={custom.fromTime} onChange={(e) => setCustom({ ...custom, fromTime: e.target.value })} className={pillInput} />
+            até
+            <input aria-label="Data final" type="date" value={custom.toDate} onChange={(e) => setCustom({ ...custom, toDate: e.target.value })} className={pillInput} />
+            <input aria-label="Hora final" type="time" value={custom.toTime} onChange={(e) => setCustom({ ...custom, toTime: e.target.value })} className={pillInput} />
+          </span>
+          <button type="button" onClick={apply} className="h-9 rounded-full bg-slate-900 px-3.5 text-[12.5px] font-bold text-white">Aplicar</button>
         </div>
       )}
       {failed && <p role="alert" className="text-sm text-destructive">Não foi possível carregar os atendimentos por sala.</p>}
-      {report && !customInvalid && (report.rows.length === 0 ? (
+      {report && !customPending && (report.rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">Sem salas para exibir.</p>
       ) : (
         <div className="overflow-x-auto">
