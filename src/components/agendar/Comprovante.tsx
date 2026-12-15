@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { QRCodeSVG } from "qrcode.react";
 import { AlertTriangle, CalendarCheck, Check, Copy, Download, Mail, Printer } from "lucide-react";
 import { PUBLIC_STATUS_LABEL, type PublicBookingResponse } from "@/shared/captacao";
+import { copyToClipboard } from "@/lib/clipboard";
 import { downloadText } from "@/lib/downloadFile";
 import { formatSlotLong, manageLink } from "./agendarLogic";
 import { usePublicPage } from "./PublicPageContext";
@@ -40,12 +41,10 @@ export const Comprovante: React.FC<ComprovanteProps> = ({ response }) => {
   const copy = async (what: "code" | "link") => {
     const text = what === "code" ? manageToken : link;
     if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
+    const ok = await copyToClipboard(text);
+    if (ok) {
       setCopied(what);
       window.setTimeout(() => setCopied(null), 2500);
-    } catch {
-      setCopied(null);
     }
   };
 
