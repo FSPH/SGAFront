@@ -27,7 +27,7 @@ function NowBadge() {
   );
 }
 
-/** /recepcao: duas abas separadas, senha avulsa e agendados do dia (check-in). */
+/** /recepcao: o operador escolhe se o doador é agendado (check-in) ou demanda espontânea (senha avulsa, atendimento no dia). */
 export default function RecepcaoPage() {
   const { units, services, priorityTypes, loading, error } = useReceptionCatalog();
   const access = captacaoAccess();
@@ -46,9 +46,10 @@ export default function RecepcaoPage() {
           </div>
         ) : (
           <Tabs defaultValue="avulsa">
-            <TabsList aria-label="Modo de atendimento" className="h-auto rounded-full border border-input bg-white p-[3px]">
-              <TabsTrigger value="avulsa" className={triggerCls}><Ticket aria-hidden="true" /> Senha avulsa</TabsTrigger>
-              <TabsTrigger value="agendados" className={triggerCls}><CalendarCheck aria-hidden="true" /> Agendados do dia</TabsTrigger>
+            <p id="recepcao-entrada" className="mb-2 text-sm font-bold text-slate-700">O doador tem agendamento ou veio sem agendar (demanda espontânea)?</p>
+            <TabsList aria-label="Modo de atendimento" aria-describedby="recepcao-entrada" className="h-auto rounded-full border border-input bg-white p-[3px]">
+              <TabsTrigger value="avulsa" className={triggerCls}><Ticket aria-hidden="true" /> Demanda espontânea <span className="hidden font-semibold sm:inline">(atendimento no dia)</span></TabsTrigger>
+              <TabsTrigger value="agendados" className={triggerCls}><CalendarCheck aria-hidden="true" /> Agendado <span className="hidden font-semibold sm:inline">(check-in)</span></TabsTrigger>
             </TabsList>
             <TabsContent value="avulsa" className="pt-2">{walkIn}</TabsContent>
             <TabsContent value="agendados" className="pt-2">{day}</TabsContent>
