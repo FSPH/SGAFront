@@ -695,6 +695,8 @@ export const PublicAgendaListItemSchema = z.object({
   service: PublicIdNameSchema.nullable(),
   /** Agrupamento da vitrine (tipo de ação da campanha ou atendimento regular); ausente em respostas antigas. */
   category: z.object({ name: z.string(), description: z.string().nullable(), campaign: z.boolean() }).optional(),
+  /** Slots disponíveis nos próximos 14 dias; null quando a agenda não tem horários programados. */
+  availableSlots: z.object({ available: z.number(), total: z.number() }).nullable().optional(),
 });
 export type PublicAgendaListItem = z.infer<typeof PublicAgendaListItemSchema>;
 
@@ -705,7 +707,7 @@ export const PublicAgendaListSchema = z.object({
 export type PublicAgendaList = z.infer<typeof PublicAgendaListSchema>;
 
 export const PublicFiltersSchema = z.object({
-  services: z.array(PublicIdNameSchema),
+  services: z.array(PublicIdNameSchema.extend({ agendaCount: z.number().optional() })),
   units: z.array(PublicIdNameSchema),
 });
 export type PublicFilters = z.infer<typeof PublicFiltersSchema>;

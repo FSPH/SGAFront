@@ -20,6 +20,8 @@ export const embedStyle = (color: string, corners: "retos" | "suaves" | "arredon
   ["--pub-card-radius" as string]: { retos: "4px", suaves: "12px", arredondados: "18px" }[corners],
 });
 
+const footerLink = "inline-flex min-h-6 items-center font-semibold text-slate-700 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600";
+
 function Inner({ title, subtitle, children }: PublicShellProps) {
   const { page, loaded } = usePublicPage();
   // Dentro de um iframe (agendamento incorporado): visual compacto, parâmetros do código gerado e só em site autorizado.
@@ -59,7 +61,7 @@ function Inner({ title, subtitle, children }: PublicShellProps) {
   const showHeader = !embedded || embedded.header;
   const brandCss = params ? embedStyle(params.color, params.corners) : undefined;
   return (
-    <div style={{ ...brandCss, ...(params?.siteFont && params.fontFamily ? { fontFamily: params.fontFamily } : {}) }} className={cn("min-h-screen bg-background text-foreground", embedded && "min-h-0 bg-white")}>
+    <div style={{ ...brandCss, ...(params?.siteFont && params.fontFamily ? { fontFamily: params.fontFamily } : {}) }} className={cn("flex min-h-screen flex-col bg-background text-foreground", embedded && "min-h-0 bg-white")}>
       {showHeader && (
         <header className="border-b border-border bg-white print:hidden">
           <div className={cn("mx-auto flex items-center gap-3 px-4 py-3.5 sm:px-6", embedded ? "max-w-none" : "max-w-[960px]")}>
@@ -69,7 +71,7 @@ function Inner({ title, subtitle, children }: PublicShellProps) {
           </div>
         </header>
       )}
-      <div className={cn("mx-auto flex flex-col gap-4 px-4 pb-8 pt-6 sm:px-6", embedded ? "max-w-none pt-4" : "max-w-[960px] sm:pt-7")}>
+      <div className={cn("mx-auto flex w-full flex-1 flex-col gap-4 px-4 pb-8 pt-6 sm:px-6", embedded ? "max-w-none pt-4" : "max-w-[960px] sm:pt-7")}>
         <main className="flex flex-col gap-4.5 gap-y-[18px]">
           <div className="flex flex-col gap-1.5">
             <h1 className={cn("break-words font-extrabold tracking-[-0.01em]", embedded ? "text-xl" : "text-2xl sm:text-[30px]")}>{heading}</h1>
@@ -77,13 +79,24 @@ function Inner({ title, subtitle, children }: PublicShellProps) {
           </div>
           {children}
         </main>
-        {!embedded && (
-          <footer className="flex items-start gap-2 border-t border-border pt-4 text-xs text-slate-600 print:hidden">
-            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-            <p>Seus dados são usados apenas para este agendamento, conforme a Lei Geral de Proteção de Dados (LGPD), e o aviso de privacidade completo é exibido antes de você confirmar.</p>
-          </footer>
-        )}
       </div>
+      {!embedded && (
+        <footer className="border-t border-[#E2E8F0] bg-white print:hidden">
+          <div className="mx-auto flex max-w-[960px] flex-col gap-2 px-4 py-3.5 text-[12.5px] text-slate-600 sm:px-6">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="font-semibold text-slate-700">{`© ${new Date().getFullYear()} ${brand}`}</span>
+              <nav aria-label="Privacidade" className="flex flex-wrap gap-x-4 sm:ml-auto">
+                <Link to="/agendar/consultar" className={footerLink}>Aviso de privacidade</Link>
+                <Link to="/agendar/consultar" className={footerLink}>Apagar meu cadastro</Link>
+              </nav>
+            </div>
+            <p className="flex items-start gap-1.5 text-xs">
+              <ShieldCheck className="mt-px size-3.5 shrink-0 text-primary" aria-hidden="true" />
+              Seus dados são usados apenas para este agendamento, conforme a Lei Geral de Proteção de Dados (LGPD), e o aviso de privacidade completo é exibido antes de você confirmar.
+            </p>
+          </div>
+        </footer>
+      )}
     </div>
   );
 }

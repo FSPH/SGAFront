@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { AlertTriangle, ArrowLeft, ArrowRight, CalendarX2, Info, Loader2, Megaphone, Send } from "lucide-react";
-import { StepperBar } from "@/components/captacao/wizard/StepperBar";
+import { AlertTriangle, ArrowLeft, ArrowRight, CalendarX2, Check, Info, Loader2, Megaphone, Send } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/apiClient";
 import { formatDateISO } from "@/lib/format";
@@ -247,15 +246,36 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, inviteToken, o
   const done = step === 2;
   return (
     <div className="space-y-5">
-      <StepperBar
-        steps={STEPS}
-        current={step}
-        // Concluído: não dá para voltar e reenviar o mesmo formulário.
-        maxReached={done ? step : maxReached}
-        onSelect={(i) => goToStep(i)}
-        navLabel="Etapas do agendamento"
-        progressLabel="Progresso do agendamento"
-      />
+      <nav aria-label="Etapas do agendamento">
+        <p className="sr-only" aria-live="polite">Etapa {step + 1} de {STEPS.length}: {STEPS[step]?.label}</p>
+        <ol className="grid grid-cols-3 gap-2" aria-label="Progresso do agendamento">
+          {STEPS.map((s, i) => {
+            const stepDone = i < step;
+            const isCurrent = i === step;
+            // Concluído: não dá para voltar e reenviar o mesmo formulário.
+            const reachable = !done && !isCurrent && i <= maxReached;
+            const cls = `flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border-2 bg-white px-3 py-2.5 text-left text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+              isCurrent ? "border-blue-600 text-blue-700" : stepDone ? "border-green-200 text-green-800" : "border-slate-200 text-slate-500"
+            }`;
+            const content = (
+              <>
+                <span aria-hidden="true" className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-black text-white ${isCurrent ? "bg-blue-600" : stepDone ? "bg-green-600" : "bg-slate-500"}`}>
+                  {stepDone ? <Check className="size-3.5" strokeWidth={3} /> : i + 1}
+                </span>
+                <span className="min-w-0 break-words leading-tight">{s.label}</span>
+                {stepDone && <span className="sr-only"> (concluída)</span>}
+              </>
+            );
+            return (
+              <li key={s.id} aria-current={isCurrent ? "step" : undefined}>
+                {reachable
+                  ? <button type="button" className={`${cls} hover:bg-green-50`} onClick={() => goToStep(i)}>{content}</button>
+                  : <span className={cls}>{content}</span>}
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
 
       {banner && (
         <div ref={bannerRef} tabIndex={-1} role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-bold text-red-800 outline-none">
