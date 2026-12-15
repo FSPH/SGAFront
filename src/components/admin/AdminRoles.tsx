@@ -150,7 +150,7 @@ export const AdminRoles: React.FC<AdminRolesProps> = ({ scope: scopeProp, toolba
           ) : ready && sorted.length === 0 ? (
             <p role="status" className="rounded-[14px] border border-border bg-card p-8 text-center text-sm text-slate-600">Nenhum papel encontrado para "{query}".</p>
           ) : ready ? (
-            <ListTable label="Papéis" rows={sorted} rowKey={(r) => r.id} columns={columns} panelOpen={panel !== null} selectedKey={panel?.role?.id ?? null} />
+            <ListTable label="Papéis" rows={sorted} rowKey={(r) => r.id} columns={columns} panelOpen={panel !== null} selectedKey={panel?.role?.id ?? null} onRowClick={(r) => open(r)} />
           ) : null}
         </div>
         {panel && ready && (

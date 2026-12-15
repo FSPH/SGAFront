@@ -213,7 +213,7 @@ export const AdminUsers: React.FC<AdminUsersProps> = ({ scope: scopeProp, toolba
             <p role="status" className="rounded-[14px] border border-border bg-card p-8 text-center text-sm text-slate-600">Nenhum usuário encontrado com esse filtro.</p>
           ) : ready ? (
             <>
-              <ListTable label="Usuários" rows={visible} rowKey={(u) => u.id} columns={columns} panelOpen={panel !== null} selectedKey={panel?.user?.id ?? null} dimmed={(u) => !u.isActive} />
+              <ListTable label="Usuários" rows={visible} rowKey={(u) => u.id} columns={columns} panelOpen={panel !== null} selectedKey={panel?.user?.id ?? null} dimmed={(u) => !u.isActive} onRowClick={(u) => open(u)} />
               {total > users.length && <p role="note" className="text-xs font-semibold text-slate-600">Mostrando {users.length} de {total} usuários. Use a busca para encontrar os demais.</p>}
             </>
           ) : null}

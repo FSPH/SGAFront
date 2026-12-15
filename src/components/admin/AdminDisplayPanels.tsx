@@ -117,7 +117,7 @@ export default function AdminDisplayPanels() {
               <Button type="button" onClick={() => open(null)} className="h-11 rounded-full px-5 font-bold"><Plus aria-hidden="true" /> Criar primeiro painel</Button>
             </div>
           ) : (
-            <ListTable label="Painéis de TV" rows={sorted} rowKey={(p) => p.id} columns={columns} panelOpen={panel !== null} selectedKey={panel?.panel?.id ?? null} dimmed={(p) => !active(p)} />
+            <ListTable label="Painéis de TV" rows={sorted} rowKey={(p) => p.id} columns={columns} panelOpen={panel !== null} selectedKey={panel?.panel?.id ?? null} dimmed={(p) => !active(p)} onRowClick={(p) => open(p)} />
           )}
         </div>
         {panel && (
