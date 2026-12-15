@@ -171,7 +171,7 @@ export const AdminConsentSettings: React.FC = () => {
       <div className="flex items-start gap-3">
         <div className="flex flex-1 flex-col gap-1">
           <h2 id="consent-h" className="text-lg font-extrabold">Consentimento da captação</h2>
-          <p className="text-[13px] text-slate-600">Textos globais da Captação, exibidos ao doador em todas as agendas. Não há texto por agenda.</p>
+          <p className="text-[13px] text-slate-600">Textos globais da Captação, exibidos ao usuário em todas as agendas. Não há texto por agenda.</p>
         </div>
         <span className="whitespace-nowrap rounded-full bg-[#EAF1FF] px-3 py-1.5 text-[12.5px] font-extrabold text-[#1D4ED8]">Versão vigente: {config.consentVersion ?? 'nenhuma'}</span>
       </div>
@@ -200,7 +200,7 @@ export const AdminConsentSettings: React.FC = () => {
         <History className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
         <span>
           Mudar qualquer texto gera uma <strong>nova versão</strong> (única para os três textos). Novos agendamentos registram a nova versão;
-          os agendamentos pendentes de confirmação seguem a versão que o doador aceitou, e os já feitos a mantêm.
+          os agendamentos pendentes de confirmação seguem a versão que o usuário aceitou, e os já feitos a mantêm.
         </span>
       </p>
 

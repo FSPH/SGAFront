@@ -37,9 +37,9 @@ export function toCsv(rows: readonly (readonly CsvCell[])[]): string {
 
 export const CAMPANHA_CSV_HEADER: readonly string[] = [
   "Nome", "Código", "Situação", "Início", "Fim", "Fuso",
-  "Meta de doadores", "Meta de primeira vez (%)", ...BLOOD_TYPES.map((t) => `Meta ${t}`),
+  "Meta de usuários", "Meta de primeira vez (%)", ...BLOOD_TYPES.map((t) => `Meta ${t}`),
   "Agendas", "Agendados", "Compareceram", "Faltaram", "Cancelados",
-  "% da meta de doadores", "Taxa de comparecimento (%)", "Ritmo (doadores/dia)", "Necessário por dia restante", "Projeção no fim",
+  "% da meta de usuários", "Taxa de comparecimento (%)", "Ritmo (usuários/dia)", "Necessário por dia restante", "Projeção no fim",
 ];
 
 const rounded = (n: number | null, digits = 1): number | null => (n === null ? null : Number(n.toFixed(digits)));

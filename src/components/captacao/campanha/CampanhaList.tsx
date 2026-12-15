@@ -171,7 +171,7 @@ export const CampanhaList: React.FC<CampanhaListProps> = ({ units, services }) =
                   <span><CampanhaStatusBadge status={c.effectiveStatus} /></span>
                   <span>{c.indicators.totalAgendas}</span>
                   <span>{c.indicators.scheduled}</span>
-                  <span className="min-w-0"><GoalProgress label="Doadores (compareceram)" value={donors.value} goal={donors.goal} pct={donors.pct} compact /></span>
+                  <span className="min-w-0"><GoalProgress label="Usuários (compareceram)" value={donors.value} goal={donors.goal} pct={donors.pct} compact /></span>
                   <span className="flex items-center justify-center gap-1.5">
                     <Button type="button" variant="outline" className="h-[30px] rounded-full px-3 text-xs font-bold" onClick={() => navigate(campanhaCloneHref(c.id))} aria-label={`Duplicar campanha ${c.name}`}>
                       <Copy aria-hidden="true" /> Duplicar

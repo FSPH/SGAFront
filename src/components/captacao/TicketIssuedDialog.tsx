@@ -19,7 +19,7 @@ interface TicketIssuedDialogProps {
 
 /** Senha gerada: código grande para o operador informar/imprimir. */
 export const TicketIssuedDialog: React.FC<TicketIssuedDialogProps> = ({
-  ticket, donorName, onClose, description = "Check-in feito. Entregue esta senha ao doador.", autoPrint = false,
+  ticket, donorName, onClose, description = "Check-in feito. Entregue esta senha ao usuário.", autoPrint = false,
 }) => {
   const [printError, setPrintError] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);

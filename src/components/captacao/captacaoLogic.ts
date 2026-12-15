@@ -399,7 +399,7 @@ export function appointmentActions(
     canCancel: live && holdsSlot,
     canAnonymize: live,
     anonymizeBlockedReason: live && holdsSlot && future
-      ? "Cancele o agendamento antes de anonimizar: a vaga ainda está reservada para este doador."
+      ? "Cancele o agendamento antes de anonimizar: a vaga ainda está reservada para este usuário."
       : null,
   };
 }

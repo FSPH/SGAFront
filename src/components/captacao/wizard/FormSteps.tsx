@@ -172,14 +172,14 @@ export const CapacityStep: React.FC<StepProps> = ({ form, errors, patch }) => {
 // ─── Etapa 5: público e dados do doador ─────────────────────────────────────
 
 const EMAIL_MODE_HELP: Record<DonorEmailMode, string> = {
-  REQUIRED: "O doador informa o e-mail ao agendar. É o único modo que permite confirmar o agendamento por e-mail.",
-  OPTIONAL: "O doador pode informar o e-mail; se informar, recebe as instruções por ele. Sem e-mail, o CPF identifica o doador.",
-  OFF: "O e-mail nem é pedido ao doador. Sem e-mail, o CPF identifica o doador.",
+  REQUIRED: "O usuário informa o e-mail ao agendar. É o único modo que permite confirmar o agendamento por e-mail.",
+  OPTIONAL: "O usuário pode informar o e-mail; se informar, recebe as instruções por ele. Sem e-mail, o CPF identifica o usuário.",
+  OFF: "O e-mail nem é pedido ao usuário. Sem e-mail, o CPF identifica o usuário.",
 };
 
 const CONFIRMATION_HELP: Record<ConfirmationMode, string> = {
-  EMAIL_CONFIRM: "O agendamento fica pendente e segura a vaga até o doador clicar no link enviado por e-mail (ou o prazo vencer). Exige SMTP configurado.",
-  NOTIFY_ONLY: "A vaga é definitiva assim que o doador agenda, sem confirmar nada. O doador recebe o código de gestão na tela (para consultar ou cancelar). "
+  EMAIL_CONFIRM: "O agendamento fica pendente e segura a vaga até o usuário clicar no link enviado por e-mail (ou o prazo vencer). Exige SMTP configurado.",
+  NOTIFY_ONLY: "A vaga é definitiva assim que o usuário agenda, sem confirmar nada. O usuário recebe o código de gestão na tela (para consultar ou cancelar). "
     + "O site público passa a exigir CAPTCHA. O e-mail com as instruções, quando houver, é enviado em melhor esforço (SMTP): se falhar, o agendamento vale mesmo assim.",
 };
 
@@ -198,7 +198,7 @@ const DeliveryPolicySection: React.FC<StepProps> = ({ form, errors, patch }) => 
       <legend className="text-base font-black text-slate-800 mb-1">E-mail e confirmação</legend>
 
       <div className="space-y-1.5">
-        <span id={`${fieldId("donorEmailMode")}-label`} className="block text-sm font-bold text-slate-700">E-mail do doador</span>
+        <span id={`${fieldId("donorEmailMode")}-label`} className="block text-sm font-bold text-slate-700">E-mail do usuário</span>
         <RadioGroup aria-labelledby={`${fieldId("donorEmailMode")}-label`} value={policy.donorEmailMode} className="flex flex-wrap gap-4 w-auto"
           {...emailProps} aria-describedby={[emailProps["aria-describedby"], emailHelpId].filter(Boolean).join(" ")}
           onValueChange={(v) => {
@@ -272,7 +272,7 @@ const EMAIL_TEMPLATE_COPY: Record<EmailTemplateKind, EmailTemplateCopy> = {
       "Sem {link} no texto, o sistema anexa o link de confirmação ao final.",
       "Endereços escritos à mão (http://, www., mailto:, tel:) não são aceitos: o link é sempre o do sistema, via {link}.",
     ],
-    warning: "Este e-mail vai para um endereço ainda não verificado: não use dados do doador nem informação sensível (instruções, orientações de saúde).",
+    warning: "Este e-mail vai para um endereço ainda não verificado: não use dados do usuário nem informação sensível (instruções, orientações de saúde).",
   },
   confirmed: {
     title: "E-mail 2: agendamento confirmado",

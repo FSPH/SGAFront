@@ -126,7 +126,7 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
         // A senha é o resultado principal do check-in: o modal substitui o alerta simples.
         setIssued({ ticket: result.ticket, donorName: a.donorName });
       } else {
-        showAlert({ title: s === "COMPARECEU" ? "Check-in feito" : "Falta registrada", description: `${a.donorName ?? "Doador"}: ${APPOINTMENT_STATUS_LABEL[s]}.`, type: "success" });
+        showAlert({ title: s === "COMPARECEU" ? "Check-in feito" : "Falta registrada", description: `${a.donorName ?? "Usuário"}: ${APPOINTMENT_STATUS_LABEL[s]}.`, type: "success" });
       }
       await refresh();
     } catch (e) {
@@ -147,23 +147,23 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
     <>
       {a.status === "PENDENTE_CONFIRMACAO" && (
         <p className="flex items-center gap-1 text-xs text-violet-800 max-w-[220px]">
-          <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> Aguardando confirmação do doador: check-in indisponível.
+          <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> Aguardando confirmação do usuário: check-in indisponível.
         </p>
       )}
       {a.status === "AGENDADO" && !a.anonymized && (
         <>
           <Button type="button" className="h-8 rounded-full bg-primary px-3.5 text-[12.5px] font-bold text-primary-foreground hover:bg-primary/90"
-            disabled={busyId !== null} onClick={() => void mark(a, "COMPARECEU")} aria-label={`Fazer check-in de ${a.donorName ?? "doador"}`}>
+            disabled={busyId !== null} onClick={() => void mark(a, "COMPARECEU")} aria-label={`Fazer check-in de ${a.donorName ?? "usuário"}`}>
             <UserCheck aria-hidden="true" /> Check-in
           </Button>
           <Button type="button" variant="outline" className="h-8 rounded-full px-3 text-[12.5px] font-bold" disabled={busyId !== null}
-            onClick={() => void mark(a, "FALTOU")} aria-label={`Registrar falta de ${a.donorName ?? "doador"}`}>
+            onClick={() => void mark(a, "FALTOU")} aria-label={`Registrar falta de ${a.donorName ?? "usuário"}`}>
             <UserX aria-hidden="true" /> Faltou
           </Button>
         </>
       )}
       {canManage && <Button type="button" variant="outline" className="h-8 rounded-full px-3 text-[12.5px] font-bold" onClick={() => setDetail({ id: a.id, timezone: a.agendaTimezone })}
-        aria-label={`Detalhes do agendamento das ${formatTime(a.slotStart, a.agendaTimezone)} de ${a.donorName ?? "doador"}`}>
+        aria-label={`Detalhes do agendamento das ${formatTime(a.slotStart, a.agendaTimezone)} de ${a.donorName ?? "usuário"}`}>
         Detalhes
       </Button>}
     </>

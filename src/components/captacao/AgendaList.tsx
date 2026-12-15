@@ -128,7 +128,7 @@ export const AgendaList: React.FC<AgendaListProps> = ({ units, services }) => {
                 <CalendarCheck className="size-8 text-primary" aria-hidden="true" />
               </div>
               <h4 className="mb-2 text-xl font-extrabold">Nenhuma agenda de captação</h4>
-              <p className="mb-6 text-sm text-slate-600">Crie uma agenda para que o site da instituição ofereça horários aos doadores.</p>
+              <p className="mb-6 text-sm text-slate-600">Crie uma agenda para que o site da instituição ofereça horários aos usuários.</p>
               <Button type="button" onClick={openCreate} className="h-11 rounded-full px-5 font-bold">
                 <Plus aria-hidden="true" /> Criar primeira agenda
               </Button>

@@ -144,7 +144,7 @@ export const PersonSearchDialog: React.FC<PersonSearchDialogProps> = ({ open, ag
                   <TableRow>
                     <TableHead>Agenda</TableHead>
                     <TableHead>Horário</TableHead>
-                    <TableHead>Doador</TableHead>
+                    <TableHead>Usuário</TableHead>
                     <TableHead>Situação</TableHead>
                     <TableHead><span className="sr-only">Ações</span></TableHead>
                   </TableRow>

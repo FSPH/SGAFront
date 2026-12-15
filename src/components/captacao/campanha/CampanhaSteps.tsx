@@ -432,9 +432,9 @@ export const AudienceStep: React.FC<AudienceProps> = ({ onViewAgendas, audienceE
         locks={hasAgePolicy(campanhaAgePolicy(form)) ? { birthDate: BIRTH_DATE_LOCK_TEXT } : {}}
         hints={{
           ...(effectiveRequiredChoice(form, "cpf") !== "REQUIRED"
-            ? { cpf: "O CPF só é exigido se a agenda gerada dispensar o e-mail: aí ele vira a única identificação do doador. Prefira manter o e-mail obrigatório para não coletar o CPF." }
+            ? { cpf: "O CPF só é exigido se a agenda gerada dispensar o e-mail: aí ele vira a única identificação do usuário. Prefira manter o e-mail obrigatório para não coletar o CPF." }
             : {}),
-          birthDate: "Serve para conferir a idade mínima/máxima do doador no dia do horário.",
+          birthDate: "Serve para conferir a idade mínima/máxima do usuário no dia do horário.",
         }}
         intro="O nome é sempre obrigatório. Peça só o necessário (LGPD). Vale como padrão para agendas geradas depois. Agendas já existentes não mudam."
         errors={errors} fieldId={fieldId} />

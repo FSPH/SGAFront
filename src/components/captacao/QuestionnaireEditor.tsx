@@ -185,7 +185,7 @@ export const QuestionnaireEditor: React.FC<QuestionnaireEditorProps> = ({ agenda
           {!savedDraft && published && !dirty && <span className="text-xs text-slate-600">Editar e salvar cria um novo rascunho a partir da versão publicada.</span>}
         </div>
 
-        <ChartCard title="Questionário de triagem" description={`Até ${LIMITS.questionsMax} perguntas. A ordem aqui é a ordem exibida ao doador.`}
+        <ChartCard title="Questionário de triagem" description={`Até ${LIMITS.questionsMax} perguntas. A ordem aqui é a ordem exibida ao usuário.`}
           actions={
             <Button type="button" variant="outline" size="sm" disabled={draft.questions.length >= LIMITS.questionsMax}
               onClick={() => update((d) => ({ ...d, questions: [...d.questions, emptyQuestion()] }))}>
@@ -257,7 +257,7 @@ export const QuestionnaireEditor: React.FC<QuestionnaireEditorProps> = ({ agenda
             <p className="flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
               <span>
-                O <strong>consentimento de dados de saúde global</strong> ainda não foi preenchido. O doador precisa aceitá-lo para responder à
+                O <strong>consentimento de dados de saúde global</strong> ainda não foi preenchido. O usuário precisa aceitá-lo para responder à
                 triagem, por isso a publicação fica bloqueada até um administrador preencher o texto em Admin &gt; Configurações. Você pode salvar o rascunho normalmente.
               </span>
             </p>
@@ -464,7 +464,7 @@ const RuleItem: React.FC<RuleItemProps> = ({ rule, index: i, questions, err, onP
           <Trash2 aria-hidden="true" /> Remover
         </Button>
         <div className="md:col-span-4">
-          <label htmlFor={`r-desc-${rule.uid}`} className={smallLabelCls}>Descrição interna (não exibida ao doador)</label>
+          <label htmlFor={`r-desc-${rule.uid}`} className={smallLabelCls}>Descrição interna (não exibida ao usuário)</label>
           <input id={`r-desc-${rule.uid}`} className={fieldCls} value={rule.description} maxLength={300}
             placeholder="Ex.: peso mínimo de 50 kg" onChange={(e) => onPatch({ description: e.target.value })} />
         </div>

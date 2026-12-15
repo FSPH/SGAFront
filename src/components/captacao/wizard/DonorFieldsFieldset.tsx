@@ -27,7 +27,7 @@ const CHOICES = [["REQUIRED", "Obrigatório"], ["OPTIONAL", "Opcional"], ["OFF",
 /** "Dados pedidos ao doador": obrigatório/opcional/não pedir para cada campo configurável. Compartilhado por agenda e campanha. */
 export const DonorFieldsFieldset: React.FC<DonorFieldsFieldsetProps> = ({ choices, onChange, locks = {}, hints = {}, intro, errors, fieldId }) => (
   <fieldset className="space-y-3 border-t border-slate-100 pt-4">
-    <legend className="text-base font-black text-slate-800 mb-1">Dados pedidos ao doador</legend>
+    <legend className="text-base font-black text-slate-800 mb-1">Dados pedidos ao usuário</legend>
     <p className={hintCls}>{intro}</p>
     {CONFIGURABLE_DONOR_FIELDS.map((field) => {
       const path = `requiredFields.${field}`;

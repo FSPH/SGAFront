@@ -138,7 +138,7 @@ export const AppointmentsPanel: React.FC<AppointmentsPanelProps> = ({ agendaId, 
           <TableHeader>
             <TableRow>
               <TableHead>Horário</TableHead>
-              <TableHead>Doador</TableHead>
+              <TableHead>Usuário</TableHead>
               <TableHead>CPF</TableHead>
               <TableHead>Situação</TableHead>
               <TableHead><span className="sr-only">Ações</span></TableHead>
@@ -204,7 +204,7 @@ const StatusNote: React.FC<{ detail: AppointmentDetail; timezone: string }> = ({
       <p role="note" className={`${noteCls} border-violet-200 bg-violet-50 text-violet-900`}>
         <Clock className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
         <span>
-          O doador ainda não confirmou pelo link do e-mail. A vaga fica reservada
+          O usuário ainda não confirmou pelo link do e-mail. A vaga fica reservada
           {detail.confirmExpiresAt ? ` até ${formatDateTime(detail.confirmExpiresAt, timezone)}` : " até o prazo de confirmação"}; depois disso
           o pedido expira, a vaga é liberada e os dados são apagados. Presença só pode ser registrada após a confirmação.
         </span>
@@ -215,7 +215,7 @@ const StatusNote: React.FC<{ detail: AppointmentDetail; timezone: string }> = ({
     return (
       <p role="note" className={`${noteCls} border-slate-300 bg-slate-50 text-slate-800`}>
         <Clock className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-        <span>O prazo de confirmação venceu sem o doador confirmar. A vaga foi liberada e os dados pessoais são apagados automaticamente.</span>
+        <span>O prazo de confirmação venceu sem o usuário confirmar. A vaga foi liberada e os dados pessoais são apagados automaticamente.</span>
       </p>
     );
   }
@@ -292,8 +292,8 @@ export const AppointmentDetailDialog: React.FC<DetailProps> = ({ id, timezone, o
     confirm(
       pending ? "Cancelar pedido não confirmado?" : "Cancelar agendamento?",
       pending
-        ? "O pedido ainda não foi confirmado pelo doador. A vaga será liberada e nenhum e-mail será enviado."
-        : "A vaga será liberada e o doador receberá um e-mail de cancelamento.",
+        ? "O pedido ainda não foi confirmado pelo usuário. A vaga será liberada e nenhum e-mail será enviado."
+        : "A vaga será liberada e o usuário receberá um e-mail de cancelamento.",
       () => void run("cancel", () => captacaoService.cancelAppointment(detail.id), pending ? "Pedido cancelado." : "Agendamento cancelado."),
       "Sim, cancelar",
       "Voltar",
@@ -308,7 +308,7 @@ export const AppointmentDetailDialog: React.FC<DetailProps> = ({ id, timezone, o
       "Cancelar todos da mesma rede?",
       `Serão cancelados os agendamentos ativos e futuros desta agenda feitos a partir da mesma rede: ${n} outro(s)${includesThis ? " e este" : ""}. ` +
         "Quem já tinha confirmado recebe e-mail de cancelamento; pedidos ainda não confirmados são apenas liberados. " +
-        "Redes compartilhadas (empresa, universidade, Wi-Fi público) podem ter doadores legítimos: revise antes de continuar.",
+        "Redes compartilhadas (empresa, universidade, Wi-Fi público) podem ter usuários legítimos: revise antes de continuar.",
       () => void run("same-ip", () => captacaoService.cancelSameIp(detail.id), (r) =>
         r.cancelled > 0 ? `${r.cancelled} agendamento(s) cancelado(s).` : "Nenhum agendamento ativo para cancelar (eles podem já ter sido cancelados)."),
       "Sim, cancelar todos",
@@ -364,7 +364,7 @@ export const AppointmentDetailDialog: React.FC<DetailProps> = ({ id, timezone, o
               )}
 
               <section aria-labelledby="ap-donor-h">
-                <h3 id="ap-donor-h" className="text-sm font-black text-slate-800 mb-1">Doador</h3>
+                <h3 id="ap-donor-h" className="text-sm font-black text-slate-800 mb-1">Usuário</h3>
                 {detail.anonymized ? (
                   <p className="text-sm text-slate-600">Os dados pessoais deste agendamento foram anonimizados.</p>
                 ) : (
@@ -398,7 +398,7 @@ export const AppointmentDetailDialog: React.FC<DetailProps> = ({ id, timezone, o
                       <ConsentValue at={detail.healthConsentAt} timezone={timezone} notApplicable="Não se aplica (sem questionário)" />
                     </DataRow>
                     <DataRow label="Responsável">
-                      <ConsentValue at={detail.guardianConsentAt} timezone={timezone} notApplicable="Não se aplica (doador maior de idade)" />
+                      <ConsentValue at={detail.guardianConsentAt} timezone={timezone} notApplicable="Não se aplica (usuário maior de idade)" />
                     </DataRow>
                   </dl>
                   {hashes.length > 0 && (

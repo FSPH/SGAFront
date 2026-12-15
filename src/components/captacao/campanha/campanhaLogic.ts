@@ -778,7 +778,7 @@ export function summarizeForm(f: CampanhaForm, units: readonly Unit[], services:
     { step: 4, title: "Público", rows: [
       { label: "Idade", value: ages }, { label: "Aceita menores", value: f.acceptsMinors ? "Sim" : "Não" },
       { label: "Peso mínimo", value: f.minWeightKg ? `${f.minWeightKg} kg` : "—" },
-      { label: "Dados pedidos ao doador", value: donorDataSummary(f) },
+      { label: "Dados pedidos ao usuário", value: donorDataSummary(f) },
       { label: "Quem participa", value: CAMPAIGN_AUDIENCE_LABEL[f.audienceKind] }, { label: "Orientações", value: dash(f.preDonationGuidance) },
       { label: "Parceiro", value: f.partner ? `${f.partner.name}${f.partner.active ? "" : " (inativo)"}` : "—" },
     ] },

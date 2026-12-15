@@ -9,7 +9,7 @@ export const CONSENT_FIELD_META: readonly { key: ConsentKey; label: string; hint
   {
     key: "privacyNotice",
     label: "Aviso de privacidade",
-    hint: "O doador precisa aceitar este texto para agendar. Sem ele (mínimo de caracteres abaixo), nenhuma agenda é oferecida ao público.",
+    hint: "O usuário precisa aceitar este texto para agendar. Sem ele (mínimo de caracteres abaixo), nenhuma agenda é oferecida ao público.",
     rows: 8,
   },
   {
@@ -21,7 +21,7 @@ export const CONSENT_FIELD_META: readonly { key: ConsentKey; label: string; hint
   {
     key: "guardianConsentText",
     label: "Consentimento do responsável legal",
-    hint: "Autorização exibida quando o doador tem menos de 18 anos. Exigida por agendas ativas que aceitam menores.",
+    hint: "Autorização exibida quando o usuário tem menos de 18 anos. Exigida por agendas ativas que aceitam menores.",
     rows: 5,
   },
 ];
