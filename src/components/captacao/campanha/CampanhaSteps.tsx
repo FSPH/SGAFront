@@ -296,7 +296,7 @@ export const LocationStep: React.FC<LocationProps> = ({ units, services, locked 
       {form.locationType === "PARCEIRO" && (
         <div className="md:col-span-2 space-y-2">
           <ParceiroPicker id={fieldId("partnerId")} label="Parceiro *" value={form.partner} error={errors.partnerId}
-            hint="Quem recebe a coleta. Escolha um parceiro cadastrado ou cadastre um novo aqui mesmo: o endereço dele pré-preenche o local."
+            hint="Digite o nome para buscar parceiros cadastrados. Se não encontrar, o sistema oferece cadastrar um novo parceiro na hora — o endereço dele pré-preenche o local."
             onSelect={(p) => patch(selectPartnerPatch(form, p, units))} onClear={() => patch(clearPartnerPatch(form, units))} />
           {offer && (
             <div role="note" className={warnCls}>
