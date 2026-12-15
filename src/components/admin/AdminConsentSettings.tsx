@@ -7,7 +7,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Textarea } from '@/components/ui/textarea';
+import { FormattedTextarea } from '@/components/ui/formatted-textarea';
 import { ApiError } from '@/lib/apiClient';
 import { formatDateTime } from '@/lib/format';
 import { useAlert } from '@/hooks/useAlert';
@@ -243,12 +243,13 @@ export const AdminConsentSettings: React.FC = () => {
           return (
             <div key={key} className="space-y-2">
               <Label htmlFor={id} className="text-xs font-black text-slate-600 uppercase tracking-wider ml-1">{label}</Label>
-              <Textarea
+              <FormattedTextarea
                 id={id}
                 rows={rows}
                 value={draft[key]}
                 maxLength={limits.textMax}
-                onChange={(e) => change(key, e.target.value)}
+                allowLinks
+                onValueChange={(v) => change(key, v)}
                 aria-invalid={err ? true : undefined}
                 aria-describedby={`${id}-hint${err ? ` ${id}-err` : ''}`}
                 className={`rounded-xl border-slate-200 bg-slate-50 ${err ? 'border-red-400' : ''}`}
@@ -259,7 +260,7 @@ export const AdminConsentSettings: React.FC = () => {
                 {key === 'privacyNotice' && (
                   <> Mínimo de {limits.privacyNoticeMin} caracteres ({length < limits.privacyNoticeMin ? `${length}/${limits.privacyNoticeMin}` : `${length} caracteres, ok`}).</>
                 )}
-                {' '}Vazio = sem texto.
+                {' '}Use a barra para negrito, itálico, lista e link. Vazio = sem texto.
               </p>
               {compareWithServer && (serverText ?? '') !== draft[key] && (
                 <details className="ml-1 text-xs text-slate-700">
