@@ -199,24 +199,73 @@ export const ruleRowLabel = (r: RuleRow): string => {
 // ─── Bloqueios ──────────────────────────────────────────────────────────────
 
 export interface BlockRow {
+  /** Primeiro dia do bloqueio (AAAA-MM-DD). */
   date: string;
+  /** Último dia, inclusive. Vazio (ou igual a `date`) = bloqueio de um dia só. */
+  endDate?: string;
   allDay: boolean;
   startTime: string;
   endTime: string;
   reason: string;
 }
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86_400_000;
+/** Converte AAAA-MM-DD em dia absoluto (UTC), sem sofrer com horário de verão. */
+const dayNumber = (iso: string): number => Date.parse(`${iso}T00:00:00Z`) / DAY_MS;
+const dayToIso = (n: number): string => new Date(n * DAY_MS).toISOString().slice(0, 10);
+
+/** Quantos dias o bloqueio cobre (1 quando não há `endDate`); 0 se as datas forem inválidas. */
+export function blockRowDays(b: BlockRow): number {
+  if (!DATE_RE.test(b.date)) return 0;
+  if (!b.endDate) return 1;
+  if (!DATE_RE.test(b.endDate)) return 0;
+  const span = dayNumber(b.endDate) - dayNumber(b.date) + 1;
+  return span >= 1 ? span : 0;
+}
+
 export const bloqueioToRow = (b: Bloqueio): BlockRow => ({
   date: b.date,
+  endDate: "",
   allDay: b.startTime == null,
   startTime: b.startTime ?? "",
   endTime: b.endTime ?? "",
   reason: b.reason ?? "",
 });
 
+/**
+ * Reagrupa bloqueios de dias consecutivos com o mesmo horário e motivo em uma linha com intervalo.
+ * A API guarda um bloqueio por dia; isto só devolve ao usuário o que ele cadastrou como "de … até …".
+ */
+export function bloqueiosToRows(bloqueios: Bloqueio[]): BlockRow[] {
+  const sorted = [...bloqueios].sort((a, b) =>
+    a.date.localeCompare(b.date) || (a.startTime ?? "").localeCompare(b.startTime ?? ""));
+  const rows: BlockRow[] = [];
+  for (const b of sorted) {
+    const row = bloqueioToRow(b);
+    const last = rows[rows.length - 1];
+    const lastEnd = last ? last.endDate || last.date : "";
+    const continues = !!last
+      && dayNumber(b.date) === dayNumber(lastEnd) + 1
+      && last.allDay === row.allDay && last.startTime === row.startTime
+      && last.endTime === row.endTime && last.reason === row.reason;
+    if (continues) last.endDate = b.date;
+    else rows.push(row);
+  }
+  return rows;
+}
+
+/** Quantos bloqueios de um dia serão enviados à API para estas linhas. */
+export const countBloqueios = (rows: BlockRow[]): number => rows.reduce((n, r) => n + blockRowDays(r), 0);
+
 export function validateBlockRow(b: BlockRow): Partial<Record<keyof BlockRow, string>> {
   const e: Partial<Record<keyof BlockRow, string>> = {};
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date)) e.date = "Informe a data";
+  if (!DATE_RE.test(b.date)) e.date = "Informe a data";
+  if (b.endDate) {
+    if (!DATE_RE.test(b.endDate)) e.endDate = "Data final inválida";
+    else if (DATE_RE.test(b.date) && b.endDate < b.date) e.endDate = "A data final deve ser igual ou depois da inicial";
+    else if (blockRowDays(b) > LIMITS.bloqueiosMax) e.endDate = `O intervalo pode ter no máximo ${LIMITS.bloqueiosMax} dias`;
+  }
   if (!b.allDay) {
     if (!TIME_RE.test(b.startTime)) e.startTime = "Horário inválido";
     if (!TIME_RE.test(b.endTime)) e.endTime = "Horário inválido";
@@ -232,6 +281,15 @@ export const rowToBloqueioInput = (b: BlockRow): BloqueioInput => ({
   endTime: b.allDay ? null : b.endTime,
   reason: b.reason.trim() || null,
 });
+
+/** Expande cada linha (inclusive intervalos "de … até …") em um bloqueio por dia, que é o que a API guarda. */
+export function rowsToBloqueioInputs(rows: BlockRow[]): BloqueioInput[] {
+  return rows.flatMap((b) => {
+    const days = blockRowDays(b);
+    const first = dayNumber(b.date);
+    return Array.from({ length: days }, (_, i) => rowToBloqueioInput({ ...b, date: dayToIso(first + i) }));
+  });
+}
 
 // ─── Questionário ───────────────────────────────────────────────────────────
 

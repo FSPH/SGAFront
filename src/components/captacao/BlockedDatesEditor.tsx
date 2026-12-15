@@ -7,7 +7,7 @@ import { ChartCard } from "@/components/analytics/ChartCard";
 import { useAlert } from "@/hooks/useAlert";
 import { captacaoService } from "@/services/captacaoService";
 import { LIMITS, type Agenda } from "@/shared/captacao";
-import { apiFields, bloqueioToRow, errorMessage, rowToBloqueioInput, validateBlockRow, type BlockRow } from "./captacaoLogic";
+import { apiFields, blockRowDays, bloqueiosToRows, countBloqueios, errorMessage, rowsToBloqueioInputs, validateBlockRow, type BlockRow } from "./captacaoLogic";
 import { errorCls, fieldCls, smallLabelCls } from "./fieldStyles";
 
 interface BlockedDatesEditorProps {
@@ -17,20 +17,23 @@ interface BlockedDatesEditorProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-const emptyBlock = (): BlockRow => ({ date: "", allDay: true, startTime: "", endTime: "", reason: "" });
+const emptyBlock = (): BlockRow => ({ date: "", endDate: "", allDay: true, startTime: "", endTime: "", reason: "" });
 
-/** Feriados, folgas e manutenções: o dia inteiro ou só um intervalo deixa de oferecer horários. */
+/** Feriados, folgas e manutenções: um dia ou um período (de … até …) deixa de oferecer horários, inteiro ou só numa faixa. */
 export const BlockedDatesEditor: React.FC<BlockedDatesEditorProps> = ({ agenda, onSaved, onDirtyChange }) => {
-  const [rows, setRows] = useState<BlockRow[]>(() => (agenda.bloqueios ?? []).map(bloqueioToRow));
-  const [baseline, setBaseline] = useState(() => JSON.stringify((agenda.bloqueios ?? []).map(bloqueioToRow)));
+  const [rows, setRows] = useState<BlockRow[]>(() => bloqueiosToRows(agenda.bloqueios ?? []));
+  const [baseline, setBaseline] = useState(() => JSON.stringify(bloqueiosToRows(agenda.bloqueios ?? [])));
   useDirtyReport(JSON.stringify(rows) !== baseline, onDirtyChange);
   const [saving, setSaving] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const { showAlert, alertModal } = useAlert();
 
   const rowErrors = useMemo(() => rows.map(validateBlockRow), [rows]);
-  const hasErrors = rowErrors.some((e) => Object.keys(e).length > 0);
-  const full = rows.length >= LIMITS.bloqueiosMax;
+  // O teto da API vale por dia bloqueado: um período de 10 dias ocupa 10 vagas.
+  const totalDays = useMemo(() => countBloqueios(rows), [rows]);
+  const overLimit = totalDays > LIMITS.bloqueiosMax;
+  const hasErrors = overLimit || rowErrors.some((e) => Object.keys(e).length > 0);
+  const full = totalDays >= LIMITS.bloqueiosMax;
 
   const patch = (i: number, p: Partial<BlockRow>) => {
     setServerErrors({});
@@ -43,8 +46,8 @@ export const BlockedDatesEditor: React.FC<BlockedDatesEditorProps> = ({ agenda, 
     setSaving(true);
     setServerErrors({});
     try {
-      const updated = await captacaoService.replaceBloqueios(agenda.id, rows.map(rowToBloqueioInput));
-      const saved = (updated.bloqueios ?? []).map(bloqueioToRow);
+      const updated = await captacaoService.replaceBloqueios(agenda.id, rowsToBloqueioInputs(rows));
+      const saved = bloqueiosToRows(updated.bloqueios ?? []);
       setRows(saved);
       setBaseline(JSON.stringify(saved));
       onSaved(updated);
@@ -69,6 +72,11 @@ export const BlockedDatesEditor: React.FC<BlockedDatesEditorProps> = ({ agenda, 
           </Button>
         }
       >
+        {overLimit && (
+          <p role="alert" className={errorCls}>
+            Os bloqueios somam {totalDays} dias; o máximo é {LIMITS.bloqueiosMax}. Reduza algum período.
+          </p>
+        )}
         {rows.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white/50 p-6 text-center text-sm text-slate-600">
             <CalendarX className="w-6 h-6 text-slate-400" aria-hidden="true" />
@@ -79,11 +87,20 @@ export const BlockedDatesEditor: React.FC<BlockedDatesEditorProps> = ({ agenda, 
             {rows.map((b, i) => (
               <li key={i} className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-3">
                 <div className="w-40">
-                  <label htmlFor={`blk-date-${i}`} className={smallLabelCls}>Data</label>
+                  <label htmlFor={`blk-date-${i}`} className={smallLabelCls}>{b.endDate ? "De" : "Data"}</label>
                   <input id={`blk-date-${i}`} type="date" className={fieldCls} value={b.date}
                     aria-invalid={!!errorFor(i, "date")} aria-describedby={errorFor(i, "date") ? `blk-date-${i}-err` : undefined}
                     onChange={(e) => patch(i, { date: e.target.value })} />
                   {errorFor(i, "date") && <p id={`blk-date-${i}-err`} className={errorCls}>{errorFor(i, "date")}</p>}
+                </div>
+                <div className="w-40">
+                  <label htmlFor={`blk-end-${i}`} className={smallLabelCls}>Até (opcional)</label>
+                  <input id={`blk-end-${i}`} type="date" className={fieldCls} value={b.endDate ?? ""} min={b.date || undefined}
+                    aria-invalid={!!errorFor(i, "endDate")} aria-describedby={errorFor(i, "endDate") ? `blk-end-${i}-err` : undefined}
+                    onChange={(e) => patch(i, { endDate: e.target.value })} />
+                  {errorFor(i, "endDate")
+                    ? <p id={`blk-end-${i}-err`} className={errorCls}>{errorFor(i, "endDate")}</p>
+                    : blockRowDays(b) > 1 && <p className="mt-1 text-xs font-semibold text-slate-500">{blockRowDays(b)} dias</p>}
                 </div>
                 <div className="flex items-center gap-2 min-h-[44px] sm:min-h-9">
                   <Checkbox id={`blk-allday-${i}`} checked={b.allDay}
