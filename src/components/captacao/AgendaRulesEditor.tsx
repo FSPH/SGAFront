@@ -110,13 +110,23 @@ export const AgendaRulesEditor: React.FC<AgendaRulesEditorProps> = ({ agenda, on
                           {errorFor(i, "weekdays") && <p id={`rule-weekdays-${i}-err`} className={errorCls}>{errorFor(i, "weekdays")}</p>}
                         </>
                       ) : (
-                        <>
-                          <label htmlFor={`rule-date-${i}`} className="sr-only">Data da janela {i + 1}</label>
-                          <input id={`rule-date-${i}`} type="date" className={`${fieldCls} w-40`} value={r.date}
-                            aria-invalid={!!errorFor(i, "date")} aria-describedby={errorFor(i, "date") ? `rule-date-${i}-err` : undefined}
-                            onChange={(e) => patch(i, { date: e.target.value })} />
-                          {errorFor(i, "date") && <p id={`rule-date-${i}-err`} className={errorCls}>{errorFor(i, "date")}</p>}
-                        </>
+                        <div className="flex flex-wrap items-end gap-2">
+                          <div>
+                            <label htmlFor={`rule-date-${i}`} className={smallLabelCls}>De</label>
+                            <input id={`rule-date-${i}`} type="date" className={`${fieldCls} w-40`} value={r.date}
+                              aria-invalid={!!errorFor(i, "date")} aria-describedby={errorFor(i, "date") ? `rule-date-${i}-err` : undefined}
+                              onChange={(e) => patch(i, { date: e.target.value, dateTo: r.dateTo || e.target.value })} />
+                            {errorFor(i, "date") && <p id={`rule-date-${i}-err`} className={errorCls}>{errorFor(i, "date")}</p>}
+                          </div>
+                          <div>
+                            <label htmlFor={`rule-dateto-${i}`} className={smallLabelCls}>Até</label>
+                            <input id={`rule-dateto-${i}`} type="date" className={`${fieldCls} w-40`} value={r.dateTo || r.date}
+                              min={r.date || undefined}
+                              aria-invalid={!!errorFor(i, "dateTo")} aria-describedby={errorFor(i, "dateTo") ? `rule-dateto-${i}-err` : undefined}
+                              onChange={(e) => patch(i, { dateTo: e.target.value })} />
+                            {errorFor(i, "dateTo") && <p id={`rule-dateto-${i}-err`} className={errorCls}>{errorFor(i, "dateTo")}</p>}
+                          </div>
+                        </div>
                       )}
                     </div>
                     {([

@@ -37,13 +37,15 @@ export const isPositiveInt = (v: number | null) => v !== null && Number.isIntege
 /**
  * Uma janela do editor. WEEKLY vale para um CONJUNTO de dias da semana (`weekdays`); o back guarda 1 regra por
  * dia, então a janela é expandida ao salvar ({@link expandRows}) e reagrupada ao carregar ({@link groupRegras}).
- * DATE vale para uma data específica.
+ * DATE vale para uma data específica ou um range (date..dateTo inclusive).
  */
 export interface RuleRow {
   kind: "WEEKLY" | "DATE";
   /** Dias da semana (0 = domingo … 6 = sábado), ordenados e sem repetição. Só WEEKLY. */
   weekdays: number[];
   date: string;
+  /** Fim do range de datas (inclusive). Vazio = dia único. Só DATE. */
+  dateTo: string;
   startTime: string;
   endTime: string;
   /** Obrigatório (5..720): o intervalo vive só na janela. */
@@ -60,7 +62,7 @@ export const DEFAULT_WEEKDAYS: readonly number[] = [1, 2, 3, 4, 5];
 const numToStr = (n: number | null | undefined) => (n == null ? "" : String(n));
 
 export const emptyRuleRow = (kind: RuleRow["kind"] = "WEEKLY", weekdays: readonly number[] = DEFAULT_WEEKDAYS): RuleRow => ({
-  kind, weekdays: kind === "WEEKLY" ? [...weekdays] : [], date: "", startTime: "08:00", endTime: "12:00",
+  kind, weekdays: kind === "WEEKLY" ? [...weekdays] : [], date: "", dateTo: "", startTime: "08:00", endTime: "12:00",
   slotIntervalMinutes: String(DEFAULT_SLOT_INTERVAL), slotCapacity: "", dailyCapacity: "",
 });
 
@@ -84,7 +86,7 @@ export function groupRegras(regras: readonly AgendaRegra[]): RuleRow[] {
       dailyCapacity: numToStr(r.dailyCapacity),
     };
     if (r.kind === "DATE") {
-      rows.push({ kind: "DATE", weekdays: [], date: r.date ?? "", ...base });
+      rows.push({ kind: "DATE", weekdays: [], date: r.date ?? "", dateTo: "", ...base });
       continue;
     }
     const day = r.weekday ?? 1;
@@ -93,7 +95,7 @@ export function groupRegras(regras: readonly AgendaRegra[]): RuleRow[] {
     if (existing) {
       if (!existing.weekdays.includes(day)) existing.weekdays = [...existing.weekdays, day].sort((a, b) => a - b);
     } else {
-      const row: RuleRow = { kind: "WEEKLY", weekdays: [day], date: "", ...base };
+      const row: RuleRow = { kind: "WEEKLY", weekdays: [day], date: "", dateTo: "", ...base };
       weeklyByKey.set(key, row);
       rows.push(row);
     }
@@ -101,12 +103,29 @@ export function groupRegras(regras: readonly AgendaRegra[]): RuleRow[] {
   return rows;
 }
 
+/** Datas no range [from, to] inclusive, formato YYYY-MM-DD. */
+function dateRange(from: string, to: string): string[] {
+  const dates: string[] = [];
+  const end = to && to >= from ? to : from;
+  const cur = new Date(`${from}T12:00:00`);
+  const last = new Date(`${end}T12:00:00`);
+  while (cur <= last) {
+    dates.push(cur.toISOString().slice(0, 10));
+    cur.setDate(cur.getDate() + 1);
+  }
+  return dates;
+}
+
 /** Dias que a janela cobre, como chaves comparáveis ("W1" = segunda; "D2026-11-02" = a data). */
-const dayKeys = (r: RuleRow): string[] =>
-  r.kind === "WEEKLY" ? r.weekdays.map((d) => `W${d}`) : r.date !== "" ? [`D${r.date}`] : [];
+const dayKeys = (r: RuleRow): string[] => {
+  if (r.kind === "WEEKLY") return r.weekdays.map((d) => `W${d}`);
+  if (!r.date) return [];
+  return dateRange(r.date, r.dateTo || r.date).map((d) => `D${d}`);
+};
 
 /** Quantas regras (1 por dia) as janelas geram: é o que conta no teto de LIMITS.agendaRulesMax. */
-export const expandedCount = (rows: readonly RuleRow[]): number => rows.reduce((n, r) => n + (r.kind === "WEEKLY" ? r.weekdays.length : 1), 0);
+export const expandedCount = (rows: readonly RuleRow[]): number =>
+  rows.reduce((n, r) => n + (r.kind === "WEEKLY" ? r.weekdays.length : dayKeys(r).length || 1), 0);
 
 const validRange = (r: { startTime: string; endTime: string }) =>
   TIME_RE.test(r.startTime) && TIME_RE.test(r.endTime) && r.startTime < r.endTime;
@@ -136,6 +155,8 @@ export function validateRuleRow(r: RuleRow): Partial<Record<keyof RuleRow, strin
   const e: Partial<Record<keyof RuleRow, string>> = {};
   if (r.kind === "WEEKLY" && r.weekdays.length === 0) e.weekdays = "Marque ao menos um dia";
   if (r.kind === "DATE" && !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) e.date = "Informe a data";
+  if (r.kind === "DATE" && r.dateTo && !/^\d{4}-\d{2}-\d{2}$/.test(r.dateTo)) e.dateTo = "Data inválida";
+  if (r.kind === "DATE" && r.dateTo && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.dateTo < r.date) e.dateTo = "O fim deve ser igual ou posterior ao início";
   if (!TIME_RE.test(r.startTime)) e.startTime = "Horário inválido";
   if (!TIME_RE.test(r.endTime)) e.endTime = "Horário inválido";
   else if (TIME_RE.test(r.startTime) && r.startTime >= r.endTime) e.endTime = "O fim deve ser depois do início";
@@ -151,7 +172,7 @@ export function validateRuleRow(r: RuleRow): Partial<Record<keyof RuleRow, strin
   return e;
 }
 
-/** Janela -> regras do back: uma por dia da semana (ordenadas) ou uma só para a data específica. */
+/** Janela -> regras do back: uma por dia da semana (ordenadas) ou uma por data no range. */
 export function rowToRegraInputs(r: RuleRow): AgendaRegraInput[] {
   const common = {
     startTime: r.startTime,
@@ -160,19 +181,22 @@ export function rowToRegraInputs(r: RuleRow): AgendaRegraInput[] {
     slotCapacity: toIntOrNull(r.slotCapacity),
     dailyCapacity: toIntOrNull(r.dailyCapacity),
   };
-  return r.kind === "WEEKLY"
-    ? [...new Set(r.weekdays)].sort((a, b) => a - b).map((weekday) => ({ kind: "WEEKLY" as const, weekday, ...common }))
-    : [{ kind: "DATE", date: r.date, ...common }];
+  if (r.kind === "WEEKLY") {
+    return [...new Set(r.weekdays)].sort((a, b) => a - b).map((weekday) => ({ kind: "WEEKLY" as const, weekday, ...common }));
+  }
+  const dates = r.date ? dateRange(r.date, r.dateTo || r.date) : [r.date];
+  return dates.map((date) => ({ kind: "DATE" as const, date, ...common }));
 }
 
 /** Todas as janelas expandidas para o corpo do PUT /regras. */
 export const expandRows = (rows: readonly RuleRow[]): AgendaRegraInput[] => rows.flatMap(rowToRegraInputs);
 
-/** Rótulo da janela para leitores de tela ("semanal de Segunda-feira, Terça-feira" / "da data 2026-11-02"). */
-export const ruleRowLabel = (r: RuleRow): string =>
-  r.kind === "WEEKLY"
-    ? `semanal de ${r.weekdays.length ? r.weekdays.map((d) => WEEKDAYS_LONG[d]).join(", ") : "nenhum dia"}`
-    : `da data ${r.date || "sem data"}`;
+/** Rótulo da janela para leitores de tela. */
+export const ruleRowLabel = (r: RuleRow): string => {
+  if (r.kind === "WEEKLY") return `semanal de ${r.weekdays.length ? r.weekdays.map((d) => WEEKDAYS_LONG[d]).join(", ") : "nenhum dia"}`;
+  if (r.dateTo && r.dateTo !== r.date) return `de ${r.date || "sem data"} até ${r.dateTo}`;
+  return `da data ${r.date || "sem data"}`;
+};
 
 // ─── Bloqueios ──────────────────────────────────────────────────────────────
 
