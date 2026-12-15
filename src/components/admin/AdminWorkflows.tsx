@@ -86,7 +86,7 @@ export default function AdminWorkflows({ workflows, services, rooms, loading = f
               <Button type="button" onClick={() => open(null)} className="h-11 rounded-full px-5 font-bold"><Plus aria-hidden="true" /> Criar primeiro fluxo</Button>
             </div>
           ) : (
-            <ListTable label="Fluxos de atendimento" rows={sorted} rowKey={(w) => w.id} columns={columns} panelOpen={panel !== null} selectedKey={panel?.workflow?.id ?? null} dimmed={(w) => w.is_active !== 1} />
+            <ListTable label="Fluxos de atendimento" rows={sorted} rowKey={(w) => w.id} columns={columns} panelOpen={panel !== null} selectedKey={panel?.workflow?.id ?? null} dimmed={(w) => w.is_active !== 1} onRowClick={(w) => open(w)} />
           )}
         </div>
         {panel && (

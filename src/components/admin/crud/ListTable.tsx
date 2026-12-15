@@ -56,7 +56,10 @@ export function ListTable<T>({ label, rows, rowKey, columns, panelOpen = false, 
               <div
                 role="row"
                 data-selected={selectedKey === key || undefined}
-                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                onClick={onRowClick ? (e: React.MouseEvent) => {
+                  if ((e.target as HTMLElement).closest("button,a,input,select,textarea")) return;
+                  onRowClick(row);
+                } : undefined}
                 className={cn(
                   "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-1.5 py-3 text-[13px] lg:grid lg:gap-2.5 lg:[grid-template-columns:var(--cols)]",
                   selectedKey === key && "bg-accent/60",

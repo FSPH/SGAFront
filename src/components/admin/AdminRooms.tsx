@@ -169,6 +169,7 @@ export const AdminRooms: React.FC<AdminRoomsProps> = ({ rooms, units, workflows,
           ) : (
             <ListTable
               label="Salas e guichês" rows={shown} rowKey={(r) => r.id ?? r.name} columns={columns} panelOpen={panel !== null} selectedKey={panel?.room?.id ?? null} dimmed={(r) => r.is_active !== 1}
+              onRowClick={(r) => open(r)}
               expanded={(r) => (expanded === r.id ? (
                 <RoomOccupants room={r} nowMs={nowMs} serverOffsetMs={serverOffsetMs} defaultMaxOperators={defaultMaxOperators}
                   onRelease={(operatorId, name) => setConfirm({ kind: "one", room: r, operatorId, name })} onReleaseAll={() => setConfirm({ kind: "all", room: r })} />

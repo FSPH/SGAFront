@@ -132,7 +132,7 @@ export default function AdminTotems() {
               <Button type="button" onClick={() => open(null)} className="h-11 rounded-full px-5 font-bold"><Plus aria-hidden="true" /> Criar primeiro totem</Button>
             </div>
           ) : (
-            <ListTable label="Totens" rows={sorted} rowKey={(t) => t.id} columns={columns} panelOpen={panel !== null} selectedKey={panel?.totem?.id ?? null} dimmed={(t) => t.is_active !== 1} />
+            <ListTable label="Totens" rows={sorted} rowKey={(t) => t.id} columns={columns} panelOpen={panel !== null} selectedKey={panel?.totem?.id ?? null} dimmed={(t) => t.is_active !== 1} onRowClick={(t) => open(t)} />
           )}
         </div>
         {panel && (

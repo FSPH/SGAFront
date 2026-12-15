@@ -136,7 +136,7 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, r
               <Button type="button" onClick={() => open(null)} className="h-11 rounded-full px-5 font-bold"><Plus aria-hidden="true" /> Criar serviço</Button>
             </div>
           ) : (
-            <ListTable label="Serviços" rows={shown} rowKey={(s) => s.id ?? s.name} columns={columns} panelOpen={panel !== null} selectedKey={panel?.service?.id ?? null} dimmed={(s) => s.is_active !== 1} />
+            <ListTable label="Serviços" rows={shown} rowKey={(s) => s.id ?? s.name} columns={columns} panelOpen={panel !== null} selectedKey={panel?.service?.id ?? null} dimmed={(s) => s.is_active !== 1} onRowClick={(s) => open(s)} />
           )}
         </div>
         {panel && (
