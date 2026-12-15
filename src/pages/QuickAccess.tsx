@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { PainelAlertas, PainelFila, PainelKpis, PainelRitmo, PainelSalas } from '@/components/painel/PainelBlocks';
 import { AtendimentosPorSala } from '@/components/painel/AtendimentosPorSala';
 import { adminService, type Unit } from '@/services/adminService';
+import type { Service } from '@/shared/types';
 import { liveService, type LiveDashboard } from '@/services/liveService';
 import { captacaoService } from '@/services/captacaoService';
 import { pendingConfirmationAlert } from '@/components/painel/pendingAlert';
@@ -27,7 +28,9 @@ const clock = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour:
 
 export default function QuickAccess() {
     const [units, setUnits] = useState<Unit[]>([]);
+    const [services, setServices] = useState<Service[]>([]);
     const [unitId, setUnitId] = useState<number | undefined>(undefined);
+    const [serviceId, setServiceId] = useState<number | undefined>(undefined);
     const [data, setData] = useState<LiveDashboard | null>(null);
     const [failed, setFailed] = useState(false);
     const [pendingAlert, setPendingAlert] = useState<LiveDashboard['alerts'][number] | null>(null);
@@ -39,6 +42,7 @@ export default function QuickAccess() {
 
     useEffect(() => {
         adminService.getUnits().then(setUnits).catch(() => setUnits([]));
+        adminService.getServices().then(setServices).catch(() => setServices([]));
     }, []);
 
     useEffect(() => {
@@ -49,7 +53,7 @@ export default function QuickAccess() {
         const load = async () => {
             if (document.hidden) return;
             try {
-                const next = await liveService.get(unitId);
+                const next = await liveService.get(unitId, serviceId);
                 if (cancelled) return;
                 setData(next);
                 setFailed(false);
@@ -71,7 +75,10 @@ export default function QuickAccess() {
             cancelled = true;
             clearInterval(timer);
         };
-    }, [unitId]);
+    }, [unitId, serviceId]);
+
+    // Serviços da unidade escolhida (ou sem unidade fixa); sem unidade, todos.
+    const unitServices = useMemo(() => services.filter((sv) => unitId == null || sv.unit_id == null || sv.unit_id === unitId), [services, unitId]);
 
     return (
         <div className="min-h-screen bg-background text-foreground md:pl-[var(--sidebar-w,15rem)] pt-16 md:pt-0">
@@ -87,17 +94,30 @@ export default function QuickAccess() {
                               : 'Carregando…'
                     }
                     actions={
-                        <select
-                            aria-label="Unidade"
-                            value={unitId ?? ''}
-                            onChange={(e) => setUnitId(e.target.value ? Number(e.target.value) : undefined)}
-                            className="h-10 rounded-full border border-input bg-white px-3.5 text-[13px] font-bold"
-                        >
-                            <option value="">Todas as unidades</option>
-                            {units.map((u) => (
-                                <option key={u.id} value={u.id}>{u.name}</option>
-                            ))}
-                        </select>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <select
+                                aria-label="Unidade"
+                                value={unitId ?? ''}
+                                onChange={(e) => { setUnitId(e.target.value ? Number(e.target.value) : undefined); setServiceId(undefined); }}
+                                className="h-10 rounded-full border border-input bg-white px-3.5 text-[13px] font-bold"
+                            >
+                                <option value="">Todas as unidades</option>
+                                {units.map((u) => (
+                                    <option key={u.id} value={u.id}>{u.name}</option>
+                                ))}
+                            </select>
+                            <select
+                                aria-label="Serviço"
+                                value={serviceId ?? ''}
+                                onChange={(e) => setServiceId(e.target.value ? Number(e.target.value) : undefined)}
+                                className="h-10 rounded-full border border-input bg-white px-3.5 text-[13px] font-bold"
+                            >
+                                <option value="">Todos os serviços</option>
+                                {unitServices.map((sv) => (
+                                    <option key={sv.id} value={sv.id}>{sv.name}</option>
+                                ))}
+                            </select>
+                        </div>
                     }
                 />
 
@@ -123,7 +143,7 @@ export default function QuickAccess() {
                             <PainelSalas rooms={data.rooms} />
                             <PainelRitmo rhythm={data.rhythm} />
                         </div>
-                        <AtendimentosPorSala unitId={unitId} />
+                        <AtendimentosPorSala unitId={unitId} serviceId={serviceId} />
                     </>
                 )}
             </main>

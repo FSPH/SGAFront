@@ -15,7 +15,7 @@ const PERIODS: { id: RoomReportPeriod; label: string }[] = [
 const pillInput = "border-none bg-transparent";
 const min = (n: number | null) => (n === null ? "–" : `${n} min`);
 /** Tabela "Atendimentos realizados por sala" do Painel, com período (Hoje, Semana, Mês ou personalizado). */
-export function AtendimentosPorSala({ unitId }: { unitId?: number }) {
+export function AtendimentosPorSala({ unitId, serviceId }: { unitId?: number; serviceId?: number }) {
   const [period, setPeriod] = useState<RoomReportPeriod>("today");
   const [custom, setCustom] = useState(DEFAULT_CUSTOM);
   const [applied, setApplied] = useState<{ from: string; to: string } | null>(null);
@@ -39,7 +39,7 @@ export function AtendimentosPorSala({ unitId }: { unitId?: number }) {
     const load = async () => {
       if (document.hidden) return;
       try {
-        const next = await liveService.rooms({ period, unitId, from, to });
+        const next = await liveService.rooms({ period, unitId, serviceId, from, to });
         if (cancelled) return;
         setReport(next);
         setFailed(false);
@@ -53,7 +53,7 @@ export function AtendimentosPorSala({ unitId }: { unitId?: number }) {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [period, unitId, from, to, customPending]);
+  }, [period, unitId, serviceId, from, to, customPending]);
 
   return (
     <Section
