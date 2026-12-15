@@ -19,7 +19,12 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   document.body.appendChild(el);
   el.focus();
   el.select();
-  const ok = document.execCommand("copy");
-  document.body.removeChild(el);
-  return ok;
+  try {
+    const ok = document.execCommand("copy");
+    document.body.removeChild(el);
+    return ok;
+  } catch {
+    document.body.removeChild(el);
+    return false;
+  }
 }
