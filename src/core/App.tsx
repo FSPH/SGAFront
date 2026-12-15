@@ -14,6 +14,7 @@ import TotemsListPage from "@/pages/TotemsList";
 import QuickAccessPage from "@/pages/QuickAccess";
 import TotemSelectionPage from "@/pages/TotemSelection";
 import ForbiddenPage from "@/pages/Forbidden";
+import NotFoundPage from "@/pages/NotFound";
 import AgendarPage from "@/pages/Agendar";
 import AgendarAgendaPage from "@/pages/AgendarAgenda";
 import AgendarAgendamentoPage from "@/pages/AgendarAgendamento";
@@ -245,6 +246,7 @@ export default function App() {
           <Route path="/agendar/:slug" element={<AgendarAgendaPage />} />
           <Route path="/convite/:slug" element={<ConvitePage />} />
           <Route path="/c/:code" element={<ConviteCurtoPage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
 
       </Router>

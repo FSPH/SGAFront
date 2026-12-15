@@ -310,7 +310,7 @@ export default function Operator() {
   async function fetchUnits() {
     try {
       const data = await apiClient<Unit[]>("/api/admin/units");
-      setUnits(data);
+      setUnits(data.filter((u: any) => u.is_active !== 0));
     } catch (error) {
       console.error("Error fetching units:", error);
     }
