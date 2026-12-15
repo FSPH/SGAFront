@@ -5,7 +5,7 @@ import {
   CHOICE_TYPES, CONFIGURABLE_DONOR_FIELDS, EMAIL_ERROR_LABEL, EMAIL_NOT_RESENDABLE_ERRORS, EMAIL_SKIP_REASON_LABEL, EMAIL_STATUS_LABEL, KEY_RE, LIMITS,
   OPERATORS_BY_TYPE, CONSENT_FIELDS, cpfRequiredByEmailMode, deliveryPolicyErrors, SLUG_RE, TIME_RE, allowsMinors, effectiveAgeRange, hasAgePolicy, isValidCpf,
   type AgePolicy, type Agenda, type AgendaInput, type AgendaStatus, type ConfigurableDonorField, type FieldMode, type RequiredFields, type DeliveryPolicy, type DonorEmailMode, type ConfirmationMode, type AppointmentEmail, type PersonSearchInput, type AgendaRegra, type AgendaRegraInput, type AppointmentListItem, type Bloqueio, type BloqueioInput, type Opcao, type Questionario,
-  type QuestionarioInput, type QuestionType, type RuleOperator, type RuleValue,
+  type QuestionarioInput, type QuestionType, type RuleOperator, type RuleValue, DEFAULT_RULE_ACTION, type RuleAction,
 } from "@/shared/captacao";
 
 export const WEEKDAYS_LONG = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"] as const;
@@ -256,6 +256,8 @@ export interface RuleDraft {
   /** Valores marcados (IN em perguntas de escolha). */
   values: string[];
   description: string;
+  /** O que fazer quando a regra é atendida: recusar o agendamento (padrão) ou apenas gerar alerta. */
+  action: RuleAction;
 }
 
 export interface QuestionnaireDraft {
@@ -294,7 +296,10 @@ export function questionnaireToDraft(q: Questionario | null): QuestionnaireDraft
   const rules: RuleDraft[] = q.regras.flatMap((r) => {
     const p = r.perguntaKey ? uidByKey.get(r.perguntaKey) : undefined;
     if (!p) return [];
-    return [{ uid: nextUid("r"), questionUid: p.uid, operator: r.operator, description: r.description ?? "", ...valueToDraft(r.value, p.type) }];
+    return [{
+      uid: nextUid("r"), questionUid: p.uid, operator: r.operator, description: r.description ?? "",
+      action: r.action ?? DEFAULT_RULE_ACTION, ...valueToDraft(r.value, p.type),
+    }];
   });
   return { title: q.title ?? "", questions, rules };
 }
@@ -375,7 +380,11 @@ export function draftToInput(d: QuestionnaireDraft): QuestionarioInput {
       if (!q) return [];
       const parsed = parseRuleValue(r, q);
       if (!parsed.ok) return [];
-      return [{ perguntaKey: q.key, operator: r.operator, value: parsed.value, description: r.description.trim() || null }];
+      return [{
+        perguntaKey: q.key, operator: r.operator, value: parsed.value, description: r.description.trim() || null,
+        // Só ALERT vai no corpo: omitir mantém o contrato anterior para as regras de inelegibilidade.
+        ...(r.action === "ALERT" ? { action: "ALERT" as const } : {}),
+      }];
     }),
   };
 }
