@@ -53,7 +53,7 @@ export const ServiceRoomsDialog: React.FC<ServiceRoomsDialogProps> = ({ service,
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent showCloseButton={false} className="flex max-h-[90vh] w-[94vw] flex-col gap-0 rounded-[20px] p-0 sm:max-w-[640px]">
+      <DialogContent showCloseButton={false} className="flex min-h-[480px] max-h-[90vh] w-[94vw] flex-col gap-0 rounded-[20px] p-0 sm:max-w-[640px]">
         <div className="flex items-start gap-3 border-b border-slate-100 px-6 py-5">
           <span aria-hidden="true" className="flex size-10 flex-none items-center justify-center rounded-xl text-[13px] font-extrabold text-white" style={{ background: service.color || "#2563EB" }}>{service.prefix}</span>
           <div className="flex flex-1 flex-col gap-0.5">
