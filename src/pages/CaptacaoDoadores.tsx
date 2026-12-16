@@ -109,7 +109,7 @@ export default function CaptacaoDoadores() {
       if (hideContacted && d.contatado) return false
       if (search) {
         const q = search.toLowerCase()
-        if (!d.nome.toLowerCase().includes(q) && !d.registro.includes(q)) return false
+        if (!d.nome.toLowerCase().includes(q) && !d.registro.includes(q) && !d.telefoneFormatado.includes(q) && !d.telefoneOriginal.includes(q)) return false
       }
       return true
     })
@@ -234,7 +234,7 @@ export default function CaptacaoDoadores() {
       {/* Filtros */}
       <div className="flex flex-wrap gap-3 items-center mb-4">
         <Input
-          placeholder="Buscar nome ou registro..."
+          placeholder="Buscar nome, registro ou telefone..."
           value={search}
           onChange={(e) => { setSearch(e.target.value); resetFilters() }}
           className="w-56"
