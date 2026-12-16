@@ -71,10 +71,22 @@ function interpolar(template: string, doador: HemovidaDoador, hemocentro: string
     .replace(/{doacoes}/g, String(doador.doacoes))
 }
 
-function buildWhatsAppUrl(doador: HemovidaDoador, tplCumprido: string, tplAguardando: string, hemocentro: string): string {
+type WhatsAppMode = 'wame' | 'web' | 'app'
+
+const WA_OPCOES: { value: WhatsAppMode; label: string }[] = [
+  { value: 'wame', label: 'wa.me (escolhe automaticamente)' },
+  { value: 'web',  label: 'WhatsApp Web' },
+  { value: 'app',  label: 'Aplicativo WhatsApp do computador' },
+]
+
+function buildWhatsAppUrl(doador: HemovidaDoador, tplCumprido: string, tplAguardando: string, hemocentro: string, mode: WhatsAppMode): string {
   const tpl = doador.situacao === 'INTERVALO CUMPRIDO' ? tplCumprido : tplAguardando
   const msg = interpolar(tpl, doador, hemocentro)
-  return `https://wa.me/${doador.whatsapp}?text=${encodeURIComponent(msg)}`
+  const num = doador.whatsapp
+  const txt = encodeURIComponent(msg)
+  if (mode === 'web')  return `https://web.whatsapp.com/send?phone=${num}&text=${txt}`
+  if (mode === 'app')  return `whatsapp://send?phone=${num}&text=${txt}`
+  return `https://wa.me/${num}?text=${txt}`
 }
 
 function fmt(n: number) { return n.toLocaleString('pt-BR') }
@@ -128,12 +140,14 @@ export default function CaptacaoDoadores() {
   const [tplAguardando, setTplAguardando] = useState<string>(() => loadPrefs().tplAguardando ?? DEFAULT_TEMPLATE_AGUARDANDO)
   const [hemocentro, setHemocentro] = useState<string>(() => loadPrefs().hemocentro ?? 'hemocentro')
   const [autoMarcar, setAutoMarcar] = useState<boolean>(() => loadPrefs().autoMarcar !== false)
+  const [whatsappMode, setWhatsappMode] = useState<WhatsAppMode>(() => (loadPrefs().whatsappMode as WhatsAppMode) ?? 'wame')
 
   const [templateModal, setTemplateModal] = useState(false)
   const [draftCumprido, setDraftCumprido] = useState(tplCumprido)
   const [draftAguardando, setDraftAguardando] = useState(tplAguardando)
   const [draftHemocentro, setDraftHemocentro] = useState(hemocentro)
   const [draftAutoMarcar, setDraftAutoMarcar] = useState(autoMarcar)
+  const [draftMode, setDraftMode] = useState<WhatsAppMode>(whatsappMode)
   // campo de textarea focado para inserir variáveis
   const [focusedField, setFocusedField] = useState<'cumprido' | 'aguardando'>('cumprido')
   const refCumprido = useRef<HTMLTextAreaElement>(null)
@@ -235,6 +249,8 @@ export default function CaptacaoDoadores() {
     setDraftAguardando(tplAguardando)
     setDraftHemocentro(hemocentro)
     setDraftAutoMarcar(autoMarcar)
+    setDraftMode(whatsappMode)
+    setFocusedField('cumprido')
     setTemplateModal(true)
   }
 
@@ -243,11 +259,13 @@ export default function CaptacaoDoadores() {
     setTplAguardando(draftAguardando)
     setHemocentro(draftHemocentro)
     setAutoMarcar(draftAutoMarcar)
+    setWhatsappMode(draftMode)
     localStorage.setItem('painelDoadores', JSON.stringify({
       tplCumprido: draftCumprido,
       tplAguardando: draftAguardando,
       hemocentro: draftHemocentro,
       autoMarcar: draftAutoMarcar,
+      whatsappMode: draftMode,
     }))
     setTemplateModal(false)
   }
@@ -572,7 +590,7 @@ export default function CaptacaoDoadores() {
                       <div className="flex items-center justify-center gap-1">
                         {d.whatsapp && (
                           <a
-                            href={buildWhatsAppUrl(d, tplCumprido, tplAguardando, hemocentro)}
+                            href={buildWhatsAppUrl(d, tplCumprido, tplAguardando, hemocentro, whatsappMode)}
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={() => { if (autoMarcar) handleMarkContacted(d) }}
@@ -665,116 +683,127 @@ export default function CaptacaoDoadores() {
       </Dialog>
 
       {/* ── Modal mensagens do convite ── */}
-      <Dialog open={templateModal} onOpenChange={(o) => { if (!o) setTemplateModal(false) }}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Mensagens do convite</DialogTitle>
-          </DialogHeader>
+      {templateModal && (() => {
+        const previewDoador = data[0] ?? null
+        const previewTpl = focusedField === 'cumprido' ? draftCumprido : draftAguardando
+        const previewTexto = previewDoador ? interpolar(previewTpl, previewDoador, draftHemocentro) : null
 
-          <div className="flex flex-col gap-4 max-h-[70vh] overflow-y-auto pr-1">
-            {/* WhatsApp + hemocentro numa linha */}
-            <div className="flex flex-wrap gap-4">
-              <div className="flex flex-col gap-1 min-w-0">
-                <label className="text-sm font-medium">Abrir o WhatsApp em</label>
-                <select className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
-                  <option>wa.me (escolhe automaticamente)</option>
-                </select>
-              </div>
-              <div className="flex flex-col gap-1 min-w-0">
-                <label className="text-sm font-medium">
-                  Nome do hemocentro
-                  <span className="ml-1 text-xs font-normal text-muted-foreground">({'{hemocentro}'})</span>
-                </label>
-                <Input
-                  value={draftHemocentro}
-                  onChange={(e) => setDraftHemocentro(e.target.value)}
-                  placeholder="Ex: HEMOSE"
-                  className="w-40"
-                />
-              </div>
-            </div>
+        return (
+          <Dialog open onOpenChange={(o) => { if (!o) setTemplateModal(false) }}>
+            <DialogContent className="sm:max-w-xl">
+              <DialogHeader>
+                <DialogTitle>Mensagens do convite</DialogTitle>
+              </DialogHeader>
 
-            {/* Template CUMPRIDO */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-medium">Para quem já pode doar</label>
-              <textarea
-                ref={refCumprido}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring min-h-[96px] resize-none"
-                value={draftCumprido}
-                onFocus={() => setFocusedField('cumprido')}
-                onChange={(e) => setDraftCumprido(e.target.value)}
-              />
-            </div>
+              <div className="flex flex-col gap-5 max-h-[72vh] overflow-y-auto py-1 pr-1">
 
-            {/* Template AGUARDANDO */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-medium">Para quem ainda está aguardando o intervalo</label>
-              <textarea
-                ref={refAguardando}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring min-h-[96px] resize-none"
-                value={draftAguardando}
-                onFocus={() => setFocusedField('aguardando')}
-                onChange={(e) => setDraftAguardando(e.target.value)}
-              />
-            </div>
-
-            {/* Chips de variáveis */}
-            <div className="flex flex-col gap-1.5">
-              <p className="text-xs text-muted-foreground">Clique para inserir no campo selecionado:</p>
-              <div className="flex flex-wrap gap-1.5">
-                {VARIAVEIS.map(({ tag, label }) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => inserirVariavel(tag)}
-                    className="inline-flex items-center rounded-full border border-input bg-background px-2.5 py-0.5 text-xs font-mono text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Prévia */}
-            {data.length > 0 && (() => {
-              const preview = data[0]!
-              const tpl = focusedField === 'cumprido' ? draftCumprido : draftAguardando
-              const texto = interpolar(tpl, preview, draftHemocentro)
-              return (
+                {/* Linha 1: modo WhatsApp */}
                 <div className="flex flex-col gap-1.5">
-                  <p className="text-xs text-muted-foreground">Prévia com o primeiro doador da lista:</p>
-                  <div className="flex justify-end">
-                    <div className="max-w-[75%] rounded-2xl rounded-tr-none bg-[#dcf8c6] px-4 py-2.5 text-sm text-slate-800 whitespace-pre-wrap shadow-sm leading-relaxed">
-                      {texto}
-                    </div>
+                  <label className="text-sm font-medium">Abrir o WhatsApp em</label>
+                  <select
+                    value={draftMode}
+                    onChange={(e) => setDraftMode(e.target.value as WhatsAppMode)}
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    {WA_OPCOES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                </div>
+
+                {/* Template CUMPRIDO */}
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-sm font-medium">Para quem já pode doar</label>
+                  <textarea
+                    ref={refCumprido}
+                    rows={4}
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm resize-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    value={draftCumprido}
+                    onFocus={() => setFocusedField('cumprido')}
+                    onChange={(e) => setDraftCumprido(e.target.value)}
+                  />
+                </div>
+
+                {/* Template AGUARDANDO */}
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-sm font-medium">Para quem ainda está aguardando o intervalo</label>
+                  <textarea
+                    ref={refAguardando}
+                    rows={4}
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm resize-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    value={draftAguardando}
+                    onFocus={() => setFocusedField('aguardando')}
+                    onChange={(e) => setDraftAguardando(e.target.value)}
+                  />
+                </div>
+
+                {/* Chips de variáveis */}
+                <div className="flex flex-col gap-2">
+                  <p className="text-xs text-muted-foreground">Clique para inserir no campo selecionado:</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {VARIAVEIS.map(({ tag, label }) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => inserirVariavel(tag)}
+                        className="inline-flex items-center rounded-full border border-input bg-background px-3 py-1 text-xs font-mono text-foreground hover:bg-muted transition-colors"
+                      >
+                        {label}
+                      </button>
+                    ))}
                   </div>
                 </div>
-              )
-            })()}
 
-            {/* Auto-marcar */}
-            <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={draftAutoMarcar}
-                onChange={(e) => setDraftAutoMarcar(e.target.checked)}
-                className="h-4 w-4 rounded border-input accent-primary"
-              />
-              Marcar como contatado ao abrir o WhatsApp
-            </label>
-          </div>
+                {/* Prévia */}
+                <div className="flex flex-col gap-2">
+                  <p className="text-xs text-muted-foreground">Prévia com o primeiro doador da lista:</p>
+                  {previewTexto ? (
+                    <div className="flex justify-end">
+                      <div className="max-w-[80%] rounded-2xl rounded-tr-none bg-[#dcf8c6] px-4 py-3 text-sm text-slate-800 whitespace-pre-wrap shadow-sm leading-relaxed">
+                        {previewTexto}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground italic">Carregue os doadores para ver a prévia.</p>
+                  )}
+                </div>
 
-          {/* Footer: restaurar à esquerda, ações à direita */}
-          <div className="flex items-center justify-between pt-4 border-t">
-            <Button variant="outline" size="sm" onClick={restaurarPadrao}>
-              Restaurar textos padrão
-            </Button>
-            <Button onClick={saveTemplate} className="bg-red-600 hover:bg-red-700 text-white">
-              Concluir
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+                {/* Hemocentro inline com auto-marcar */}
+                <div className="flex flex-wrap items-end gap-4">
+                  <div className="flex flex-col gap-1 flex-1 min-w-[140px]">
+                    <label className="text-xs text-muted-foreground">
+                      Nome para <span className="font-mono">{'{hemocentro}'}</span>
+                    </label>
+                    <Input
+                      value={draftHemocentro}
+                      onChange={(e) => setDraftHemocentro(e.target.value)}
+                      placeholder="Ex: HEMOSE"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-sm cursor-pointer select-none pb-2">
+                    <input
+                      type="checkbox"
+                      checked={draftAutoMarcar}
+                      onChange={(e) => setDraftAutoMarcar(e.target.checked)}
+                      className="h-4 w-4 accent-primary"
+                    />
+                    Marcar como contatado ao abrir o WhatsApp
+                  </label>
+                </div>
+
+              </div>
+
+              {/* Footer */}
+              <div className="flex items-center justify-between pt-4 border-t mt-1">
+                <Button variant="outline" size="sm" onClick={restaurarPadrao}>
+                  Restaurar textos padrão
+                </Button>
+                <Button onClick={saveTemplate} className="bg-red-600 hover:bg-red-700 text-white px-6">
+                  Concluir
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        )
+      })()}
     </CaptacaoShell>
   )
 }
