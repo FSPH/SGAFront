@@ -456,7 +456,6 @@ export default function CaptacaoDoadores() {
         <select
           value={filterTipo}
           onChange={(e) => { setFilterTipo(e.target.value); resetPage() }}
-          className="border rounded px-2 py-1.5 text-sm bg-background"
         >
           <option value="">Todos os tipos</option>
           {tipos.map((t) => <option key={t} value={t}>{t}</option>)}
@@ -464,7 +463,6 @@ export default function CaptacaoDoadores() {
         <select
           value={filterTelStatus}
           onChange={(e) => { setFilterTelStatus(e.target.value as TelefoneStatus | ''); setFilterTelGroup(''); resetPage() }}
-          className="border rounded px-2 py-1.5 text-sm bg-background"
         >
           <option value="">Todos os telefones</option>
           <option value="ok">OK</option>
@@ -703,7 +701,7 @@ export default function CaptacaoDoadores() {
                   <select
                     value={draftMode}
                     onChange={(e) => setDraftMode(e.target.value as WhatsAppMode)}
-                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    className="w-full"
                   >
                     {WA_OPCOES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select>
