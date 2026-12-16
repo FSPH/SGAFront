@@ -283,8 +283,7 @@ export default function CaptacaoDoadores() {
               <th className="text-left p-3 font-medium">Nome</th>
               <th className="text-center p-3 font-medium">Tipo</th>
               <th className="text-center p-3 font-medium">Doacões</th>
-              <th className="text-center p-3 font-medium hidden lg:table-cell">Últ. 12m</th>
-              <th className="text-left p-3 font-medium hidden md:table-cell">Última doação</th>
+<th className="text-left p-3 font-medium hidden md:table-cell">Última doação</th>
               <th className="text-left p-3 font-medium hidden md:table-cell">Pode doar em</th>
               <th className="text-center p-3 font-medium">Dias</th>
               <th className="text-left p-3 font-medium">Situação</th>
@@ -299,7 +298,6 @@ export default function CaptacaoDoadores() {
                     <td className="p-3"><Skeleton className="h-4 w-40" /></td>
                     <td className="p-3"><Skeleton className="h-4 w-8 mx-auto" /></td>
                     <td className="p-3"><Skeleton className="h-4 w-6 mx-auto" /></td>
-                    <td className="p-3 hidden lg:table-cell"><Skeleton className="h-4 w-6 mx-auto" /></td>
                     <td className="p-3 hidden md:table-cell"><Skeleton className="h-4 w-20" /></td>
                     <td className="p-3 hidden md:table-cell"><Skeleton className="h-4 w-20" /></td>
                     <td className="p-3"><Skeleton className="h-4 w-10 mx-auto" /></td>
@@ -324,12 +322,7 @@ export default function CaptacaoDoadores() {
                     </td>
                     <td className="p-3 text-center">
                       <div>{d.doacoes}</div>
-                      <div className="text-xs text-muted-foreground">total</div>
-                    </td>
-                    <td className="p-3 text-center hidden lg:table-cell">
-                      <span className={d.doacoes365 && d.doacoes365 > 0 ? 'font-semibold' : 'text-muted-foreground'}>
-                        {d.doacoes365 ?? 0}
-                      </span>
+                      <div className="text-xs text-muted-foreground">{d.doacoes365 ?? 0} últ. 12m</div>
                     </td>
                     <td className="p-3 hidden md:table-cell">
                       {d.ultimaDoacao
