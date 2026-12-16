@@ -709,13 +709,26 @@ export default function CaptacaoDoadores() {
                   </select>
                 </div>
 
+                {/* Hemocentro — acima dos templates */}
+                <div className="flex flex-col gap-1">
+                  <label className="text-sm font-medium">
+                    Nome para <span className="font-mono text-xs">{'{hemocentro}'}</span>
+                  </label>
+                  <Input
+                    value={draftHemocentro}
+                    onChange={(e) => setDraftHemocentro(e.target.value)}
+                    placeholder="Ex: HEMOSE"
+                    className="w-56"
+                  />
+                </div>
+
                 {/* Template CUMPRIDO */}
                 <div className="flex flex-col gap-1.5">
                   <label className="text-sm font-medium">Para quem já pode doar</label>
                   <textarea
                     ref={refCumprido}
                     rows={4}
-                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm resize-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm resize-y focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     value={draftCumprido}
                     onFocus={() => setFocusedField('cumprido')}
                     onChange={(e) => setDraftCumprido(e.target.value)}
@@ -728,7 +741,7 @@ export default function CaptacaoDoadores() {
                   <textarea
                     ref={refAguardando}
                     rows={4}
-                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm resize-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm resize-y focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     value={draftAguardando}
                     onFocus={() => setFocusedField('aguardando')}
                     onChange={(e) => setDraftAguardando(e.target.value)}
@@ -766,28 +779,16 @@ export default function CaptacaoDoadores() {
                   )}
                 </div>
 
-                {/* Hemocentro inline com auto-marcar */}
-                <div className="flex flex-wrap items-end gap-4">
-                  <div className="flex flex-col gap-1 flex-1 min-w-[140px]">
-                    <label className="text-xs text-muted-foreground">
-                      Nome para <span className="font-mono">{'{hemocentro}'}</span>
-                    </label>
-                    <Input
-                      value={draftHemocentro}
-                      onChange={(e) => setDraftHemocentro(e.target.value)}
-                      placeholder="Ex: HEMOSE"
-                    />
-                  </div>
-                  <label className="flex items-center gap-2 text-sm cursor-pointer select-none pb-2">
-                    <input
-                      type="checkbox"
-                      checked={draftAutoMarcar}
-                      onChange={(e) => setDraftAutoMarcar(e.target.checked)}
-                      className="h-4 w-4 accent-primary"
-                    />
-                    Marcar como contatado ao abrir o WhatsApp
-                  </label>
-                </div>
+                {/* Auto-marcar */}
+                <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={draftAutoMarcar}
+                    onChange={(e) => setDraftAutoMarcar(e.target.checked)}
+                    className="h-4 w-4 accent-primary"
+                  />
+                  Marcar como contatado ao abrir o WhatsApp
+                </label>
 
               </div>
 
