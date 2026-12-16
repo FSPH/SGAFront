@@ -63,7 +63,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: '/captacao/parceiros', label: 'Parceiros', icon: Users, access: CAPTACAO_MANAGEMENT_PATH },
       { to: '/captacao/pagina', label: 'Página de agendamento', icon: Globe, access: CAPTACAO_MANAGEMENT_PATH },
       { to: '/captacao/tipos-acao', label: 'Tipos de ação', icon: Tag, access: CAPTACAO_MANAGEMENT_PATH },
-      { to: '/captacao/doadores', label: 'Convocação de doadores', icon: Phone, access: CAPTACAO_MANAGEMENT_PATH },
+      { to: '/captacao/doadores', label: 'Convocação', icon: Phone, access: CAPTACAO_MANAGEMENT_PATH },
     ],
   },
   {

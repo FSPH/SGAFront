@@ -1,11 +1,59 @@
 import { apiClient } from '@/lib/apiClient';
-import type { HemovidaDoador } from '@/shared/hemovida';
+import type { HemovidaDoador, HemovidaSituacao, TelefoneStatus } from '@/shared/hemovida';
 
 const BASE = '/api/admin/captacao/hemovida/doadores';
 
+export interface HemovidaPageParams {
+  page?: number;
+  pageSize?: number;
+  situacao?: HemovidaSituacao | '';
+  telStatus?: TelefoneStatus | '';
+  telGroup?: 'prontos' | 'ajuste' | '';
+  tipo?: string;
+  search?: string;
+  hideContacted?: boolean;
+  rhNeg?: boolean;
+  atualizar?: boolean;
+}
+
+export interface HemovidaPageCounts {
+  CUMPRIDO: number;
+  PROXIMO: number;
+  AGUARDANDO: number;
+  total: number;
+  prontos: number;
+  ajuste: number;
+  invalidos: number;
+  contatados: number;
+  prontosNoCumprido: number;
+  mediaDiasAguardando: number;
+}
+
+export interface HemovidaPageResult {
+  data: HemovidaDoador[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  counts: HemovidaPageCounts;
+}
+
 export const hemovidaService = {
-  getDonors: (force = false): Promise<HemovidaDoador[]> =>
-    apiClient(`${BASE}${force ? '?atualizar=1' : ''}`),
+  getDonors: (params: HemovidaPageParams = {}): Promise<HemovidaPageResult> => {
+    const qs = new URLSearchParams();
+    if (params.page != null) qs.set('page', String(params.page));
+    if (params.pageSize != null) qs.set('pageSize', String(params.pageSize));
+    if (params.situacao) qs.set('situacao', params.situacao);
+    if (params.telStatus) qs.set('telStatus', params.telStatus);
+    if (params.telGroup) qs.set('telGroup', params.telGroup);
+    if (params.tipo) qs.set('tipo', params.tipo);
+    if (params.search) qs.set('search', params.search);
+    if (params.hideContacted) qs.set('hideContacted', '1');
+    if (params.rhNeg) qs.set('rhNeg', '1');
+    if (params.atualizar) qs.set('atualizar', '1');
+    const q = qs.toString();
+    return apiClient(`${BASE}${q ? '?' + q : ''}`);
+  },
 
   updatePhone: (registro: string, numero: string): Promise<unknown> =>
     apiClient(`${BASE}/${registro}/telefone`, { method: 'PUT', body: JSON.stringify({ numero }) }),
