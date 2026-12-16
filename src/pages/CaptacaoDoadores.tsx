@@ -10,10 +10,20 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { RefreshCw, Download, Phone, MessageCircle, X, Edit2, ChevronLeft, ChevronRight, CheckCircle2, RotateCcw, AlertCircle } from 'lucide-react'
 
 // ─── Cores ───────────────────────────────────────────────────────────────────
-const SITUACAO_COLOR: Record<HemovidaSituacao, string> = {
-  'INTERVALO CUMPRIDO': 'bg-green-100 text-green-800',
-  'PROXIMO DO RETORNO': 'bg-yellow-100 text-yellow-800',
-  'AGUARDANDO INTERVALO': 'bg-slate-100 text-slate-700',
+const SITUACAO_BADGE: Record<HemovidaSituacao, { cls: string; label: string }> = {
+  'INTERVALO CUMPRIDO':  { cls: 'bg-green-100 text-green-800 border border-green-300',  label: 'Pode doar' },
+  'PROXIMO DO RETORNO':  { cls: 'bg-yellow-100 text-yellow-800 border border-yellow-300', label: 'Próximo' },
+  'AGUARDANDO INTERVALO':{ cls: 'bg-slate-100 text-slate-600 border border-slate-300',  label: 'Aguardando' },
+}
+
+// Badge do tipo sanguíneo por grupo ABO/Rh
+function tipoSanguineoStyle(tipo: string): string {
+  if (!tipo) return 'bg-slate-100 text-slate-700'
+  if (tipo.includes('O')) return tipo.includes('-') ? 'bg-red-700 text-white' : 'bg-red-500 text-white'
+  if (tipo.includes('A')) return tipo.includes('-') ? 'bg-blue-700 text-white' : 'bg-blue-500 text-white'
+  if (tipo.includes('B')) return tipo.includes('-') ? 'bg-green-700 text-white' : 'bg-green-500 text-white'
+  if (tipo.includes('AB')) return tipo.includes('-') ? 'bg-purple-700 text-white' : 'bg-purple-500 text-white'
+  return 'bg-slate-200 text-slate-800'
 }
 
 const TEL_COLOR: Record<TelefoneStatus, string> = {
@@ -416,23 +426,37 @@ export default function CaptacaoDoadores() {
                     <td className="p-3"><Skeleton className="h-7 w-16 mx-auto" /></td>
                   </tr>
                 ))
-              : data.map((d) => (
+              : data.map((d) => {
+                  const dias = d.diasParaRetorno
+                  const diasLabel = dias === null ? '—'
+                    : dias < 0 ? `há ${Math.abs(dias)} d`
+                    : dias === 0 ? 'hoje'
+                    : `em ${dias} d`
+                  const diasCls = dias !== null && dias <= 0 ? 'text-green-700 font-bold' : dias !== null && dias <= 7 ? 'text-yellow-700 font-semibold' : 'text-slate-700'
+                  const badge = SITUACAO_BADGE[d.situacao]
+                  return (
                   <tr key={d.registro} className={`border-t hover:bg-muted/30 ${d.contatado ? 'opacity-60' : ''}`}>
                     <td className="p-3">
-                      <div className="font-medium">{d.nome}</div>
-                      <div className="text-xs text-muted-foreground">#{d.registro}</div>
+                      <div className="font-medium leading-tight">{d.nome}</div>
+                      <div className="text-xs text-muted-foreground">
+                        Reg. {d.registro}
+                        {d.documento ? ` · Doc. ${d.documento}` : ''}
+                        {d.idade ? ` · ${d.idade} anos` : ''}
+                      </div>
                       {d.contatado && d.contatadoEm && (
-                        <div className="text-xs text-muted-foreground mt-0.5">
+                        <div className="text-xs text-blue-600 mt-0.5">
                           Contatado em {new Date(d.contatadoEm).toLocaleDateString('pt-BR')}
                         </div>
                       )}
                     </td>
                     <td className="p-3 text-center">
-                      <span className="font-mono text-xs font-semibold">{d.tipoSanguineo}</span>
+                      <span className={`inline-flex items-center justify-center w-10 h-10 rounded-full text-sm font-bold ${tipoSanguineoStyle(d.tipoSanguineo)}`}>
+                        {d.tipoSanguineo || '?'}
+                      </span>
                     </td>
                     <td className="p-3 text-center">
-                      <div>{d.doacoes}</div>
-                      <div className="text-xs text-muted-foreground">{d.doacoes365 ?? 0} últ. 12m</div>
+                      <div className="font-semibold">{d.doacoes}</div>
+                      <div className="text-xs text-muted-foreground">{d.doacoes365 ?? 0} em 12 meses</div>
                     </td>
                     <td className="p-3 hidden md:table-cell">
                       {d.ultimaDoacao
@@ -441,19 +465,20 @@ export default function CaptacaoDoadores() {
                     </td>
                     <td className="p-3 hidden md:table-cell">
                       {d.proximaDoacao
-                        ? <span className={d.diasParaRetorno !== null && d.diasParaRetorno <= 0 ? 'text-green-700 font-semibold' : ''}>
-                            {new Date(d.proximaDoacao + 'T00:00:00').toLocaleDateString('pt-BR')}
-                          </span>
+                        ? new Date(d.proximaDoacao + 'T00:00:00').toLocaleDateString('pt-BR')
                         : <span className="text-muted-foreground">—</span>}
                     </td>
                     <td className="p-3 text-center">
-                      <span className={d.diasParaRetorno !== null && d.diasParaRetorno <= 0 ? 'text-green-700 font-semibold' : ''}>
-                        {d.diasParaRetorno !== null ? d.diasParaRetorno : '—'}
-                      </span>
+                      <div className={`text-sm font-semibold ${diasCls}`}>{diasLabel}</div>
+                      {d.proximaDoacao && (
+                        <div className="text-xs text-muted-foreground mt-0.5">
+                          {new Date(d.proximaDoacao + 'T00:00:00').toLocaleDateString('pt-BR')}
+                        </div>
+                      )}
                     </td>
                     <td className="p-3">
-                      <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${SITUACAO_COLOR[d.situacao]}`}>
-                        {d.situacao === 'INTERVALO CUMPRIDO' ? 'Cumprido' : d.situacao === 'PROXIMO DO RETORNO' ? 'Próximo' : 'Aguardando'}
+                      <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${badge.cls}`}>
+                        {badge.label}
                       </span>
                     </td>
                     <td className="p-3">
@@ -497,7 +522,8 @@ export default function CaptacaoDoadores() {
                       </div>
                     </td>
                   </tr>
-                ))
+                  )
+                })
             }
             {!loading && data.length === 0 && (
               <tr>

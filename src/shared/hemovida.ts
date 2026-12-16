@@ -4,6 +4,8 @@ export type TelefoneStatus = 'ok' | 'corrigido' | 'fixo' | 'invalido' | 'manual'
 export interface HemovidaDoador {
   registro: string;
   nome: string;
+  documento: string;
+  idade: number | null;
   tipoSanguineo: string;
   doacoes: number;
   doacoes365: number;
