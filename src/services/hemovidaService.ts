@@ -8,9 +8,11 @@ export interface HemovidaPageParams {
   pageSize?: number;
   situacao?: HemovidaSituacao | '';
   telStatus?: TelefoneStatus | '';
+  telGroup?: 'prontos' | 'ajuste' | '';
   tipo?: string;
   search?: string;
   hideContacted?: boolean;
+  rhNeg?: boolean;
   atualizar?: boolean;
 }
 
@@ -22,6 +24,9 @@ export interface HemovidaPageCounts {
   prontos: number;
   ajuste: number;
   invalidos: number;
+  contatados: number;
+  prontosNoCumprido: number;
+  mediaDiasAguardando: number;
 }
 
 export interface HemovidaPageResult {
@@ -40,9 +45,11 @@ export const hemovidaService = {
     if (params.pageSize != null) qs.set('pageSize', String(params.pageSize));
     if (params.situacao) qs.set('situacao', params.situacao);
     if (params.telStatus) qs.set('telStatus', params.telStatus);
+    if (params.telGroup) qs.set('telGroup', params.telGroup);
     if (params.tipo) qs.set('tipo', params.tipo);
     if (params.search) qs.set('search', params.search);
     if (params.hideContacted) qs.set('hideContacted', '1');
+    if (params.rhNeg) qs.set('rhNeg', '1');
     if (params.atualizar) qs.set('atualizar', '1');
     const q = qs.toString();
     return apiClient(`${BASE}${q ? '?' + q : ''}`);
