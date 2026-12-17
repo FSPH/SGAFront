@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useId } from 'react'
 import { CaptacaoShell } from '@/components/captacao/CaptacaoShell'
 import { BloodDrop } from '@/components/captacao/BloodDrop'
 import { estoqueService } from '@/services/estoqueService'
 import type { EstoqueItem } from '@/services/estoqueService'
-import { RefreshCw, AlertTriangle } from 'lucide-react'
+import { RefreshCw, AlertTriangle, ChevronDown } from 'lucide-react'
 
 // ─── situação ──────────────────────────────────────────────────────────────
 
@@ -209,7 +209,7 @@ export default function CaptacaoEstoquePage() {
 
       <CaptacaoShell
         title="Estoque sanguíneo"
-        subtitle="Hemocomponentes disponíveis (Hemovida / fsph_cms)"
+        subtitle="Hemocomponentes disponíveis"
         actions={headerActions}
       >
         <div className="estoque-anim" style={{ fontFamily: "'Manrope', sans-serif", color: COLOR.ink, background: '#F3F7FF', minHeight: '100%', padding: 24, margin: -24, borderRadius: 0 }}>
@@ -250,7 +250,6 @@ export default function CaptacaoEstoquePage() {
                 style={{
                   minHeight: 44,
                   background: '#fff',
-                  border: 'none',
                   borderRadius: 10,
                   padding: '0 16px',
                   color: '#B42318',
@@ -451,14 +450,27 @@ export default function CaptacaoEstoquePage() {
   )
 }
 
+// ─── situação inline para hemocomponentes ─────────────────────────────────
+
+const HEMO_SIT_DOT: Record<Situacao, string> = {
+  emergencia: '#D92D20',
+  critico: '#EA580C',
+  alerta: '#FBBF24',
+  ideal: '#22C55E',
+  outro: '#9CA3AF',
+}
+
 // ─── card ──────────────────────────────────────────────────────────────────
 
 function EstoqueCard({ item }: { item: EstoqueItem }) {
+  const [aberto, setAberto] = useState(false)
+  const headerId = useId()
   const sit = parseSituacao(item.situacao)
   const cfg = SITUACAO_CONFIG[sit]
   const grupo = item.grupoabo.trim()
   const negativo = item.fatorrh.trim().includes('-')
   const qtd = fmtNum(item.quantidade)
+  const temDetalhe = item.hemocomponentes && item.hemocomponentes.length > 1
 
   return (
     <li
@@ -543,6 +555,95 @@ function EstoqueCard({ item }: { item: EstoqueItem }) {
           </div>
         ))}
       </div>
+
+      {/* d) breakdown por hemocomponente */}
+      {temDetalhe && (
+        <div>
+          <button
+            type="button"
+            id={headerId}
+            className="estoque-btn"
+            aria-expanded={aberto}
+            onClick={() => setAberto((v) => !v)}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              background: '#F3F5F8',
+              border: 'none',
+              borderRadius: aberto ? '10px 10px 0 0' : 10,
+              padding: '8px 11px',
+              cursor: 'pointer',
+              fontSize: 12,
+              fontWeight: 700,
+              color: '#5B6475',
+              textTransform: 'uppercase',
+              letterSpacing: '.06em',
+              fontFamily: 'inherit',
+            }}
+          >
+            <span>Por hemocomponente</span>
+            <ChevronDown
+              size={14}
+              aria-hidden="true"
+              style={{ transition: 'transform .2s', transform: aberto ? 'rotate(180deg)' : 'rotate(0deg)' }}
+            />
+          </button>
+          {aberto && (
+            <ul
+              role="list"
+              aria-labelledby={headerId}
+              style={{
+                listStyle: 'none',
+                margin: 0,
+                padding: 0,
+                background: '#F3F5F8',
+                borderRadius: '0 0 10px 10px',
+                overflow: 'hidden',
+              }}
+            >
+              {item.hemocomponentes.map((h, i) => {
+                const hSit = parseSituacao(h.situacao)
+                return (
+                  <li
+                    key={i}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      padding: '7px 11px',
+                      borderTop: '1px solid #E5E7EB',
+                      fontSize: 13,
+                    }}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: 8, height: 8, borderRadius: '50%',
+                          background: HEMO_SIT_DOT[hSit],
+                          flexShrink: 0,
+                        }}
+                      />
+                      <span
+                        style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: COLOR.ink, fontWeight: 500 }}
+                        title={h.nome}
+                      >
+                        {h.nome}
+                      </span>
+                    </span>
+                    <span style={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: COLOR.ink, flexShrink: 0 }}>
+                      {fmtNum(h.quantidade)}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      )}
     </li>
   )
 }

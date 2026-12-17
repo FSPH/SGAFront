@@ -1,5 +1,13 @@
 import { apiClient } from '@/lib/apiClient';
 
+export interface HemocomponenteDetalhe {
+  nome: string;
+  quantidade: number;
+  minimo: number | null;
+  ideal: number | null;
+  situacao: string | null;
+}
+
 export interface EstoqueItem {
   tipoSanguineo: string;
   grupoabo: string;
@@ -8,6 +16,7 @@ export interface EstoqueItem {
   minimo: number | null;
   ideal: number | null;
   situacao: string | null;
+  hemocomponentes: HemocomponenteDetalhe[];
 }
 
 export interface EstoqueResult {
