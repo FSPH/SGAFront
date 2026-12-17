@@ -538,8 +538,8 @@ export default function CaptacaoDoadores() {
                   return (
                   <tr key={d.registro} className={`border-t h-16 hover:bg-slate-50 ${d.contatado ? 'opacity-60' : ''}`}>
                     <td className="px-5 py-2.5">
-                      <div className="font-medium uppercase leading-tight">{d.nome}</div>
-                      <div className="text-[12.5px] text-slate-600">
+                      <div className="font-medium uppercase leading-tight whitespace-nowrap">{d.nome}</div>
+                      <div className="text-[12.5px] text-slate-600 whitespace-nowrap">
                         Reg. {d.registro}
                         {d.documento ? ` · Doc. ${d.documento.replace(/[^a-zA-Z0-9]/g, '')}` : ''}
                         {d.idade ? ` · ${d.idade} anos` : ''}
