@@ -3,7 +3,7 @@ import { CaptacaoShell } from '@/components/captacao/CaptacaoShell'
 import { BloodDrop } from '@/components/captacao/BloodDrop'
 import { estoqueService } from '@/services/estoqueService'
 import type { EstoqueItem } from '@/services/estoqueService'
-import { RefreshCw, AlertTriangle, ChevronDown } from 'lucide-react'
+import { RefreshCw, AlertTriangle, ChevronDown, Info } from 'lucide-react'
 
 // ─── situação ──────────────────────────────────────────────────────────────
 
@@ -114,6 +114,7 @@ export default function CaptacaoEstoquePage() {
   const [error, setError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [filtro, setFiltro] = useState<Filtro>(null)
+  const [legendaAberta, setLegendaAberta] = useState(false)
 
   const load = useCallback(async (force = false) => {
     if (force) setRefreshing(true)
@@ -411,8 +412,59 @@ export default function CaptacaoEstoquePage() {
                       {label}
                     </span>
                   ))}
+                  <button
+                    type="button"
+                    className="estoque-btn"
+                    aria-expanded={legendaAberta}
+                    aria-label="Legenda dos campos dos cards"
+                    onClick={() => setLegendaAberta((v) => !v)}
+                    title="O que significam os campos?"
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 4,
+                      background: legendaAberta ? '#E8F0FE' : 'none',
+                      border: legendaAberta ? '1px solid #BFCFFF' : '1px solid transparent',
+                      borderRadius: 8, padding: '3px 8px', cursor: 'pointer',
+                      color: legendaAberta ? '#1D4FBF' : COLOR.muted,
+                      fontSize: 12.5, fontWeight: 600, fontFamily: 'inherit',
+                    }}
+                  >
+                    <Info size={13} aria-hidden="true" />
+                    Legenda
+                  </button>
                 </div>
               </div>
+
+              {/* ── painel legenda ── */}
+              {legendaAberta && (
+                <div
+                  role="note"
+                  aria-label="Legenda dos campos"
+                  style={{
+                    background: '#fff',
+                    border: '1px solid #E5E7EB',
+                    borderRadius: 14,
+                    padding: '16px 20px',
+                    marginBottom: 16,
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                    gap: '12px 24px',
+                  }}
+                >
+                  {([
+                    { label: 'Nível da gota', desc: 'Representação visual da quantidade atual em relação aos limiares. Quanto mais cheia, melhor o estoque.' },
+                    { label: 'Dias de cobertura', desc: 'Estimativa de quantos dias o estoque atual suporta a demanda, calculada pela view do Hemovida.' },
+                    { label: 'Mínimo', desc: 'Quantidade mínima de bolsas abaixo da qual o estoque entra em situação de alerta ou crítico.' },
+                    { label: 'Ideal', desc: 'Quantidade alvo de bolsas para manter o banco de sangue em situação confortável.' },
+                    { label: 'Emergência', desc: 'Limiar crítico abaixo do qual o tipo está em emergência e requer convocação imediata de doadores.' },
+                    { label: 'Crítico (faixa)', desc: 'Faixa de quantidade entre o mínimo crítico e o máximo crítico — estoque funcionando, mas sob risco.' },
+                  ] as const).map(({ label, desc }) => (
+                    <div key={label}>
+                      <span style={{ display: 'block', fontSize: 12, fontWeight: 800, color: COLOR.ink, marginBottom: 2 }}>{label}</span>
+                      <span style={{ display: 'block', fontSize: 12, color: COLOR.muted, lineHeight: 1.5 }}>{desc}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* ── cards ── */}
               {itens.length === 0 ? (
