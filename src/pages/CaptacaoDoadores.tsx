@@ -498,7 +498,7 @@ export default function CaptacaoDoadores() {
 
       {/* ── Tabela ── */}
       <div className="rounded-2xl border border-slate-200 overflow-x-auto bg-white">
-        <table className="w-full text-[15px] text-slate-900 bg-white">
+        <table className="w-full whitespace-nowrap text-[15px] text-slate-900 bg-white">
           <thead className="bg-slate-50 sticky top-0 z-10 border-b">
             <tr>
               <th className="text-left px-5 py-3 font-medium">Nome</th>
