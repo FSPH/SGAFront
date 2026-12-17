@@ -44,7 +44,7 @@ export function ListTable<T>({ label, rows, rowKey, columns, panelOpen = false, 
   return (
     <section aria-label={label} className={cn("min-w-0 rounded-[14px] border border-border bg-card px-[18px] pb-2.5 pt-1.5", className)}>
       <div role="table" aria-label={label} style={{ "--cols": template } as React.CSSProperties}>
-        <div role="row" className="hidden gap-2.5 px-1.5 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-slate-500 lg:grid lg:[grid-template-columns:var(--cols)]">
+        <div role="row" className="hidden gap-2.5 px-1.5 py-3 text-[15px] font-medium text-slate-900 lg:whitespace-nowrap lg:grid lg:[grid-template-columns:var(--cols)]">
           {visible.map((c) => <span key={c.key} role="columnheader" className={cell(c)}>{c.header}</span>)}
         </div>
         <div role="rowgroup">
@@ -61,13 +61,13 @@ export function ListTable<T>({ label, rows, rowKey, columns, panelOpen = false, 
                   onRowClick(row);
                 } : undefined}
                 className={cn(
-                  "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-1.5 py-3 text-[13px] lg:grid lg:gap-2.5 lg:[grid-template-columns:var(--cols)]",
+                  "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-1.5 py-3 text-[15px] lg:grid lg:gap-2.5 lg:[grid-template-columns:var(--cols)]",
                   selectedKey === key && "bg-accent/60",
                   dimmed?.(row) && "opacity-70",
                   onRowClick && "cursor-pointer",
                 )}
               >
-                {visible.map((c) => <div key={c.key} role="cell" className={cn(cell(c), "flex flex-wrap items-center gap-1.5", flex(c))}>{c.render(row)}</div>)}
+                {visible.map((c) => <div key={c.key} role="cell" className={cn(cell(c), "flex flex-wrap items-center gap-1.5 lg:flex-nowrap lg:whitespace-nowrap", flex(c))}>{c.render(row)}</div>)}
               </div>
               {extra}
               </div>
