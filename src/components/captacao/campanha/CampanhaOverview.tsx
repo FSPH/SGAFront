@@ -13,17 +13,17 @@ import { barWidth } from "./campanhaLogic";
 const DASH = "—";
 const num = (v: number | null, digits = 1) => (v === null ? DASH : v.toLocaleString("pt-BR", { maximumFractionDigits: digits }));
 
-/** Barra lateral e rótulo de cada tom de alerta. */
+/** Cores e rótulo de cada tom de alerta. */
 const ALERT_STYLE: Record<CampanhaAlertTone, { cls: string; label: string }> = {
-  danger: { cls: "border-l-red-600 bg-red-50 text-red-950", label: "Crítico" },
-  warn: { cls: "border-l-amber-500 bg-amber-50 text-amber-950", label: "Atenção" },
-  info: { cls: "border-l-blue-500 bg-blue-50 text-blue-950", label: "Aviso" },
+  danger: { cls: "border border-red-200 bg-red-50 text-red-950", label: "Crítico" },
+  warn: { cls: "border border-amber-200 bg-amber-50 text-amber-950", label: "Atenção" },
+  info: { cls: "border border-blue-200 bg-blue-50 text-blue-950", label: "Aviso" },
 };
 
 const AlertItem: React.FC<{ alert: CampanhaAlert }> = ({ alert }) => {
   const { cls, label } = ALERT_STYLE[alert.tone];
   return (
-    <li className={cn("rounded-lg border-l-4 px-3 py-2 text-[13px]", cls)}>
+    <li className={cn("rounded-lg px-3 py-2 text-[13px]", cls)}>
       {alert.title ? (
         <>
           <p className="font-extrabold">{label}: {alert.title}</p>

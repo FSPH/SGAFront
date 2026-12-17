@@ -100,12 +100,12 @@ export const ParceiroList: React.FC = () => {
   const panelOpen = creating || editing !== null;
   const closePanel = () => { setCreating(false); setEditing(null); };
   const GRID = "lg:grid lg:grid-cols-[1.6fr_0.9fr_1.2fr_0.8fr_1.8fr] lg:gap-2.5";
-  const small = "h-[30px] rounded-full px-3 text-xs font-bold";
+  const small = "h-[30px] rounded-[10px] px-3 text-xs font-bold";
 
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <Button type="button" onClick={() => { setEditing(null); setCreating(true); }} className="h-[42px] rounded-full px-5 text-sm font-bold">
+        <Button type="button" onClick={() => { setEditing(null); setCreating(true); }} className="h-[42px] rounded-[10px] px-5 text-sm font-bold">
           <Plus aria-hidden="true" /> Novo parceiro
         </Button>
       </div>
@@ -138,7 +138,7 @@ export const ParceiroList: React.FC = () => {
                   </div>
                   <h4 className="mb-2 text-xl font-extrabold">Nenhum parceiro ainda</h4>
                   <p className="mb-6 text-sm text-slate-600">Cadastre o parceiro uma vez e escolha-o nas campanhas com local de parceiro ou público fechado.</p>
-                  <Button type="button" onClick={() => setCreating(true)} className="h-11 rounded-full px-5 font-bold">
+                  <Button type="button" onClick={() => setCreating(true)} className="h-11 rounded-[10px] px-5 font-bold">
                     <Plus aria-hidden="true" /> Cadastrar primeiro parceiro
                   </Button>
                 </div>
@@ -191,10 +191,10 @@ export const ParceiroList: React.FC = () => {
                 {totalPages > 1 && (
                   <nav aria-label="Paginação dos parceiros" className="flex items-center justify-end gap-2 pt-3">
                     <span className="mr-auto text-xs font-bold text-slate-700" aria-live="polite">Página {data.page} de {totalPages}</span>
-                    <Button type="button" variant="outline" className="h-8 rounded-full px-3 text-[12.5px] font-bold" disabled={page <= 1 || loading} onClick={() => setPage((n) => n - 1)}>
+                    <Button type="button" variant="outline" className="h-8 rounded-[10px] px-3 text-[12.5px] font-bold" disabled={page <= 1 || loading} onClick={() => setPage((n) => n - 1)}>
                       <ChevronLeft aria-hidden="true" /> Anterior
                     </Button>
-                    <Button type="button" variant="outline" className="h-8 rounded-full px-3 text-[12.5px] font-bold" disabled={page >= totalPages || loading} onClick={() => setPage((n) => n + 1)}>
+                    <Button type="button" variant="outline" className="h-8 rounded-[10px] px-3 text-[12.5px] font-bold" disabled={page >= totalPages || loading} onClick={() => setPage((n) => n + 1)}>
                       Próxima <ChevronRight aria-hidden="true" />
                     </Button>
                   </nav>

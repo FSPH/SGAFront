@@ -26,7 +26,7 @@ const labelCls = "text-[12.5px] font-bold text-slate-700";
 const hintCls = "text-xs text-slate-600";
 const inputCls = (error?: string) => cn("h-10 rounded-[10px] border-slate-200 bg-slate-50 font-semibold", error && "border-red-500");
 const card = "flex flex-col gap-3 rounded-xl border border-border bg-white p-3.5";
-const ghostBtn = "h-9 rounded-full px-3.5 text-[13px] font-bold";
+const ghostBtn = "h-9 rounded-[10px] px-3.5 text-[13px] font-bold";
 const MAX_ALVO_DIGITS = String(G.alvoMax).length;
 
 const Err: React.FC<{ id: string; message?: string }> = ({ id, message }) => (message ? <p id={id} className={errorCls}>{message}</p> : null);
@@ -181,7 +181,7 @@ const MetaCard: React.FC<{
           <div role="radiogroup" aria-labelledby={`${nameId}-tipo`} className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-0.5">
             {META_RESPONSE_TYPES.map((t) => (
               <button key={t} type="button" role="radio" aria-checked={meta.tipoResposta === t} onClick={() => onChange(withResponseType(meta, t))}
-                className={cn("h-9 rounded-full px-3.5 text-[13px] font-bold", meta.tipoResposta === t ? "bg-white text-blue-700 shadow-sm" : "text-slate-600 hover:text-slate-800")}>
+                className={cn("h-9 rounded-[10px] px-3.5 text-[13px] font-bold", meta.tipoResposta === t ? "bg-white text-blue-700 shadow-sm" : "text-slate-600 hover:text-slate-800")}>
                 {TYPE_LABEL[t]}
               </button>
             ))}

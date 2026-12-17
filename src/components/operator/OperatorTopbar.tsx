@@ -33,7 +33,7 @@ export function OperatorTopbar({ roomName, context, connected, notice, onChangeR
 
       <Dialog>
         <DialogTrigger asChild><button type="button" className={pillBtn}>Guia rápido</button></DialogTrigger>
-        <DialogContent className="max-h-[80vh] max-w-2xl overflow-y-auto">
+        <DialogContent className="max-h-[80vh] max-w-[920px] overflow-y-auto">
           <DialogHeader className="text-left">
             <DialogTitle className="flex items-center gap-2 text-xl font-extrabold"><BookOpen className="size-5 text-primary" aria-hidden="true" /> Guia rápido do operador</DialogTitle>
             <DialogDescription>Como usar o painel de atendimento.</DialogDescription>

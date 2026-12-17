@@ -341,9 +341,9 @@ describe("CampanhaManager", () => {
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent("Crítico: ritmo abaixo do necessário");
     expect(items[0]).toHaveTextContent("Para bater a meta são precisos 14 participantes por dia; o ritmo atual é 2.");
-    expect(items[0]).toHaveClass("border-l-red-600");
+    expect(items[0]).toHaveClass("border-red-200");
     expect(items[1]).toHaveTextContent("Atenção: taxa de comparecimento em queda");
-    expect(items[1]).toHaveClass("border-l-amber-500");
+    expect(items[1]).toHaveClass("border-amber-200");
   });
 
   it("Visão geral: metas personalizadas com chips, barras por opção, 'sem meta definida' e situações prioritárias", async () => {

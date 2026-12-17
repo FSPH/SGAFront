@@ -18,7 +18,7 @@ interface Props {
   onUnlink: (agenda: CampaignAgendaRef) => void;
 }
 
-const pill = "h-9 rounded-full px-3.5 text-[13px] font-bold";
+const pill = "h-9 rounded-[10px] px-3.5 text-[13px] font-bold";
 const headCls = "text-[11px] font-extrabold uppercase tracking-wider text-slate-500";
 
 const capacityLabel = (a: Pick<Agenda, "slotCapacity">): string =>

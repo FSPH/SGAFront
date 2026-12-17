@@ -72,7 +72,7 @@ export const VincularAgendaDialog: React.FC<VincularAgendaDialogProps> = ({ open
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next); }}>
-      <DialogContent className="w-[94vw] sm:w-full sm:max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 custom-scrollbar">
+      <DialogContent className="w-[94vw] sm:w-full sm:max-w-[760px] max-h-[90vh] overflow-y-auto p-4 sm:p-6 custom-scrollbar">
         <DialogHeader>
           <DialogTitle className="font-black text-slate-800">Vincular agenda existente</DialogTitle>
           <DialogDescription>

@@ -105,7 +105,7 @@ export const AgendaDataForm: React.FC<AgendaDataFormProps> = ({ agenda, units, s
           const on = pane === p.id;
           return (
             <button key={p.id} type="button" aria-current={on ? "step" : undefined} onClick={() => setPane(p.id)}
-              className={cn("flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left", on ? "bg-accent text-secondary-foreground shadow-[inset_3px_0_0_hsl(var(--primary))]" : "bg-white text-slate-700 hover:bg-muted")}>
+              className={cn("flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left", on ? "bg-accent text-secondary-foreground" : "bg-white text-slate-700 hover:bg-muted")}>
               <span aria-hidden="true" className={cn("flex size-6 flex-none items-center justify-center rounded-full text-[11.5px] font-extrabold text-white", on ? "bg-primary" : "bg-slate-400")}>{i + 1}</span>
               <span className="flex min-w-0 flex-col gap-px">
                 <span className="text-[13px] font-bold">{p.label}</span>
@@ -146,10 +146,10 @@ export const AgendaDataForm: React.FC<AgendaDataFormProps> = ({ agenda, units, s
 
         <div className="flex flex-wrap items-center justify-end gap-2">
           {dirty && <span role="status" className="mr-auto text-sm font-medium text-amber-800">Alterações não salvas</span>}
-          <Button type="button" variant="outline" className="h-10 rounded-full px-[18px] font-bold" onClick={discard} disabled={saving || !dirty}>
+          <Button type="button" variant="outline" className="h-10 rounded-[10px] px-[18px] font-bold" onClick={discard} disabled={saving || !dirty}>
             Descartar alterações
           </Button>
-          <Button type="submit" className="h-10 rounded-full px-[18px] font-bold" disabled={saving || !dirty} aria-busy={saving || undefined}>
+          <Button type="submit" className="h-10 rounded-[10px] px-[18px] font-bold" disabled={saving || !dirty} aria-busy={saving || undefined}>
             {saving ? "Salvando…" : "Salvar dados"}
           </Button>
         </div>

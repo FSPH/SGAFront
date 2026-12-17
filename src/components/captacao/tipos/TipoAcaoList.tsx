@@ -80,7 +80,7 @@ export const TipoAcaoList: React.FC = () => {
         </Button>
       </div>
 
-      <p role="note" className="flex items-start gap-2.5 rounded-xl border-l-4 border-[#2563EB] bg-[#EFF6FF] px-4 py-3 text-[13px] text-slate-800">
+      <p role="note" className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-[#EFF6FF] px-4 py-3 text-[13px] text-slate-800">
         <Info className="mt-0.5 size-4 shrink-0 text-[#2563EB]" aria-hidden="true" />
         <span>
           Os tipos ativos aparecem como opção ao criar ou editar uma campanha. <strong>Desativar</strong> tira o tipo das opções sem mexer nas campanhas que já o usam.{" "}

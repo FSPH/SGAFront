@@ -15,7 +15,7 @@ interface Props {
 
 type Feedback = { tone: "ok" | "error"; text: string } | null;
 
-const btn = "h-9 rounded-full px-4 font-bold";
+const btn = "h-9 rounded-[10px] px-4 font-bold";
 const COPIED_MS = 2500;
 
 /**

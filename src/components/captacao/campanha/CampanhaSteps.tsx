@@ -44,7 +44,7 @@ const legendCls = "text-base font-extrabold text-slate-800";
 const labelCls = "text-[12.5px] font-bold text-slate-700 normal-case tracking-normal ml-0";
 const hintCls = "text-xs text-slate-600 mt-1";
 const inputCls = (error?: string) => cn(baseInputCls(error), "h-10 rounded-[10px]");
-const pillBtn = "h-10 rounded-full px-[18px] font-bold";
+const pillBtn = "h-10 rounded-[10px] px-[18px] font-bold";
 const areaCls = "rounded-xl border-slate-200 bg-slate-50";
 const noteCls = "flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900";
 const warnCls = "flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900";

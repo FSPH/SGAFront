@@ -270,20 +270,20 @@ export const AgendaWizard: React.FC<AgendaWizardProps> = ({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" className="h-10 rounded-full px-[18px] font-bold" disabled={step === 0 || saving} onClick={() => guard(() => goTo(step - 1))}
+        <Button type="button" variant="outline" className="h-10 rounded-[10px] px-[18px] font-bold" disabled={step === 0 || saving} onClick={() => guard(() => goTo(step - 1))}
           style={step === 0 ? { visibility: "hidden" } : undefined}>
           Voltar
         </Button>
         <span aria-live="polite" className="ml-auto text-[12.5px] text-slate-600">Etapa {step + 1} de {WIZARD_STEPS.length}: {WIZARD_STEPS[step].label}</span>
-        <Button type="button" variant="outline" className="h-10 rounded-full px-[18px] font-bold" onClick={() => guard(onCancel, true)} disabled={saving}>
+        <Button type="button" variant="outline" className="h-10 rounded-[10px] px-[18px] font-bold" onClick={() => guard(onCancel, true)} disabled={saving}>
           {agenda ? "Sair do assistente" : "Descartar"}
         </Button>
         {isFinal ? (
-          <Button type="button" className="h-10 rounded-full px-5 font-bold" disabled={saving || (form.status === "ACTIVE" && (activationIssues.length > 0 || consentBlocksActivation))} onClick={() => void finish()}>
+          <Button type="button" className="h-10 rounded-[10px] px-5 font-bold" disabled={saving || (form.status === "ACTIVE" && (activationIssues.length > 0 || consentBlocksActivation))} onClick={() => void finish()}>
             {saving ? "Salvando…" : form.status === "ACTIVE" ? "Publicar agenda" : "Criar agenda"}
           </Button>
         ) : (
-          <Button type="button" className="h-10 rounded-full px-5 font-bold" disabled={saving} onClick={next}>
+          <Button type="button" className="h-10 rounded-[10px] px-5 font-bold" disabled={saving} onClick={next}>
             {nextLabel}
           </Button>
         )}

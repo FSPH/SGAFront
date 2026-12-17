@@ -123,10 +123,10 @@ export const CampanhaDataForm: React.FC<CampanhaDataFormProps> = ({ campanha, un
 
         <div className="flex flex-wrap items-center justify-end gap-2">
           {dirty && <span role="status" className="mr-auto text-sm font-medium text-amber-800">Alterações não salvas</span>}
-          <Button type="button" variant="outline" className="h-10 rounded-full px-[18px] font-bold" onClick={discard} disabled={saving || !dirty}>
+          <Button type="button" variant="outline" className="h-10 rounded-[10px] px-[18px] font-bold" onClick={discard} disabled={saving || !dirty}>
             Descartar alterações
           </Button>
-          <Button type="submit" className="h-10 rounded-full px-5 font-bold" disabled={saving || !dirty} aria-busy={saving || undefined}>
+          <Button type="submit" className="h-10 rounded-[10px] px-5 font-bold" disabled={saving || !dirty} aria-busy={saving || undefined}>
             <Save aria-hidden="true" /> {saving ? "Salvando…" : "Salvar dados"}
           </Button>
         </div>

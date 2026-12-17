@@ -95,7 +95,7 @@ export const ActionTypePicker: React.FC<ActionTypePickerProps> = ({ id, value, e
         </p>
       )}
       {selected?.descricao && (
-        <p className="rounded-lg border-l-4 border-primary bg-[#EFF6FF] px-3 py-2 text-[12.5px] text-slate-700">{previewText(selected.nome, selected.descricao)}</p>
+        <p className="rounded-lg border border-blue-200 bg-[#EFF6FF] px-3 py-2 text-[12.5px] text-slate-700">{previewText(selected.nome, selected.descricao)}</p>
       )}
       {created && (
         <p role="status" className="flex items-start gap-2 text-xs font-bold text-green-800">
