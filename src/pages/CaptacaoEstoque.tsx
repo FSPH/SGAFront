@@ -3,7 +3,9 @@ import { CaptacaoShell } from '@/components/captacao/CaptacaoShell'
 import { BloodDrop } from '@/components/captacao/BloodDrop'
 import { estoqueService } from '@/services/estoqueService'
 import type { EstoqueItem } from '@/services/estoqueService'
-import { RefreshCw, AlertTriangle, ChevronDown, Info } from 'lucide-react'
+import { EstoqueParamsModal } from '@/components/captacao/EstoqueParamsModal'
+import { hasRoutePermission, CAPTACAO_MANAGEMENT_PATH } from '@/utils/routePermissions'
+import { RefreshCw, AlertTriangle, ChevronDown, Info, Settings, CheckCircle2 } from 'lucide-react'
 
 // ─── situação ──────────────────────────────────────────────────────────────
 
@@ -115,6 +117,9 @@ export default function CaptacaoEstoquePage() {
   const [refreshing, setRefreshing] = useState(false)
   const [filtro, setFiltro] = useState<Filtro>(null)
   const [legendaAberta, setLegendaAberta] = useState(false)
+  const [paramsAberto, setParamsAberto] = useState(false)
+  const [paramsSalvos, setParamsSalvos] = useState(false)
+  const podeConfigurar = useMemo(() => hasRoutePermission(CAPTACAO_MANAGEMENT_PATH), [])
 
   const load = useCallback(async (force = false) => {
     if (force) setRefreshing(true)
@@ -139,6 +144,18 @@ export default function CaptacaoEstoquePage() {
   }, [])
 
   useEffect(() => { load() }, [load])
+
+  // aviso de sucesso some sozinho após alguns segundos
+  useEffect(() => {
+    if (!paramsSalvos) return
+    const t = setTimeout(() => setParamsSalvos(false), 5000)
+    return () => clearTimeout(t)
+  }, [paramsSalvos])
+
+  const onParamsSalvos = useCallback(() => {
+    setParamsSalvos(true)
+    void load(true)
+  }, [load])
 
   /** Críticos + emergência, do mais escasso para o mais abastecido. */
   const criticos = useMemo(
@@ -201,6 +218,32 @@ export default function CaptacaoEstoquePage() {
         <RefreshCw size={15} aria-hidden="true" style={{ animation: refreshing ? 'estoque-spin 1s linear infinite' : 'none' }} />
         {refreshing ? 'Atualizando…' : 'Atualizar'}
       </button>
+      {podeConfigurar && (
+        <button
+          type="button"
+          className="estoque-btn estoque-refresh"
+          onClick={() => setParamsAberto(true)}
+          aria-haspopup="dialog"
+          style={{
+            height: 44,
+            padding: '0 18px',
+            border: '1px solid #D5D9E0',
+            borderRadius: 12,
+            background: '#fff',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            fontSize: 14,
+            fontWeight: 600,
+            color: COLOR.ink,
+            fontFamily: 'inherit',
+          }}
+        >
+          <Settings size={15} aria-hidden="true" />
+          Configurar parâmetros
+        </button>
+      )}
     </div>
   )
 
@@ -214,6 +257,21 @@ export default function CaptacaoEstoquePage() {
         actions={headerActions}
       >
         <div className="estoque-anim" style={{ fontFamily: "'Manrope', sans-serif", color: COLOR.ink, background: '#F3F7FF', minHeight: '100%', padding: 24, margin: -24, borderRadius: 0 }}>
+
+          {/* ── sucesso ao salvar parâmetros ── */}
+          {paramsSalvos && (
+            <div
+              role="status"
+              style={{
+                display: 'flex', alignItems: 'center', gap: 10,
+                background: '#DDF4E4', border: '1px solid #9AD9B0', borderRadius: 12,
+                padding: '12px 16px', marginBottom: 16, color: '#11643A', fontSize: 14, fontWeight: 700,
+              }}
+            >
+              <CheckCircle2 size={18} aria-hidden="true" style={{ flexShrink: 0 }} />
+              Parâmetros de estoque salvos. Situações recalculadas.
+            </div>
+          )}
 
           {/* ── banner de alerta ── */}
           {!loading && !error && criticos.length > 0 && (
@@ -498,6 +556,10 @@ export default function CaptacaoEstoquePage() {
           )}
         </div>
       </CaptacaoShell>
+
+      {podeConfigurar && (
+        <EstoqueParamsModal open={paramsAberto} onOpenChange={setParamsAberto} onSaved={onParamsSalvos} />
+      )}
     </>
   )
 }
