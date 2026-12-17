@@ -15,15 +15,12 @@ import type { HemovidaDoador } from '@/shared/hemovida'
 import { errorMessage } from '../captacaoLogic'
 import { SITUACAO_CONFIG, fmtTipo, parseSituacao } from '../estoqueSituacao'
 import {
-  filtrarPorNome, isWhatsAppDesabilitado, listaParaSelecao, mascararTelefone, plural, previaMensagem,
-  resumoConvocacao, separarElegiveis, temWhatsApp, tiposCompativeis, ultimos4,
+  isWhatsAppDesabilitado, mascararTelefone, plural, previaMensagem,
+  resumoConvocacao, temWhatsApp, tiposCompativeis, ultimos4,
 } from './convocacaoLogic'
 
-/** Tamanho da página interna da lista de doadores. */
+/** Tamanho da página do passo 2 (server-side). */
 const LISTA_PAGE_SIZE = 50
-/** Limite de páginas (de 200) buscadas por tipo, para não puxar a base inteira no navegador. */
-const MAX_PAGINAS_POR_TIPO = 10
-const API_PAGE_SIZE = 200
 
 type Passo = 'modo' | 'lista' | 'confirmar'
 
@@ -33,23 +30,44 @@ interface Props {
   tipoSanguineo: string
   situacao: string
   quantidadeEstoque: number
-  /** Disparo aceito pelo back (a página mostra o aviso e recarrega o histórico). */
   onConvocado?: (r: { id: number; totalDestinatarios: number }) => void
 }
 
-async function carregarCumpridos(tipos: string[]): Promise<{ doadores: HemovidaDoador[]; truncado: boolean }> {
-  let truncado = false
-  const porTipo = await Promise.all(tipos.map(async (tipo) => {
-    const acc: HemovidaDoador[] = []
-    for (let page = 0; page < MAX_PAGINAS_POR_TIPO; page++) {
-      const res = await hemovidaService.getDonors({ tipo, situacao: 'INTERVALO CUMPRIDO', page, pageSize: API_PAGE_SIZE })
-      acc.push(...res.data)
-      if (page + 1 >= res.totalPages) return acc
-    }
-    truncado = true
-    return acc
-  }))
-  return { doadores: porTipo.flat(), truncado }
+/** Busca total de doadores elegíveis (com WhatsApp) para os tipos informados. */
+async function buscarTotal(tipos: string[]): Promise<{ total: number; semWhatsApp: number }> {
+  const resultados = await Promise.all(tipos.map((tipo) =>
+    hemovidaService.getDonors({ tipo, situacao: 'INTERVALO CUMPRIDO', page: 0, pageSize: 1 })
+  ))
+  // counts.prontosNoCumprido = elegíveis com WhatsApp no INTERVALO CUMPRIDO daquele tipo
+  const total = resultados.reduce((s, r) => s + r.counts.prontosNoCumprido, 0)
+  const comIntervalo = resultados.reduce((s, r) => s + r.counts.CUMPRIDO, 0)
+  return { total, semWhatsApp: comIntervalo - total }
+}
+
+/** Busca uma página de doadores por nome (server-side), filtrando pelos tipos compatíveis. */
+async function buscarPagina(
+  tipos: string[],
+  search: string,
+  page: number,
+): Promise<{ doadores: HemovidaDoador[]; total: number }> {
+  const pageSize = LISTA_PAGE_SIZE
+  // Busca em paralelo para cada tipo compatível e mescla
+  const resultados = await Promise.all(tipos.map((tipo) =>
+    hemovidaService.getDonors({
+      tipo,
+      situacao: 'INTERVALO CUMPRIDO',
+      search: search.trim() || undefined,
+      page: 0,
+      // Carregamos mais do que o necessário para poder paginar client-side após merge
+      pageSize: pageSize * (page + 2),
+    })
+  ))
+  const todos = resultados.flatMap((r) => r.data)
+  // Ordena por nome para listagem consistente
+  todos.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+  const total = todos.length
+  const slice = todos.slice(page * pageSize, (page + 1) * pageSize)
+  return { doadores: slice, total }
 }
 
 /** Convocação de doadores por WhatsApp para um tipo em estoque crítico/emergência (modo → lista → confirmação). */
@@ -59,69 +77,109 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
   const tipoFmt = fmtTipo(tipoSanguineo)
   const tipos = useMemo(() => tiposCompativeis(tipoSanguineo), [tipoSanguineo])
 
+  // ── passo 1: contagem ──
+  const [totalElegiveis, setTotalElegiveis] = useState(0)
+  const [semWhatsApp, setSemWhatsApp] = useState(0)
+  const [loadingContagem, setLoadingContagem] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  // ── passo 2: lista server-side ──
+  const [resultados, setResultados] = useState<HemovidaDoador[]>([])
+  const [totalResultados, setTotalResultados] = useState(0)
+  const [pagina, setPagina] = useState(0)
+  const [busca, setBusca] = useState('')
+  const [loadingLista, setLoadingLista] = useState(false)
+  const [listaError, setListaError] = useState<string | null>(null)
+
+  // ── fluxo ──
   const [passo, setPasso] = useState<Passo>('modo')
   const [modo, setModo] = useState<ConvocacaoModo | null>(null)
-  const [elegiveis, setElegiveis] = useState<HemovidaDoador[]>([])
-  const [semWhatsApp, setSemWhatsApp] = useState(0)
-  const [semWhatsAppLista, setSemWhatsAppLista] = useState<HemovidaDoador[]>([])
-  const [truncado, setTruncado] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const [loadError, setLoadError] = useState<string | null>(null)
   const [selecionados, setSelecionados] = useState<Set<string>>(() => new Set())
-  const [busca, setBusca] = useState('')
-  const [pagina, setPagina] = useState(0)
   const [enviando, setEnviando] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [whatsappOff, setWhatsappOff] = useState(false)
 
   const reqId = useRef(0)
+  const listReqId = useRef(0)
+  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const passoAnterior = useRef<Passo>('modo')
   const buscaId = useId()
   const radioName = useId()
 
-  const carregar = useCallback(async () => {
+  // ── carregar contagem (passo 1) ──
+  const carregarContagem = useCallback(async () => {
     const id = ++reqId.current
-    setLoading(true)
+    setLoadingContagem(true)
     setLoadError(null)
     try {
-      const { doadores, truncado: t } = await carregarCumpridos(tiposCompativeis(tipoSanguineo))
+      const { total, semWhatsApp: sw } = await buscarTotal(tiposCompativeis(tipoSanguineo))
       if (id !== reqId.current) return
-      const r = separarElegiveis(doadores)
-      // TODO(test): remover filtro de WhatsApp — mostra todos com INTERVALO CUMPRIDO
-      const todos = doadores.filter((d) => d.situacao === 'INTERVALO CUMPRIDO')
-      setElegiveis(todos)
-      setSemWhatsApp(r.semWhatsApp)
-      setSemWhatsAppLista([])
-      setTruncado(t)
+      setTotalElegiveis(total)
+      setSemWhatsApp(sw)
     } catch (e) {
       if (id === reqId.current) setLoadError(errorMessage(e, 'Não foi possível carregar os doadores.'))
     } finally {
-      if (id === reqId.current) setLoading(false)
+      if (id === reqId.current) setLoadingContagem(false)
     }
   }, [tipoSanguineo])
 
-  useEffect(() => {
-    if (!open) { reqId.current++; return }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reinicia o estado e busca ao abrir (padrão do projeto)
-    setPasso('modo'); setModo(null); setSelecionados(new Set()); setBusca(''); setPagina(0)
-    setSendError(null); setWhatsappOff(false); setElegiveis([]); setSemWhatsApp(0); setSemWhatsAppLista([]); setTruncado(false)
-    passoAnterior.current = 'modo'
-    void carregar()
-  }, [open, carregar])
+  // ── carregar lista (passo 2, chamado no debounce ou paginação) ──
+  const carregarLista = useCallback(async (search: string, page: number) => {
+    const id = ++listReqId.current
+    setLoadingLista(true)
+    setListaError(null)
+    try {
+      const { doadores, total } = await buscarPagina(tiposCompativeis(tipoSanguineo), search, page)
+      if (id !== listReqId.current) return
+      setResultados(doadores)
+      setTotalResultados(total)
+    } catch (e) {
+      if (id === listReqId.current) setListaError(errorMessage(e, 'Não foi possível carregar a lista.'))
+    } finally {
+      if (id === listReqId.current) setLoadingLista(false)
+    }
+  }, [tipoSanguineo])
 
-  // Foco no título do passo ao avançar/voltar (o Radix cuida do foco inicial e do retorno ao fechar).
+  // ── reset ao abrir/fechar ──
+  useEffect(() => {
+    if (!open) { reqId.current++; listReqId.current++; return }
+    setPasso('modo'); setModo(null); setSelecionados(new Set())
+    setBusca(''); setPagina(0); setResultados([]); setTotalResultados(0)
+    setSendError(null); setWhatsappOff(false)
+    setTotalElegiveis(0); setSemWhatsApp(0); setLoadError(null); setListaError(null)
+    passoAnterior.current = 'modo'
+    void carregarContagem()
+  }, [open, carregarContagem])
+
+  // ── ao entrar no passo 2, carrega primeira página ──
+  useEffect(() => {
+    if (passo === 'lista') void carregarLista('', 0)
+  }, [passo, carregarLista])
+
+  // ── debounce da busca ──
+  useEffect(() => {
+    if (passo !== 'lista') return
+    if (debounceTimer.current) clearTimeout(debounceTimer.current)
+    debounceTimer.current = setTimeout(() => void carregarLista(busca, 0), 350)
+    return () => { if (debounceTimer.current) clearTimeout(debounceTimer.current) }
+  }, [busca, passo, carregarLista])
+
+  // ── paginação ──
+  useEffect(() => {
+    if (passo !== 'lista') return
+    void carregarLista(busca, pagina)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pagina])
+
+  // ── foco ao mudar passo ──
   useEffect(() => {
     if (passoAnterior.current !== passo) headingRef.current?.focus()
     passoAnterior.current = passo
   }, [passo])
 
-  const todosNaLista = useMemo(() => [...elegiveis, ...semWhatsAppLista], [elegiveis, semWhatsAppLista])
-  const filtrados = useMemo(() => filtrarPorNome(todosNaLista, busca), [todosNaLista, busca])
-  const totalPaginas = Math.max(1, Math.ceil(filtrados.length / LISTA_PAGE_SIZE))
-  const paginaAtual = Math.min(pagina, totalPaginas - 1)
-  const visiveis = filtrados.slice(paginaAtual * LISTA_PAGE_SIZE, (paginaAtual + 1) * LISTA_PAGE_SIZE)
-  const aptosVisiveis = visiveis.filter((d) => temWhatsApp(d))
+  const totalPaginas = Math.max(1, Math.ceil(totalResultados / LISTA_PAGE_SIZE))
+  const aptosVisiveis = resultados.filter((d) => temWhatsApp(d))
   const todosVisiveisMarcados = aptosVisiveis.length > 0 && aptosVisiveis.every((d) => selecionados.has(d.registro))
   const algunsVisiveisMarcados = aptosVisiveis.some((d) => selecionados.has(d.registro))
 
@@ -142,7 +200,7 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
   })
 
   const resumo = resumoConvocacao(modo ?? 'TODOS', {
-    elegiveis: elegiveis.length, semWhatsApp, selecionados: selecionados.size,
+    elegiveis: totalElegiveis, semWhatsApp, selecionados: selecionados.size,
   })
 
   const totalPassos = modo === 'TODOS' ? 2 : 3
@@ -179,7 +237,7 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
     }
   }
 
-  const podeContinuar = passo === 'modo' ? modo !== null && !loading && elegiveis.length > 0
+  const podeContinuar = passo === 'modo' ? modo !== null && !loadingContagem && totalElegiveis > 0
     : passo === 'lista' ? selecionados.size > 0 : false
   const podeEnviar = passo === 'confirmar' && !whatsappOff && !enviando && resumo.chamados > 0
 
@@ -217,14 +275,13 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
           {loadError ? (
             <div role="alert" className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
               <p>{loadError}</p>
-              <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" onClick={() => void carregar()}>Tentar de novo</Button>
+              <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" onClick={() => void carregarContagem()}>Tentar de novo</Button>
             </div>
           ) : passo === 'modo' ? (
             <PassoModo
-              loading={loading}
-              elegiveis={elegiveis.length}
+              loading={loadingContagem}
+              elegiveis={totalElegiveis}
               semWhatsApp={semWhatsApp}
-              truncado={truncado}
               tiposTexto={tiposTexto}
               modo={modo}
               onModo={setModo}
@@ -238,10 +295,10 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-500" aria-hidden="true" />
                   <Input
                     id={buscaId}
-                    type="search"
+                    type="text"
                     value={busca}
                     onChange={(e) => { setBusca(e.target.value); setPagina(0) }}
-                    placeholder="Buscar por nome"
+                    placeholder="Buscar por nome…"
                     className="pl-9 min-h-[44px] sm:min-h-10"
                     autoComplete="off"
                   />
@@ -250,10 +307,13 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm text-slate-700" aria-live="polite">
-                  {plural(filtrados.length, 'doador', 'doadores')} · <strong>{plural(selecionados.size, 'selecionado', 'selecionados')}</strong>
+                  {loadingLista
+                    ? 'Carregando…'
+                    : <>{plural(totalResultados, 'doador', 'doadores')} · <strong>{plural(selecionados.size, 'selecionado', 'selecionados')}</strong></>
+                  }
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" size="sm" className="min-h-[44px] sm:min-h-8" disabled={visiveis.length === 0 || todosVisiveisMarcados} onClick={() => marcarVisiveis(true)}>
+                  <Button type="button" variant="outline" size="sm" className="min-h-[44px] sm:min-h-8" disabled={aptosVisiveis.length === 0 || todosVisiveisMarcados || loadingLista} onClick={() => marcarVisiveis(true)}>
                     Selecionar todos visíveis
                   </Button>
                   {selecionados.size > 0 && (
@@ -264,9 +324,19 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
                 </div>
               </div>
 
-              {visiveis.length === 0 ? (
+              {listaError ? (
+                <div role="alert" className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                  <p>{listaError}</p>
+                  <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" onClick={() => void carregarLista(busca, pagina)}>Tentar de novo</Button>
+                </div>
+              ) : loadingLista ? (
+                <div role="status" aria-label="Carregando doadores" className="space-y-2">
+                  {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-10 w-full" />)}
+                  <span className="sr-only">Carregando…</span>
+                </div>
+              ) : resultados.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-300 bg-white/50 p-6 text-center text-sm text-slate-600">
-                  Nenhum doador elegível com esse nome.
+                  {busca ? 'Nenhum doador encontrado com esse nome.' : 'Nenhum doador elegível no momento.'}
                 </div>
               ) : (
                 <div className="rounded-xl border border-slate-200">
@@ -287,7 +357,7 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {visiveis.map((d) => {
+                      {resultados.map((d) => {
                         const apto = temWhatsApp(d)
                         const marcado = apto && selecionados.has(d.registro)
                         const cbId = `cv-${d.registro}`
@@ -321,17 +391,17 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
                 </div>
               )}
 
-              {filtrados.length > LISTA_PAGE_SIZE && (
+              {totalResultados > LISTA_PAGE_SIZE && (
                 <nav aria-label="Paginação dos doadores" className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-700">
                   <span>
-                    {paginaAtual * LISTA_PAGE_SIZE + 1}–{Math.min((paginaAtual + 1) * LISTA_PAGE_SIZE, filtrados.length)} de {filtrados.length.toLocaleString('pt-BR')}
+                    {pagina * LISTA_PAGE_SIZE + 1}–{Math.min((pagina + 1) * LISTA_PAGE_SIZE, totalResultados)} de {totalResultados.toLocaleString('pt-BR')}
                   </span>
                   <div className="flex items-center gap-2">
-                    <Button type="button" variant="outline" size="icon" aria-label="Página anterior" disabled={paginaAtual === 0} onClick={() => setPagina(paginaAtual - 1)}>
+                    <Button type="button" variant="outline" size="icon" aria-label="Página anterior" disabled={pagina === 0 || loadingLista} onClick={() => setPagina((p) => p - 1)}>
                       <ChevronLeft aria-hidden="true" />
                     </Button>
-                    <span aria-current="page">Página {paginaAtual + 1} de {totalPaginas}</span>
-                    <Button type="button" variant="outline" size="icon" aria-label="Próxima página" disabled={paginaAtual >= totalPaginas - 1} onClick={() => setPagina(paginaAtual + 1)}>
+                    <span aria-current="page">Página {pagina + 1} de {totalPaginas}</span>
+                    <Button type="button" variant="outline" size="icon" aria-label="Próxima página" disabled={pagina >= totalPaginas - 1 || loadingLista} onClick={() => setPagina((p) => p + 1)}>
                       <ChevronRight aria-hidden="true" />
                     </Button>
                   </div>
@@ -389,14 +459,13 @@ interface PassoModoProps {
   loading: boolean
   elegiveis: number
   semWhatsApp: number
-  truncado: boolean
   tiposTexto: string
   modo: ConvocacaoModo | null
   onModo: (m: ConvocacaoModo) => void
   radioName: string
 }
 
-function PassoModo({ loading, elegiveis, semWhatsApp, truncado, tiposTexto, modo, onModo, radioName }: PassoModoProps) {
+function PassoModo({ loading, elegiveis, semWhatsApp, tiposTexto, modo, onModo, radioName }: PassoModoProps) {
   if (loading) {
     return (
       <div role="status" aria-label="Carregando doadores elegíveis" className="grid gap-3 sm:grid-cols-2">
@@ -453,7 +522,6 @@ function PassoModo({ loading, elegiveis, semWhatsApp, truncado, tiposTexto, modo
       <p className="text-xs text-slate-600">
         Tipos compatíveis incluídos: {tiposTexto}.
         {semWhatsApp > 0 && ` ${plural(semWhatsApp, 'doador', 'doadores')} sem WhatsApp válido ficam de fora.`}
-        {truncado && ' A lista foi limitada aos primeiros registros de cada tipo.'}
       </p>
     </div>
   )
