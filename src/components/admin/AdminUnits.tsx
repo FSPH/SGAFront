@@ -85,7 +85,7 @@ export const AdminUnits: React.FC<AdminUnitsProps> = ({ units, loading = false, 
               <Button type="button" onClick={() => open(null)} className="h-11 rounded-full px-5 font-bold"><Plus aria-hidden="true" /> Criar primeira unidade</Button>
             </div>
           ) : (
-            <ListTable label="Unidades" rows={sorted} rowKey={(u) => u.id ?? u.name} columns={columns} panelOpen={panel !== null} selectedKey={panel?.unit?.id ?? null} dimmed={(u) => u.is_active !== 1} />
+            <ListTable label="Unidades" rows={sorted} rowKey={(u) => u.id ?? u.name} columns={columns} panelOpen={panel !== null} selectedKey={panel?.unit?.id ?? null} dimmed={(u) => u.is_active !== 1} onRowClick={(u) => open(u)} />
           )}
         </div>
         {panel && (

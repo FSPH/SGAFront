@@ -93,6 +93,7 @@ export type RoomReport = z.infer<typeof RoomReportSchema>;
 export interface RoomReportQuery {
   period: RoomReportPeriod;
   unitId?: number;
+  /** Restringe a um serviço (etapa); omitido = todos. */
   serviceId?: number;
   /** AAAA-MM-DD, só no período personalizado. */
   from?: string;
@@ -101,8 +102,12 @@ export interface RoomReportQuery {
 
 export const liveService = {
   /** Foto ao vivo do dia (todas as unidades quando `unitId` é omitido). Valida o contrato. */
-  get: async (unitId?: number): Promise<LiveDashboard> => {
-    const raw = await apiClient<unknown>(`/api/live${unitId ? `?unitId=${unitId}` : ""}`);
+  get: async (unitId?: number, serviceId?: number): Promise<LiveDashboard> => {
+    const q = new URLSearchParams();
+    if (unitId) q.set("unitId", String(unitId));
+    if (serviceId) q.set("serviceId", String(serviceId));
+    const qs = q.toString();
+    const raw = await apiClient<unknown>(`/api/live${qs ? `?${qs}` : ""}`);
     const parsed = LiveDashboardSchema.safeParse(raw);
     if (!parsed.success) throw new Error("Resposta inválida do painel ao vivo");
     return parsed.data;

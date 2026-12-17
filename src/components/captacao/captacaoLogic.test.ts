@@ -5,10 +5,12 @@ import {
   FIELD_ORDER, WIZARD_STEP_FIELDS, emailTemplateErrors, emailTemplatesShown, ageSummary, agePolicyOf, appointmentActions, effectiveChoice, effectivePolicy, consentErrorMessage, draftToInput, formatTime, pickStepErrors, stepOfField, toForm, toPayload, todayKey, validateAgendaForm,
   emptyRuleRow, expandRows, expandedCount, findOverlaps, groupRegras, keyFromText, ruleRowLabel, rowToRegraInputs, maskCpf, moveItem, parseRuleValue, personSearchError,
   questionnaireToDraft, slugify, toPersonSearchInput, validateBlockRow, validateQuestionnaire, validateRuleRow, type QuestionDraft, type RuleDraft,
+  blockRowDays, bloqueiosToRows, countBloqueios, rowsToBloqueioInputs, type BlockRow,
 } from "./captacaoLogic";
+import type { Bloqueio, Questionario } from "@/shared/captacao";
 
-const q = (p: Partial<QuestionDraft>): QuestionDraft => ({ uid: "q1", key: "peso", text: "Peso", helpText: "", type: "NUMBER", required: true, opcoes: [], ...p });
-const r = (p: Partial<RuleDraft>): RuleDraft => ({ uid: "r1", questionUid: "q1", operator: "LT", value: "50", values: [], description: "", ...p });
+const q =(p: Partial<QuestionDraft>): QuestionDraft => ({ uid: "q1", key: "peso", text: "Peso", helpText: "", type: "NUMBER", required: true, opcoes: [], ...p });
+const r = (p: Partial<RuleDraft>): RuleDraft => ({ uid: "r1", questionUid: "q1", operator: "LT", value: "50", values: [], description: "", action: "INELIGIBLE", ...p });
 
 describe("captacaoLogic", () => {
   it("slugify e keyFromText normalizam acentos e símbolos", () => {
@@ -119,6 +121,66 @@ describe("captacaoLogic", () => {
     expect(validateBlockRow({ date: "2026-12-25", allDay: false, startTime: "", endTime: "10:00", reason: "" }).startTime).toBeDefined();
   });
 
+  describe("bloqueios com intervalo de datas (DDSGA-30)", () => {
+    const row = (p: Partial<BlockRow> = {}): BlockRow => ({ date: "2026-12-24", endDate: "", allDay: true, startTime: "", endTime: "", reason: "", ...p });
+
+    it("blockRowDays conta 1 dia sem data final e os dias inclusivos com ela", () => {
+      expect(blockRowDays(row())).toBe(1);
+      expect(blockRowDays(row({ endDate: "2026-12-24" }))).toBe(1);
+      expect(blockRowDays(row({ endDate: "2026-12-26" }))).toBe(3);
+      expect(blockRowDays(row({ date: "", endDate: "2026-12-26" }))).toBe(0);
+      expect(blockRowDays(row({ endDate: "2026-12-20" }))).toBe(0);
+    });
+
+    it("rowsToBloqueioInputs expande o período em um bloqueio por dia, atravessando mês e ano", () => {
+      const out = rowsToBloqueioInputs([row({ date: "2026-12-30", endDate: "2027-01-02", reason: " Recesso " })]);
+      expect(out.map((b) => b.date)).toEqual(["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]);
+      expect(out.every((b) => b.startTime === null && b.endTime === null && b.reason === "Recesso")).toBe(true);
+    });
+
+    it("rowsToBloqueioInputs mantém a faixa de horário em todos os dias e não muda linhas de um dia", () => {
+      const out = rowsToBloqueioInputs([row({ endDate: "2026-12-25", allDay: false, startTime: "08:00", endTime: "12:00" }), row({ date: "2026-03-08" })]);
+      expect(out).toHaveLength(3);
+      expect(out[0]).toMatchObject({ date: "2026-12-24", startTime: "08:00", endTime: "12:00" });
+      expect(out[2]).toMatchObject({ date: "2026-03-08", startTime: null });
+    });
+
+    it("a expansão não pula nem repete dia na virada do horário de verão", () => {
+      const dias = rowsToBloqueioInputs([row({ date: "2026-10-30", endDate: "2026-11-03" })]).map((b) => b.date);
+      expect(dias).toEqual(["2026-10-30", "2026-10-31", "2026-11-01", "2026-11-02", "2026-11-03"]);
+    });
+
+    it("bloqueiosToRows reagrupa dias consecutivos iguais e separa quando muda horário, motivo ou há lacuna", () => {
+      const b = (date: string, extra: Partial<Bloqueio> = {}): Bloqueio => ({ date, startTime: null, endTime: null, reason: "Recesso", ...extra } as Bloqueio);
+      const rows = bloqueiosToRows([
+        b("2026-12-26"), b("2026-12-24"), b("2026-12-25"),
+        b("2026-12-28"),
+        b("2026-12-29", { reason: "Outro" }),
+        b("2026-12-30", { startTime: "08:00", endTime: "10:00" }),
+      ]);
+      expect(rows.map((r) => [r.date, r.endDate])).toEqual([
+        ["2026-12-24", "2026-12-26"], ["2026-12-28", ""], ["2026-12-29", ""], ["2026-12-30", ""],
+      ]);
+    });
+
+    it("salvar e recarregar preserva o período (ida e volta)", () => {
+      const original = [row({ date: "2026-12-24", endDate: "2026-12-26", reason: "Recesso" })];
+      const apiShape = rowsToBloqueioInputs(original) as unknown as Bloqueio[];
+      expect(bloqueiosToRows(apiShape).map((r) => [r.date, r.endDate, r.reason])).toEqual([["2026-12-24", "2026-12-26", "Recesso"]]);
+    });
+
+    it("validateBlockRow recusa data final anterior, inválida ou período maior que o teto", () => {
+      expect(validateBlockRow(row({ endDate: "2026-12-26" }))).toEqual({});
+      expect(validateBlockRow(row({ endDate: "2026-12-20" })).endDate).toMatch(/igual ou depois/);
+      expect(validateBlockRow(row({ endDate: "26/12/2026" })).endDate).toBe("Data final inválida");
+      expect(validateBlockRow(row({ date: "2026-01-01", endDate: "2030-01-01" })).endDate).toMatch(/no máximo/);
+    });
+
+    it("countBloqueios soma os dias de todas as linhas (é o que conta no teto da API)", () => {
+      expect(countBloqueios([row({ endDate: "2026-12-26" }), row({ date: "2027-01-05" })])).toBe(4);
+    });
+  });
+
   it("parseRuleValue converte conforme tipo e operador", () => {
     expect(parseRuleValue(r({}), q({}))).toEqual({ ok: true, value: 50 });
     expect(parseRuleValue(r({ operator: "IN", value: "1, 2" }), q({}))).toEqual({ ok: true, value: [1, 2] });
@@ -150,6 +212,34 @@ describe("captacaoLogic", () => {
       title: "Triagem",
       perguntas: [{ key: "peso", text: "Peso", helpText: null, type: "NUMBER", required: true, opcoes: [] }],
       regras: [{ perguntaKey: "peso", operator: "LT", value: 50, description: "mínimo" }],
+    });
+  });
+
+  describe("ação da regra: inelegível ou alerta (DDSGA-32)", () => {
+    const questionario = (regras: Questionario["regras"]): Questionario => ({
+      id: 1, version: 2, status: "PUBLISHED", title: null, publishedAt: null,
+      perguntas: [{ key: "peso", text: "Peso", helpText: null, type: "NUMBER", required: true, opcoes: [] }],
+      regras,
+    });
+
+    it("regra sem `action` (antiga ou de backend sem suporte) é lida como INELIGIBLE e o corpo não ganha o campo", () => {
+      const draft = questionnaireToDraft(questionario([{ perguntaKey: "peso", operator: "LT", value: 50, description: null }]));
+      expect(draft.rules[0].action).toBe("INELIGIBLE");
+      expect(draftToInput(draft).regras[0]).not.toHaveProperty("action");
+    });
+
+    it("regra ALERT faz a ida e volta e envia `action: ALERT`", () => {
+      const draft = questionnaireToDraft(questionario([{ perguntaKey: "peso", operator: "LT", value: 50, description: "atenção", action: "ALERT" }]));
+      expect(draft.rules[0].action).toBe("ALERT");
+      expect(draftToInput(draft).regras).toEqual([{ perguntaKey: "peso", operator: "LT", value: 50, description: "atenção", action: "ALERT" }]);
+    });
+
+    it("regras com ações diferentes convivem no mesmo questionário", () => {
+      const draft = questionnaireToDraft(questionario([
+        { perguntaKey: "peso", operator: "LT", value: 50, description: null, action: "INELIGIBLE" },
+        { perguntaKey: "peso", operator: "GT", value: 150, description: null, action: "ALERT" },
+      ]));
+      expect(draftToInput(draft).regras.map((x) => x.action)).toEqual([undefined, "ALERT"]);
     });
   });
 

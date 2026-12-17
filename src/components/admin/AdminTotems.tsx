@@ -14,6 +14,7 @@ import { ListSkeleton } from "./crud/ListSkeleton";
 import { ListTable, type Column } from "./crud/ListTable";
 import { RowActions, RowButton } from "./crud/RowActions";
 import { ActiveChip } from "./crud/StatusChip";
+import { copyToClipboard } from "@/lib/clipboard";
 import { TotemForm } from "./TotemForm";
 import { servicesText, totemUrl } from "./totemLogic";
 
@@ -62,7 +63,7 @@ export default function AdminTotems() {
   const sorted = useMemo(() => [...totems].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")), [totems]);
 
   const copy = async (t: TotemDto) => {
-    try { await navigator.clipboard.writeText(totemUrl(window.location.origin, t)); } catch { /* sem permissão: o botão Abrir continua */ }
+    await copyToClipboard(totemUrl(window.location.origin, t));
     setCopied(t.id);
     setTimeout(() => setCopied((c) => (c === t.id ? null : c)), 2000);
   };
@@ -132,7 +133,7 @@ export default function AdminTotems() {
               <Button type="button" onClick={() => open(null)} className="h-11 rounded-full px-5 font-bold"><Plus aria-hidden="true" /> Criar primeiro totem</Button>
             </div>
           ) : (
-            <ListTable label="Totens" rows={sorted} rowKey={(t) => t.id} columns={columns} panelOpen={panel !== null} selectedKey={panel?.totem?.id ?? null} dimmed={(t) => t.is_active !== 1} />
+            <ListTable label="Totens" rows={sorted} rowKey={(t) => t.id} columns={columns} panelOpen={panel !== null} selectedKey={panel?.totem?.id ?? null} dimmed={(t) => t.is_active !== 1} onRowClick={(t) => open(t)} />
           )}
         </div>
         {panel && (

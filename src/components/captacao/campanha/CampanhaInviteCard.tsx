@@ -3,6 +3,7 @@ import { Check, Copy, Info, ExternalLink, KeyRound, Link2, Loader2, Mail, Messag
 import { Button } from "@/components/ui/button";
 import { useAlert } from "@/hooks/useAlert";
 import { cn } from "@/lib/utils";
+import { copyToClipboard } from "@/lib/clipboard";
 import { captacaoService } from "@/services/captacaoService";
 import type { CampaignInvite } from "@/shared/captacaoConvite";
 import { INVITE_COPY, describeInviteError, whatsappInviteUrl } from "./campanhaInvite";
@@ -76,13 +77,13 @@ export const CampanhaInviteCard: React.FC<Props> = ({ campaignId, campaignName }
 
   const copy = async () => {
     if (!shown) return;
-    try {
-      await navigator.clipboard.writeText(shown);
+    const ok = await copyToClipboard(shown);
+    if (ok) {
       setCopied(true);
       say("ok", INVITE_COPY.copied);
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setCopied(false), COPIED_MS);
-    } catch {
+    } else {
       setCopied(false);
       say("error", INVITE_COPY.copyFailed);
     }

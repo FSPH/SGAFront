@@ -224,7 +224,7 @@ export default function PlataformaEmpresasPage() {
               <p className="text-sm text-slate-600">Crie a primeira empresa operadora e o administrador dela.</p>
             </div>
           ) : empresas ? (
-            <ListTable label="Empresas" rows={sorted} rowKey={(e) => e.id} columns={columns} panelOpen={panel !== null} selectedKey={panel?.kind === "teto" ? panel.empresa.id : null} dimmed={(e) => !e.isActive} />
+            <ListTable label="Empresas" rows={sorted} rowKey={(e) => e.id} columns={columns} panelOpen={panel !== null} selectedKey={panel?.kind === "teto" ? panel.empresa.id : null} dimmed={(e) => !e.isActive} onRowClick={(e) => { setNotice(null); setPanel({ kind: "teto", empresa: e }); }} />
           ) : null}
         </div>
         {panel?.kind === "nova" && groups && (

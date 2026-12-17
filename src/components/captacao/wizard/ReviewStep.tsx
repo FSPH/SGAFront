@@ -57,7 +57,7 @@ export const ReviewStep: React.FC<ReviewStepProps> = ({ form, agenda, units, ser
           <Item label="Agenda">{form.name} <span className="font-mono text-xs text-slate-600">/{form.slug}</span></Item>
           <Item label="Unidade e serviço">{unit} · {service}</Item>
           <Item label="Capacidade">
-            {form.slotCapacity} vaga(s)/horário{form.dailyCapacity ? ` · ${form.dailyCapacity}/dia` : ""} · até {form.maxAdvanceDays} dia(s) de antecedência
+            {form.slotCapacity} vaga(s)/horário · até {form.maxAdvanceDays} dia(s) de antecedência
           </Item>
           <Item label="Horários">
             {rules > 0 ? `${rules} janela(s) de atendimento, intervalo de ${intervals.join(" / ")} min` : "Nenhuma janela cadastrada"} · {blocks} bloqueio(s)

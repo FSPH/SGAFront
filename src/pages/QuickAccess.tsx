@@ -54,7 +54,7 @@ export default function QuickAccess() {
         const load = async () => {
             if (document.hidden) return;
             try {
-                const next = await liveService.get(unitId);
+                const next = await liveService.get(unitId, serviceId);
                 if (cancelled) return;
                 setData(next);
                 setFailed(false);
@@ -76,7 +76,10 @@ export default function QuickAccess() {
             cancelled = true;
             clearInterval(timer);
         };
-    }, [unitId]);
+    }, [unitId, serviceId]);
+
+    // Serviços da unidade escolhida (ou sem unidade fixa); sem unidade, todos.
+    const unitServices = useMemo(() => services.filter((sv) => unitId == null || sv.unit_id == null || sv.unit_id === unitId), [services, unitId]);
 
     return (
         <div className="min-h-screen bg-background text-foreground md:pl-[var(--sidebar-w,15rem)] pt-16 md:pt-0">
@@ -92,7 +95,7 @@ export default function QuickAccess() {
                               : 'Carregando…'
                     }
                     actions={
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <select
                                 aria-label="Unidade"
                                 value={unitId ?? ''}
@@ -104,23 +107,17 @@ export default function QuickAccess() {
                                     <option key={u.id} value={u.id}>{u.name}</option>
                                 ))}
                             </select>
-                            {(() => {
-                                const unitServices = services.filter((s) => s.is_active !== 0 && (unitId == null || s.unit_id == null || s.unit_id === unitId));
-                                if (unitServices.length === 0) return null;
-                                return (
-                                    <select
-                                        aria-label="Serviço"
-                                        value={serviceId ?? ''}
-                                        onChange={(e) => setServiceId(e.target.value ? Number(e.target.value) : undefined)}
-                                        className="h-10 rounded-full border border-input bg-white px-3.5 text-[13px] font-bold"
-                                    >
-                                        <option value="">Todos os serviços</option>
-                                        {unitServices.map((s) => (
-                                            <option key={s.id} value={s.id}>{s.name}</option>
-                                        ))}
-                                    </select>
-                                );
-                            })()}
+                            <select
+                                aria-label="Serviço"
+                                value={serviceId ?? ''}
+                                onChange={(e) => setServiceId(e.target.value ? Number(e.target.value) : undefined)}
+                                className="h-10 rounded-full border border-input bg-white px-3.5 text-[13px] font-bold"
+                            >
+                                <option value="">Todos os serviços</option>
+                                {unitServices.map((sv) => (
+                                    <option key={sv.id} value={sv.id}>{sv.name}</option>
+                                ))}
+                            </select>
                         </div>
                     }
                 />

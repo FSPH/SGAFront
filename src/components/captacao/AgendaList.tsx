@@ -148,7 +148,7 @@ export const AgendaList: React.FC<AgendaListProps> = ({ units, services }) => {
                     {a.campanhaId != null && <CampanhaLink campanhaId={a.campanhaId} agendaName={a.name} />}
                   </span>
                   <span><AgendaStatusBadge status={a.status} /></span>
-                  <span className="text-[13px] text-slate-700">{a.slotCapacity} vaga(s)/horário{a.dailyCapacity ? ` · ${a.dailyCapacity}/dia` : ""} · até {a.maxAdvanceDays} dia(s)</span>
+                  <span className="text-[13px] text-slate-700">{a.slotCapacity} vaga(s)/horário · até {a.maxAdvanceDays} dia(s)</span>
                   <span className="text-[13px] text-slate-700">{a.publishedQuestionnaireId ? "Triagem publicada" : "Sem triagem publicada"}</span>
                   <span className="flex flex-wrap items-center justify-center gap-1.5">
                     <Button type="button" variant="outline" onClick={() => navigate(`/captacao/agendas/${a.id}/configurar`)} aria-label={`Configurar agenda ${a.name}`}

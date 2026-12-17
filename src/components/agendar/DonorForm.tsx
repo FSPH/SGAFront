@@ -1,6 +1,7 @@
 import React from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { maskCPF, maskPhone } from "@/lib/masks";
+import { FormattedText } from "@/lib/safeMarkdown";
 import { LIMITS, type PublicAgenda, type PublicQuestion } from "@/shared/captacao";
 import {
   emailMode, fieldMode, needsGuardian, profileSaveStatus, questionErrorKey, todayInTz, type FormErrors, type FormState,
@@ -93,9 +94,9 @@ const ConsentCheck: React.FC<{
         tabIndex={0}
         role="region"
         aria-label={title}
-        className={`max-h-40 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700 whitespace-pre-line ${focusRing}`}
+        className={`max-h-40 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700 ${focusRing}`}
       >
-        {text}
+        <FormattedText text={text} allowLinks />
       </div>
     )}
     <label htmlFor={id} className="flex items-start gap-3 min-h-[44px] cursor-pointer text-sm text-slate-800">

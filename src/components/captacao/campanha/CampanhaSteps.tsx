@@ -26,7 +26,6 @@ import {
   addressPartsOf, audienceKindPatch, campanhaAgePolicy, clearPartnerPatch, currentInheritedAddress, effectiveRequiredChoice, fieldId, inheritableAddress, locationTypePatch, parseInt0, partnerAddressOffer,
   selectPartnerPatch, unitPatch, withInheritedAddress, type CampanhaForm,
 } from "./campanhaLogic";
-import { FIRST_TIME_PCT_SUGGESTION } from "./campanhaGoals";
 import { MetasEditor } from "./MetasEditor";
 import { CampanhaMapPreview } from "./CampanhaMapPreview";
 import { DateTimeField } from "./DateTimeField";
@@ -186,10 +185,10 @@ export const PeriodStep: React.FC<PeriodProps> = ({ timezoneLocked = false, ...p
 
       <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
         <legend className={subLegendCls}>Atendimentos</legend>
-        <DateTimeField id={fieldId("startsOn")} label="Início dos atendimentos" required value={form.startsOn} fixedTime="00:00" error={errors.startsOn}
-          hint="Começa às 00:00 do primeiro dia, no fuso da campanha." onChange={(startsOn) => patch({ startsOn })} />
-        <DateTimeField id={fieldId("endsOn")} label="Fim dos atendimentos" required value={form.endsOn} fixedTime="23:59" error={errors.endsOn}
-          hint="Inclusive: vai até 23:59 do último dia, que ainda oferece vagas." onChange={(endsOn) => patch({ endsOn })} />
+        <DateTimeField id={fieldId("startsOn")} label="Início dos atendimentos" required value={form.startsOn} error={errors.startsOn}
+          hint="Início do período de atendimentos no fuso da campanha." fixedTime="00:00" onChange={(startsOn) => patch({ startsOn })} />
+        <DateTimeField id={fieldId("endsOn")} label="Fim dos atendimentos" required value={form.endsOn} error={errors.endsOn}
+          hint="Inclusivo: o dia de encerramento dos atendimentos no fuso da campanha." fixedTime="23:59" onChange={(endsOn) => patch({ endsOn })} />
       </fieldset>
 
       <fieldset className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
@@ -296,7 +295,7 @@ export const LocationStep: React.FC<LocationProps> = ({ units, services, locked 
       {form.locationType === "PARCEIRO" && (
         <div className="md:col-span-2 space-y-2">
           <ParceiroPicker id={fieldId("partnerId")} label="Parceiro *" value={form.partner} error={errors.partnerId}
-            hint="Quem recebe a coleta. Escolha um parceiro cadastrado ou cadastre um novo aqui mesmo: o endereço dele pré-preenche o local."
+            hint="Digite o nome para buscar parceiros cadastrados. Se não encontrar, o sistema oferece cadastrar um novo parceiro na hora — o endereço dele pré-preenche o local."
             onSelect={(p) => patch(selectPartnerPatch(form, p, units))} onClear={() => patch(clearPartnerPatch(form, units))} />
           {offer && (
             <div role="note" className={warnCls}>
@@ -343,18 +342,6 @@ export const GoalsStep: React.FC<CampanhaStepProps> = (props) => {
           Servem para acompanhar o andamento e nunca bloqueiam agendamentos.
         </p>
         {integer("goalDonors", "Meta de participantes", { required: true, hint: `Comparecimentos esperados. De 1 a ${max}.`, placeholder: "Ex.: 300" })}
-        <div className="space-y-2">
-          {integer("goalFirstTimePct", "Participantes de primeira vez (%)", { hint: "Opcional. De 0 a 100.", placeholder: "Sem meta" })}
-          {form.goalFirstTimePct.trim() === "" && (
-            <Button type="button" variant="outline" className={pillBtn} onClick={() => {
-              patch({ goalFirstTimePct: String(FIRST_TIME_PCT_SUGGESTION) });
-              // O botão some ao preencher: devolve o foco ao campo para não perdê-lo (teclado/leitor de tela).
-              document.getElementById(fieldId("goalFirstTimePct"))?.focus();
-            }}>
-              Aplicar sugestão ({FIRST_TIME_PCT_SUGGESTION}%)
-            </Button>
-          )}
-        </div>
       </fieldset>
       <div className="border-t border-slate-100 pt-4">
         <MetasEditor goals={form.customGoals} errors={errors} onChange={(customGoals) => patch({ customGoals })} />

@@ -5,7 +5,7 @@ import {
   CHOICE_TYPES, CONFIGURABLE_DONOR_FIELDS, EMAIL_ERROR_LABEL, EMAIL_NOT_RESENDABLE_ERRORS, EMAIL_SKIP_REASON_LABEL, EMAIL_STATUS_LABEL, KEY_RE, LIMITS,
   OPERATORS_BY_TYPE, CONSENT_FIELDS, cpfRequiredByEmailMode, deliveryPolicyErrors, SLUG_RE, TIME_RE, allowsMinors, effectiveAgeRange, hasAgePolicy, isValidCpf,
   type AgePolicy, type Agenda, type AgendaInput, type AgendaStatus, type ConfigurableDonorField, type FieldMode, type RequiredFields, type DeliveryPolicy, type DonorEmailMode, type ConfirmationMode, type AppointmentEmail, type PersonSearchInput, type AgendaRegra, type AgendaRegraInput, type AppointmentListItem, type Bloqueio, type BloqueioInput, type Opcao, type Questionario,
-  type QuestionarioInput, type QuestionType, type RuleOperator, type RuleValue,
+  type QuestionarioInput, type QuestionType, type RuleOperator, type RuleValue, DEFAULT_RULE_ACTION, type RuleAction,
 } from "@/shared/captacao";
 
 export const WEEKDAYS_LONG = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"] as const;
@@ -37,13 +37,15 @@ export const isPositiveInt = (v: number | null) => v !== null && Number.isIntege
 /**
  * Uma janela do editor. WEEKLY vale para um CONJUNTO de dias da semana (`weekdays`); o back guarda 1 regra por
  * dia, então a janela é expandida ao salvar ({@link expandRows}) e reagrupada ao carregar ({@link groupRegras}).
- * DATE vale para uma data específica.
+ * DATE vale para uma data específica ou um range (date..dateTo inclusive).
  */
 export interface RuleRow {
   kind: "WEEKLY" | "DATE";
   /** Dias da semana (0 = domingo … 6 = sábado), ordenados e sem repetição. Só WEEKLY. */
   weekdays: number[];
   date: string;
+  /** Fim do range de datas (inclusive). Vazio = dia único. Só DATE. */
+  dateTo: string;
   startTime: string;
   endTime: string;
   /** Obrigatório (5..720): o intervalo vive só na janela. */
@@ -60,7 +62,7 @@ export const DEFAULT_WEEKDAYS: readonly number[] = [1, 2, 3, 4, 5];
 const numToStr = (n: number | null | undefined) => (n == null ? "" : String(n));
 
 export const emptyRuleRow = (kind: RuleRow["kind"] = "WEEKLY", weekdays: readonly number[] = DEFAULT_WEEKDAYS): RuleRow => ({
-  kind, weekdays: kind === "WEEKLY" ? [...weekdays] : [], date: "", startTime: "08:00", endTime: "12:00",
+  kind, weekdays: kind === "WEEKLY" ? [...weekdays] : [], date: "", dateTo: "", startTime: "08:00", endTime: "12:00",
   slotIntervalMinutes: String(DEFAULT_SLOT_INTERVAL), slotCapacity: "", dailyCapacity: "",
 });
 
@@ -84,7 +86,7 @@ export function groupRegras(regras: readonly AgendaRegra[]): RuleRow[] {
       dailyCapacity: numToStr(r.dailyCapacity),
     };
     if (r.kind === "DATE") {
-      rows.push({ kind: "DATE", weekdays: [], date: r.date ?? "", ...base });
+      rows.push({ kind: "DATE", weekdays: [], date: r.date ?? "", dateTo: "", ...base });
       continue;
     }
     const day = r.weekday ?? 1;
@@ -93,7 +95,7 @@ export function groupRegras(regras: readonly AgendaRegra[]): RuleRow[] {
     if (existing) {
       if (!existing.weekdays.includes(day)) existing.weekdays = [...existing.weekdays, day].sort((a, b) => a - b);
     } else {
-      const row: RuleRow = { kind: "WEEKLY", weekdays: [day], date: "", ...base };
+      const row: RuleRow = { kind: "WEEKLY", weekdays: [day], date: "", dateTo: "", ...base };
       weeklyByKey.set(key, row);
       rows.push(row);
     }
@@ -101,12 +103,29 @@ export function groupRegras(regras: readonly AgendaRegra[]): RuleRow[] {
   return rows;
 }
 
+/** Datas no range [from, to] inclusive, formato YYYY-MM-DD. */
+function dateRange(from: string, to: string): string[] {
+  const dates: string[] = [];
+  const end = to && to >= from ? to : from;
+  const cur = new Date(`${from}T12:00:00`);
+  const last = new Date(`${end}T12:00:00`);
+  while (cur <= last) {
+    dates.push(cur.toISOString().slice(0, 10));
+    cur.setDate(cur.getDate() + 1);
+  }
+  return dates;
+}
+
 /** Dias que a janela cobre, como chaves comparáveis ("W1" = segunda; "D2026-11-02" = a data). */
-const dayKeys = (r: RuleRow): string[] =>
-  r.kind === "WEEKLY" ? r.weekdays.map((d) => `W${d}`) : r.date !== "" ? [`D${r.date}`] : [];
+const dayKeys = (r: RuleRow): string[] => {
+  if (r.kind === "WEEKLY") return r.weekdays.map((d) => `W${d}`);
+  if (!r.date) return [];
+  return dateRange(r.date, r.dateTo || r.date).map((d) => `D${d}`);
+};
 
 /** Quantas regras (1 por dia) as janelas geram: é o que conta no teto de LIMITS.agendaRulesMax. */
-export const expandedCount = (rows: readonly RuleRow[]): number => rows.reduce((n, r) => n + (r.kind === "WEEKLY" ? r.weekdays.length : 1), 0);
+export const expandedCount = (rows: readonly RuleRow[]): number =>
+  rows.reduce((n, r) => n + (r.kind === "WEEKLY" ? r.weekdays.length : dayKeys(r).length || 1), 0);
 
 const validRange = (r: { startTime: string; endTime: string }) =>
   TIME_RE.test(r.startTime) && TIME_RE.test(r.endTime) && r.startTime < r.endTime;
@@ -136,6 +155,8 @@ export function validateRuleRow(r: RuleRow): Partial<Record<keyof RuleRow, strin
   const e: Partial<Record<keyof RuleRow, string>> = {};
   if (r.kind === "WEEKLY" && r.weekdays.length === 0) e.weekdays = "Marque ao menos um dia";
   if (r.kind === "DATE" && !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) e.date = "Informe a data";
+  if (r.kind === "DATE" && r.dateTo && !/^\d{4}-\d{2}-\d{2}$/.test(r.dateTo)) e.dateTo = "Data inválida";
+  if (r.kind === "DATE" && r.dateTo && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.dateTo < r.date) e.dateTo = "O fim deve ser igual ou posterior ao início";
   if (!TIME_RE.test(r.startTime)) e.startTime = "Horário inválido";
   if (!TIME_RE.test(r.endTime)) e.endTime = "Horário inválido";
   else if (TIME_RE.test(r.startTime) && r.startTime >= r.endTime) e.endTime = "O fim deve ser depois do início";
@@ -146,12 +167,10 @@ export function validateRuleRow(r: RuleRow): Partial<Record<keyof RuleRow, strin
   }
   const cap = toIntOrNull(r.slotCapacity);
   if (cap !== null && !isPositiveInt(cap)) e.slotCapacity = "Inteiro ≥ 1";
-  const daily = toIntOrNull(r.dailyCapacity);
-  if (daily !== null && !isPositiveInt(daily)) e.dailyCapacity = "Inteiro ≥ 1";
   return e;
 }
 
-/** Janela -> regras do back: uma por dia da semana (ordenadas) ou uma só para a data específica. */
+/** Janela -> regras do back: uma por dia da semana (ordenadas) ou uma por data no range. */
 export function rowToRegraInputs(r: RuleRow): AgendaRegraInput[] {
   const common = {
     startTime: r.startTime,
@@ -160,41 +179,93 @@ export function rowToRegraInputs(r: RuleRow): AgendaRegraInput[] {
     slotCapacity: toIntOrNull(r.slotCapacity),
     dailyCapacity: toIntOrNull(r.dailyCapacity),
   };
-  return r.kind === "WEEKLY"
-    ? [...new Set(r.weekdays)].sort((a, b) => a - b).map((weekday) => ({ kind: "WEEKLY" as const, weekday, ...common }))
-    : [{ kind: "DATE", date: r.date, ...common }];
+  if (r.kind === "WEEKLY") {
+    return [...new Set(r.weekdays)].sort((a, b) => a - b).map((weekday) => ({ kind: "WEEKLY" as const, weekday, ...common }));
+  }
+  const dates = r.date ? dateRange(r.date, r.dateTo || r.date) : [r.date];
+  return dates.map((date) => ({ kind: "DATE" as const, date, ...common }));
 }
 
 /** Todas as janelas expandidas para o corpo do PUT /regras. */
 export const expandRows = (rows: readonly RuleRow[]): AgendaRegraInput[] => rows.flatMap(rowToRegraInputs);
 
-/** Rótulo da janela para leitores de tela ("semanal de Segunda-feira, Terça-feira" / "da data 2026-11-02"). */
-export const ruleRowLabel = (r: RuleRow): string =>
-  r.kind === "WEEKLY"
-    ? `semanal de ${r.weekdays.length ? r.weekdays.map((d) => WEEKDAYS_LONG[d]).join(", ") : "nenhum dia"}`
-    : `da data ${r.date || "sem data"}`;
+/** Rótulo da janela para leitores de tela. */
+export const ruleRowLabel = (r: RuleRow): string => {
+  if (r.kind === "WEEKLY") return `semanal de ${r.weekdays.length ? r.weekdays.map((d) => WEEKDAYS_LONG[d]).join(", ") : "nenhum dia"}`;
+  if (r.dateTo && r.dateTo !== r.date) return `de ${r.date || "sem data"} até ${r.dateTo}`;
+  return `da data ${r.date || "sem data"}`;
+};
 
 // ─── Bloqueios ──────────────────────────────────────────────────────────────
 
 export interface BlockRow {
+  /** Primeiro dia do bloqueio (AAAA-MM-DD). */
   date: string;
+  /** Último dia, inclusive. Vazio (ou igual a `date`) = bloqueio de um dia só. */
+  endDate?: string;
   allDay: boolean;
   startTime: string;
   endTime: string;
   reason: string;
 }
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86_400_000;
+/** Converte AAAA-MM-DD em dia absoluto (UTC), sem sofrer com horário de verão. */
+const dayNumber = (iso: string): number => Date.parse(`${iso}T00:00:00Z`) / DAY_MS;
+const dayToIso = (n: number): string => new Date(n * DAY_MS).toISOString().slice(0, 10);
+
+/** Quantos dias o bloqueio cobre (1 quando não há `endDate`); 0 se as datas forem inválidas. */
+export function blockRowDays(b: BlockRow): number {
+  if (!DATE_RE.test(b.date)) return 0;
+  if (!b.endDate) return 1;
+  if (!DATE_RE.test(b.endDate)) return 0;
+  const span = dayNumber(b.endDate) - dayNumber(b.date) + 1;
+  return span >= 1 ? span : 0;
+}
+
 export const bloqueioToRow = (b: Bloqueio): BlockRow => ({
   date: b.date,
+  endDate: "",
   allDay: b.startTime == null,
   startTime: b.startTime ?? "",
   endTime: b.endTime ?? "",
   reason: b.reason ?? "",
 });
 
+/**
+ * Reagrupa bloqueios de dias consecutivos com o mesmo horário e motivo em uma linha com intervalo.
+ * A API guarda um bloqueio por dia; isto só devolve ao usuário o que ele cadastrou como "de … até …".
+ */
+export function bloqueiosToRows(bloqueios: Bloqueio[]): BlockRow[] {
+  const sorted = [...bloqueios].sort((a, b) =>
+    a.date.localeCompare(b.date) || (a.startTime ?? "").localeCompare(b.startTime ?? ""));
+  const rows: BlockRow[] = [];
+  for (const b of sorted) {
+    const row = bloqueioToRow(b);
+    const last = rows[rows.length - 1];
+    const lastEnd = last ? last.endDate || last.date : "";
+    const continues = !!last
+      && dayNumber(b.date) === dayNumber(lastEnd) + 1
+      && last.allDay === row.allDay && last.startTime === row.startTime
+      && last.endTime === row.endTime && last.reason === row.reason;
+    if (continues) last.endDate = b.date;
+    else rows.push(row);
+  }
+  return rows;
+}
+
+/** Quantos bloqueios de um dia serão enviados à API para estas linhas. */
+export const countBloqueios = (rows: BlockRow[]): number => rows.reduce((n, r) => n + blockRowDays(r), 0);
+
 export function validateBlockRow(b: BlockRow): Partial<Record<keyof BlockRow, string>> {
   const e: Partial<Record<keyof BlockRow, string>> = {};
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date)) e.date = "Informe a data";
+  if (!DATE_RE.test(b.date)) e.date = "Informe a data";
+  if (b.endDate) {
+    if (!DATE_RE.test(b.endDate)) e.endDate = "Data final inválida";
+    else if (DATE_RE.test(b.date) && b.endDate < b.date) e.endDate = "A data final deve ser igual ou depois da inicial";
+    else if (blockRowDays(b) > LIMITS.bloqueiosMax) e.endDate = `O intervalo pode ter no máximo ${LIMITS.bloqueiosMax} dias`;
+  }
   if (!b.allDay) {
     if (!TIME_RE.test(b.startTime)) e.startTime = "Horário inválido";
     if (!TIME_RE.test(b.endTime)) e.endTime = "Horário inválido";
@@ -210,6 +281,15 @@ export const rowToBloqueioInput = (b: BlockRow): BloqueioInput => ({
   endTime: b.allDay ? null : b.endTime,
   reason: b.reason.trim() || null,
 });
+
+/** Expande cada linha (inclusive intervalos "de … até …") em um bloqueio por dia, que é o que a API guarda. */
+export function rowsToBloqueioInputs(rows: BlockRow[]): BloqueioInput[] {
+  return rows.flatMap((b) => {
+    const days = blockRowDays(b);
+    const first = dayNumber(b.date);
+    return Array.from({ length: days }, (_, i) => rowToBloqueioInput({ ...b, date: dayToIso(first + i) }));
+  });
+}
 
 // ─── Questionário ───────────────────────────────────────────────────────────
 
@@ -234,6 +314,8 @@ export interface RuleDraft {
   /** Valores marcados (IN em perguntas de escolha). */
   values: string[];
   description: string;
+  /** O que fazer quando a regra é atendida: recusar o agendamento (padrão) ou apenas gerar alerta. */
+  action: RuleAction;
 }
 
 export interface QuestionnaireDraft {
@@ -272,7 +354,10 @@ export function questionnaireToDraft(q: Questionario | null): QuestionnaireDraft
   const rules: RuleDraft[] = q.regras.flatMap((r) => {
     const p = r.perguntaKey ? uidByKey.get(r.perguntaKey) : undefined;
     if (!p) return [];
-    return [{ uid: nextUid("r"), questionUid: p.uid, operator: r.operator, description: r.description ?? "", ...valueToDraft(r.value, p.type) }];
+    return [{
+      uid: nextUid("r"), questionUid: p.uid, operator: r.operator, description: r.description ?? "",
+      action: r.action ?? DEFAULT_RULE_ACTION, ...valueToDraft(r.value, p.type),
+    }];
   });
   return { title: q.title ?? "", questions, rules };
 }
@@ -353,7 +438,11 @@ export function draftToInput(d: QuestionnaireDraft): QuestionarioInput {
       if (!q) return [];
       const parsed = parseRuleValue(r, q);
       if (!parsed.ok) return [];
-      return [{ perguntaKey: q.key, operator: r.operator, value: parsed.value, description: r.description.trim() || null }];
+      return [{
+        perguntaKey: q.key, operator: r.operator, value: parsed.value, description: r.description.trim() || null,
+        // Só ALERT vai no corpo: omitir mantém o contrato anterior para as regras de inelegibilidade.
+        ...(r.action === "ALERT" ? { action: "ALERT" as const } : {}),
+      }];
     }),
   };
 }
@@ -645,8 +734,6 @@ export function validateAgendaForm(f: FormState): Record<string, string> {
   if (!f.unitId) e.unitId = "Selecione a unidade";
   if (!f.serviceId) e.serviceId = "Selecione o serviço";
   if (!isPositiveInt(toIntOrNull(f.slotCapacity))) e.slotCapacity = "Inteiro maior ou igual a 1";
-  const daily = toIntOrNull(f.dailyCapacity);
-  if (daily !== null && !isPositiveInt(daily)) e.dailyCapacity = "Inteiro maior ou igual a 1 (ou vazio)";
   const minAdv = toIntOrNull(f.minAdvanceMinutes);
   if (minAdv === null || !Number.isInteger(minAdv) || minAdv < 0 || minAdv > LIMITS.minAdvanceMinutesMax) e.minAdvanceMinutes = "Entre 0 e 86400 minutos";
   const maxAdv = toIntOrNull(f.maxAdvanceDays);
@@ -734,7 +821,7 @@ export function ageSummary(p: AgePolicy): string {
 
 /** Campos do formulário, na ordem visual (para focar o primeiro com erro). */
 export const FIELD_ORDER = [
-  "name", "slug", "unitId", "serviceId", "status", "description", "instructions", "slotCapacity", "dailyCapacity",
+  "name", "slug", "unitId", "serviceId", "status", "description", "instructions", "slotCapacity",
   "minAdvanceMinutes", "maxAdvanceDays", "timezone", "minAge", "maxAge", "acceptsMinors",
   "donorEmailMode", "confirmationMode", "confirmRequestSubject", "confirmRequestBody", "confirmedSubject", "confirmedBody",
   "requiredFields.phone", "requiredFields.cpf", "requiredFields.birthDate",
@@ -744,7 +831,7 @@ export const fieldId = (path: string) => `agenda-${path.replace(/\./g, "-")}`;
 /** Campos de {@link FormState} que cada etapa (índice) do wizard edita; as etapas só de editor (2, 3, 5) não têm campos. */
 export const WIZARD_STEP_FIELDS: Record<number, readonly string[]> = {
   0: ["name", "slug", "unitId", "serviceId", "timezone", "description", "instructions"],
-  1: ["slotCapacity", "dailyCapacity", "minAdvanceMinutes", "maxAdvanceDays"],
+  1: ["slotCapacity", "minAdvanceMinutes", "maxAdvanceDays"],
   4: ["minAge", "maxAge", "acceptsMinors", "donorEmailMode", "confirmationMode", "confirmRequestSubject", "confirmRequestBody", "confirmedSubject", "confirmedBody", "requiredFields.phone", "requiredFields.cpf", "requiredFields.birthDate"],
   6: ["status"],
 };

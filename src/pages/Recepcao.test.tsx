@@ -29,7 +29,7 @@ const setup = () => {
 describe("Recepção", () => {
   it("abre na senha avulsa com a escolha de unidade (sem pré-seleção) e sem unidades inativas", async () => {
     setup();
-    expect(await screen.findByRole("tab", { name: /Senha avulsa/ })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("tab", { name: /Demanda espontânea/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("group", { name: "Unidade" })).toBeInTheDocument();
     expect(screen.queryByLabelText(/Nome do doador/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Inativa" })).not.toBeInTheDocument();
@@ -38,14 +38,14 @@ describe("Recepção", () => {
 
   it("mostra relógio e data em pt-BR no cabeçalho", async () => {
     setup();
-    await screen.findByRole("tab", { name: /Senha avulsa/ });
+    await screen.findByRole("tab", { name: /Demanda espontânea/ });
     expect(screen.getByText(/^[A-ZÀ-Ú][a-zçé-]+(-feira)?, \d{1,2} de [a-zç]+$/)).toBeInTheDocument();
     expect(screen.getAllByText(/^\d{2}:\d{2}$/).length).toBeGreaterThan(0);
   });
 
   it("aba Agendados do dia renderiza a lista e foca a busca", async () => {
     setup();
-    fireEvent.mouseDown(await screen.findByRole("tab", { name: /Agendados do dia/ }), { button: 0 });
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: /Agendado/ }), { button: 0 });
     await waitFor(() => expect(screen.getByLabelText("Nome, CPF ou e-mail")).toHaveFocus());
     expect(captacaoService.listDayAppointments).toHaveBeenCalled();
   });

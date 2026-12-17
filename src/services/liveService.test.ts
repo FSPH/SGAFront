@@ -19,6 +19,10 @@ describe("liveService.get", () => {
     expect(apiClient).toHaveBeenLastCalledWith("/api/live");
     await liveService.get(3);
     expect(apiClient).toHaveBeenLastCalledWith("/api/live?unitId=3");
+    await liveService.get(3, 7);
+    expect(apiClient).toHaveBeenLastCalledWith("/api/live?unitId=3&serviceId=7");
+    await liveService.get(undefined, 7);
+    expect(apiClient).toHaveBeenLastCalledWith("/api/live?serviceId=7");
   });
 
   it("resposta fora do contrato vira erro", async () => {

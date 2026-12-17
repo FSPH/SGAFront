@@ -15,6 +15,7 @@ import { ListSkeleton } from "./crud/ListSkeleton";
 import { ListTable, type Column } from "./crud/ListTable";
 import { RowActions, RowButton } from "./crud/RowActions";
 import { ActiveChip } from "./crud/StatusChip";
+import { copyToClipboard } from "@/lib/clipboard";
 import { PanelForm } from "./PanelForm";
 import { mediaSummary, panelRoomsText, panelServicesText, videoLabel } from "./panelLogic";
 
@@ -52,7 +53,7 @@ export default function AdminDisplayPanels() {
   const active = (p: DisplayPanel) => p.is_active !== 0;
 
   const copy = async (p: DisplayPanel) => {
-    try { await navigator.clipboard.writeText(url(p)); } catch { /* sem permissão: Abrir continua */ }
+    await copyToClipboard(url(p));
     setCopied(p.id);
     setTimeout(() => setCopied((c) => (c === p.id ? null : c)), 2000);
   };
@@ -117,7 +118,7 @@ export default function AdminDisplayPanels() {
               <Button type="button" onClick={() => open(null)} className="h-11 rounded-full px-5 font-bold"><Plus aria-hidden="true" /> Criar primeiro painel</Button>
             </div>
           ) : (
-            <ListTable label="Painéis de TV" rows={sorted} rowKey={(p) => p.id} columns={columns} panelOpen={panel !== null} selectedKey={panel?.panel?.id ?? null} dimmed={(p) => !active(p)} />
+            <ListTable label="Painéis de TV" rows={sorted} rowKey={(p) => p.id} columns={columns} panelOpen={panel !== null} selectedKey={panel?.panel?.id ?? null} dimmed={(p) => !active(p)} onRowClick={(p) => open(p)} />
           )}
         </div>
         {panel && (

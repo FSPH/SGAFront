@@ -140,7 +140,7 @@ export const ParceiroPicker: React.FC<ParceiroPickerProps> = ({ id, label, value
                 <Input {...aria} ref={inputRef} role="combobox" aria-expanded={showList} aria-autocomplete="list" aria-haspopup="listbox"
                   aria-controls={showList && search.status === "ok" ? listboxId : undefined}
                   aria-activedescendant={showList && active >= 0 ? optionId(active) : undefined}
-                  autoComplete="off" spellCheck={false} value={query} placeholder="Digite o nome do parceiro…" className={inputCls(error)}
+                  autoComplete="off" spellCheck={false} value={query} placeholder="Buscar parceiro ou cadastrar novo…" className={inputCls(error)}
                   onFocus={() => { setEngaged(true); setOpen(true); }}
                   onBlur={() => { setOpen(false); setActiveIndex(-1); }}
                   onChange={(e) => { setQuery(e.target.value); setOpen(true); setActiveIndex(-1); }}

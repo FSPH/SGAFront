@@ -178,7 +178,7 @@ describe("CampanhaManager", () => {
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Agenda", "Situação", "Capacidade", "Agendados", "Ações"]);
     expect(within(table).getByText("Mutirão de Verão - Agenda")).toBeInTheDocument();
     expect(within(table).getByText("Rascunho")).toBeInTheDocument();
-    expect(await within(table).findByText("4 por horário · 50 por dia")).toBeInTheDocument();
+    expect(await within(table).findByText("4 por horário")).toBeInTheDocument();
     expect(svc.listAgendas).toHaveBeenCalledWith({ unitId: 1, serviceId: 10 });
     fireEvent.click(within(table).getByRole("button", { name: /Abrir agenda/ }));
     expect(navigate).toHaveBeenLastCalledWith("/captacao/agendas/21/configurar");

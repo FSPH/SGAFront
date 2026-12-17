@@ -80,7 +80,7 @@ describe("AgendaRulesEditor", () => {
     vi.mocked(captacaoService.replaceRegras).mockResolvedValue(makeAgenda());
     render(<AgendaRulesEditor agenda={makeAgenda()} onSaved={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Data específica/ }));
-    fireEvent.change(screen.getByLabelText("Data da janela 1"), { target: { value: "2026-11-02" } });
+    fireEvent.change(screen.getByLabelText("De"), { target: { value: "2026-11-02" } });
     fireEvent.click(screen.getByRole("button", { name: /Salvar horários/ }));
     await waitFor(() => expect(captacaoService.replaceRegras).toHaveBeenCalledWith(7, [
       { kind: "DATE", date: "2026-11-02", startTime: "08:00", endTime: "12:00", slotIntervalMinutes: 15, slotCapacity: null, dailyCapacity: null },

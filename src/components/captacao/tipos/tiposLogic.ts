@@ -34,9 +34,9 @@ export const previewText = (nome: string, descricao: string | null | undefined):
   return d ? `${n}: ${d}` : n;
 };
 
-/** Tipos ativos, mais o escolhido (mesmo inativo): na edição de campanha o tipo atual continua visível. */
+/** Tipos ativos (exceto o de nome "Outro", que tem o botão "+ Outro"), mais o escolhido (mesmo inativo). */
 export const selectableTypes = (all: readonly ActionTypeDto[], currentId?: number | null): ActionTypeDto[] =>
-  all.filter((t) => t.ativo || t.id === currentId);
+  all.filter((t) => (t.ativo || t.id === currentId) && (t.id === currentId || typeNameKey(t.nome) !== "outro"));
 
 /** 409 ACTION_TYPE_CONFLICT (nome repetido), com o tipo existente quando o corpo o traz. */
 export function typeConflictOf(err: unknown): { existing: ActionTypeDto | null } | null {
