@@ -329,7 +329,7 @@ export default function CaptacaoEstoquePage() {
                   <span style={{ fontSize: 46, fontWeight: 800, color: '#fff', lineHeight: 1, letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums' }}>
                     {Math.round(total).toLocaleString('pt-BR')}
                   </span>
-                  <span style={{ fontSize: 12.5, color: '#D1D5DB', fontWeight: 500, marginTop: 6 }}>unidades no total</span>
+                  <span style={{ fontSize: 12.5, color: '#D1D5DB', fontWeight: 500, marginTop: 6 }}>bolsas no total</span>
                 </div>
 
                 {CONTADORES.map(({ key, label, color }) => {
@@ -526,7 +526,7 @@ function EstoqueCard({ item }: { item: EstoqueItem }) {
           }}>
             {qtd}
           </span>
-          <span style={{ display: 'block', marginTop: 4, fontSize: 13, color: COLOR.muted }}>unidades</span>
+          <span style={{ display: 'block', marginTop: 4, fontSize: 13, color: COLOR.muted }}>bolsas</span>
         </div>
       </div>
 
