@@ -31,7 +31,7 @@ describe("AtendimentosPorSala", () => {
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Sala", "Etapa", "Realizados", "Tempo médio", "Ausentes", "Cancelados", "Operadores no período"]);
     const rows = within(table).getAllByRole("row");
     expect(rows[1]).toHaveTextContent("Recepção 1Recepção314 min10Pedro Melo");
-    expect(rows[2]).toHaveTextContent("Consultório 1AmbulatórioSem atendimento");
+    expect(rows[2]).toHaveTextContent("Consultório 1Ambulatório0–00Sem atendimento");
     expect(screen.getByText("Hoje, 02/12/2026, até agora (10:24)")).toBeInTheDocument();
     expect(rooms).toHaveBeenCalledWith(expect.objectContaining({ period: "today", unitId: 2 }));
   });
