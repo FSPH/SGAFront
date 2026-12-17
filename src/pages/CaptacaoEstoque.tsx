@@ -270,17 +270,23 @@ export default function CaptacaoEstoquePage() {
                         {/* topo: bloco tipo + badge */}
                         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 14 }}>
                           <div style={{
-                            width: 56, height: 56,
+                            width: 64, height: 56,
                             background: '#1F2430',
                             borderRadius: 14,
                             display: 'flex',
-                            flexDirection: 'column',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            lineHeight: 1,
+                            gap: 1,
+                            padding: '0 10px',
                           }}>
-                            <span style={{ color: '#fff', fontWeight: 800, fontSize: grupo.length > 1 ? 18 : 22 }}>{grupo}</span>
-                            <span style={{ color: '#9CA3AF', fontWeight: 700, fontSize: 14 }}>{rh}</span>
+                            <span style={{ color: '#fff', fontWeight: 800, fontSize: grupo.length > 1 ? 17 : 22, lineHeight: 1 }}>{grupo}</span>
+                            <span style={{
+                              color: rh === '+' ? '#4ADE80' : '#F87171',
+                              fontWeight: 900,
+                              fontSize: 22,
+                              lineHeight: 1,
+                              marginTop: -2,
+                            }}>{rh}</span>
                           </div>
                           <span style={{
                             background: cfg.bg,
