@@ -34,7 +34,9 @@ function nivelEstoque(situacao: string | null, qtd: number): { label: string; cl
 
 function fmtNum(v: number | null): string {
   if (v == null) return '—'
-  return Number.isInteger(v) ? String(v) : v.toFixed(1).replace(/\.0$/, '')
+  const n = Number(v)
+  if (isNaN(n)) return '—'
+  return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, '')
 }
 
 // Ordem de exibição: O, A, B, AB; depois - antes de +
@@ -64,8 +66,13 @@ export default function CaptacaoEstoquePage() {
     setError(null)
     try {
       const res = await estoqueService.getEstoque(force)
-      setItens(sortItens(res.itens))
-      setTotal(res.total)
+      setItens(sortItens(res.itens.map((i) => ({
+        ...i,
+        quantidade: Number(i.quantidade),
+        minimo: i.minimo != null ? Number(i.minimo) : null,
+        ideal:  i.ideal  != null ? Number(i.ideal)  : null,
+      }))))
+      setTotal(Number(res.total))
       setAtualizadoEm(res.atualizadoEm)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erro ao carregar estoque')
