@@ -97,7 +97,7 @@ export function AtendimentosPorSala({ unitId, serviceId }: { unitId?: number; se
         <p className="text-sm text-muted-foreground">Sem salas para exibir.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-[13px]">
+          <table className="w-full min-w-[760px] whitespace-nowrap text-[13px]">
             <thead>
               <tr className="text-left text-[11px] font-extrabold uppercase tracking-[0.06em] text-muted-foreground">
                 <th scope="col" className="py-2 pr-3">Sala</th>
