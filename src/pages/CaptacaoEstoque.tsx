@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { CaptacaoShell } from '@/components/captacao/CaptacaoShell'
 import { estoqueService } from '@/services/estoqueService'
 import type { EstoqueItem } from '@/services/estoqueService'
 import { RefreshCw } from 'lucide-react'
@@ -107,66 +108,57 @@ export default function CaptacaoEstoquePage() {
     { key: 'ideal',      label: 'Ideal',      countBg: '#11643A', countText: '#fff' },
   ]
 
+  const headerActions = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      {atualizadoFmt && (
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#4B5563', fontWeight: 500 }}>
+          <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#22C55E', display: 'inline-block', flexShrink: 0 }} />
+          Atualizado às {atualizadoFmt}
+        </span>
+      )}
+      <button
+        onClick={() => load(true)}
+        disabled={refreshing || loading}
+        style={{
+          height: 44,
+          padding: '0 18px',
+          border: '1px solid #D5D9E0',
+          borderRadius: 12,
+          background: '#fff',
+          cursor: (refreshing || loading) ? 'not-allowed' : 'pointer',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          fontSize: 14,
+          fontWeight: 600,
+          color: '#1F2430',
+          fontFamily: 'inherit',
+          opacity: (refreshing || loading) ? 0.6 : 1,
+          outline: 'none',
+        }}
+        onFocus={(e) => { e.currentTarget.style.outline = '3px solid #1F2430'; e.currentTarget.style.outlineOffset = '2px' }}
+        onBlur={(e) => { e.currentTarget.style.outline = 'none' }}
+      >
+        <RefreshCw size={15} style={{ animation: refreshing ? 'spin 1s linear infinite' : 'none' }} />
+        Atualizar
+      </button>
+    </div>
+  )
+
   return (
     <>
-      {/* Manrope */}
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');`}</style>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+      `}</style>
 
-      <div style={{
-        fontFamily: "'Manrope', sans-serif",
-        background: '#F4F5F7',
-        minHeight: '100vh',
-        padding: '40px 32px',
-        boxSizing: 'border-box',
-      }}>
-        <div style={{ maxWidth: 1200, margin: '0 auto' }}>
-
-          {/* ── cabeçalho ── */}
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16, marginBottom: 32 }}>
-            <div>
-              <h1 style={{ margin: 0, fontSize: 34, fontWeight: 800, letterSpacing: '-0.02em', color: '#1F2430' }}>
-                Estoque sanguíneo
-              </h1>
-              <p style={{ margin: '6px 0 0', fontSize: 15, color: '#6B7280', fontWeight: 400 }}>
-                Hemocomponentes disponíveis (Hemovida / fsph_cms)
-              </p>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              {atualizadoFmt && (
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#4B5563', fontWeight: 500 }}>
-                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#22C55E', display: 'inline-block', flexShrink: 0 }} />
-                  Atualizado às {atualizadoFmt}
-                </span>
-              )}
-              <button
-                onClick={() => load(true)}
-                disabled={refreshing || loading}
-                style={{
-                  height: 44,
-                  padding: '0 18px',
-                  border: '1px solid #D5D9E0',
-                  borderRadius: 12,
-                  background: '#fff',
-                  cursor: (refreshing || loading) ? 'not-allowed' : 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  fontSize: 14,
-                  fontWeight: 600,
-                  color: '#1F2430',
-                  fontFamily: 'inherit',
-                  opacity: (refreshing || loading) ? 0.6 : 1,
-                  outline: 'none',
-                }}
-                onFocus={(e) => { e.currentTarget.style.outline = '3px solid #1F2430'; e.currentTarget.style.outlineOffset = '2px' }}
-                onBlur={(e) => { e.currentTarget.style.outline = 'none' }}
-              >
-                <RefreshCw size={15} style={{ animation: refreshing ? 'spin 1s linear infinite' : 'none' }} />
-                Atualizar
-              </button>
-            </div>
-          </div>
+      <CaptacaoShell
+        title="Estoque sanguíneo"
+        subtitle="Hemocomponentes disponíveis (Hemovida / fsph_cms)"
+        actions={headerActions}
+      >
+        <div style={{ fontFamily: "'Manrope', sans-serif" }}>
 
           {/* ── erro ── */}
           {error && (
@@ -277,7 +269,6 @@ export default function CaptacaoEstoquePage() {
                       >
                         {/* topo: bloco tipo + badge */}
                         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 14 }}>
-                          {/* bloco tipo sanguíneo */}
                           <div style={{
                             width: 56, height: 56,
                             background: '#1F2430',
@@ -291,8 +282,6 @@ export default function CaptacaoEstoquePage() {
                             <span style={{ color: '#fff', fontWeight: 800, fontSize: grupo.length > 1 ? 18 : 22 }}>{grupo}</span>
                             <span style={{ color: '#9CA3AF', fontWeight: 700, fontSize: 14 }}>{rh}</span>
                           </div>
-
-                          {/* badge situação */}
                           <span style={{
                             background: cfg.bg,
                             color: cfg.text,
@@ -315,11 +304,7 @@ export default function CaptacaoEstoquePage() {
                         </div>
 
                         {/* mínimo / ideal */}
-                        <div style={{
-                          display: 'grid',
-                          gridTemplateColumns: '1fr 1fr',
-                          gap: 8,
-                        }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                           <div style={{ background: '#F4F5F7', borderRadius: 10, padding: '8px 12px' }}>
                             <p style={{ margin: 0, fontSize: 10, color: '#9CA3AF', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Mínimo</p>
                             <p style={{ margin: '2px 0 0', fontSize: 16, fontWeight: 700, color: '#1F2430' }}>{fmtNum(item.minimo)}</p>
@@ -337,12 +322,7 @@ export default function CaptacaoEstoquePage() {
             </>
           )}
         </div>
-      </div>
-
-      <style>{`
-        @keyframes spin { to { transform: rotate(360deg); } }
-        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
-      `}</style>
+      </CaptacaoShell>
     </>
   )
 }
