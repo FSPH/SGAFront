@@ -542,7 +542,30 @@ function EstoqueCard({ item }: { item: EstoqueItem }) {
         </div>
       </div>
 
-      {/* c) mínimo / ideal */}
+      {/* c) cobertura em destaque */}
+      {item.cobertura != null && (
+        <div style={{
+          background: sit === 'emergencia' ? '#FFF1F0' : sit === 'critico' ? '#FFF7F0' : sit === 'alerta' ? '#FEFCE8' : '#F0FDF4',
+          border: `1px solid ${sit === 'emergencia' ? '#FBC9C4' : sit === 'critico' ? '#FED7AA' : sit === 'alerta' ? '#FDE68A' : '#BBF7D0'}`,
+          borderRadius: 10,
+          padding: '9px 12px',
+          display: 'flex',
+          alignItems: 'baseline',
+          gap: 6,
+        }}>
+          <span style={{
+            fontSize: 22,
+            fontWeight: 800,
+            fontVariantNumeric: 'tabular-nums',
+            color: sit === 'emergencia' ? '#B42318' : sit === 'critico' ? '#EA580C' : sit === 'alerta' ? '#A8530A' : '#15803D',
+          }}>
+            {Number(item.cobertura) % 1 === 0 ? String(Math.round(Number(item.cobertura))) : Number(item.cobertura).toFixed(1)}
+          </span>
+          <span style={{ fontSize: 12, color: '#5B6475', fontWeight: 600 }}>dias de cobertura</span>
+        </div>
+      )}
+
+      {/* d) mínimo / ideal + limiares */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
         {([['Mínimo', item.minimo], ['Ideal', item.ideal]] as const).map(([rotulo, valor]) => (
           <div key={rotulo} style={{ background: '#F3F5F8', borderRadius: 10, padding: '9px 11px' }}>
@@ -554,6 +577,18 @@ function EstoqueCard({ item }: { item: EstoqueItem }) {
             </span>
           </div>
         ))}
+        {item.limiarEmergencia != null && Number(item.limiarEmergencia) > 0 && (
+          <div style={{ background: '#FFF1F0', borderRadius: 10, padding: '9px 11px' }}>
+            <span style={{ display: 'block', fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '.06em', color: '#B42318', fontWeight: 700 }}>Emergência</span>
+            <span style={{ display: 'block', marginTop: 2, fontSize: 16, fontWeight: 800, color: '#B42318', fontVariantNumeric: 'tabular-nums' }}>{fmtNum(item.limiarEmergencia)}</span>
+          </div>
+        )}
+        {item.criticoMin != null && item.criticoMax != null && Number(item.criticoMax) > 0 && (
+          <div style={{ background: '#FFF7F0', borderRadius: 10, padding: '9px 11px' }}>
+            <span style={{ display: 'block', fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '.06em', color: '#EA580C', fontWeight: 700 }}>Crítico</span>
+            <span style={{ display: 'block', marginTop: 2, fontSize: 13, fontWeight: 800, color: '#EA580C', fontVariantNumeric: 'tabular-nums' }}>{fmtNum(item.criticoMin)}–{fmtNum(item.criticoMax)}</span>
+          </div>
+        )}
       </div>
 
       {/* d) breakdown por hemocomponente */}

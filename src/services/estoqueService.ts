@@ -17,6 +17,13 @@ export interface EstoqueItem {
   ideal: number | null;
   situacao: string | null;
   hemocomponentes: HemocomponenteDetalhe[];
+  cobertura: number | null;
+  alertaMax: number | null;
+  alertaMin: number | null;
+  criticoMax: number | null;
+  criticoMin: number | null;
+  limiarEmergencia: number | null;
+  updatedAt: string | null;
 }
 
 export interface EstoqueResult {
