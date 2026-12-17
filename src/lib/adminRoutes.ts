@@ -11,6 +11,7 @@ export const ADMIN_ROUTES = {
   totens: '/admin/totens',
   paineis: '/admin/paineis',
   configuracoes: '/admin/configuracoes',
+  notificacoes: '/admin/notificacoes',
   /** Só no modo local (autenticação própria). */
   usuarios: '/admin/usuarios',
   papeis: '/admin/papeis',
