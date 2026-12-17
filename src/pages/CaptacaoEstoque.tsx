@@ -4,16 +4,15 @@ import { estoqueService } from '@/services/estoqueService'
 import type { EstoqueItem } from '@/services/estoqueService'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { RefreshCw } from 'lucide-react'
+import { RefreshCw, Droplets } from 'lucide-react'
 
-// Cores por grupo ABO/Rh (mesmo padrão do painel de doadores)
-function tipoStyle(tipo: string): string {
-  if (!tipo) return 'bg-slate-100 text-slate-700'
-  if (tipo.startsWith('O'))  return tipo.includes('-') ? 'bg-red-700 text-white' : 'bg-red-500 text-white'
-  if (tipo.startsWith('AB')) return tipo.includes('-') ? 'bg-purple-700 text-white' : 'bg-purple-500 text-white'
-  if (tipo.startsWith('A'))  return tipo.includes('-') ? 'bg-blue-700 text-white' : 'bg-blue-500 text-white'
-  if (tipo.startsWith('B'))  return tipo.includes('-') ? 'bg-green-700 text-white' : 'bg-green-500 text-white'
-  return 'bg-slate-200 text-slate-800'
+// Cores por grupo ABO
+function tipoColor(tipo: string): { bg: string; text: string } {
+  if (tipo.startsWith('AB')) return { bg: '#7c3aed', text: '#fff' }
+  if (tipo.startsWith('A'))  return { bg: tipo.includes('-') ? '#1d4ed8' : '#3b82f6', text: '#fff' }
+  if (tipo.startsWith('B'))  return { bg: tipo.includes('-') ? '#15803d' : '#22c55e', text: '#fff' }
+  if (tipo.startsWith('O'))  return { bg: tipo.includes('-') ? '#b91c1c' : '#ef4444', text: '#fff' }
+  return { bg: '#e2e8f0', text: '#334155' }
 }
 
 // Nível visual usando situacao da view (ou fallback por quantidade)
@@ -27,11 +26,15 @@ function nivelEstoque(situacao: string | null, qtd: number): { label: string; cl
     return { label: situacao ?? 'Regular', cls: 'bg-yellow-100 text-yellow-800 border border-yellow-300' }
   if (s.includes('adequ') || s.includes('ideal') || s.includes('ok') || s.includes('norm'))
     return { label: situacao ?? 'Adequado', cls: 'bg-green-100 text-green-800 border border-green-300' }
-  // fallback por quantidade
   if (qtd === 0) return { label: 'Crítico',  cls: 'bg-red-100 text-red-800 border border-red-300' }
   if (qtd <= 5)  return { label: 'Baixo',    cls: 'bg-orange-100 text-orange-800 border border-orange-300' }
   if (qtd <= 15) return { label: 'Regular',  cls: 'bg-yellow-100 text-yellow-800 border border-yellow-300' }
   return { label: situacao ?? 'Adequado', cls: 'bg-green-100 text-green-800 border border-green-300' }
+}
+
+function fmtNum(v: number | null): string {
+  if (v == null) return '—'
+  return Number.isInteger(v) ? String(v) : v.toFixed(1).replace(/\.0$/, '')
 }
 
 // Ordem de exibição: O, A, B, AB; depois - antes de +
@@ -103,7 +106,7 @@ export default function CaptacaoEstoquePage() {
       {loading ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 8 }).map((_, i) => (
-            <Skeleton key={i} className="h-28 rounded-xl" />
+            <Skeleton key={i} className="h-36 rounded-xl" />
           ))}
         </div>
       ) : error ? (
@@ -117,43 +120,71 @@ export default function CaptacaoEstoquePage() {
           {/* Total geral */}
           <div className="mb-5 flex items-center gap-2">
             <span className="rounded-full bg-accent px-3 py-1 text-[13px] font-extrabold text-secondary-foreground">
-              {total} {total === 1 ? 'unidade' : 'unidades'} no total
+              {Math.round(total)} {Math.round(total) === 1 ? 'unidade' : 'unidades'} no total
             </span>
           </div>
 
           {/* Cards por tipo sanguíneo */}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {itens.map((item) => {
-                  const nivel = nivelEstoque(item.situacao, item.quantidade)
+              const nivel = nivelEstoque(item.situacao, item.quantidade)
+              const { bg, text } = tipoColor(item.tipoSanguineo)
+              const grupo = item.grupoabo.trim()
+              const rh = item.fatorrh.trim().includes('-') ? '−' : '+'
+
               return (
                 <div
                   key={item.tipoSanguineo}
                   className="flex flex-col gap-3 rounded-xl border bg-white p-5 shadow-sm"
                 >
+                  {/* Cabeçalho: ícone de gota + badge de situação */}
                   <div className="flex items-center justify-between">
-                    <span
-                      className={`inline-flex h-10 w-10 items-center justify-center rounded-full text-sm font-extrabold ${tipoStyle(item.tipoSanguineo)}`}
+                    <div
+                      className="relative flex h-11 w-11 items-center justify-center rounded-full"
+                      style={{ backgroundColor: bg }}
                     >
-                      {item.tipoSanguineo}
-                    </span>
+                      <Droplets className="h-5 w-5" style={{ color: text }} />
+                      {/* grupo ABO pequeno dentro da gota */}
+                      <span
+                        className="absolute bottom-0 right-0 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white text-[9px] font-black leading-none"
+                        style={{ backgroundColor: bg, color: text }}
+                      >
+                        {grupo}
+                      </span>
+                    </div>
                     <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${nivel.cls}`}>
                       {nivel.label}
                     </span>
                   </div>
 
-                  <div>
-                    <p className="text-3xl font-black tabular-nums text-foreground">
-                      {item.quantidade}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {item.quantidade === 1 ? 'hemocomponente' : 'hemocomponentes'}
-                    </p>
+                  {/* Tipo sanguíneo: grupo + sinal Rh destacado */}
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-2xl font-black" style={{ color: bg }}>{grupo}</span>
+                    <span
+                      className="text-3xl font-black leading-none"
+                      style={{ color: bg }}
+                    >
+                      {rh}
+                    </span>
                   </div>
 
+                  {/* Quantidade */}
+                  <div>
+                    <p className="text-3xl font-black tabular-nums text-foreground">
+                      {fmtNum(item.quantidade)}
+                    </p>
+                    <p className="text-xs text-muted-foreground">hemocomponentes</p>
+                  </div>
+
+                  {/* Mínimo / Ideal */}
                   {(item.minimo != null || item.ideal != null) && (
-                    <div className="flex gap-3 text-[11px] text-muted-foreground">
-                      {item.minimo != null && <span>Mín: <strong>{item.minimo}</strong></span>}
-                      {item.ideal != null  && <span>Ideal: <strong>{item.ideal}</strong></span>}
+                    <div className="flex gap-3 border-t pt-2 text-[11px] text-muted-foreground">
+                      {item.minimo != null && (
+                        <span>Mín: <strong className="text-foreground">{fmtNum(item.minimo)}</strong></span>
+                      )}
+                      {item.ideal != null && (
+                        <span>Ideal: <strong className="text-foreground">{fmtNum(item.ideal)}</strong></span>
+                      )}
                     </div>
                   )}
                 </div>
