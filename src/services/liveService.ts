@@ -73,6 +73,18 @@ export const RoomReportSchema = z.object({
       operators: z.array(z.string()),
     }),
   ),
+  operatorRows: z.array(z.object({
+    operatorId: z.number(),
+    operatorName: z.string(),
+    roomId: z.number(),
+    roomName: z.string(),
+    stage: z.string(),
+    attended: z.number(),
+    cancelled: z.number(),
+    absent: z.number(),
+    avgServiceMin: z.number().nullable(),
+    avgCallToStartMin: z.number().nullable(),
+  })).default([]),
   total: z.object({ attended: z.number(), avgServiceMin: z.number().nullable(), absent: z.number(), cancelled: z.number() }),
 });
 
@@ -81,6 +93,7 @@ export type RoomReport = z.infer<typeof RoomReportSchema>;
 export interface RoomReportQuery {
   period: RoomReportPeriod;
   unitId?: number;
+  serviceId?: number;
   /** AAAA-MM-DD, só no período personalizado. */
   from?: string;
   to?: string;
@@ -96,9 +109,10 @@ export const liveService = {
   },
 
   /** Atendimentos por sala num período (hoje, semana, mês ou intervalo livre). */
-  rooms: async ({ period, unitId, from, to }: RoomReportQuery): Promise<RoomReport> => {
+  rooms: async ({ period, unitId, serviceId, from, to }: RoomReportQuery): Promise<RoomReport> => {
     const q = new URLSearchParams({ period });
     if (unitId) q.set("unitId", String(unitId));
+    if (serviceId) q.set("serviceId", String(serviceId));
     if (period === "custom" && from && to) {
       q.set("from", from);
       q.set("to", to);

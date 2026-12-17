@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { RefreshCw, Download, Phone, MessageCircle, X, Edit2, ChevronLeft, ChevronRight, CheckCircle2, RotateCcw, AlertCircle } from 'lucide-react'
+import { RefreshCw, Download, Phone, MessageCircle, X, Edit2, ChevronLeft, ChevronRight, CheckCircle2, RotateCcw, AlertCircle, UserCheck } from 'lucide-react'
 
 // ─── Cores ───────────────────────────────────────────────────────────────────
 const SITUACAO_BADGE: Record<HemovidaSituacao, { cls: string; label: string }> = {
@@ -34,7 +34,15 @@ const TEL_COLOR: Record<TelefoneStatus, string> = {
   manual: 'text-blue-700',
 }
 
-const PAGE_SIZE = 50
+const PAGE_SIZE_OPTIONS = [25, 50, 100, 200]
+const DEFAULT_PAGE_SIZE = 50
+
+function loadPageSize(): number {
+  try { return Number(localStorage.getItem('painelDoadoresPageSize')) || DEFAULT_PAGE_SIZE } catch { return DEFAULT_PAGE_SIZE }
+}
+
+// Tipos sanguíneos fixos — os 8 grupos ABO/Rh
+const TIPOS_SANGUINEOS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
 
 const DEFAULT_TEMPLATE_CUMPRIDO =
   'Olá, {primeiro_nome}! Aqui é do {hemocentro}.\n' +
@@ -122,12 +130,14 @@ export default function CaptacaoDoadores() {
   const [filterTelStatus, setFilterTelStatus] = useState<TelefoneStatus | ''>('')
   const [filterTipo, setFilterTipo] = useState('')
   const [filterRhNeg, setFilterRhNeg] = useState(false)
+  const [filterDdd, setFilterDdd] = useState('')
   const [search, setSearch] = useState('')
   const [hideContacted, setHideContacted] = useState(false)
+  const [filterOnlyContacted, setFilterOnlyContacted] = useState(false)
   const [page, setPage] = useState(0)
   const debouncedSearch = useDebounce(search)
 
-  const [tipos, setTipos] = useState<string[]>([])
+  const [pageSize, setPageSize] = useState<number>(loadPageSize)
 
   // ─── Modais ───
   const [phoneModal, setPhoneModal] = useState<{ doador: HemovidaDoador; numero: string } | null>(null)
@@ -164,13 +174,15 @@ export default function CaptacaoDoadores() {
     try {
       const result = await hemovidaService.getDonors({
         page: params.page ?? page,
-        pageSize: PAGE_SIZE,
+        pageSize: params.pageSize ?? pageSize,
         situacao: params.situacao !== undefined ? params.situacao : filterSituacao,
         telGroup: params.telGroup !== undefined ? params.telGroup : filterTelGroup,
         telStatus: params.telStatus !== undefined ? params.telStatus : filterTelStatus,
         tipo: params.tipo !== undefined ? params.tipo : filterTipo,
         search: params.search !== undefined ? params.search : debouncedSearch,
         hideContacted: params.hideContacted !== undefined ? params.hideContacted : hideContacted,
+        onlyContacted: params.onlyContacted !== undefined ? params.onlyContacted : filterOnlyContacted,
+        ddd: params.ddd !== undefined ? params.ddd : filterDdd,
         rhNeg: params.rhNeg !== undefined ? params.rhNeg : filterRhNeg,
         atualizar: params.force,
       })
@@ -185,23 +197,12 @@ export default function CaptacaoDoadores() {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [page, filterSituacao, filterTelGroup, filterTelStatus, filterTipo, debouncedSearch, hideContacted, filterRhNeg])
+  }, [page, pageSize, filterSituacao, filterTelGroup, filterTelStatus, filterTipo, debouncedSearch, hideContacted, filterOnlyContacted, filterDdd, filterRhNeg])
 
   useEffect(() => {
-    load({ page, situacao: filterSituacao, telGroup: filterTelGroup, telStatus: filterTelStatus, tipo: filterTipo, search: debouncedSearch, hideContacted, rhNeg: filterRhNeg })
+    load({ page, situacao: filterSituacao, telGroup: filterTelGroup, telStatus: filterTelStatus, tipo: filterTipo, search: debouncedSearch, hideContacted, onlyContacted: filterOnlyContacted, ddd: filterDdd, rhNeg: filterRhNeg })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, filterSituacao, filterTelGroup, filterTelStatus, filterTipo, debouncedSearch, hideContacted, filterRhNeg])
-
-  // Carrega tipos únicos uma vez
-  useEffect(() => {
-    if (tipos.length === 0 && data.length > 0 && !filterSituacao && !filterTelGroup && !filterTipo && !debouncedSearch) {
-      hemovidaService.getDonors({ page: 0, pageSize: 9999 }).then((r) => {
-        const uniq = [...new Set(r.data.map((d) => d.tipoSanguineo).filter(Boolean))].sort()
-        setTipos(uniq)
-      }).catch(() => {/* ignora */})
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data])
+  }, [page, pageSize, filterSituacao, filterTelGroup, filterTelStatus, filterTipo, debouncedSearch, hideContacted, filterOnlyContacted, filterDdd, filterRhNeg])
 
   function resetPage() { setPage(0) }
 
@@ -400,8 +401,8 @@ export default function CaptacaoDoadores() {
         </button>
       </div>
 
-      {/* ── Row 2: Cards de telefone (interativos) ── */}
-      <div className="grid grid-cols-3 gap-3 mb-4">
+      {/* ── Row 2: Cards de telefone + convidados (interativos) ── */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
         <button
           onClick={() => toggleTelGroup('prontos')}
           className={`flex items-center gap-3 p-3 rounded-lg border transition-colors text-left ${
@@ -443,6 +444,21 @@ export default function CaptacaoDoadores() {
             <div className="text-xs text-slate-400">inválidos ou fixos: clique para revisar</div>
           </div>
         </button>
+
+        {/* Card Já convidados */}
+        <button
+          onClick={() => { setFilterOnlyContacted((prev) => !prev); setHideContacted(false); resetPage() }}
+          className={`flex items-center gap-3 p-3 rounded-lg border transition-colors text-left ${
+            filterOnlyContacted ? 'border-indigo-500 bg-indigo-50' : 'border-border hover:bg-muted/30'
+          }`}
+        >
+          <UserCheck className={`h-5 w-5 shrink-0 ${filterOnlyContacted ? 'text-indigo-600' : 'text-indigo-400'}`} />
+          <div>
+            {loading ? <Skeleton className="h-5 w-16 mb-0.5" /> : <div className="text-lg font-bold text-indigo-700">{fmt(counts.contatados)}</div>}
+            <div className="text-xs text-muted-foreground">já convidados</div>
+            <div className="text-xs text-slate-400">contatados via WhatsApp</div>
+          </div>
+        </button>
       </div>
 
       {/* ── Filtros ── */}
@@ -451,14 +467,21 @@ export default function CaptacaoDoadores() {
           placeholder="Buscar por nome, documento, telefone ou registro"
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(0) }}
-          className="w-72"
+          className="w-96"
+        />
+        <Input
+          placeholder="DDD"
+          value={filterDdd}
+          maxLength={2}
+          onChange={(e) => { setFilterDdd(e.target.value.replace(/\D/g, '')); resetPage() }}
+          className="w-20"
         />
         <select
           value={filterTipo}
           onChange={(e) => { setFilterTipo(e.target.value); resetPage() }}
         >
           <option value="">Todos os tipos</option>
-          {tipos.map((t) => <option key={t} value={t}>{t}</option>)}
+          {TIPOS_SANGUINEOS.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
         <select
           value={filterTelStatus}
@@ -472,7 +495,7 @@ export default function CaptacaoDoadores() {
           <option value="invalido">Inválido</option>
         </select>
         <label className="flex items-center gap-1.5 text-sm cursor-pointer select-none">
-          <input type="checkbox" checked={hideContacted} onChange={(e) => { setHideContacted(e.target.checked); resetPage() }} />
+          <input type="checkbox" checked={hideContacted} onChange={(e) => { setHideContacted(e.target.checked); setFilterOnlyContacted(false); resetPage() }} />
           Ocultar já contatados
         </label>
         <label className="flex items-center gap-1.5 text-sm cursor-pointer select-none">
@@ -492,9 +515,9 @@ export default function CaptacaoDoadores() {
       )}
 
       {/* ── Tabela ── */}
-      <div className="rounded-lg border overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-muted/50 sticky top-0 z-10">
+      <div className="rounded-lg border overflow-x-auto bg-white">
+        <table className="w-full text-sm bg-white">
+          <thead className="bg-slate-50 sticky top-0 z-10 border-b">
             <tr>
               <th className="text-left p-3 font-medium">Nome</th>
               <th className="text-center p-3 font-medium">Tipo</th>
@@ -531,12 +554,12 @@ export default function CaptacaoDoadores() {
                   const diasCls = dias !== null && dias <= 0 ? 'text-green-700 font-bold' : dias !== null && dias <= 7 ? 'text-yellow-700 font-semibold' : 'text-slate-700'
                   const badge = SITUACAO_BADGE[d.situacao]
                   return (
-                  <tr key={d.registro} className={`border-t hover:bg-muted/30 ${d.contatado ? 'opacity-60' : ''}`}>
+                  <tr key={d.registro} className={`border-t hover:bg-slate-50 ${d.contatado ? 'opacity-60' : ''}`}>
                     <td className="p-3">
                       <div className="font-medium leading-tight">{d.nome}</div>
                       <div className="text-xs text-muted-foreground">
                         Reg. {d.registro}
-                        {d.documento ? ` · Doc. ${d.documento}` : ''}
+                        {d.documento ? ` · Doc. ${d.documento.replace(/[^a-zA-Z0-9]/g, '')}` : ''}
                         {d.idade ? ` · ${d.idade} anos` : ''}
                       </div>
                       {d.contatado && d.contatadoEm && (
@@ -566,11 +589,6 @@ export default function CaptacaoDoadores() {
                     </td>
                     <td className="p-3 text-center">
                       <div className={`text-sm font-semibold ${diasCls}`}>{diasLabel}</div>
-                      {d.proximaDoacao && (
-                        <div className="text-xs text-muted-foreground mt-0.5">
-                          {new Date(d.proximaDoacao + 'T00:00:00').toLocaleDateString('pt-BR')}
-                        </div>
-                      )}
                     </td>
                     <td className="p-3">
                       <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${badge.cls}`}>
@@ -631,12 +649,13 @@ export default function CaptacaoDoadores() {
       </div>
 
       {/* ── Paginação ── */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between pt-2">
-          <Button variant="outline" size="sm" disabled={page === 0 || loading} onClick={() => setPage(page - 1)}>
-            <ChevronLeft className="h-4 w-4 mr-1" />
-            Anterior
-          </Button>
+      <div className="flex items-center justify-between pt-2 gap-2">
+        <Button variant="outline" size="sm" disabled={page === 0 || loading} onClick={() => setPage(page - 1)}>
+          <ChevronLeft className="h-4 w-4 mr-1" />
+          Anterior
+        </Button>
+
+        {totalPages > 1 && (
           <div className="flex items-center gap-1 text-sm text-muted-foreground">
             {Array.from({ length: totalPages }, (_, i) => i)
               .filter((i) => i === 0 || i === totalPages - 1 || Math.abs(i - page) <= 2)
@@ -655,12 +674,29 @@ export default function CaptacaoDoadores() {
               )
             }
           </div>
-          <Button variant="outline" size="sm" disabled={page >= totalPages - 1 || loading} onClick={() => setPage(page + 1)}>
-            Próxima
-            <ChevronRight className="h-4 w-4 ml-1" />
-          </Button>
+        )}
+
+        <div className="flex items-center gap-2">
+          <label className="text-xs text-muted-foreground whitespace-nowrap">Por página</label>
+          <select
+            value={pageSize}
+            onChange={(e) => {
+              const v = Number(e.target.value)
+              setPageSize(v)
+              setPage(0)
+              localStorage.setItem('painelDoadoresPageSize', String(v))
+            }}
+            className="w-20"
+          >
+            {PAGE_SIZE_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
         </div>
-      )}
+
+        <Button variant="outline" size="sm" disabled={page >= totalPages - 1 || loading} onClick={() => setPage(page + 1)}>
+          Próxima
+          <ChevronRight className="h-4 w-4 ml-1" />
+        </Button>
+      </div>
 
       {/* ── Modal ajuste de telefone ── */}
       <Dialog open={!!phoneModal} onOpenChange={(o) => !o && setPhoneModal(null)}>
@@ -688,7 +724,7 @@ export default function CaptacaoDoadores() {
 
         return (
           <Dialog open onOpenChange={(o) => { if (!o) setTemplateModal(false) }}>
-            <DialogContent className="sm:max-w-xl">
+            <DialogContent className="sm:max-w-3xl w-[92vw]">
               <DialogHeader>
                 <DialogTitle>Mensagens do convite</DialogTitle>
               </DialogHeader>

@@ -12,6 +12,8 @@ export interface HemovidaPageParams {
   tipo?: string;
   search?: string;
   hideContacted?: boolean;
+  onlyContacted?: boolean;
+  ddd?: string;
   rhNeg?: boolean;
   atualizar?: boolean;
 }
@@ -49,6 +51,8 @@ export const hemovidaService = {
     if (params.tipo) qs.set('tipo', params.tipo);
     if (params.search) qs.set('search', params.search);
     if (params.hideContacted) qs.set('hideContacted', '1');
+    if (params.onlyContacted) qs.set('onlyContacted', '1');
+    if (params.ddd) qs.set('ddd', params.ddd);
     if (params.rhNeg) qs.set('rhNeg', '1');
     if (params.atualizar) qs.set('atualizar', '1');
     const q = qs.toString();
