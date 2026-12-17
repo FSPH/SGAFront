@@ -80,7 +80,7 @@ export const AgendaList: React.FC<AgendaListProps> = ({ units, services }) => {
   };
 
   const GRID = "lg:grid lg:grid-cols-[2fr_0.8fr_1.6fr_1.2fr_1.5fr] lg:gap-2.5";
-  const small = "h-[30px] rounded-full px-3 text-xs font-bold";
+  const small = "h-[30px] rounded-[10px] px-3 text-xs font-bold";
 
   return (
     <div className="space-y-4">
@@ -88,7 +88,7 @@ export const AgendaList: React.FC<AgendaListProps> = ({ units, services }) => {
         <Button type="button" variant="outline" className="h-10 rounded-full font-bold" onClick={() => setSearchOpen(true)}>
           <Search aria-hidden="true" /> Buscar titular
         </Button>
-        <Button type="button" onClick={openCreate} className="h-[42px] rounded-full px-5 text-sm font-bold">
+        <Button type="button" onClick={openCreate} className="h-[42px] rounded-[10px] px-5 text-sm font-bold">
           <Plus aria-hidden="true" /> Criar agenda
         </Button>
       </div>
@@ -129,7 +129,7 @@ export const AgendaList: React.FC<AgendaListProps> = ({ units, services }) => {
               </div>
               <h4 className="mb-2 text-xl font-extrabold">Nenhuma agenda de captação</h4>
               <p className="mb-6 text-sm text-slate-600">Crie uma agenda para que o site da instituição ofereça horários aos doadores.</p>
-              <Button type="button" onClick={openCreate} className="h-11 rounded-full px-5 font-bold">
+              <Button type="button" onClick={openCreate} className="h-11 rounded-[10px] px-5 font-bold">
                 <Plus aria-hidden="true" /> Criar primeira agenda
               </Button>
             </div>

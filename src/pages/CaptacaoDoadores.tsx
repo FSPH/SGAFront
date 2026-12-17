@@ -16,16 +16,6 @@ const SITUACAO_BADGE: Record<HemovidaSituacao, { cls: string; label: string }> =
   'AGUARDANDO INTERVALO':{ cls: 'bg-slate-100 text-slate-600 border border-slate-300',  label: 'Aguardando' },
 }
 
-// Badge do tipo sanguíneo por grupo ABO/Rh
-function tipoSanguineoStyle(tipo: string): string {
-  if (!tipo) return 'bg-slate-100 text-slate-700'
-  if (tipo.includes('O')) return tipo.includes('-') ? 'bg-red-700 text-white' : 'bg-red-500 text-white'
-  if (tipo.includes('A')) return tipo.includes('-') ? 'bg-blue-700 text-white' : 'bg-blue-500 text-white'
-  if (tipo.includes('B')) return tipo.includes('-') ? 'bg-green-700 text-white' : 'bg-green-500 text-white'
-  if (tipo.includes('AB')) return tipo.includes('-') ? 'bg-purple-700 text-white' : 'bg-purple-500 text-white'
-  return 'bg-slate-200 text-slate-800'
-}
-
 const TEL_COLOR: Record<TelefoneStatus, string> = {
   ok: 'text-green-700',
   corrigido: 'text-blue-700',
@@ -294,16 +284,16 @@ export default function CaptacaoDoadores() {
 
   const headerActions = (
     <div className="flex gap-2">
-      <Button variant="outline" size="sm" onClick={() => load({ force: true })} disabled={refreshing}>
+      <Button variant="outline" size="sm" className="h-10 rounded-full px-4" onClick={() => load({ force: true })} disabled={refreshing}>
         <RefreshCw className={`h-4 w-4 mr-1 ${refreshing ? 'animate-spin' : ''}`} />
         Atualizar
       </Button>
-      <Button variant="outline" size="sm" onClick={openTemplateModal}>
+      <Button variant="outline" size="sm" className="h-10 rounded-full px-4" onClick={openTemplateModal}>
         <Edit2 className="h-4 w-4 mr-1" />
         Mensagens
       </Button>
       <a href="/api/admin/captacao/hemovida/doadores/exportar.csv" download>
-        <Button variant="outline" size="sm">
+        <Button variant="outline" size="sm" className="h-10 rounded-full px-4">
           <Download className="h-4 w-4 mr-1" />
           Exportar CSV
         </Button>
@@ -322,21 +312,19 @@ export default function CaptacaoDoadores() {
       actions={headerActions}
     >
       {/* ── Row 1: Cards de situação ── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
+      <section aria-label="Resumo" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
         {/* Card CUMPRIDO — destaque */}
         <button
           onClick={() => toggleSituacao('INTERVALO CUMPRIDO')}
-          className={`text-left p-4 rounded-lg border-2 transition-colors col-span-1 ${
-            activeSit('INTERVALO CUMPRIDO')
-              ? 'border-red-600 bg-red-600 text-white'
-              : 'border-red-200 hover:border-red-400 hover:bg-red-50'
+          className={`text-left px-[22px] py-[18px] min-h-[120px] flex flex-col gap-1.5 rounded-2xl border bg-white transition-colors ${
+            activeSit('INTERVALO CUMPRIDO') ? 'border-2 border-slate-900' : 'border-slate-200 hover:bg-slate-50'
           }`}
         >
-          <div className="text-xs font-medium mb-1 opacity-80">Já podem doar</div>
+          <div className="text-[13px] font-medium text-slate-700">Já podem doar</div>
           {loading
-            ? <Skeleton className="h-8 w-20 mb-1" />
-            : <div className={`text-3xl font-bold ${activeSit('INTERVALO CUMPRIDO') ? 'text-white' : 'text-red-700'}`}>{fmt(counts.CUMPRIDO)}</div>}
-          <div className={`text-xs mt-1 ${activeSit('INTERVALO CUMPRIDO') ? 'text-red-100' : 'text-muted-foreground'}`}>
+            ? <Skeleton className="h-9 w-20" />
+            : <div className="text-[34px] leading-[1.1] font-extrabold text-slate-900">{fmt(counts.CUMPRIDO)}</div>}
+          <div className="text-[13px] text-slate-700">
             {loading ? '' : `${fmt(counts.prontosNoCumprido)} com WhatsApp pronto · ${fmt(counts.contatados)} já convidados`}
           </div>
         </button>
@@ -344,35 +332,31 @@ export default function CaptacaoDoadores() {
         {/* Card PROXIMO */}
         <button
           onClick={() => toggleSituacao('PROXIMO DO RETORNO')}
-          className={`text-left p-4 rounded-lg border-2 transition-colors ${
-            activeSit('PROXIMO DO RETORNO')
-              ? 'border-yellow-500 bg-yellow-50'
-              : 'border-border hover:bg-muted/50'
+          className={`text-left px-[22px] py-[18px] min-h-[120px] flex flex-col gap-1.5 rounded-2xl border bg-white transition-colors ${
+            activeSit('PROXIMO DO RETORNO') ? 'border-2 border-slate-900' : 'border-slate-200 hover:bg-slate-50'
           }`}
         >
-          <div className="flex items-center gap-1.5 text-xs font-medium text-yellow-600 mb-1">
+          <div className="flex items-center gap-1.5 text-[13px] font-medium text-slate-700">
             <span className="w-2 h-2 rounded-full bg-yellow-400 inline-block" />
             Liberam em até 7 dias
           </div>
-          {loading ? <Skeleton className="h-7 w-16 mb-1" /> : <div className="text-2xl font-bold">{fmt(counts.PROXIMO)}</div>}
-          <div className="text-xs text-muted-foreground mt-1">bom momento para o convite antecipado</div>
+          {loading ? <Skeleton className="h-8 w-16" /> : <div className="text-[28px] leading-[1.1] font-extrabold text-slate-900">{fmt(counts.PROXIMO)}</div>}
+          <div className="text-[13px] text-slate-700">bom momento para o convite antecipado</div>
         </button>
 
         {/* Card AGUARDANDO */}
         <button
           onClick={() => toggleSituacao('AGUARDANDO INTERVALO')}
-          className={`text-left p-4 rounded-lg border-2 transition-colors ${
-            activeSit('AGUARDANDO INTERVALO')
-              ? 'border-slate-500 bg-slate-50'
-              : 'border-border hover:bg-muted/50'
+          className={`text-left px-[22px] py-[18px] min-h-[120px] flex flex-col gap-1.5 rounded-2xl border bg-white transition-colors ${
+            activeSit('AGUARDANDO INTERVALO') ? 'border-2 border-slate-900' : 'border-slate-200 hover:bg-slate-50'
           }`}
         >
-          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 mb-1">
+          <div className="flex items-center gap-1.5 text-[13px] font-medium text-slate-700">
             <span className="w-2 h-2 rounded-full bg-slate-400 inline-block" />
             Aguardando intervalo
           </div>
-          {loading ? <Skeleton className="h-7 w-16 mb-1" /> : <div className="text-2xl font-bold">{fmt(counts.AGUARDANDO)}</div>}
-          <div className="text-xs text-muted-foreground mt-1">
+          {loading ? <Skeleton className="h-8 w-16" /> : <div className="text-[28px] leading-[1.1] font-extrabold text-slate-900">{fmt(counts.AGUARDANDO)}</div>}
+          <div className="text-[13px] text-slate-700">
             {loading ? '' : counts.mediaDiasAguardando > 0 ? `faltam em média ${counts.mediaDiasAguardando} dias` : ''}
           </div>
         </button>
@@ -380,15 +364,13 @@ export default function CaptacaoDoadores() {
         {/* Card TOTAL */}
         <button
           onClick={() => { setFilterSituacao(''); resetPage() }}
-          className={`text-left p-4 rounded-lg border-2 transition-colors ${
-            filterSituacao === ''
-              ? 'border-slate-800 bg-background'
-              : 'border-border hover:bg-muted/50'
+          className={`text-left px-[22px] py-[18px] min-h-[120px] flex flex-col gap-1.5 rounded-2xl border bg-white transition-colors ${
+            filterSituacao === '' ? 'border-2 border-slate-900' : 'border-slate-200 hover:bg-slate-50'
           }`}
         >
-          <div className="text-xs font-medium text-muted-foreground mb-1">Total na lista</div>
-          {loading ? <Skeleton className="h-7 w-20 mb-1" /> : <div className="text-2xl font-bold">{fmt(counts.total)}</div>}
-          <div className="text-xs text-muted-foreground mt-1">doadores aptos no período</div>
+          <div className="text-[13px] font-medium text-slate-700">Total na lista</div>
+          {loading ? <Skeleton className="h-8 w-20" /> : <div className="text-[28px] leading-[1.1] font-extrabold text-slate-900">{fmt(counts.total)}</div>}
+          <div className="text-[13px] text-slate-700">doadores aptos no período</div>
           {/* barra de progresso cumpridos/total */}
           {!loading && counts.total > 0 && (
             <div className="mt-2 h-1.5 rounded-full bg-slate-100 overflow-hidden">
@@ -399,67 +381,67 @@ export default function CaptacaoDoadores() {
             </div>
           )}
         </button>
-      </div>
+      </section>
 
       {/* ── Row 2: Cards de telefone + convidados (interativos) ── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+      <section aria-label="Telefones" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         <button
           onClick={() => toggleTelGroup('prontos')}
-          className={`flex items-center gap-3 p-3 rounded-lg border transition-colors text-left ${
-            activeTelGroup('prontos') ? 'border-green-500 bg-green-50' : 'border-border hover:bg-muted/30'
+          className={`flex items-center gap-3 px-5 py-4 min-h-[84px] rounded-2xl border bg-white transition-colors text-left ${
+            activeTelGroup('prontos') ? 'border-2 border-slate-900' : 'border-slate-200 hover:bg-slate-50'
           }`}
         >
-          <CheckCircle2 className={`h-5 w-5 shrink-0 ${activeTelGroup('prontos') ? 'text-green-600' : 'text-green-500'}`} />
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-[1.5px] border-slate-400 text-slate-700"><CheckCircle2 className="h-4 w-4" /></span>
           <div>
-            {loading ? <Skeleton className="h-5 w-16 mb-0.5" /> : <div className="text-lg font-bold text-green-700">{fmt(counts.prontos)}</div>}
-            <div className="text-xs text-muted-foreground">telefones prontos</div>
-            <div className="text-xs text-slate-400">celular válido para WhatsApp</div>
+            {loading ? <Skeleton className="h-5 w-16 mb-0.5" /> : <div className="text-xl font-extrabold text-slate-900">{fmt(counts.prontos)}</div>}
+            <div className="text-sm font-medium text-slate-700">telefones prontos</div>
+            <div className="text-[13px] text-slate-500">celular válido para WhatsApp</div>
           </div>
         </button>
 
         <button
           onClick={() => { setFilterTelStatus((prev) => prev === 'corrigido' ? '' : 'corrigido'); setFilterTelGroup(''); resetPage() }}
-          className={`flex items-center gap-3 p-3 rounded-lg border transition-colors text-left ${
-            filterTelStatus === 'corrigido' && !filterTelGroup ? 'border-blue-500 bg-blue-50' : 'border-border hover:bg-muted/30'
+          className={`flex items-center gap-3 px-5 py-4 min-h-[84px] rounded-2xl border bg-white transition-colors text-left ${
+            filterTelStatus === 'corrigido' && !filterTelGroup ? 'border-2 border-slate-900' : 'border-slate-200 hover:bg-slate-50'
           }`}
         >
-          <RotateCcw className={`h-5 w-5 shrink-0 ${filterTelStatus === 'corrigido' && !filterTelGroup ? 'text-blue-600' : 'text-blue-400'}`} />
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-[1.5px] border-slate-400 text-slate-700"><RotateCcw className="h-4 w-4" /></span>
           <div>
-            {loading ? <Skeleton className="h-5 w-16 mb-0.5" /> : <div className="text-lg font-bold text-blue-700">{fmt(counts.ajuste)}</div>}
-            <div className="text-xs text-muted-foreground">corrigidos automaticamente</div>
-            <div className="text-xs text-slate-400">confira antes de enviar, se quiser</div>
+            {loading ? <Skeleton className="h-5 w-16 mb-0.5" /> : <div className="text-xl font-extrabold text-slate-900">{fmt(counts.ajuste)}</div>}
+            <div className="text-sm font-medium text-slate-700">corrigidos automaticamente</div>
+            <div className="text-[13px] text-slate-500">confira antes de enviar, se quiser</div>
           </div>
         </button>
 
         <button
           onClick={() => toggleTelGroup('ajuste')}
-          className={`flex items-center gap-3 p-3 rounded-lg border transition-colors text-left ${
-            activeTelGroup('ajuste') ? 'border-orange-500 bg-orange-50' : 'border-border hover:bg-muted/30'
+          className={`flex items-center gap-3 px-5 py-4 min-h-[84px] rounded-2xl border bg-white transition-colors text-left ${
+            activeTelGroup('ajuste') ? 'border-2 border-slate-900' : 'border-slate-200 hover:bg-slate-50'
           }`}
         >
-          <AlertCircle className={`h-5 w-5 shrink-0 ${activeTelGroup('ajuste') ? 'text-orange-600' : 'text-orange-400'}`} />
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-[1.5px] border-slate-400 text-slate-700"><AlertCircle className="h-4 w-4" /></span>
           <div>
-            {loading ? <Skeleton className="h-5 w-16 mb-0.5" /> : <div className="text-lg font-bold text-orange-700">{fmt(counts.invalidos)}</div>}
-            <div className="text-xs text-muted-foreground">precisam de ajuste</div>
-            <div className="text-xs text-slate-400">inválidos ou fixos: clique para revisar</div>
+            {loading ? <Skeleton className="h-5 w-16 mb-0.5" /> : <div className="text-xl font-extrabold text-slate-900">{fmt(counts.invalidos)}</div>}
+            <div className="text-sm font-medium text-slate-700">precisam de ajuste</div>
+            <div className="text-[13px] text-slate-500">inválidos ou fixos: clique para revisar</div>
           </div>
         </button>
 
         {/* Card Já convidados */}
         <button
           onClick={() => { setFilterOnlyContacted((prev) => !prev); setHideContacted(false); resetPage() }}
-          className={`flex items-center gap-3 p-3 rounded-lg border transition-colors text-left ${
-            filterOnlyContacted ? 'border-indigo-500 bg-indigo-50' : 'border-border hover:bg-muted/30'
+          className={`flex items-center gap-3 px-5 py-4 min-h-[84px] rounded-2xl border bg-white transition-colors text-left ${
+            filterOnlyContacted ? 'border-2 border-slate-900' : 'border-slate-200 hover:bg-slate-50'
           }`}
         >
-          <UserCheck className={`h-5 w-5 shrink-0 ${filterOnlyContacted ? 'text-indigo-600' : 'text-indigo-400'}`} />
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-[1.5px] border-slate-400 text-slate-700"><UserCheck className="h-4 w-4" /></span>
           <div>
-            {loading ? <Skeleton className="h-5 w-16 mb-0.5" /> : <div className="text-lg font-bold text-indigo-700">{fmt(counts.contatados)}</div>}
-            <div className="text-xs text-muted-foreground">já convidados</div>
-            <div className="text-xs text-slate-400">contatados via WhatsApp</div>
+            {loading ? <Skeleton className="h-5 w-16 mb-0.5" /> : <div className="text-xl font-extrabold text-slate-900">{fmt(counts.contatados)}</div>}
+            <div className="text-sm font-medium text-slate-700">já convidados</div>
+            <div className="text-[13px] text-slate-500">contatados via WhatsApp</div>
           </div>
         </button>
-      </div>
+      </section>
 
       {/* ── Filtros ── */}
       <div className="flex flex-wrap gap-3 items-center mb-4">
@@ -467,14 +449,14 @@ export default function CaptacaoDoadores() {
           placeholder="Buscar por nome, documento, telefone ou registro"
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(0) }}
-          className="w-96"
+          className="w-96 rounded-full"
         />
         <Input
           placeholder="DDD"
           value={filterDdd}
           maxLength={2}
           onChange={(e) => { setFilterDdd(e.target.value.replace(/\D/g, '')); resetPage() }}
-          className="w-20"
+          className="w-20 rounded-full"
         />
         <select
           value={filterTipo}
@@ -494,11 +476,11 @@ export default function CaptacaoDoadores() {
           <option value="fixo">Fixo</option>
           <option value="invalido">Inválido</option>
         </select>
-        <label className="flex items-center gap-1.5 text-sm cursor-pointer select-none">
+        <label className="flex h-10 items-center gap-2.5 px-2 text-sm font-semibold text-slate-900 cursor-pointer select-none whitespace-nowrap">
           <input type="checkbox" checked={hideContacted} onChange={(e) => { setHideContacted(e.target.checked); setFilterOnlyContacted(false); resetPage() }} />
           Ocultar já contatados
         </label>
-        <label className="flex items-center gap-1.5 text-sm cursor-pointer select-none">
+        <label className="flex h-10 items-center gap-2.5 px-2 text-sm font-semibold text-slate-900 cursor-pointer select-none whitespace-nowrap">
           <input type="checkbox" checked={filterRhNeg} onChange={(e) => { setFilterRhNeg(e.target.checked); resetPage() }} />
           Rh negativo
         </label>
@@ -515,34 +497,34 @@ export default function CaptacaoDoadores() {
       )}
 
       {/* ── Tabela ── */}
-      <div className="rounded-lg border overflow-x-auto bg-white">
-        <table className="w-full text-sm bg-white">
+      <div className="rounded-2xl border border-slate-200 overflow-x-auto bg-white">
+        <table className="w-full text-[15px] text-slate-900 bg-white">
           <thead className="bg-slate-50 sticky top-0 z-10 border-b">
             <tr>
-              <th className="text-left p-3 font-medium">Nome</th>
-              <th className="text-center p-3 font-medium">Tipo</th>
-              <th className="text-center p-3 font-medium">Doacões</th>
-              <th className="text-left p-3 font-medium hidden md:table-cell">Última doação</th>
-              <th className="text-left p-3 font-medium hidden md:table-cell">Pode doar em</th>
-              <th className="text-center p-3 font-medium">Dias</th>
-              <th className="text-left p-3 font-medium">Situação</th>
-              <th className="text-left p-3 font-medium">Telefone</th>
-              <th className="text-center p-3 font-medium">Ações</th>
+              <th className="text-left px-5 py-3 font-medium">Nome</th>
+              <th className="text-center px-5 py-3 font-medium">Tipo</th>
+              <th className="text-center px-5 py-3 font-medium">Doacões</th>
+              <th className="text-left px-5 py-3 font-medium hidden md:table-cell">Última doação</th>
+              <th className="text-left px-5 py-3 font-medium hidden md:table-cell">Pode doar em</th>
+              <th className="text-center px-5 py-3 font-medium">Dias</th>
+              <th className="text-left px-5 py-3 font-medium">Situação</th>
+              <th className="text-left px-5 py-3 font-medium">Telefone</th>
+              <th className="text-center px-5 py-3 font-medium">Ações</th>
             </tr>
           </thead>
           <tbody>
             {loading
               ? Array.from({ length: 8 }).map((_, i) => (
                   <tr key={i} className="border-t">
-                    <td className="p-3"><Skeleton className="h-4 w-40" /></td>
-                    <td className="p-3"><Skeleton className="h-4 w-8 mx-auto" /></td>
-                    <td className="p-3"><Skeleton className="h-4 w-10 mx-auto" /></td>
-                    <td className="p-3 hidden md:table-cell"><Skeleton className="h-4 w-20" /></td>
-                    <td className="p-3 hidden md:table-cell"><Skeleton className="h-4 w-20" /></td>
-                    <td className="p-3"><Skeleton className="h-4 w-10 mx-auto" /></td>
-                    <td className="p-3"><Skeleton className="h-5 w-20" /></td>
-                    <td className="p-3"><Skeleton className="h-4 w-28" /></td>
-                    <td className="p-3"><Skeleton className="h-7 w-16 mx-auto" /></td>
+                    <td className="px-5 py-2.5"><Skeleton className="h-4 w-40" /></td>
+                    <td className="px-5 py-2.5"><Skeleton className="h-4 w-8 mx-auto" /></td>
+                    <td className="px-5 py-2.5"><Skeleton className="h-4 w-10 mx-auto" /></td>
+                    <td className="px-5 py-2.5 hidden md:table-cell"><Skeleton className="h-4 w-20" /></td>
+                    <td className="px-5 py-2.5 hidden md:table-cell"><Skeleton className="h-4 w-20" /></td>
+                    <td className="px-5 py-2.5"><Skeleton className="h-4 w-10 mx-auto" /></td>
+                    <td className="px-5 py-2.5"><Skeleton className="h-5 w-20" /></td>
+                    <td className="px-5 py-2.5"><Skeleton className="h-4 w-28" /></td>
+                    <td className="px-5 py-2.5"><Skeleton className="h-7 w-16 mx-auto" /></td>
                   </tr>
                 ))
               : data.map((d) => {
@@ -554,10 +536,10 @@ export default function CaptacaoDoadores() {
                   const diasCls = dias !== null && dias <= 0 ? 'text-green-700 font-bold' : dias !== null && dias <= 7 ? 'text-yellow-700 font-semibold' : 'text-slate-700'
                   const badge = SITUACAO_BADGE[d.situacao]
                   return (
-                  <tr key={d.registro} className={`border-t hover:bg-slate-50 ${d.contatado ? 'opacity-60' : ''}`}>
-                    <td className="p-3">
-                      <div className="font-medium leading-tight">{d.nome}</div>
-                      <div className="text-xs text-muted-foreground">
+                  <tr key={d.registro} className={`border-t h-16 hover:bg-slate-50 ${d.contatado ? 'opacity-60' : ''}`}>
+                    <td className="px-5 py-2.5">
+                      <div className="font-medium uppercase leading-tight">{d.nome}</div>
+                      <div className="text-[12.5px] text-slate-600">
                         Reg. {d.registro}
                         {d.documento ? ` · Doc. ${d.documento.replace(/[^a-zA-Z0-9]/g, '')}` : ''}
                         {d.idade ? ` · ${d.idade} anos` : ''}
@@ -568,41 +550,41 @@ export default function CaptacaoDoadores() {
                         </div>
                       )}
                     </td>
-                    <td className="p-3 text-center">
-                      <span className={`inline-flex items-center justify-center w-10 h-10 rounded-full text-sm font-bold ${tipoSanguineoStyle(d.tipoSanguineo)}`}>
+                    <td className="px-5 py-2.5 text-center">
+                      <span className="font-bold">
                         {d.tipoSanguineo || '?'}
                       </span>
                     </td>
-                    <td className="p-3 text-center">
-                      <div className="font-semibold">{d.doacoes}</div>
+                    <td className="px-5 py-2.5 text-center">
+                      <div className="font-medium">{d.doacoes}</div>
                       <div className="text-xs text-muted-foreground">{d.doacoes365 ?? 0} em 12 meses</div>
                     </td>
-                    <td className="p-3 hidden md:table-cell">
+                    <td className="px-5 py-2.5 hidden md:table-cell">
                       {d.ultimaDoacao
                         ? new Date(d.ultimaDoacao + 'T00:00:00').toLocaleDateString('pt-BR')
                         : <span className="text-muted-foreground">—</span>}
                     </td>
-                    <td className="p-3 hidden md:table-cell">
+                    <td className="px-5 py-2.5 hidden md:table-cell">
                       {d.proximaDoacao
                         ? new Date(d.proximaDoacao + 'T00:00:00').toLocaleDateString('pt-BR')
                         : <span className="text-muted-foreground">—</span>}
                     </td>
-                    <td className="p-3 text-center">
-                      <div className={`text-sm font-semibold ${diasCls}`}>{diasLabel}</div>
+                    <td className="px-5 py-2.5 text-center">
+                      <div className={`text-[15px] font-bold ${diasCls}`}>{diasLabel}</div>
                     </td>
-                    <td className="p-3">
+                    <td className="px-5 py-2.5">
                       <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${badge.cls}`}>
                         {badge.label}
                       </span>
                     </td>
-                    <td className="p-3">
+                    <td className="px-5 py-2.5">
                       <span className={`${TEL_COLOR[d.telefoneStatus]} flex items-center gap-1`}>
-                        <Phone className="h-3 w-3" />
+                        <Phone className="h-3.5 w-3.5" />
                         {d.telefoneFormatado || <span className="text-muted-foreground italic">sem tel.</span>}
                       </span>
                       {d.telefoneMotivo && <div className="text-xs text-muted-foreground">{d.telefoneMotivo}</div>}
                     </td>
-                    <td className="p-3">
+                    <td className="px-5 py-2.5">
                       <div className="flex items-center justify-center gap-1">
                         {d.whatsapp && (
                           <a
@@ -612,23 +594,23 @@ export default function CaptacaoDoadores() {
                             onClick={() => { if (autoMarcar) handleMarkContacted(d) }}
                             title="Convidar via WhatsApp"
                           >
-                            <Button size="sm" variant="outline" className="h-7 px-2">
+                            <Button size="sm" variant="outline" className="h-8 w-8 rounded-full p-0">
                               <MessageCircle className="h-3 w-3" />
                             </Button>
                           </a>
                         )}
-                        <Button size="sm" variant="ghost" className="h-7 px-2" title="Ajustar telefone"
+                        <Button size="sm" variant="ghost" className="h-8 w-8 rounded-full p-0" title="Ajustar telefone"
                           onClick={() => setPhoneModal({ doador: d, numero: d.telefoneNumero })}>
                           <Edit2 className="h-3 w-3" />
                         </Button>
                         {d.telefoneStatus === 'manual' && (
-                          <Button size="sm" variant="ghost" className="h-7 px-2 text-red-600" title="Remover ajuste"
+                          <Button size="sm" variant="ghost" className="h-8 w-8 rounded-full p-0 text-red-600" title="Remover ajuste"
                             onClick={() => handleDeletePhone(d)}>
                             <X className="h-3 w-3" />
                           </Button>
                         )}
                         {d.contatado && (
-                          <Button size="sm" variant="ghost" className="h-7 px-2 text-muted-foreground" title="Desmarcar contatado"
+                          <Button size="sm" variant="ghost" className="h-8 w-8 rounded-full p-0 text-muted-foreground" title="Desmarcar contatado"
                             onClick={() => handleUnmarkContacted(d)}>
                             ✓
                           </Button>

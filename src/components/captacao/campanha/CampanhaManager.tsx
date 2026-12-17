@@ -29,7 +29,7 @@ interface CampanhaManagerProps {
 
 type TabKey = "overview" | "data" | "agendas";
 const tabCls = "h-[38px] flex-1 rounded-[10px] border-0 bg-transparent px-3 text-[13.5px] font-bold text-slate-600 data-[state=active]:bg-accent data-[state=active]:text-secondary-foreground data-[state=active]:shadow-none";
-const pillBtn = "h-10 rounded-full px-4 text-[13px] font-bold";
+const pillBtn = "h-10 rounded-[10px] px-4 text-[13px] font-bold";
 
 /** Gestão de uma campanha: visão geral, dados e agendas vinculadas; muda status e exclui com confirmação. */
 export const CampanhaManager: React.FC<CampanhaManagerProps> = ({ campanhaId, units, services, onBack }) => {
@@ -135,7 +135,7 @@ export const CampanhaManager: React.FC<CampanhaManagerProps> = ({ campanhaId, un
 
   return (
     <div className="space-y-4">
-      <Button type="button" variant="outline" className="h-[34px] self-start rounded-full px-3.5 text-[13px] font-bold" onClick={() => guard(onBack)}>
+      <Button type="button" variant="outline" className="h-[34px] self-start rounded-[10px] px-3.5 text-[13px] font-bold" onClick={() => guard(onBack)}>
         <ArrowLeft aria-hidden="true" /> Campanhas
       </Button>
       {campanha && (

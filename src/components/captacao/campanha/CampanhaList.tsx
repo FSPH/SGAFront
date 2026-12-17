@@ -87,7 +87,7 @@ export const CampanhaList: React.FC<CampanhaListProps> = ({ units, services }) =
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-end gap-2">
         <CampanhaExportButton items={items} label="Exportar CSV das campanhas desta página" />
-        <Button type="button" onClick={openCreate} className="h-[42px] rounded-full px-5 text-sm font-bold">
+        <Button type="button" onClick={openCreate} className="h-[42px] rounded-[10px] px-5 text-sm font-bold">
           <Plus aria-hidden="true" /> Nova campanha
         </Button>
       </div>
@@ -146,7 +146,7 @@ export const CampanhaList: React.FC<CampanhaListProps> = ({ units, services }) =
               </div>
               <h4 className="mb-2 text-xl font-extrabold">Nenhuma campanha ainda</h4>
               <p className="mb-6 text-sm text-slate-600">Crie uma campanha para organizar um mutirão ou coleta com período, metas e agendas próprias.</p>
-              <Button type="button" onClick={openCreate} className="h-11 rounded-full px-5 font-bold">
+              <Button type="button" onClick={openCreate} className="h-11 rounded-[10px] px-5 font-bold">
                 <Plus aria-hidden="true" /> Criar primeira campanha
               </Button>
             </div>
@@ -173,7 +173,7 @@ export const CampanhaList: React.FC<CampanhaListProps> = ({ units, services }) =
                   <span>{c.indicators.scheduled}</span>
                   <span className="min-w-0"><GoalProgress label="Doadores (compareceram)" value={donors.value} goal={donors.goal} pct={donors.pct} compact /></span>
                   <span className="flex items-center justify-center gap-1.5">
-                    <Button type="button" variant="outline" className="h-[30px] rounded-full px-3 text-xs font-bold" onClick={() => navigate(campanhaCloneHref(c.id))} aria-label={`Duplicar campanha ${c.name}`}>
+                    <Button type="button" variant="outline" className="h-[30px] rounded-[10px] px-3 text-xs font-bold" onClick={() => navigate(campanhaCloneHref(c.id))} aria-label={`Duplicar campanha ${c.name}`}>
                       <Copy aria-hidden="true" /> Duplicar
                     </Button>
                     <Button type="button" variant="outline" className="h-[30px] rounded-full border-primary bg-accent px-3 text-xs font-bold text-secondary-foreground hover:bg-accent/70" onClick={() => navigate(campanhaPath(c.id))} aria-label={`Gerenciar campanha ${c.name}`}>
@@ -188,10 +188,10 @@ export const CampanhaList: React.FC<CampanhaListProps> = ({ units, services }) =
             {totalPages > 1 && (
               <nav aria-label="Paginação das campanhas" className="flex items-center justify-end gap-2 pb-0.5 pt-3">
                 <span className="mr-auto text-xs font-bold text-slate-700" aria-live="polite">Página {data.page} de {totalPages}</span>
-                <Button type="button" variant="outline" className="h-8 rounded-full px-3 text-[12.5px] font-bold" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
+                <Button type="button" variant="outline" className="h-8 rounded-[10px] px-3 text-[12.5px] font-bold" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
                   <ChevronLeft aria-hidden="true" /> Anterior
                 </Button>
-                <Button type="button" variant="outline" className="h-8 rounded-full px-3 text-[12.5px] font-bold" disabled={page >= totalPages || loading} onClick={() => setPage((p) => p + 1)}>
+                <Button type="button" variant="outline" className="h-8 rounded-[10px] px-3 text-[12.5px] font-bold" disabled={page >= totalPages || loading} onClick={() => setPage((p) => p + 1)}>
                   Próxima <ChevronRight aria-hidden="true" />
                 </Button>
               </nav>

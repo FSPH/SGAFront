@@ -250,7 +250,7 @@ export default function WorkflowManager() {
                 Novo Fluxo
               </Button>
             </DialogTrigger>
-            <DialogContent className="w-[95vw] sm:w-full sm:max-w-4xl max-h-[90vh] overflow-y-auto p-4 sm:p-6 custom-scrollbar">
+            <DialogContent className="w-[95vw] sm:w-full sm:max-w-[960px] max-h-[90vh] overflow-y-auto p-4 sm:p-6 custom-scrollbar">
               <DialogHeader>
                 <DialogTitle className="text-xl sm:text-2xl font-black">{editingWorkflow ? 'Editar Fluxo' : 'Criar Novo Fluxo'}</DialogTitle>
                 <DialogDescription className="text-xs sm:text-sm">

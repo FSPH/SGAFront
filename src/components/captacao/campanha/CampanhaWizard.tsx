@@ -31,7 +31,7 @@ interface CampanhaWizardProps {
 }
 
 const LAST = CAMPANHA_STEPS.length - 1;
-const primaryBtn = "h-10 rounded-full px-5 font-bold";
+const primaryBtn = "h-10 rounded-[10px] px-5 font-bold";
 
 /**
  * Assistente de nova campanha. Diferente da agenda, nada é gravado antes do fim: as etapas acumulam estado local e a
@@ -126,7 +126,7 @@ export const CampanhaWizard: React.FC<CampanhaWizardProps> = ({ units, services,
             <Button type="button" className={primaryBtn} onClick={() => { const d = draft.resume(); if (d) replaceForm(d); }}>
               <RotateCcw aria-hidden="true" /> Retomar rascunho
             </Button>
-            <Button type="button" variant="outline" className="h-10 rounded-full px-[18px] font-bold" onClick={() => { if (confirmDiscard) draft.discard(); else setConfirmDiscard(true); }}>
+            <Button type="button" variant="outline" className="h-10 rounded-[10px] px-[18px] font-bold" onClick={() => { if (confirmDiscard) draft.discard(); else setConfirmDiscard(true); }}>
               {confirmDiscard ? "Confirmar descarte" : "Descartar rascunho"}
             </Button>
           </div>
@@ -195,18 +195,18 @@ export const CampanhaWizard: React.FC<CampanhaWizardProps> = ({ units, services,
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" className="h-10 rounded-full px-[18px] font-bold" disabled={step === 0 || saving} onClick={() => goTo(step - 1)}
+        <Button type="button" variant="outline" className="h-10 rounded-[10px] px-[18px] font-bold" disabled={step === 0 || saving} onClick={() => goTo(step - 1)}
           style={step === 0 ? { visibility: "hidden" } : undefined}>
           Voltar
         </Button>
         <span aria-live="polite" className="ml-auto text-[12.5px] text-slate-600">Etapa {step + 1} de {CAMPANHA_STEPS.length}: {CAMPANHA_STEPS[step].label}</span>
-        <Button type="button" variant="outline" className="h-10 rounded-full px-[18px] font-bold" onClick={cancel} disabled={saving}>Descartar</Button>
+        <Button type="button" variant="outline" className="h-10 rounded-[10px] px-[18px] font-bold" onClick={cancel} disabled={saving}>Descartar</Button>
         {isFinal ? (
-          <Button type="button" className="h-10 rounded-full px-5 font-bold" disabled={saving} aria-busy={saving || undefined} onClick={() => void submit()}>
+          <Button type="button" className="h-10 rounded-[10px] px-5 font-bold" disabled={saving} aria-busy={saving || undefined} onClick={() => void submit()}>
             {saving ? "Criando…" : "Criar campanha"}
           </Button>
         ) : (
-          <Button type="button" className="h-10 rounded-full px-5 font-bold" disabled={saving} onClick={next}>
+          <Button type="button" className="h-10 rounded-[10px] px-5 font-bold" disabled={saving} onClick={next}>
             Continuar
           </Button>
         )}

@@ -84,7 +84,7 @@ export const TipoAcaoForm: React.FC<TipoAcaoFormProps> = ({ type, allTypes, onSa
       <div className="flex flex-col gap-2 rounded-xl bg-slate-50 p-3">
         <span className="text-[11px] font-extrabold uppercase tracking-[0.06em] text-slate-500">Como aparece na campanha</span>
         <span className="self-start rounded-full border-2 border-primary bg-[#EAF1FF] px-3.5 py-1.5 text-[13px] font-bold text-[#1D4ED8]">{nome.trim() || "Nome do tipo"}</span>
-        <p className="rounded-lg border-l-4 border-primary bg-[#EFF6FF] px-3 py-2 text-[12.5px] text-slate-700">{preview}</p>
+        <p className="rounded-lg border border-blue-200 bg-[#EFF6FF] px-3 py-2 text-[12.5px] text-slate-700">{preview}</p>
       </div>
 
       {used > 0 && (

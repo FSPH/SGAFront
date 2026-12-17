@@ -33,8 +33,8 @@ export const TipoAcaoDeleteDialog: React.FC<TipoAcaoDeleteDialogProps> = ({ type
               <AlertDialogDescription className="text-sm text-slate-700">{copy.text}</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel className="h-10 rounded-full px-5 font-bold">{copy.cancelLabel}</AlertDialogCancel>
-              <AlertDialogAction onClick={confirm} className={`h-10 rounded-full px-5 font-bold ${copy.inUse ? "" : "bg-destructive text-white hover:bg-destructive/90"}`}>
+              <AlertDialogCancel className="h-10 rounded-[10px] px-5 font-bold">{copy.cancelLabel}</AlertDialogCancel>
+              <AlertDialogAction onClick={confirm} className={`h-10 rounded-[10px] px-5 font-bold ${copy.inUse ? "" : "bg-destructive text-white hover:bg-destructive/90"}`}>
                 {copy.confirmLabel}
               </AlertDialogAction>
             </AlertDialogFooter>
