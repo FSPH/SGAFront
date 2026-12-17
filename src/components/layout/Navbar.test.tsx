@@ -92,7 +92,7 @@ describe("Navbar - grupos e rótulos do protótipo", () => {
       "Fluxo de senhas", "Histórico", "Analytics",
       "Agendados do dia", "Agendas", "Campanhas", "Parceiros", "Página de agendamento", "Tipos de ação", "Convocação", "Estoque sanguíneo",
       "Unidades", "Salas e guichês", "Serviços", "Fluxos de atendimento", "Prioridades",
-      "Totens", "Painéis de TV", "Configurações",
+      "Totens", "Painéis de TV", "Configurações", "Notificações internas",
     ]);
   });
 

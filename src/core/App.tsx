@@ -53,6 +53,7 @@ import PlataformaEmpresasPage from "@/pages/PlataformaEmpresas";
 import { PlataformaPapeisPage, PlataformaUsuariosPage } from "@/pages/PlataformaIdentidade";
 import PlataformaCobrancaPage from "@/pages/PlataformaCobranca";
 import AdminAssinaturaPage from "@/pages/AdminAssinatura";
+import AdminNotificacoesPage from "@/pages/AdminNotificacoes";
 import { isLocalAuth } from '@/lib/authMode';
 import { ApiError } from '@/lib/apiClient';
 import { loadMe, readLocalSession } from '@/utils/localSession';
@@ -222,6 +223,7 @@ export default function App() {
           <Route path={ADMIN_ROUTES.configuracoes} element={<ProtectedRoute requiredPath="/admin"><AdminConfiguracoesPage /></ProtectedRoute>} />
           <Route path={ADMIN_ROUTES.usuarios} element={isLocalAuth() ? <ProtectedRoute requiredPath="/admin/usuarios"><AdminUsuariosPage /></ProtectedRoute> : <Navigate to="/403" replace />} />
           <Route path={ADMIN_ROUTES.papeis} element={isLocalAuth() ? <ProtectedRoute requiredPath="/admin/papeis"><AdminPapeisPage /></ProtectedRoute> : <Navigate to="/403" replace />} />
+          <Route path={ADMIN_ROUTES.notificacoes} element={<ProtectedRoute requiredPath={isLocalAuth() ? ADMIN_ROUTES.notificacoes : "/admin"}><AdminNotificacoesPage /></ProtectedRoute>} />
           <Route path="/admin/assinatura" element={<ProtectedRoute requiredPath="/admin/assinatura"><AdminAssinaturaPage /></ProtectedRoute>} />
           <Route path="/admin/totems" element={isLocalAuth() ? <ProtectedRoute requiredPath="/admin/totems"><TotemsListPage /></ProtectedRoute> : <TotemsListPage />} />
           <Route path="/workflows" element={<ProtectedRoute requiredPath="/workflows"><WorkflowManagerPage /></ProtectedRoute>} />

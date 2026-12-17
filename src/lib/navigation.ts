@@ -1,6 +1,6 @@
 import {
   LayoutGrid, Headphones, Ticket, Columns3, Clock, LineChart, CalendarCheck, CalendarPlus, Flag, Users, Building2, Package, GitBranch,
-  DoorOpen, Star, Tag, Globe, Smartphone, Tv, SlidersHorizontal, Building, UserCog, ShieldCheck, CreditCard, Phone, Droplets, type LucideIcon,
+  DoorOpen, Star, Tag, Globe, Smartphone, Tv, SlidersHorizontal, Building, UserCog, ShieldCheck, CreditCard, Phone, Droplets, Bell, type LucideIcon,
 } from 'lucide-react'
 import { CAPTACAO_ATTENDANCE_PATH, CAPTACAO_MANAGEMENT_PATH, RECEPCAO_PATH } from '@/utils/routePermissions'
 import { ADMIN_ROUTES } from '@/lib/adminRoutes'
@@ -83,6 +83,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: ADMIN_ROUTES.totens, label: 'Totens', icon: Smartphone, access: ADMIN },
       { to: ADMIN_ROUTES.paineis, label: 'Painéis de TV', icon: Tv, access: ADMIN },
       { to: ADMIN_ROUTES.configuracoes, label: 'Configurações', icon: SlidersHorizontal, access: ADMIN },
+      { to: ADMIN_ROUTES.notificacoes, label: 'Notificações internas', icon: Bell, access: ADMIN },
     ],
   },
   {

@@ -37,6 +37,7 @@ export const LOCAL_ROUTE_PERMISSIONS: Readonly<Record<string, readonly string[]>
   '/admin/configuracoes': ['sistema.configuracoes.ler'],
   '/admin/usuarios': ['usuarios.ler', 'usuarios.gerir'],
   '/admin/papeis': ['papeis.ler', 'papeis.gerir'],
+  '/admin/notificacoes': ['sistema.notificacoes.gerir'],
   '/captacao': [ATENDIMENTO, ...CAPTACAO_MANAGEMENT_KEYS],
   '/captacao/atendimento': [ATENDIMENTO, ...CAPTACAO_MANAGEMENT_KEYS],
   '/captacao/agendas': ['captacao.agendas.gerir', 'captacao.agendamentos.gerir', 'captacao.agendamentos.ler'],
