@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { CaptacaoShell } from '@/components/captacao/CaptacaoShell'
+import { BloodDrop } from '@/components/captacao/BloodDrop'
 import { estoqueService } from '@/services/estoqueService'
 import type { EstoqueItem } from '@/services/estoqueService'
 import { RefreshCw, AlertTriangle } from 'lucide-react'
@@ -7,13 +8,14 @@ import { RefreshCw, AlertTriangle } from 'lucide-react'
 // ─── situação ──────────────────────────────────────────────────────────────
 
 type Situacao = 'emergencia' | 'critico' | 'alerta' | 'ideal' | 'outro'
+type Filtro = null | 'emergencia' | 'critico' | 'alerta' | 'ideal' | 'emergencia+critico'
 
-const SITUACAO_CONFIG: Record<Situacao, { label: string; bg: string; text: string; border: string }> = {
-  emergencia: { label: 'Emergência', bg: '#FDECEA', text: '#9B1C13', border: '#B42318' },
-  critico:    { label: 'Crítico',    bg: '#FDECEA', text: '#9B1C13', border: '#E4E6EB' },
-  alerta:     { label: 'Alerta',     bg: '#FEF3D6', text: '#8A4B00', border: '#E4E6EB' },
-  ideal:      { label: 'Ideal',      bg: '#DDF4E4', text: '#11643A', border: '#E4E6EB' },
-  outro:      { label: 'Outro',      bg: '#F4F5F7', text: '#374151', border: '#E4E6EB' },
+const SITUACAO_CONFIG: Record<Situacao, { label: string; bg: string; text: string }> = {
+  emergencia: { label: 'Emergência', bg: '#B42318', text: '#FFFFFF' },
+  critico:    { label: 'Crítico',    bg: '#FDECEA', text: '#9B1C13' },
+  alerta:     { label: 'Alerta',     bg: '#FEF3D6', text: '#8A4B00' },
+  ideal:      { label: 'Ideal',      bg: '#DDF4E4', text: '#11643A' },
+  outro:      { label: 'Outro',      bg: '#F3F5F8', text: '#374151' },
 }
 
 const SITUACAO_ORDER: Situacao[] = ['emergencia', 'critico', 'alerta', 'ideal', 'outro']
@@ -29,20 +31,27 @@ function parseSituacao(s: string | null): Situacao {
 
 // ─── ordenação ─────────────────────────────────────────────────────────────
 
-const TIPO_ORDER = ['O-','O+','A-','A+','B-','B+','AB-','AB+']
-
+/** Ordena por gravidade; empate mantém a ordem da API (Array.prototype.sort é estável). */
 function sortItens(itens: EstoqueItem[]): EstoqueItem[] {
-  return [...itens].sort((a, b) => {
-    const sa = SITUACAO_ORDER.indexOf(parseSituacao(a.situacao))
-    const sb = SITUACAO_ORDER.indexOf(parseSituacao(b.situacao))
-    if (sa !== sb) return sa - sb
-    const ia = TIPO_ORDER.indexOf(a.tipoSanguineo)
-    const ib = TIPO_ORDER.indexOf(b.tipoSanguineo)
-    if (ia === -1 && ib === -1) return a.tipoSanguineo.localeCompare(b.tipoSanguineo)
-    if (ia === -1) return 1
-    if (ib === -1) return -1
-    return ia - ib
-  })
+  return [...itens].sort(
+    (a, b) => SITUACAO_ORDER.indexOf(parseSituacao(a.situacao)) - SITUACAO_ORDER.indexOf(parseSituacao(b.situacao)),
+  )
+}
+
+// ─── filtro ────────────────────────────────────────────────────────────────
+
+const FILTRO_TITULO: Record<Exclude<Filtro, null>, string> = {
+  emergencia: 'Situação: Emergência',
+  critico: 'Situação: Crítico',
+  alerta: 'Situação: Alerta',
+  ideal: 'Situação: Ideal',
+  'emergencia+critico': 'Situação: Emergência e crítico',
+}
+
+function matchFiltro(sit: Situacao, filtro: Filtro): boolean {
+  if (filtro === null) return true
+  if (filtro === 'emergencia+critico') return sit === 'emergencia' || sit === 'critico'
+  return sit === filtro
 }
 
 // ─── formatação ────────────────────────────────────────────────────────────
@@ -54,6 +63,47 @@ function fmtNum(v: number | null): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, '')
 }
 
+/** "O-" → "O−" (U+2212) para exibição. */
+function fmtTipo(tipo: string): string {
+  return tipo.replace(/-/g, '−')
+}
+
+const COLOR = {
+  ink: '#1F2937',
+  muted: '#4B5563',
+  border: '#E5E7EB',
+  link: '#2F6BDC',
+}
+
+const CONTADORES: { key: Exclude<Situacao, 'outro'>; label: string; color: string }[] = [
+  { key: 'emergencia', label: 'Emergência', color: '#D92D20' },
+  { key: 'critico',    label: 'Crítico',    color: '#8F1D14' },
+  { key: 'alerta',     label: 'Alerta',     color: '#A8530A' },
+  { key: 'ideal',      label: 'Ideal',      color: '#146C43' },
+]
+
+const LEGENDA: { key: Exclude<Situacao, 'outro'>; label: string }[] = [
+  { key: 'emergencia', label: 'Emergência' },
+  { key: 'critico',    label: 'Crítico' },
+  { key: 'alerta',     label: 'Alerta' },
+  { key: 'ideal',      label: 'Ideal' },
+]
+
+const PAGE_CSS = `
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+@keyframes estoque-spin { to { transform: rotate(360deg); } }
+@keyframes estoque-skeleton { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+.estoque-btn { outline: none; }
+.estoque-btn:focus-visible { outline: 3px solid #1F2937; outline-offset: 2px; }
+.estoque-btn-light:focus-visible { outline: 3px solid #FFFFFF; outline-offset: 2px; }
+.estoque-counter { transition: border-color .15s, box-shadow .15s; }
+.estoque-counter:hover { box-shadow: 0 2px 6px rgba(16,24,40,.08); }
+.estoque-refresh:hover:not(:disabled) { background: #F3F5F8 !important; }
+@media (prefers-reduced-motion: reduce) {
+  .estoque-anim, .estoque-anim * { animation: none !important; transition: none !important; }
+}
+`
+
 // ─── componente ────────────────────────────────────────────────────────────
 
 export default function CaptacaoEstoquePage() {
@@ -63,12 +113,7 @@ export default function CaptacaoEstoquePage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
-  const [filtro, setFiltro] = useState<Situacao | null>(null)
-
-  const criticos = useMemo(
-    () => itens.filter((i) => { const s = parseSituacao(i.situacao); return s === 'emergencia' || s === 'critico' }),
-    [itens]
-  )
+  const [filtro, setFiltro] = useState<Filtro>(null)
 
   const load = useCallback(async (force = false) => {
     if (force) setRefreshing(true)
@@ -94,76 +139,80 @@ export default function CaptacaoEstoquePage() {
 
   useEffect(() => { load() }, [load])
 
+  /** Críticos + emergência, do mais escasso para o mais abastecido. */
+  const criticos = useMemo(
+    () => itens
+      .filter((i) => matchFiltro(parseSituacao(i.situacao), 'emergencia+critico'))
+      .sort((a, b) => Number(a.quantidade) - Number(b.quantidade)),
+    [itens],
+  )
+
+  const contagens = useMemo(() => {
+    const acc: Record<Situacao, number> = { emergencia: 0, critico: 0, alerta: 0, ideal: 0, outro: 0 }
+    for (const i of itens) acc[parseSituacao(i.situacao)]++
+    return acc
+  }, [itens])
+
+  const itensFiltrados = useMemo(
+    () => itens.filter((i) => matchFiltro(parseSituacao(i.situacao), filtro)),
+    [itens, filtro],
+  )
+
   const atualizadoFmt = atualizadoEm
     ? new Date(atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
     : null
 
-  const itensFiltrados = filtro ? itens.filter((i) => parseSituacao(i.situacao) === filtro) : itens
+  const tituloLista = filtro ? FILTRO_TITULO[filtro] : 'Por tipo sanguíneo'
+  const busy = refreshing || loading
 
-  // contagens por situação
-  const contagens = SITUACAO_ORDER.reduce<Record<Situacao, number>>((acc, s) => {
-    acc[s] = itens.filter((i) => parseSituacao(i.situacao) === s).length
-    return acc
-  }, { emergencia: 0, critico: 0, alerta: 0, ideal: 0, outro: 0 })
-
-  const CONTADORES: { key: Situacao; label: string; countBg: string; countText: string }[] = [
-    { key: 'emergencia', label: 'Emergência', countBg: '#B42318', countText: '#fff' },
-    { key: 'critico',    label: 'Crítico',    countBg: '#9B1C13', countText: '#fff' },
-    { key: 'alerta',     label: 'Alerta',     countBg: '#8A4B00', countText: '#fff' },
-    { key: 'ideal',      label: 'Ideal',      countBg: '#11643A', countText: '#fff' },
-  ]
-
+  // ── cabeçalho (ações à direita do PageHeader padrão) ──
   const headerActions = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+    <div className="estoque-anim" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', fontFamily: "'Manrope', sans-serif" }}>
       {atualizadoFmt && (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#4B5563', fontWeight: 500 }}>
-          <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#22C55E', display: 'inline-block', flexShrink: 0 }} />
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: COLOR.muted, fontWeight: 500 }}>
+          <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: '#22C55E', display: 'inline-block', flexShrink: 0 }} />
           Atualizado às {atualizadoFmt}
         </span>
       )}
       <button
+        type="button"
+        className="estoque-btn estoque-refresh"
         onClick={() => load(true)}
-        disabled={refreshing || loading}
+        disabled={busy}
+        aria-busy={refreshing}
         style={{
           height: 44,
           padding: '0 18px',
           border: '1px solid #D5D9E0',
           borderRadius: 12,
           background: '#fff',
-          cursor: (refreshing || loading) ? 'not-allowed' : 'pointer',
+          cursor: busy ? 'not-allowed' : 'pointer',
           display: 'flex',
           alignItems: 'center',
           gap: 8,
           fontSize: 14,
           fontWeight: 600,
-          color: '#1F2430',
+          color: COLOR.ink,
           fontFamily: 'inherit',
-          opacity: (refreshing || loading) ? 0.6 : 1,
-          outline: 'none',
+          opacity: busy ? 0.6 : 1,
         }}
-        onFocus={(e) => { e.currentTarget.style.outline = '3px solid #1F2430'; e.currentTarget.style.outlineOffset = '2px' }}
-        onBlur={(e) => { e.currentTarget.style.outline = 'none' }}
       >
-        <RefreshCw size={15} style={{ animation: refreshing ? 'spin 1s linear infinite' : 'none' }} />
-        Atualizar
+        <RefreshCw size={15} aria-hidden="true" style={{ animation: refreshing ? 'estoque-spin 1s linear infinite' : 'none' }} />
+        {refreshing ? 'Atualizando…' : 'Atualizar'}
       </button>
     </div>
   )
 
   return (
     <>
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
-        @keyframes spin { to { transform: rotate(360deg); } }
-        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
-      `}</style>
+      <style>{PAGE_CSS}</style>
 
       <CaptacaoShell
         title="Estoque sanguíneo"
         subtitle="Hemocomponentes disponíveis (Hemovida / fsph_cms)"
         actions={headerActions}
       >
-        <div style={{ fontFamily: "'Manrope', sans-serif" }}>
+        <div className="estoque-anim" style={{ fontFamily: "'Manrope', sans-serif", color: COLOR.ink }}>
 
           {/* ── banner de alerta ── */}
           {!loading && !error && criticos.length > 0 && (
@@ -172,38 +221,40 @@ export default function CaptacaoEstoquePage() {
               style={{
                 display: 'flex',
                 alignItems: 'center',
+                flexWrap: 'wrap',
                 gap: 12,
-                background: criticos.some(i => parseSituacao(i.situacao) === 'emergencia') ? '#B42318' : '#7F1D1D',
+                background: '#B42318',
                 borderRadius: 14,
-                padding: '14px 20px',
+                padding: '16px 20px',
                 marginBottom: 24,
                 color: '#fff',
-                fontFamily: "'Manrope', sans-serif",
               }}
             >
-              <AlertTriangle size={20} style={{ flexShrink: 0 }} aria-hidden="true" />
-              <div style={{ flex: 1 }}>
-                <strong style={{ fontSize: 14, fontWeight: 800 }}>
+              <AlertTriangle size={20} color="#fff" style={{ flexShrink: 0 }} aria-hidden="true" />
+              <div style={{ flex: '1 1 240px', minWidth: 0 }}>
+                <strong style={{ display: 'block', fontSize: 15, fontWeight: 800 }}>
                   {criticos.length === 1
-                    ? `Estoque ${criticos[0].tipoSanguineo} está ${SITUACAO_CONFIG[parseSituacao(criticos[0].situacao) as Situacao]?.label ?? 'crítico'}`
+                    ? '1 tipo sanguíneo em nível crítico ou emergência'
                     : `${criticos.length} tipos sanguíneos em nível crítico ou emergência`}
                 </strong>
-                <p style={{ margin: '2px 0 0', fontSize: 12, opacity: 0.85 }}>
-                  {criticos.map(i => `${i.tipoSanguineo} (${Number(i.quantidade)})`).join(' · ')}
+                <p style={{ margin: '2px 0 0', fontSize: 13, fontWeight: 500 }}>
+                  {criticos.map((i) => `${fmtTipo(i.tipoSanguineo)} (${fmtNum(i.quantidade)})`).join(' · ')}
                 </p>
               </div>
               <button
-                onClick={() => setFiltro(
-                  criticos.some(i => parseSituacao(i.situacao) === 'emergencia') ? 'emergencia' : 'critico'
-                )}
+                type="button"
+                className="estoque-btn estoque-btn-light"
+                onClick={() => setFiltro('emergencia+critico')}
+                aria-pressed={filtro === 'emergencia+critico'}
                 style={{
-                  background: 'rgba(255,255,255,0.2)',
-                  border: '1px solid rgba(255,255,255,0.4)',
-                  borderRadius: 8,
-                  padding: '6px 12px',
-                  color: '#fff',
-                  fontSize: 12,
-                  fontWeight: 700,
+                  minHeight: 44,
+                  background: '#fff',
+                  border: 'none',
+                  borderRadius: 10,
+                  padding: '0 16px',
+                  color: '#B42318',
+                  fontSize: 13.5,
+                  fontWeight: 800,
                   cursor: 'pointer',
                   fontFamily: 'inherit',
                   whiteSpace: 'nowrap',
@@ -216,17 +267,45 @@ export default function CaptacaoEstoquePage() {
 
           {/* ── erro ── */}
           {error && (
-            <div style={{ background: '#FDECEA', border: '1px solid #B42318', borderRadius: 12, padding: '14px 18px', marginBottom: 24, color: '#9B1C13', fontSize: 14, fontWeight: 500 }}>
-              {error}
+            <div
+              role="alert"
+              style={{
+                display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12,
+                background: '#FDECEA', border: '1px solid #B42318', borderRadius: 12,
+                padding: '14px 18px', marginBottom: 24, color: '#9B1C13', fontSize: 14, fontWeight: 600,
+              }}
+            >
+              <AlertTriangle size={18} aria-hidden="true" style={{ flexShrink: 0 }} />
+              <span style={{ flex: 1, minWidth: 0 }}>{error}</span>
+              <button
+                type="button"
+                className="estoque-btn"
+                onClick={() => load(itens.length > 0)}
+                disabled={busy}
+                style={{
+                  height: 40, padding: '0 14px', border: '1px solid #B42318', borderRadius: 10,
+                  background: '#fff', color: '#9B1C13', fontWeight: 700, fontSize: 13,
+                  cursor: busy ? 'not-allowed' : 'pointer', fontFamily: 'inherit',
+                }}
+              >
+                Tentar novamente
+              </button>
             </div>
           )}
 
           {/* ── skeleton ── */}
           {loading && !error && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 16 }}>
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} style={{ height: 200, borderRadius: 18, background: '#E9EBF0', animation: 'pulse 1.5s ease-in-out infinite' }} />
-              ))}
+            <div aria-busy="true" aria-label="Carregando estoque">
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 28 }}>
+                {[150, 112, 112, 112, 112].map((w, i) => (
+                  <div key={i} style={{ minWidth: w, height: 104, borderRadius: 14, background: '#E9EBF0', animation: 'estoque-skeleton 1.5s ease-in-out infinite' }} />
+                ))}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16 }}>
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <div key={i} style={{ height: 250, borderRadius: 16, background: '#E9EBF0', animation: 'estoque-skeleton 1.5s ease-in-out infinite' }} />
+                ))}
+              </div>
             </div>
           )}
 
@@ -234,155 +313,234 @@ export default function CaptacaoEstoquePage() {
             <>
               {/* ── summary strip ── */}
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 28 }}>
-                {/* total */}
                 <div style={{
-                  background: '#1F2430',
-                  borderRadius: 16,
-                  padding: '14px 24px',
+                  minWidth: 150,
+                  height: 104,
+                  boxSizing: 'border-box',
+                  background: COLOR.ink,
+                  borderRadius: 14,
+                  padding: '14px 20px',
                   display: 'flex',
                   flexDirection: 'column',
-                  alignItems: 'flex-start',
-                  minWidth: 120,
+                  justifyContent: 'center',
                 }}>
-                  <span style={{ fontSize: 52, fontWeight: 800, color: '#fff', lineHeight: 1, letterSpacing: '-0.03em' }}>
-                    {Math.round(total)}
+                  <span style={{ fontSize: 46, fontWeight: 800, color: '#fff', lineHeight: 1, letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums' }}>
+                    {Math.round(total).toLocaleString('pt-BR')}
                   </span>
-                  <span style={{ fontSize: 12, color: '#9CA3AF', fontWeight: 500, marginTop: 4 }}>unidades no total</span>
+                  <span style={{ fontSize: 12.5, color: '#D1D5DB', fontWeight: 500, marginTop: 6 }}>unidades no total</span>
                 </div>
 
-                {/* contadores de situação */}
-                {CONTADORES.map(({ key, label, countBg, countText }) => {
+                {CONTADORES.map(({ key, label, color }) => {
                   const isActive = filtro === key
+                  const n = contagens[key]
                   return (
                     <button
                       key={key}
+                      type="button"
+                      className="estoque-btn estoque-counter"
                       aria-pressed={isActive}
+                      aria-label={`${label}: ${n} ${n === 1 ? 'tipo' : 'tipos'}. ${isActive ? 'Remover filtro' : 'Filtrar'}`}
                       onClick={() => setFiltro(isActive ? null : key)}
                       style={{
+                        minWidth: 112,
+                        height: 104,
+                        boxSizing: 'border-box',
                         background: '#fff',
-                        border: isActive ? '2px solid #1F2430' : '1px solid #E4E6EB',
-                        borderRadius: 16,
-                        padding: '14px 20px',
+                        border: isActive ? `2px solid ${COLOR.ink}` : `1px solid ${COLOR.border}`,
+                        // compensa a borda de 2px para o conteúdo não "pular"
+                        padding: isActive ? '13px 17px' : '14px 18px',
+                        borderRadius: 14,
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'flex-start',
+                        justifyContent: 'center',
+                        gap: 8,
                         cursor: 'pointer',
                         fontFamily: 'inherit',
-                        minWidth: 110,
-                        outline: 'none',
-                        transition: 'border-color 0.15s, box-shadow 0.15s',
                       }}
-                      onFocus={(e) => { e.currentTarget.style.outline = '3px solid #1F2430'; e.currentTarget.style.outlineOffset = '2px' }}
-                      onBlur={(e) => { e.currentTarget.style.outline = 'none' }}
                     >
-                      <span style={{
+                      <span aria-hidden="true" style={{
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        background: countBg,
-                        color: countText,
-                        borderRadius: 8,
-                        padding: '2px 8px',
-                        fontSize: 22,
+                        minWidth: 36,
+                        height: 36,
+                        padding: '0 8px',
+                        boxSizing: 'border-box',
+                        borderRadius: 9,
+                        background: color,
+                        color: '#fff',
+                        fontSize: 18,
                         fontWeight: 800,
-                        lineHeight: 1.3,
-                        minWidth: 32,
+                        fontVariantNumeric: 'tabular-nums',
                       }}>
-                        {contagens[key]}
+                        {n}
                       </span>
-                      <span style={{ fontSize: 12, color: '#6B7280', fontWeight: 600, marginTop: 6 }}>{label}</span>
+                      <span aria-hidden="true" style={{ fontSize: 12, color: COLOR.muted, fontWeight: 600 }}>{label}</span>
                     </button>
                   )
                 })}
               </div>
 
-              {/* ── cards ── */}
-              {itensFiltrados.length === 0 ? (
-                <p style={{ fontSize: 14, color: '#6B7280' }}>Nenhum item para o filtro selecionado.</p>
-              ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 16 }}>
-                  {itensFiltrados.map((item) => {
-                    const sit = parseSituacao(item.situacao)
-                    const cfg = SITUACAO_CONFIG[sit]
-                    const grupo = item.grupoabo.trim()
-                    const rh = item.fatorrh.trim().includes('-') ? '−' : '+'
-
-                    return (
-                      <div
-                        key={item.tipoSanguineo}
-                        style={{
-                          background: '#fff',
-                          border: `1px solid ${sit === 'emergencia' ? '#B42318' : '#E4E6EB'}`,
-                          borderRadius: 18,
-                          padding: 20,
-                          boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 0,
-                        }}
-                      >
-                        {/* topo: bloco tipo + badge */}
-                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 14 }}>
-                          <div style={{
-                            width: 64, height: 56,
-                            background: '#1F2430',
-                            borderRadius: 14,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: 1,
-                            padding: '0 10px',
-                          }}>
-                            <span style={{ color: '#fff', fontWeight: 800, fontSize: grupo.length > 1 ? 17 : 22, lineHeight: 1 }}>{grupo}</span>
-                            <span style={{
-                              color: rh === '+' ? '#4ADE80' : '#F87171',
-                              fontWeight: 900,
-                              fontSize: 22,
-                              lineHeight: 1,
-                              marginTop: -2,
-                            }}>{rh}</span>
-                          </div>
-                          <span style={{
-                            background: cfg.bg,
-                            color: cfg.text,
-                            borderRadius: 20,
-                            padding: '4px 10px',
-                            fontSize: 11,
-                            fontWeight: 700,
-                            letterSpacing: '0.01em',
-                          }}>
-                            {cfg.label}
-                          </span>
-                        </div>
-
-                        {/* quantidade */}
-                        <div style={{ marginBottom: 16 }}>
-                          <span style={{ fontSize: 48, fontWeight: 800, letterSpacing: '-0.03em', color: '#1F2430', lineHeight: 1 }}>
-                            {fmtNum(item.quantidade)}
-                          </span>
-                          <p style={{ margin: '4px 0 0', fontSize: 12, color: '#9CA3AF', fontWeight: 500 }}>hemocomponentes</p>
-                        </div>
-
-                        {/* mínimo / ideal */}
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                          <div style={{ background: '#F4F5F7', borderRadius: 10, padding: '8px 12px' }}>
-                            <p style={{ margin: 0, fontSize: 10, color: '#9CA3AF', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Mínimo</p>
-                            <p style={{ margin: '2px 0 0', fontSize: 16, fontWeight: 700, color: '#1F2430' }}>{fmtNum(item.minimo)}</p>
-                          </div>
-                          <div style={{ background: '#F4F5F7', borderRadius: 10, padding: '8px 12px' }}>
-                            <p style={{ margin: 0, fontSize: 10, color: '#9CA3AF', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Ideal</p>
-                            <p style={{ margin: '2px 0 0', fontSize: 16, fontWeight: 700, color: '#1F2430' }}>{fmtNum(item.ideal)}</p>
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  })}
+              {/* ── título + legenda ── */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
+                  <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: COLOR.ink }} aria-live="polite">
+                    {tituloLista}
+                  </h2>
+                  {filtro && (
+                    <button
+                      type="button"
+                      className="estoque-btn"
+                      onClick={() => setFiltro(null)}
+                      style={{
+                        background: 'none', border: 'none', padding: '4px 2px', cursor: 'pointer',
+                        color: COLOR.link, textDecoration: 'underline', fontSize: 13, fontWeight: 600, fontFamily: 'inherit',
+                      }}
+                    >
+                      Limpar filtro
+                    </button>
+                  )}
                 </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12.5, color: COLOR.muted, fontWeight: 600 }}>
+                  <span>Nível da gota</span>
+                  {LEGENDA.map(({ key, label }) => (
+                    <span key={key} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <BloodDrop situacao={key} width={16} height={20} animated={false} decorative />
+                      {label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* ── cards ── */}
+              {itens.length === 0 ? (
+                <div style={{ background: '#fff', border: `1px dashed #D5D9E0`, borderRadius: 16, padding: '32px 20px', textAlign: 'center' }}>
+                  <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: COLOR.ink }}>Nenhum dado de estoque disponível</p>
+                  <p style={{ margin: '4px 0 0', fontSize: 13, color: COLOR.muted }}>Tente atualizar para buscar os dados mais recentes do Hemovida.</p>
+                </div>
+              ) : itensFiltrados.length === 0 ? (
+                <div style={{ background: '#fff', border: `1px dashed #D5D9E0`, borderRadius: 16, padding: '32px 20px', textAlign: 'center' }}>
+                  <p style={{ margin: 0, fontSize: 15, fontWeight: 700, color: COLOR.ink }}>Nenhum tipo sanguíneo nesta situação</p>
+                  <button
+                    type="button"
+                    className="estoque-btn"
+                    onClick={() => setFiltro(null)}
+                    style={{
+                      marginTop: 6, background: 'none', border: 'none', padding: '4px 2px', cursor: 'pointer',
+                      color: COLOR.link, textDecoration: 'underline', fontSize: 13, fontWeight: 600, fontFamily: 'inherit',
+                    }}
+                  >
+                    Limpar filtro
+                  </button>
+                </div>
+              ) : (
+                <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16 }}>
+                  {itensFiltrados.map((item) => (
+                    <EstoqueCard key={item.tipoSanguineo} item={item} />
+                  ))}
+                </ul>
               )}
             </>
           )}
         </div>
       </CaptacaoShell>
     </>
+  )
+}
+
+// ─── card ──────────────────────────────────────────────────────────────────
+
+function EstoqueCard({ item }: { item: EstoqueItem }) {
+  const sit = parseSituacao(item.situacao)
+  const cfg = SITUACAO_CONFIG[sit]
+  const grupo = item.grupoabo.trim()
+  const negativo = item.fatorrh.trim().includes('-')
+  const qtd = fmtNum(item.quantidade)
+
+  return (
+    <li
+      style={{
+        background: '#fff',
+        border: `1px solid ${sit === 'emergencia' ? '#B42318' : COLOR.border}`,
+        borderRadius: 16,
+        padding: 18,
+        boxShadow: '0 1px 2px rgba(16,24,40,.05)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 14,
+        minWidth: 0,
+      }}
+    >
+      {/* a) tipo + badge */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+        <div style={{
+          minWidth: 54,
+          minHeight: 54,
+          padding: '4px 8px',
+          boxSizing: 'border-box',
+          borderRadius: 14,
+          background: COLOR.ink,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          lineHeight: 1,
+        }}>
+          <span style={{ color: '#fff', fontSize: 22, fontWeight: 800 }}>{grupo}</span>
+          <span aria-hidden="true" style={{ color: negativo ? '#F87171' : '#4ADE80', fontSize: 22, fontWeight: 800 }}>
+            {negativo ? '−' : '+'}
+          </span>
+          <span className="sr-only">{negativo ? ' negativo' : ' positivo'}</span>
+        </div>
+        <span style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          height: 26,
+          padding: '0 10px',
+          borderRadius: 999,
+          background: cfg.bg,
+          color: cfg.text,
+          fontSize: 12.5,
+          fontWeight: 700,
+          whiteSpace: 'nowrap',
+        }}>
+          {cfg.label}
+        </span>
+      </div>
+
+      {/* b) gota + quantidade */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <BloodDrop situacao={sit} width={80} height={100} />
+        <div style={{ minWidth: 0 }}>
+          <span style={{
+            display: 'block',
+            fontSize: qtd.length > 3 ? 34 : 42,
+            fontWeight: 800,
+            lineHeight: 1,
+            letterSpacing: '-0.02em',
+            fontVariantNumeric: 'tabular-nums',
+            color: COLOR.ink,
+          }}>
+            {qtd}
+          </span>
+          <span style={{ display: 'block', marginTop: 4, fontSize: 13, color: COLOR.muted }}>unidades</span>
+        </div>
+      </div>
+
+      {/* c) mínimo / ideal */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        {([['Mínimo', item.minimo], ['Ideal', item.ideal]] as const).map(([rotulo, valor]) => (
+          <div key={rotulo} style={{ background: '#F3F5F8', borderRadius: 10, padding: '9px 11px' }}>
+            <span style={{ display: 'block', fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '.06em', color: '#5B6475', fontWeight: 700 }}>
+              {rotulo}
+            </span>
+            <span style={{ display: 'block', marginTop: 2, fontSize: 16, fontWeight: 800, color: COLOR.ink, fontVariantNumeric: 'tabular-nums' }}>
+              {fmtNum(valor)}
+            </span>
+          </div>
+        ))}
+      </div>
+    </li>
   )
 }
