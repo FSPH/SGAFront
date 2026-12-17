@@ -76,10 +76,10 @@ const COLOR = {
 }
 
 const CONTADORES: { key: Exclude<Situacao, 'outro'>; label: string; color: string }[] = [
-  { key: 'emergencia', label: 'Emergência', color: '#D92D20' },
-  { key: 'critico',    label: 'Crítico',    color: '#8F1D14' },
-  { key: 'alerta',     label: 'Alerta',     color: '#A8530A' },
-  { key: 'ideal',      label: 'Ideal',      color: '#146C43' },
+  { key: 'emergencia', label: 'Emergência', color: '#DC2626' },
+  { key: 'critico',    label: 'Crítico',    color: '#EA580C' },
+  { key: 'alerta',     label: 'Alerta',     color: '#FBBF24' },
+  { key: 'ideal',      label: 'Ideal',      color: '#22C55E' },
 ]
 
 const LEGENDA: { key: Exclude<Situacao, 'outro'>; label: string }[] = [
@@ -212,7 +212,7 @@ export default function CaptacaoEstoquePage() {
         subtitle="Hemocomponentes disponíveis (Hemovida / fsph_cms)"
         actions={headerActions}
       >
-        <div className="estoque-anim" style={{ fontFamily: "'Manrope', sans-serif", color: COLOR.ink }}>
+        <div className="estoque-anim" style={{ fontFamily: "'Manrope', sans-serif", color: COLOR.ink, background: '#F3F7FF', minHeight: '100%', padding: 24, margin: -24, borderRadius: 0 }}>
 
           {/* ── banner de alerta ── */}
           {!loading && !error && criticos.length > 0 && (
@@ -223,27 +223,28 @@ export default function CaptacaoEstoquePage() {
                 alignItems: 'center',
                 flexWrap: 'wrap',
                 gap: 12,
-                background: '#B42318',
+                background: '#FFF1F0',
+                border: '1px solid #FBC9C4',
                 borderRadius: 14,
                 padding: '16px 20px',
                 marginBottom: 24,
-                color: '#fff',
+                color: '#B42318',
               }}
             >
-              <AlertTriangle size={20} color="#fff" style={{ flexShrink: 0 }} aria-hidden="true" />
+              <AlertTriangle size={20} color="#B42318" style={{ flexShrink: 0 }} aria-hidden="true" />
               <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-                <strong style={{ display: 'block', fontSize: 15, fontWeight: 800 }}>
+                <strong style={{ display: 'block', fontSize: 15, fontWeight: 800, color: '#B42318' }}>
                   {criticos.length === 1
                     ? '1 tipo sanguíneo em nível crítico ou emergência'
                     : `${criticos.length} tipos sanguíneos em nível crítico ou emergência`}
                 </strong>
-                <p style={{ margin: '2px 0 0', fontSize: 13, fontWeight: 500 }}>
+                <p style={{ margin: '2px 0 0', fontSize: 13, fontWeight: 500, color: '#B42318' }}>
                   {criticos.map((i) => `${fmtTipo(i.tipoSanguineo)} (${fmtNum(i.quantidade)})`).join(' · ')}
                 </p>
               </div>
               <button
                 type="button"
-                className="estoque-btn estoque-btn-light"
+                className="estoque-btn"
                 onClick={() => setFiltro('emergencia+critico')}
                 aria-pressed={filtro === 'emergencia+critico'}
                 style={{
@@ -253,6 +254,7 @@ export default function CaptacaoEstoquePage() {
                   borderRadius: 10,
                   padding: '0 16px',
                   color: '#B42318',
+                  border: '1px solid #FBC9C4',
                   fontSize: 13.5,
                   fontWeight: 800,
                   cursor: 'pointer',
@@ -317,7 +319,7 @@ export default function CaptacaoEstoquePage() {
                   minWidth: 150,
                   height: 104,
                   boxSizing: 'border-box',
-                  background: COLOR.ink,
+                  background: 'linear-gradient(135deg,#2F6BDC,#5B8CF0)',
                   borderRadius: 14,
                   padding: '14px 20px',
                   display: 'flex',
@@ -480,15 +482,15 @@ function EstoqueCard({ item }: { item: EstoqueItem }) {
           padding: '4px 8px',
           boxSizing: 'border-box',
           borderRadius: 14,
-          background: COLOR.ink,
+          background: '#E8F0FE',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
           lineHeight: 1,
         }}>
-          <span style={{ color: '#fff', fontSize: 22, fontWeight: 800 }}>{grupo}</span>
-          <span aria-hidden="true" style={{ color: negativo ? '#F87171' : '#4ADE80', fontSize: 22, fontWeight: 800 }}>
+          <span style={{ color: '#1D4FBF', fontSize: 22, fontWeight: 800 }}>{grupo}</span>
+          <span aria-hidden="true" style={{ color: negativo ? '#E5484D' : '#16A34A', fontSize: 22, fontWeight: 800 }}>
             {negativo ? '−' : '+'}
           </span>
           <span className="sr-only">{negativo ? ' negativo' : ' positivo'}</span>
