@@ -5,6 +5,9 @@ export interface EstoqueItem {
   grupoabo: string;
   fatorrh: string;
   quantidade: number;
+  minimo: number | null;
+  ideal: number | null;
+  situacao: string | null;
 }
 
 export interface EstoqueResult {

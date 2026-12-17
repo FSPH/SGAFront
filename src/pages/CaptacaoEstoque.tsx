@@ -16,12 +16,22 @@ function tipoStyle(tipo: string): string {
   return 'bg-slate-200 text-slate-800'
 }
 
-// Nível visual baseado na quantidade (heurística simples)
-function nivelEstoque(qtd: number): { label: string; cls: string } {
-  if (qtd === 0) return { label: 'Crítico', cls: 'bg-red-100 text-red-800 border border-red-300' }
-  if (qtd <= 5)  return { label: 'Baixo',   cls: 'bg-orange-100 text-orange-800 border border-orange-300' }
-  if (qtd <= 15) return { label: 'Regular', cls: 'bg-yellow-100 text-yellow-800 border border-yellow-300' }
-  return { label: 'Adequado', cls: 'bg-green-100 text-green-800 border border-green-300' }
+// Nível visual usando situacao da view (ou fallback por quantidade)
+function nivelEstoque(situacao: string | null, qtd: number): { label: string; cls: string } {
+  const s = (situacao ?? '').toLowerCase()
+  if (s.includes('criti') || s.includes('emerg') || qtd === 0)
+    return { label: situacao ?? 'Crítico', cls: 'bg-red-100 text-red-800 border border-red-300' }
+  if (s.includes('alert') || s.includes('baixo'))
+    return { label: situacao ?? 'Baixo', cls: 'bg-orange-100 text-orange-800 border border-orange-300' }
+  if (s.includes('regular') || s.includes('aten'))
+    return { label: situacao ?? 'Regular', cls: 'bg-yellow-100 text-yellow-800 border border-yellow-300' }
+  if (s.includes('adequ') || s.includes('ideal') || s.includes('ok') || s.includes('norm'))
+    return { label: situacao ?? 'Adequado', cls: 'bg-green-100 text-green-800 border border-green-300' }
+  // fallback por quantidade
+  if (qtd === 0) return { label: 'Crítico',  cls: 'bg-red-100 text-red-800 border border-red-300' }
+  if (qtd <= 5)  return { label: 'Baixo',    cls: 'bg-orange-100 text-orange-800 border border-orange-300' }
+  if (qtd <= 15) return { label: 'Regular',  cls: 'bg-yellow-100 text-yellow-800 border border-yellow-300' }
+  return { label: situacao ?? 'Adequado', cls: 'bg-green-100 text-green-800 border border-green-300' }
 }
 
 // Ordem de exibição: O, A, B, AB; depois - antes de +
@@ -114,7 +124,7 @@ export default function CaptacaoEstoquePage() {
           {/* Cards por tipo sanguíneo */}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {itens.map((item) => {
-              const nivel = nivelEstoque(item.quantidade)
+                  const nivel = nivelEstoque(item.situacao, item.quantidade)
               return (
                 <div
                   key={item.tipoSanguineo}
@@ -139,6 +149,13 @@ export default function CaptacaoEstoquePage() {
                       {item.quantidade === 1 ? 'hemocomponente' : 'hemocomponentes'}
                     </p>
                   </div>
+
+                  {(item.minimo != null || item.ideal != null) && (
+                    <div className="flex gap-3 text-[11px] text-muted-foreground">
+                      {item.minimo != null && <span>Mín: <strong>{item.minimo}</strong></span>}
+                      {item.ideal != null  && <span>Ideal: <strong>{item.ideal}</strong></span>}
+                    </div>
+                  )}
                 </div>
               )
             })}
