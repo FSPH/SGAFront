@@ -15,6 +15,9 @@ const report: RoomReport = {
     { roomId: 1, name: "Recepção 1", stage: "Recepção", attended: 31, avgServiceMin: 4, absent: 1, cancelled: 0, operators: ["Pedro Melo"] },
     { roomId: 2, name: "Consultório 1", stage: "Ambulatório", attended: 0, avgServiceMin: null, absent: 0, cancelled: 0, operators: [] },
   ],
+  operatorRows: [
+    { operatorId: 7, operatorName: "Pedro Melo", roomId: 1, roomName: "Recepção 1", stage: "Recepção", attended: 31, cancelled: 0, absent: 1, avgServiceMin: 4, avgCallToStartMin: 2 },
+  ],
   total: { attended: 31, avgServiceMin: 4, absent: 1, cancelled: 0 },
 };
 
@@ -22,14 +25,13 @@ beforeEach(() => rooms.mockResolvedValue(report));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("AtendimentosPorSala", () => {
-  it("mostra colunas, linhas, 'Sem atendimento', total e a legenda do período", async () => {
+  it("mostra colunas por sala com stats e 'Sem atendimento'", async () => {
     render(<AtendimentosPorSala unitId={2} />);
     const table = await screen.findByRole("table");
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Sala", "Etapa", "Realizados", "Tempo médio", "Ausentes", "Cancelados", "Operadores no período"]);
     const rows = within(table).getAllByRole("row");
     expect(rows[1]).toHaveTextContent("Recepção 1Recepção314 min10Pedro Melo");
     expect(rows[2]).toHaveTextContent("Consultório 1Ambulatório0–00Sem atendimento");
-    expect(rows[3]).toHaveTextContent("Total314 min10");
     expect(screen.getByText("Hoje, 02/12/2026, até agora (10:24)")).toBeInTheDocument();
     expect(rooms).toHaveBeenCalledWith(expect.objectContaining({ period: "today", unitId: 2 }));
   });

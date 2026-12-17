@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { Headphones, Ticket, CalendarCheck, QrCode, Monitor, LayoutDashboard, type LucideIcon } from 'lucide-react';
+import { Headphones, Ticket, CalendarCheck, QrCode, Monitor, BarChart2, Phone, type LucideIcon } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { PainelAlertas, PainelFila, PainelKpis, PainelRitmo, PainelSalas } from '@/components/painel/PainelBlocks';
@@ -16,12 +16,13 @@ import { CAPTACAO_ATTENDANCE_PATH, RECEPCAO_PATH, captacaoAccess, hasRoutePermis
 const REFRESH_MS = 15_000;
 
 const SHORTCUTS: { label: string; to: string; icon: LucideIcon }[] = [
-    { label: 'Chamar próxima senha', to: '/operator', icon: Headphones },
-    { label: 'Emitir senha avulsa', to: RECEPCAO_PATH, icon: Ticket },
+    { label: 'Atendimento', to: '/operator', icon: Headphones },
+    { label: 'Recepção', to: RECEPCAO_PATH, icon: Ticket },
     { label: 'Check-in de agendados', to: CAPTACAO_ATTENDANCE_PATH, icon: CalendarCheck },
     { label: 'Totens', to: '/totem-selection', icon: QrCode },
     { label: 'Painéis de TV', to: '/display', icon: Monitor },
-    { label: 'Administração', to: '/admin', icon: LayoutDashboard },
+    { label: 'Convocação', to: '/captacao/doadores', icon: Phone },
+    { label: 'Analytics', to: '/admin', icon: BarChart2 },
 ];
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });

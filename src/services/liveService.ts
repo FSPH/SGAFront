@@ -73,6 +73,18 @@ export const RoomReportSchema = z.object({
       operators: z.array(z.string()),
     }),
   ),
+  operatorRows: z.array(z.object({
+    operatorId: z.number(),
+    operatorName: z.string(),
+    roomId: z.number(),
+    roomName: z.string(),
+    stage: z.string(),
+    attended: z.number(),
+    cancelled: z.number(),
+    absent: z.number(),
+    avgServiceMin: z.number().nullable(),
+    avgCallToStartMin: z.number().nullable(),
+  })).default([]),
   total: z.object({ attended: z.number(), avgServiceMin: z.number().nullable(), absent: z.number(), cancelled: z.number() }),
 });
 

@@ -45,6 +45,7 @@ import AgendarConsultarPage from "@/pages/AgendarConsultar";
 import { AgendaEditRedirect } from "@/components/captacao/AgendaEditRedirect";
 import CaptacaoHojePage from "@/pages/CaptacaoHoje";
 import CaptacaoDoadores from "@/pages/CaptacaoDoadores";
+import CaptacaoEstoquePage from "@/pages/CaptacaoEstoque";
 import RecepcaoPage from "@/pages/Recepcao";
 import LoginPage from "@/pages/Login";
 import TrocarSenhaPage from "@/pages/TrocarSenha";
@@ -238,6 +239,7 @@ export default function App() {
           <Route path="/captacao/pagina" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoPaginaPage /></ProtectedRoute>} />
           <Route path="/captacao/tipos-acao" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoTiposAcaoPage /></ProtectedRoute>} />
           <Route path="/captacao/doadores" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoDoadores /></ProtectedRoute>} />
+          <Route path="/captacao/estoque" element={<ProtectedRoute requiredPath={CAPTACAO_MANAGEMENT_PATH}><CaptacaoEstoquePage /></ProtectedRoute>} />
           <Route path="/captacao/atendimento" element={<ProtectedRoute requiredPath={CAPTACAO_ATTENDANCE_PATH}><CaptacaoHojePage /></ProtectedRoute>} />
           <Route path="/captacao/hoje" element={<Navigate to={CAPTACAO_ATTENDANCE_PATH} replace />} />
           <Route path="/ticket/:ticketId" element={<TicketViewPage />} />

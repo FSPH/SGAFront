@@ -12,6 +12,7 @@ const PERIODS: { id: RoomReportPeriod; label: string }[] = [
   { id: "month", label: "Mês" },
   { id: "custom", label: "Personalizado" },
 ];
+
 const pillInput = "border-none bg-transparent";
 const min = (n: number | null) => (n === null ? "–" : `${n} min`);
 /** Tabela "Atendimentos realizados por sala" do Painel, com período (Hoje, Semana, Mês ou personalizado). */
@@ -57,9 +58,9 @@ export function AtendimentosPorSala({ unitId, serviceId }: { unitId?: number; se
 
   return (
     <Section
-      title="Atendimentos realizados por sala"
+      title="Atendimentos realizados por sala no período"
       aside={
-        <div role="radiogroup" aria-label="Período" className="flex rounded-full bg-muted p-[3px]">
+        <div role="radiogroup" aria-label="Período" className="flex rounded-full border border-input bg-white p-[3px]">
           {PERIODS.map((p) => (
             <button
               key={p.id}
@@ -67,7 +68,7 @@ export function AtendimentosPorSala({ unitId, serviceId }: { unitId?: number; se
               role="radio"
               aria-checked={period === p.id}
               onClick={() => setPeriod(p.id)}
-              className={cn("h-8 rounded-full px-3.5 text-[13px] font-bold", period === p.id ? "bg-primary text-primary-foreground" : "text-slate-700 hover:text-foreground")}
+              className={cn("h-8 rounded-full px-3.5 text-[13px] font-bold", period === p.id ? "bg-primary text-primary-foreground" : "text-slate-700")}
             >
               {p.label}
             </button>
@@ -121,17 +122,6 @@ export function AtendimentosPorSala({ unitId, serviceId }: { unitId?: number; se
                 </tr>
               ))}
             </tbody>
-            <tfoot>
-              <tr className="border-t-2 border-border font-extrabold">
-                <th scope="row" className="py-3 pr-3 text-left">Total</th>
-                <td />
-                <td className="py-3 pr-3 text-[15px] tabular-nums text-secondary-foreground">{report.total.attended}</td>
-                <td className="py-3 pr-3 tabular-nums">{min(report.total.avgServiceMin)}</td>
-                <td className="py-3 pr-3 tabular-nums">{report.total.absent}</td>
-                <td className="py-3 pr-3 tabular-nums">{report.total.cancelled}</td>
-                <td />
-              </tr>
-            </tfoot>
           </table>
         </div>
       ))}
