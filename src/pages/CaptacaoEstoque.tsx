@@ -1,8 +1,8 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { CaptacaoShell } from '@/components/captacao/CaptacaoShell'
 import { estoqueService } from '@/services/estoqueService'
 import type { EstoqueItem } from '@/services/estoqueService'
-import { RefreshCw } from 'lucide-react'
+import { RefreshCw, AlertTriangle } from 'lucide-react'
 
 // ─── situação ──────────────────────────────────────────────────────────────
 
@@ -64,6 +64,11 @@ export default function CaptacaoEstoquePage() {
   const [error, setError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [filtro, setFiltro] = useState<Situacao | null>(null)
+
+  const criticos = useMemo(
+    () => itens.filter((i) => { const s = parseSituacao(i.situacao); return s === 'emergencia' || s === 'critico' }),
+    [itens]
+  )
 
   const load = useCallback(async (force = false) => {
     if (force) setRefreshing(true)
@@ -159,6 +164,55 @@ export default function CaptacaoEstoquePage() {
         actions={headerActions}
       >
         <div style={{ fontFamily: "'Manrope', sans-serif" }}>
+
+          {/* ── banner de alerta ── */}
+          {!loading && !error && criticos.length > 0 && (
+            <div
+              role="alert"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12,
+                background: criticos.some(i => parseSituacao(i.situacao) === 'emergencia') ? '#B42318' : '#7F1D1D',
+                borderRadius: 14,
+                padding: '14px 20px',
+                marginBottom: 24,
+                color: '#fff',
+                fontFamily: "'Manrope', sans-serif",
+              }}
+            >
+              <AlertTriangle size={20} style={{ flexShrink: 0 }} aria-hidden="true" />
+              <div style={{ flex: 1 }}>
+                <strong style={{ fontSize: 14, fontWeight: 800 }}>
+                  {criticos.length === 1
+                    ? `Estoque ${criticos[0].tipoSanguineo} está ${SITUACAO_CONFIG[parseSituacao(criticos[0].situacao) as Situacao]?.label ?? 'crítico'}`
+                    : `${criticos.length} tipos sanguíneos em nível crítico ou emergência`}
+                </strong>
+                <p style={{ margin: '2px 0 0', fontSize: 12, opacity: 0.85 }}>
+                  {criticos.map(i => `${i.tipoSanguineo} (${Number(i.quantidade)})`).join(' · ')}
+                </p>
+              </div>
+              <button
+                onClick={() => setFiltro(
+                  criticos.some(i => parseSituacao(i.situacao) === 'emergencia') ? 'emergencia' : 'critico'
+                )}
+                style={{
+                  background: 'rgba(255,255,255,0.2)',
+                  border: '1px solid rgba(255,255,255,0.4)',
+                  borderRadius: 8,
+                  padding: '6px 12px',
+                  color: '#fff',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Ver críticos
+              </button>
+            </div>
+          )}
 
           {/* ── erro ── */}
           {error && (

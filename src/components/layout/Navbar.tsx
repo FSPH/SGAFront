@@ -11,6 +11,7 @@ import { isLocalAuth } from '@/lib/authMode'
 import { logoutLocal } from '@/utils/localSession'
 import { getEmpresaName, getLocalRoleLabel, getUserFullName, logoutRedirect } from '@/utils/authHelpers'
 import { applySidebarWidth, loadSidebarState, saveSidebarState, SIDEBAR_KEY, type SidebarState } from '@/lib/sidebarState'
+import { useEstoqueCriticos } from '@/hooks/useEstoqueCriticos'
 import sgaLogo from '@/asssets/logos/logo-sga.png'
 
 const ITEM_BASE = 'flex h-[34px] items-center gap-3 rounded-[10px] px-3 text-[13.5px] transition-colors'
@@ -26,6 +27,7 @@ const initialsOf = (name: string) => {
 
 export function Navbar() {
   const location = useLocation()
+  const { count: estoqueCriticoCount } = useEstoqueCriticos()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [sidebar, setSidebar] = useState<SidebarState>(loadSidebarState)
   const collapsed = sidebar.collapsed
@@ -125,18 +127,34 @@ export function Navbar() {
           {open && group.items.map((link) => {
             const Icon = link.icon
             const active = isActive(link.to)
+            const badge = link.to === '/captacao/estoque' && estoqueCriticoCount > 0 ? estoqueCriticoCount : 0
             return (
               <Link
                 key={link.to}
                 to={link.to}
                 onClick={onNavigate}
                 aria-current={active ? 'page' : undefined}
-                aria-label={compact ? link.label : undefined}
+                aria-label={compact ? (badge ? `${link.label}, ${badge} tipo${badge > 1 ? 's' : ''} crítico${badge > 1 ? 's' : ''}` : link.label) : undefined}
                 title={compact ? link.label : undefined}
                 className={cn(ITEM_BASE, compact && 'justify-center gap-0 px-0', active ? ITEM_ON : ITEM_OFF)}
               >
-                <Icon className={cn('h-[18px] w-[18px] shrink-0', active ? 'text-secondary-foreground' : 'text-slate-500')} aria-hidden="true" />
+                <span className="relative shrink-0">
+                  <Icon className={cn('h-[18px] w-[18px]', active ? 'text-secondary-foreground' : 'text-slate-500')} aria-hidden="true" />
+                  {badge > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-0.5 text-[9px] font-black text-white leading-none"
+                    >
+                      {badge}
+                    </span>
+                  )}
+                </span>
                 {!compact && link.label}
+                {!compact && badge > 0 && (
+                  <span className="ml-auto flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-black text-white leading-none">
+                    {badge}
+                  </span>
+                )}
               </Link>
             )
           })}
