@@ -136,21 +136,21 @@ export function Navbar() {
                 aria-current={active ? 'page' : undefined}
                 aria-label={compact ? (badge ? `${link.label}, ${badge} tipo${badge > 1 ? 's' : ''} crítico${badge > 1 ? 's' : ''}` : link.label) : undefined}
                 title={compact ? link.label : undefined}
-                className={cn(ITEM_BASE, compact && 'justify-center gap-0 px-0', active ? ITEM_ON : ITEM_OFF)}
+                className={cn(ITEM_BASE, 'relative', compact && 'justify-center gap-0 px-0', active ? ITEM_ON : ITEM_OFF)}
               >
-                <span className="relative shrink-0">
-                  <Icon className={cn('h-[18px] w-[18px]', active ? 'text-secondary-foreground' : 'text-slate-500')} aria-hidden="true" />
-                  {badge > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-0.5 text-[9px] font-black text-white leading-none"
-                    >
-                      {badge}
-                    </span>
-                  )}
-                </span>
+                <Icon className={cn('h-[18px] w-[18px] shrink-0', active ? 'text-secondary-foreground' : 'text-slate-500')} aria-hidden="true" />
                 {!compact && link.label}
-                {!compact && badge > 0 && (
+                {/* Badge: em modo compacto fica no canto superior direito do item (dentro da sidebar).
+                    Em modo expandido fica como pill à direita do label. */}
+                {badge > 0 && compact && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-1 top-0.5 flex h-[14px] min-w-[14px] items-center justify-center rounded-full bg-red-600 px-[3px] text-[8px] font-black text-white leading-none ring-2 ring-white"
+                  >
+                    {badge}
+                  </span>
+                )}
+                {badge > 0 && !compact && (
                   <span className="ml-auto flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-black text-white leading-none">
                     {badge}
                   </span>
