@@ -109,7 +109,7 @@ export const AdminPriorities: React.FC<AdminPrioritiesProps> = ({ priorities, se
       }
     >
       {help && (
-        <div role="note" className="flex items-start gap-3 rounded-[14px] border border-[#BFDBFE] border-l-4 border-l-primary bg-card px-4 py-3.5">
+        <div role="note" className="flex items-start gap-3 rounded-[14px] border border-[#BFDBFE] bg-card px-4 py-3.5">
           <span className="flex size-[30px] flex-none items-center justify-center rounded-full bg-[#EAF1FF]"><Info className="size-4 text-[#1D4ED8]" aria-hidden="true" /></span>
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <strong className="text-[13.5px]">Como as prioridades funcionam</strong>

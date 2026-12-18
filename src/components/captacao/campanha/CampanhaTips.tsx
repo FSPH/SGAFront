@@ -16,7 +16,7 @@ export const CampanhaTips: React.FC<{ tips: TipSet }> = ({ tips }) => {
   );
   if (hidden) return <div className="flex justify-end">{toggle}</div>;
   return (
-    <aside aria-label="Dicas" className="flex flex-col gap-2.5 rounded-[14px] border border-blue-200 border-l-4 border-l-[#2563EB] bg-blue-50 px-[18px] py-3.5">
+    <aside aria-label="Dicas" className="flex flex-col gap-2.5 rounded-[14px] border border-blue-200 bg-blue-50 px-[18px] py-3.5">
       <div className="flex items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 text-[14px] font-extrabold text-blue-950"><Lightbulb className="size-4 shrink-0" aria-hidden="true" />{tips.title}</h3>
         {toggle}

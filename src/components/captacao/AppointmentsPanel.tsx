@@ -331,7 +331,7 @@ export const AppointmentDetailDialog: React.FC<DetailProps> = ({ id, timezone, o
   return (
     <>
     <Dialog open={id != null} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="w-[94vw] sm:w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto p-4 sm:p-6 gap-4 custom-scrollbar">
+      <DialogContent className="w-[94vw] sm:w-full sm:max-w-[920px] max-h-[90vh] overflow-y-auto p-4 sm:p-6 gap-4 custom-scrollbar">
         <DialogHeader>
           <DialogTitle className="font-black text-slate-800">Agendamento</DialogTitle>
           <DialogDescription>

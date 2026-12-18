@@ -24,7 +24,7 @@ interface ParceiroCreateDialogProps {
  */
 export const ParceiroCreateDialog: React.FC<ParceiroCreateDialogProps> = ({ open, initialName, submitLabel, onClose, onCreated, onUseExisting, onCloseAutoFocus }) => (
   <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-    <DialogContent className="w-[94vw] sm:w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto p-4 sm:p-6 gap-4 custom-scrollbar"
+    <DialogContent className="w-[94vw] sm:w-full sm:max-w-[920px] max-h-[90vh] overflow-y-auto p-4 sm:p-6 gap-4 custom-scrollbar"
       onInteractOutside={(e) => e.preventDefault()} onCloseAutoFocus={onCloseAutoFocus}>
       <DialogHeader>
         <DialogTitle className="font-black text-slate-800">Novo parceiro</DialogTitle>

@@ -105,7 +105,7 @@ export const AgendaManager: React.FC<AgendaManagerProps> = ({ agendaId, units, s
 
   return (
     <div className="space-y-4">
-      <Button type="button" variant="outline" className="h-[34px] self-start rounded-full px-3.5 text-[13px] font-bold" onClick={() => guard(anyDirty, onBack)}>
+      <Button type="button" variant="outline" className="h-[34px] self-start rounded-[10px] px-3.5 text-[13px] font-bold" onClick={() => guard(anyDirty, onBack)}>
         <ArrowLeft aria-hidden="true" /> Agendas
       </Button>
       {agenda && (

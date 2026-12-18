@@ -80,7 +80,7 @@ export const CampanhaGoalsProgress: React.FC<Props> = ({ campanha, onEditGoals }
             ))}
           </ul>
         </div>
-        <Button type="button" variant="outline" className="h-9 rounded-full px-3.5 text-[13px] font-bold" onClick={onEditGoals}>Editar metas</Button>
+        <Button type="button" variant="outline" className="h-9 rounded-[10px] px-3.5 text-[13px] font-bold" onClick={onEditGoals}>Editar metas</Button>
       </div>
 
       {empty ? (

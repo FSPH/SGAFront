@@ -45,7 +45,7 @@ export const Stepper: React.FC<StepperProps> = ({
         const invalid = !isCurrent && invalidSteps.has(i);
         const cls = cn(
           "flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left",
-          isCurrent ? "bg-accent text-secondary-foreground shadow-[inset_3px_0_0_hsl(var(--primary))]" : "bg-white text-slate-700",
+          isCurrent ? "bg-accent text-secondary-foreground" : "bg-white text-slate-700",
           reachable && "hover:bg-muted",
           invalid && "outline outline-2 outline-red-500",
         );

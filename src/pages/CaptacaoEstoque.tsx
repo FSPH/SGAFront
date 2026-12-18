@@ -83,7 +83,7 @@ const CONTADORES: { key: Exclude<Situacao, 'outro'>; label: string; color: strin
   { key: 'emergencia', label: 'Emergência', color: '#DC2626' },
   { key: 'critico',    label: 'Crítico',    color: '#EA580C' },
   { key: 'alerta',     label: 'Alerta',     color: '#FBBF24' },
-  { key: 'ideal',      label: 'Ideal',      color: '#22C55E' },
+  { key: 'ideal',      label: 'Ideal',      color: '#16A249' },
 ]
 
 const LEGENDA: { key: Exclude<Situacao, 'outro'>; label: string }[] = [
@@ -102,6 +102,11 @@ const PAGE_CSS = `
 .estoque-btn-light:focus-visible { outline: 3px solid #FFFFFF; outline-offset: 2px; }
 .estoque-counter { transition: border-color .15s, box-shadow .15s; }
 .estoque-counter:hover { box-shadow: 0 2px 6px rgba(16,24,40,.08); }
+.estoque-k5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 900px) { .estoque-k5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.estoque-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1279px) { .estoque-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 639px) { .estoque-grid { grid-template-columns: minmax(0, 1fr); } }
 .estoque-refresh:hover:not(:disabled) { background: #F3F5F8 !important; }
 @media (prefers-reduced-motion: reduce) {
   .estoque-anim, .estoque-anim * { animation: none !important; transition: none !important; }
@@ -215,10 +220,10 @@ export default function CaptacaoEstoquePage() {
         disabled={busy}
         aria-busy={refreshing}
         style={{
-          height: 44,
-          padding: '0 18px',
+          height: 40,
+          padding: '0 16px',
           border: '1px solid #D5D9E0',
-          borderRadius: 12,
+          borderRadius: 10,
           background: '#fff',
           cursor: busy ? 'not-allowed' : 'pointer',
           display: 'flex',
@@ -272,7 +277,7 @@ export default function CaptacaoEstoquePage() {
         subtitle="Hemocomponentes disponíveis"
         actions={headerActions}
       >
-        <div className="estoque-anim" style={{ fontFamily: "'Manrope', sans-serif", color: COLOR.ink, background: '#F3F7FF', minHeight: '100%', padding: 24, margin: -24, borderRadius: 0 }}>
+        <div className="estoque-anim" style={{ fontFamily: "'Manrope', sans-serif", color: COLOR.ink, paddingTop: 8 }}>
 
           {/* ── banner de alerta ── */}
           {!loading && !error && criticos.length > 0 && (
@@ -291,9 +296,9 @@ export default function CaptacaoEstoquePage() {
                 color: '#B42318',
               }}
             >
-              <AlertTriangle size={20} color="#B42318" style={{ flexShrink: 0 }} aria-hidden="true" />
+              <AlertTriangle size={22} color="#B42318" style={{ flexShrink: 0 }} aria-hidden="true" />
               <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-                <strong style={{ display: 'block', fontSize: 15, fontWeight: 800, color: '#B42318' }}>
+                <strong style={{ display: 'block', fontSize: 16, fontWeight: 800, color: '#B42318' }}>
                   {criticos.length === 1
                     ? '1 tipo sanguíneo em nível crítico ou emergência'
                     : `${criticos.length} tipos sanguíneos em nível crítico ou emergência`}
@@ -308,13 +313,13 @@ export default function CaptacaoEstoquePage() {
                 onClick={() => setFiltro('emergencia+critico')}
                 aria-pressed={filtro === 'emergencia+critico'}
                 style={{
-                  minHeight: 44,
+                  height: 40,
                   background: '#fff',
                   borderRadius: 10,
                   padding: '0 16px',
                   color: '#B42318',
                   border: '1px solid #FBC9C4',
-                  fontSize: 13.5,
+                  fontSize: 14,
                   fontWeight: 800,
                   cursor: 'pointer',
                   fontFamily: 'inherit',
@@ -357,14 +362,14 @@ export default function CaptacaoEstoquePage() {
           {/* ── skeleton ── */}
           {loading && !error && (
             <div aria-busy="true" aria-label="Carregando estoque">
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 28 }}>
-                {[150, 112, 112, 112, 112].map((w, i) => (
-                  <div key={i} style={{ minWidth: w, height: 104, borderRadius: 14, background: '#E9EBF0', animation: 'estoque-skeleton 1.5s ease-in-out infinite' }} />
+              <div className="estoque-k5" style={{ marginBottom: 28 }}>
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <div key={i} style={{ minHeight: 112, borderRadius: 14, background: '#E9EBF0', animation: 'estoque-skeleton 1.5s ease-in-out infinite' }} />
                 ))}
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16 }}>
+              <div className="estoque-grid">
                 {Array.from({ length: 8 }).map((_, i) => (
-                  <div key={i} style={{ height: 250, borderRadius: 16, background: '#E9EBF0', animation: 'estoque-skeleton 1.5s ease-in-out infinite' }} />
+                  <div key={i} style={{ height: 380, borderRadius: 16, background: '#E9EBF0', animation: 'estoque-skeleton 1.5s ease-in-out infinite' }} />
                 ))}
               </div>
             </div>
@@ -373,22 +378,21 @@ export default function CaptacaoEstoquePage() {
           {!loading && !error && (
             <>
               {/* ── summary strip ── */}
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 28 }}>
+              <div className="estoque-k5" style={{ marginBottom: 28 }}>
                 <div style={{
-                  minWidth: 150,
-                  height: 104,
+                  minHeight: 112,
                   boxSizing: 'border-box',
-                  background: 'linear-gradient(135deg,#2F6BDC,#5B8CF0)',
+                  background: 'linear-gradient(135deg,#2563EB,#5B8CF0)',
                   borderRadius: 14,
-                  padding: '14px 20px',
+                  padding: '16px 22px',
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'center',
                 }}>
-                  <span style={{ fontSize: 46, fontWeight: 800, color: '#fff', lineHeight: 1, letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums' }}>
+                  <span style={{ fontSize: 52, fontWeight: 800, color: '#fff', lineHeight: 1, letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums' }}>
                     {Math.round(total).toLocaleString('pt-BR')}
                   </span>
-                  <span style={{ fontSize: 12.5, color: '#D1D5DB', fontWeight: 500, marginTop: 6 }}>bolsas no total</span>
+                  <span style={{ fontSize: 14, color: '#fff', fontWeight: 600, marginTop: 6 }}>bolsas no total</span>
                 </div>
 
                 {CONTADORES.map(({ key, label, color }) => {
@@ -403,11 +407,10 @@ export default function CaptacaoEstoquePage() {
                       aria-label={`${label}: ${n} ${n === 1 ? 'tipo' : 'tipos'}. ${isActive ? 'Remover filtro' : 'Filtrar'}`}
                       onClick={() => setFiltro(isActive ? null : key)}
                       style={{
-                        minWidth: 112,
-                        height: 104,
+                        minHeight: 112,
                         boxSizing: 'border-box',
                         background: '#fff',
-                        border: isActive ? `2px solid ${COLOR.ink}` : `1px solid ${COLOR.border}`,
+                        border: isActive ? '2px solid #0F1729' : '1px solid #E2E8F0',
                         // compensa a borda de 2px para o conteúdo não "pular"
                         padding: isActive ? '13px 17px' : '14px 18px',
                         borderRadius: 14,
@@ -415,7 +418,7 @@ export default function CaptacaoEstoquePage() {
                         flexDirection: 'column',
                         alignItems: 'flex-start',
                         justifyContent: 'center',
-                        gap: 8,
+                        gap: 10,
                         cursor: 'pointer',
                         fontFamily: 'inherit',
                       }}
@@ -424,20 +427,20 @@ export default function CaptacaoEstoquePage() {
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        minWidth: 36,
-                        height: 36,
-                        padding: '0 8px',
+                        minWidth: 44,
+                        height: 44,
+                        padding: '0 10px',
                         boxSizing: 'border-box',
-                        borderRadius: 9,
+                        borderRadius: 11,
                         background: color,
-                        color: '#fff',
-                        fontSize: 18,
+                        color: key === 'alerta' ? '#0F1729' : '#fff',
+                        fontSize: 22,
                         fontWeight: 800,
                         fontVariantNumeric: 'tabular-nums',
                       }}>
                         {n}
                       </span>
-                      <span aria-hidden="true" style={{ fontSize: 12, color: COLOR.muted, fontWeight: 600 }}>{label}</span>
+                      <span aria-hidden="true" style={{ fontSize: 14, color: '#334155', fontWeight: 700 }}>{label}</span>
                     </button>
                   )
                 })}
@@ -446,7 +449,7 @@ export default function CaptacaoEstoquePage() {
               {/* ── título + legenda ── */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-                  <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: COLOR.ink }} aria-live="polite">
+                  <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: COLOR.ink }} aria-live="polite">
                     {tituloLista}
                   </h2>
                   {filtro && (
@@ -547,7 +550,7 @@ export default function CaptacaoEstoquePage() {
                   </button>
                 </div>
               ) : (
-                <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16 }}>
+                <ul className="estoque-grid" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
                   {itensFiltrados.map((item) => (
                     <EstoqueCard key={item.tipoSanguineo} item={item} />
                   ))}
@@ -638,21 +641,21 @@ function EstoqueCard({ item }: { item: EstoqueItem }) {
     <li
       style={{
         background: '#fff',
-        border: `1px solid ${sit === 'emergencia' ? '#B42318' : COLOR.border}`,
         borderRadius: 16,
-        padding: 18,
+        border: `${sit === 'emergencia' ? 2 : 1}px solid ${sit === 'emergencia' ? '#B42318' : '#E2E8F0'}`,
+        padding: sit === 'emergencia' ? 19 : 20,
         boxShadow: '0 1px 2px rgba(16,24,40,.05)',
         display: 'flex',
         flexDirection: 'column',
-        gap: 14,
+        gap: 16,
         minWidth: 0,
       }}
     >
       {/* a) tipo + badge */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
         <div style={{
-          minWidth: 54,
-          minHeight: 54,
+          minWidth: 58,
+          minHeight: 58,
           padding: '4px 8px',
           boxSizing: 'border-box',
           borderRadius: 14,
@@ -663,8 +666,8 @@ function EstoqueCard({ item }: { item: EstoqueItem }) {
           justifyContent: 'center',
           lineHeight: 1,
         }}>
-          <span style={{ color: '#1D4FBF', fontSize: 22, fontWeight: 800 }}>{grupo}</span>
-          <span aria-hidden="true" style={{ color: negativo ? '#E5484D' : '#16A34A', fontSize: 22, fontWeight: 800 }}>
+          <span style={{ color: '#1D4FBF', fontSize: 24, fontWeight: 800 }}>{grupo}</span>
+          <span aria-hidden="true" style={{ color: negativo ? '#E5484D' : '#16A34A', fontSize: 24, fontWeight: 800 }}>
             {negativo ? '−' : '+'}
           </span>
           <span className="sr-only">{negativo ? ' negativo' : ' positivo'}</span>
@@ -672,12 +675,12 @@ function EstoqueCard({ item }: { item: EstoqueItem }) {
         <span style={{
           display: 'inline-flex',
           alignItems: 'center',
-          height: 26,
-          padding: '0 10px',
+          height: 28,
+          padding: '0 12px',
           borderRadius: 999,
           background: cfg.bg,
           color: cfg.text,
-          fontSize: 12.5,
+          fontSize: 13,
           fontWeight: 700,
           whiteSpace: 'nowrap',
         }}>
@@ -687,11 +690,11 @@ function EstoqueCard({ item }: { item: EstoqueItem }) {
 
       {/* b) gota + quantidade */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <BloodDrop situacao={sit} width={80} height={100} />
+        <BloodDrop situacao={sit} width={84} height={105} />
         <div style={{ minWidth: 0 }}>
           <span style={{
             display: 'block',
-            fontSize: qtd.length > 3 ? 34 : 42,
+            fontSize: qtd.length > 3 ? 38 : 46,
             fontWeight: 800,
             lineHeight: 1,
             letterSpacing: '-0.02em',
@@ -700,7 +703,7 @@ function EstoqueCard({ item }: { item: EstoqueItem }) {
           }}>
             {qtd}
           </span>
-          <span style={{ display: 'block', marginTop: 4, fontSize: 13, color: COLOR.muted }}>bolsas</span>
+          <span style={{ display: 'block', marginTop: 4, fontSize: 14, color: '#334155', fontWeight: 600 }}>{item.quantidade === 1 ? 'bolsa' : 'bolsas'}</span>
         </div>
       </div>
 
@@ -709,46 +712,46 @@ function EstoqueCard({ item }: { item: EstoqueItem }) {
         <div style={{
           background: sit === 'emergencia' ? '#FFF1F0' : sit === 'critico' ? '#FFF7F0' : sit === 'alerta' ? '#FEFCE8' : '#F0FDF4',
           border: `1px solid ${sit === 'emergencia' ? '#FBC9C4' : sit === 'critico' ? '#FED7AA' : sit === 'alerta' ? '#FDE68A' : '#BBF7D0'}`,
-          borderRadius: 10,
-          padding: '9px 12px',
+          borderRadius: 12,
+          padding: '10px 14px',
           display: 'flex',
           alignItems: 'baseline',
-          gap: 6,
+          gap: 8,
         }}>
           <span style={{
-            fontSize: 22,
+            fontSize: 26,
             fontWeight: 800,
             fontVariantNumeric: 'tabular-nums',
             color: sit === 'emergencia' ? '#B42318' : sit === 'critico' ? '#EA580C' : sit === 'alerta' ? '#A8530A' : '#15803D',
           }}>
-            {Number(item.cobertura) % 1 === 0 ? String(Math.round(Number(item.cobertura))) : Number(item.cobertura).toFixed(1)}
+            {(Number(item.cobertura) % 1 === 0 ? String(Math.round(Number(item.cobertura))) : Number(item.cobertura).toFixed(1)).replace('.', ',')}
           </span>
-          <span style={{ fontSize: 12, color: '#5B6475', fontWeight: 600 }}>dias de cobertura</span>
+          <span style={{ fontSize: 13, color: '#334155', fontWeight: 600 }}>{Number(item.cobertura) === 1 ? 'dia' : 'dias'} de cobertura</span>
         </div>
       )}
 
       {/* d) mínimo / ideal + limiares */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
         {([['Mínimo', item.minimo], ['Ideal', item.ideal]] as const).map(([rotulo, valor]) => (
-          <div key={rotulo} style={{ background: '#F3F5F8', borderRadius: 10, padding: '9px 11px' }}>
-            <span style={{ display: 'block', fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '.06em', color: '#5B6475', fontWeight: 700 }}>
+          <div key={rotulo} style={{ background: '#F1F5F9', borderRadius: 10, padding: '10px 12px' }}>
+            <span style={{ display: 'block', fontSize: 11.5, textTransform: 'uppercase', letterSpacing: '.05em', color: '#475569', fontWeight: 700 }}>
               {rotulo}
             </span>
-            <span style={{ display: 'block', marginTop: 2, fontSize: 16, fontWeight: 800, color: COLOR.ink, fontVariantNumeric: 'tabular-nums' }}>
+            <span style={{ display: 'block', marginTop: 2, fontSize: 20, fontWeight: 800, color: COLOR.ink, fontVariantNumeric: 'tabular-nums' }}>
               {fmtNum(valor)}
             </span>
           </div>
         ))}
         {item.limiarEmergencia != null && Number(item.limiarEmergencia) > 0 && (
-          <div style={{ background: '#FFF1F0', borderRadius: 10, padding: '9px 11px' }}>
-            <span style={{ display: 'block', fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '.06em', color: '#B42318', fontWeight: 700 }}>Emergência</span>
-            <span style={{ display: 'block', marginTop: 2, fontSize: 16, fontWeight: 800, color: '#B42318', fontVariantNumeric: 'tabular-nums' }}>{fmtNum(item.limiarEmergencia)}</span>
+          <div style={{ background: '#FFF1F0', borderRadius: 10, padding: '10px 12px' }}>
+            <span style={{ display: 'block', fontSize: 11.5, textTransform: 'uppercase', letterSpacing: '.05em', color: '#B42318', fontWeight: 700 }}>Emergência</span>
+            <span style={{ display: 'block', marginTop: 2, fontSize: 20, fontWeight: 800, color: '#B42318', fontVariantNumeric: 'tabular-nums' }}>{fmtNum(item.limiarEmergencia)}</span>
           </div>
         )}
         {item.criticoMin != null && item.criticoMax != null && Number(item.criticoMax) > 0 && (
-          <div style={{ background: '#FFF7F0', borderRadius: 10, padding: '9px 11px' }}>
-            <span style={{ display: 'block', fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '.06em', color: '#EA580C', fontWeight: 700 }}>Crítico</span>
-            <span style={{ display: 'block', marginTop: 2, fontSize: 13, fontWeight: 800, color: '#EA580C', fontVariantNumeric: 'tabular-nums' }}>{fmtNum(item.criticoMin)}–{fmtNum(item.criticoMax)}</span>
+          <div style={{ background: '#FFF7F0', borderRadius: 10, padding: '10px 12px' }}>
+            <span style={{ display: 'block', fontSize: 11.5, textTransform: 'uppercase', letterSpacing: '.05em', color: '#C2410C', fontWeight: 700 }}>Crítico</span>
+            <span style={{ display: 'block', marginTop: 2, fontSize: 20, fontWeight: 800, color: '#C2410C', fontVariantNumeric: 'tabular-nums' }}>{fmtNum(item.criticoMin)}–{fmtNum(item.criticoMax)}</span>
           </div>
         )}
       </div>

@@ -1,0 +1,97 @@
+import { z } from "zod";
+
+/** Limites espelhados do back (módulo de notificações internas). O back continua sendo a autoridade. */
+export const NOTIF_LIMITS = {
+  delayMaxMs: 600_000,
+  batchSize: { min: 1, max: 200 },
+  maxPerHour: { min: 1, max: 5000 },
+  subject: { min: 3, max: 150 },
+  body: { min: 3, max: 5000 },
+  csvLines: 2000,
+  csvBytes: 200 * 1024,
+} as const;
+
+/** Variáveis aceitas nos templates (variável desconhecida => 400 no back). */
+export const TEMPLATE_VARIABLES = [
+  { key: "tipoSanguineo", label: "Tipo sanguíneo", sample: "O-" },
+  { key: "situacao", label: "Situação", sample: "Crítico" },
+  { key: "quantidade", label: "Quantidade", sample: "12" },
+  { key: "minimo", label: "Mínimo", sample: "30" },
+  { key: "ideal", label: "Ideal", sample: "60" },
+  { key: "detectadoEm", label: "Detectado em", sample: "17/12/2026 08:30" },
+] as const;
+
+export const NotifConfigSchema = z.object({
+  enabled: z.boolean(),
+  delayMinMs: z.number(),
+  delayMaxMs: z.number(),
+  batchSize: z.number(),
+  maxPerHour: z.number(),
+  windowStart: z.string(),
+  windowEnd: z.string(),
+  timezone: z.string(),
+  subject: z.string(),
+  body: z.string(),
+  updatedAt: z.string().nullable().optional(),
+});
+export type NotifConfig = z.infer<typeof NotifConfigSchema>;
+export type NotifConfigInput = Omit<NotifConfig, "updatedAt">;
+
+export const RecipientSchema = z.object({
+  id: z.number(),
+  email: z.string(),
+  source: z.string(),
+  optOut: z.boolean(),
+  createdAt: z.string().nullable().optional(),
+});
+export type Recipient = z.infer<typeof RecipientSchema>;
+
+const pageOf = <T extends z.ZodTypeAny>(item: T) =>
+  z.object({ items: z.array(item), page: z.number(), pageSize: z.number(), total: z.number() });
+
+export const RecipientPageSchema = pageOf(RecipientSchema);
+export type RecipientPage = z.infer<typeof RecipientPageSchema>;
+
+export const ImportSummarySchema = z.object({
+  accepted: z.number(),
+  duplicates: z.number(),
+  rejected: z.number(),
+});
+export type ImportSummary = z.infer<typeof ImportSummarySchema>;
+
+export const CsvRejectReasonSchema = z.enum(["INVALID_EMAIL", "TOO_MANY_ROWS"]);
+export type CsvRejectReason = z.infer<typeof CsvRejectReasonSchema>;
+
+export const CsvImportSchema = z.object({
+  modo: z.enum(["previa", "confirmar"]),
+  accepted: z.number(),
+  duplicates: z.object({ lines: z.array(z.number()), alreadyRegistered: z.number() }),
+  rejected: z.array(z.object({ line: z.number(), reason: CsvRejectReasonSchema })),
+  totalLines: z.number(),
+  gravado: z.boolean(),
+});
+export type CsvImportResult = z.infer<typeof CsvImportSchema>;
+
+export const OptOutResultSchema = z.object({ id: z.number(), optOut: z.boolean() });
+export const SuccessSchema = z.object({ success: z.boolean() });
+export const TestSentSchema = z.object({ sent: z.boolean() });
+
+export const HISTORY_STATUSES = ["PENDING", "SENDING", "SENT", "FAILED"] as const;
+export type HistoryStatus = (typeof HISTORY_STATUSES)[number];
+
+export const HistoryItemSchema = z.object({
+  id: z.number(),
+  kind: z.string(),
+  status: z.enum(HISTORY_STATUSES),
+  to: z.string(),
+  attempts: z.number(),
+  lastError: z.string().nullable().optional(),
+  nextAttemptAt: z.string().nullable().optional(),
+  sentAt: z.string().nullable().optional(),
+  createdAt: z.string().nullable().optional(),
+});
+export type HistoryItem = z.infer<typeof HistoryItemSchema>;
+export const HistoryPageSchema = pageOf(HistoryItemSchema);
+export type HistoryPage = z.infer<typeof HistoryPageSchema>;
+
+export const ResendResultSchema = z.object({ id: z.number(), status: z.literal("PENDING") });
