@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ApiError } from "@/lib/apiClient";
 import {
-  NOTIF_LIMITS, TEMPLATE_VARIABLES, type CsvRejectReason, type HistoryStatus, type NotifConfig, type NotifConfigInput,
+  NOTIF_LIMITS, TEMPLATE_VARIABLES, type CsvRejectReason, type HistoryStatus, type NotifConfig, type NotifConfigInput, type RecipientEntry,
 } from "@/shared/notificacoesInternas";
 
 export const msToSeconds = (ms: number): number => Math.round(ms / 100) / 10;
@@ -117,8 +117,33 @@ export function insertAtCursor(value: string, start: number, end: number, text: 
   return { value: value.slice(0, start) + text + value.slice(end), cursor: start + text.length };
 }
 
-/** Lista de e-mails digitada (vírgula, ponto e vírgula, espaço ou quebra de linha), sem vazios. */
-export const parseEmailList = (raw: string): string[] => raw.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
+const EMAIL_LIKE = /^[^\s@<>,;]+@[^\s@<>,;]+$/;
+
+/**
+ * Destinatários digitados, um por linha ou separados por vírgula/ponto e vírgula. Cada pedaço com "@" é um e-mail; o que não
+ * tem "@" é o nome da pessoa (do e-mail anterior; se vier antes, do próximo). Também aceita "Nome <email>".
+ * Ex.: "ana@x.org, Ana Souza" · "Bruno <bruno@x.org>" · "a@x.org, b@x.org" (sem nomes).
+ */
+export function parseRecipientEntries(raw: string): RecipientEntry[] {
+  const out: RecipientEntry[] = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const first = out.length; // só anexa nome a e-mails desta mesma linha
+    let pendingName: string | undefined;
+    for (const part of line.split(/[;,\t]/).map((p) => p.trim()).filter(Boolean)) {
+      const angle = /^(.*?)<\s*([^<>\s]+)\s*>$/.exec(part);
+      if (angle) { out.push({ email: angle[2], ...(angle[1].trim() ? { nome: angle[1].trim() } : {}) }); pendingName = undefined; continue; }
+      const pieces = part.split(/\s+/);
+      if (pieces.every((p) => EMAIL_LIKE.test(p))) {
+        for (const email of pieces) { out.push({ email, ...(pendingName ? { nome: pendingName } : {}) }); pendingName = undefined; }
+      } else if (out.length > first && !out[out.length - 1].nome) {
+        out[out.length - 1].nome = part;
+      } else {
+        pendingName = part;
+      }
+    }
+  }
+  return out;
+}
 
 export const CSV_REASON_TEXT: Record<CsvRejectReason, string> = {
   INVALID_EMAIL: "E-mail inválido",

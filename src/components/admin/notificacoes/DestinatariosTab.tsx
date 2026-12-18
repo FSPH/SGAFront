@@ -8,7 +8,8 @@ import { useAlert } from "@/hooks/useAlert";
 import { notificacoesInternasService } from "@/services/notificacoesInternasService";
 import { Card, EmptyState, ErrorState, FormField, LoadingRows, Pager, btnCls, errCls, helpCls, labelCls } from "./shared";
 import { ImportCsvDialog } from "./ImportCsvDialog";
-import { notifErrorMessage, parseEmailList, sourceLabel, summaryText } from "./notificacoesLogic";
+import { NomeCell } from "./NomeCell";
+import { notifErrorMessage, parseRecipientEntries, sourceLabel, summaryText } from "./notificacoesLogic";
 import { useRemote } from "./useRemote";
 
 const PAGE_SIZE = 20;
@@ -38,10 +39,10 @@ export const DestinatariosTab: React.FC = () => {
   };
 
   const add = () => {
-    const emails = parseEmailList(raw);
-    if (emails.length === 0) { setMessage({ ok: false, text: "Digite ao menos um e-mail." }); return; }
+    const entries = parseRecipientEntries(raw);
+    if (entries.length === 0) { setMessage({ ok: false, text: "Digite ao menos um e-mail." }); return; }
     void act(async () => {
-      const r = await notificacoesInternasService.addRecipients(emails);
+      const r = await notificacoesInternasService.addRecipients(entries);
       setRaw("");
       return summaryText(r);
     });
@@ -49,10 +50,20 @@ export const DestinatariosTab: React.FC = () => {
 
   const toggleOptOut = async (id: number, optOut: boolean) => {
     try {
-      await notificacoesInternasService.setOptOut(id, optOut);
+      await notificacoesInternasService.updateRecipient(id, { optOut });
       list.reload();
     } catch (e) {
       showAlert({ title: "Erro ao atualizar", description: notifErrorMessage(e), type: "error" });
+    }
+  };
+
+  const saveNome = async (id: number, nome: string) => {
+    try {
+      await notificacoesInternasService.updateRecipient(id, { nome });
+      list.reload();
+    } catch (e) {
+      showAlert({ title: "Erro ao salvar o nome", description: notifErrorMessage(e), type: "error" });
+      throw e;
     }
   };
 
@@ -65,8 +76,8 @@ export const DestinatariosTab: React.FC = () => {
   return (
     <div className="flex flex-col gap-4">
       <Card title="Adicionar destinatários" description="Funcionários internos que recebem o alerta de estoque crítico.">
-        <FormField id="notif-emails" label="E-mails" hint="Separe vários por vírgula ou quebra de linha.">
-          {(aria) => <Textarea {...aria} rows={3} value={raw} onChange={(e) => setRaw(e.target.value)} placeholder="ana@hospital.org, bruno@hospital.org" />}
+        <FormField id="notif-emails" label="E-mails e nomes" hint="Um por linha, com o nome depois do e-mail: ana@hospital.org, Ana Souza. O nome é opcional: quem tem nome recebe o e-mail começando com “Olá, Ana Souza!”.">
+          {(aria) => <Textarea {...aria} rows={4} value={raw} onChange={(e) => setRaw(e.target.value)} placeholder={"ana@hospital.org, Ana Souza\nbruno@hospital.org, Bruno Lima"} />}
         </FormField>
         <div className="flex flex-wrap items-center gap-3">
           <Button className={btnCls} onClick={add} disabled={busy}><UserPlus /> Adicionar</Button>
@@ -84,11 +95,12 @@ export const DestinatariosTab: React.FC = () => {
         ) : (
           <>
             <Table>
-              <TableHeader><TableRow><TableHead>E-mail</TableHead><TableHead>Origem</TableHead><TableHead>Descadastrado</TableHead><TableHead className="w-12"><span className="sr-only">Ações</span></TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead>E-mail</TableHead><TableHead>Nome</TableHead><TableHead>Origem</TableHead><TableHead>Descadastrado</TableHead><TableHead className="w-12"><span className="sr-only">Ações</span></TableHead></TableRow></TableHeader>
               <TableBody>
                 {data.items.map((r) => (
                   <TableRow key={r.id}>
                     <TableCell className="whitespace-nowrap font-semibold">{r.email}</TableCell>
+                    <TableCell><NomeCell nome={r.nome} label={r.email} onSave={(n) => saveNome(r.id, n)} /></TableCell>
                     <TableCell className="whitespace-nowrap">{sourceLabel(r.source)}</TableCell>
                     <TableCell><Switch size="sm" checked={r.optOut} onCheckedChange={(v) => void toggleOptOut(r.id, v)} aria-label={`Descadastrado: ${r.email}`} /></TableCell>
                     <TableCell><Button variant="ghost" size="icon-sm" aria-label={`Remover ${r.email}`} onClick={() => remove(r.id, r.email)}><Trash2 /></Button></TableCell>

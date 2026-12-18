@@ -28,6 +28,7 @@ describe("MensagemTab", () => {
   it("mostra a pré-visualização com dados fictícios", () => {
     render(<MensagemTab form={makeForm()} />);
     expect(screen.getByTestId("preview-body")).toHaveTextContent("Estoque O-");
+    expect(screen.getByTestId("preview-greeting")).toHaveTextContent("Olá, Maria Souza!");
   });
 
   it("insere a variável no corpo via chip", () => {
