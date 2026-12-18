@@ -74,12 +74,12 @@ export const ImportCsvDialog: React.FC<Props> = ({ open, onOpenChange, onImporte
       <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>Importar CSV</DialogTitle>
-          <DialogDescription>Um e-mail por linha. Limites: {NOTIF_LIMITS.csvLines} linhas e {NOTIF_LIMITS.csvBytes / 1024} KB. Veja a prévia antes de confirmar.</DialogDescription>
+          <DialogDescription>Um destinatário por linha, com colunas <strong>email</strong> e, opcionalmente, <strong>nome</strong> (cabeçalho na 1ª linha; sem cabeçalho, 1ª coluna e-mail e 2ª nome). Limites: {NOTIF_LIMITS.csvLines} linhas e {NOTIF_LIMITS.csvBytes / 1024} KB. Veja a prévia antes de confirmar.</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
           <label htmlFor="notif-csv" className="text-[13px] font-semibold text-slate-700">Conteúdo do CSV</label>
           <Textarea id="notif-csv" rows={6} value={csv} onChange={(e) => edit(e.target.value)} aria-describedby="notif-csv-hint" />
-          <p id="notif-csv-hint" className={helpCls}>Cole os e-mails ou escolha um arquivo.</p>
+          <p id="notif-csv-hint" className={helpCls}>Ex.: email;nome ⏎ ana@hospital.org;Ana Souza. Cole o conteúdo ou escolha um arquivo.</p>
           <input ref={fileRef} type="file" accept=".csv,text/csv" className="sr-only" aria-label="Escolher arquivo CSV" tabIndex={-1} onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
           <div><Button type="button" variant="outline" className={btnCls} onClick={() => fileRef.current?.click()}><FileUp /> Escolher arquivo .csv</Button></div>
           {error && <p role="alert" className={errCls}>{error}</p>}

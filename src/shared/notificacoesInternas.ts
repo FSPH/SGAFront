@@ -40,6 +40,7 @@ export type NotifConfigInput = Omit<NotifConfig, "updatedAt">;
 export const RecipientSchema = z.object({
   id: z.number(),
   email: z.string(),
+  nome: z.string().nullable().optional(),
   source: z.string(),
   optOut: z.boolean(),
   createdAt: z.string().nullable().optional(),
@@ -72,7 +73,11 @@ export const CsvImportSchema = z.object({
 });
 export type CsvImportResult = z.infer<typeof CsvImportSchema>;
 
-export const OptOutResultSchema = z.object({ id: z.number(), optOut: z.boolean() });
+export const RecipientUpdateSchema = z.object({ id: z.number(), optOut: z.boolean(), nome: z.string().nullable().optional() });
+
+/** Destinatário a cadastrar (nome opcional: o e-mail abre com "Olá, <nome>!"). */
+export interface RecipientEntry { email: string; nome?: string }
+export const NOME_MAX = 120;
 export const SuccessSchema = z.object({ success: z.boolean() });
 export const TestSentSchema = z.object({ sent: z.boolean() });
 

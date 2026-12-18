@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { ApiError } from "@/lib/apiClient";
 import {
-  insertAtCursor, mapApiFields, msToSeconds, notifErrorMessage, parseEmailList, renderPreview, secondsToMs, toDraft, toInput,
+  insertAtCursor, mapApiFields, msToSeconds, notifErrorMessage, parseRecipientEntries, renderPreview, secondsToMs, toDraft, toInput,
   unknownVariables, validateDraft,
 } from "./notificacoesLogic";
 
@@ -51,8 +51,21 @@ describe("mensagem e utilitários", () => {
     expect(insertAtCursor("abcd", 1, 3, "X")).toEqual({ value: "aXd", cursor: 2 });
   });
 
-  it("separa e-mails por vírgula, ; e linha", () => {
-    expect(parseEmailList("a@b.com, c@d.com;\ne@f.com  ")).toEqual(["a@b.com", "c@d.com", "e@f.com"]);
+  it("separa e-mails por vírgula, ; e linha (sem nomes)", () => {
+    expect(parseRecipientEntries("a@b.com, c@d.com;\ne@f.com  ")).toEqual([{ email: "a@b.com" }, { email: "c@d.com" }, { email: "e@f.com" }]);
+    expect(parseRecipientEntries("a@b.com c@d.com")).toEqual([{ email: "a@b.com" }, { email: "c@d.com" }]);
+  });
+
+  it("lê o nome junto do e-mail: 'email, nome', 'Nome <email>' e nome antes do e-mail", () => {
+    expect(parseRecipientEntries("ana@x.org, Ana Souza\nBruno Lima <bruno@x.org>\nCarla; carla@x.org")).toEqual([
+      { email: "ana@x.org", nome: "Ana Souza" }, { email: "bruno@x.org", nome: "Bruno Lima" }, { email: "carla@x.org", nome: "Carla" },
+    ]);
+    expect(parseRecipientEntries("a@x.org, Ana, b@x.org, Beto")).toEqual([{ email: "a@x.org", nome: "Ana" }, { email: "b@x.org", nome: "Beto" }]);
+  });
+
+  it("nome não vaza para outra linha; linha só com nome e linhas vazias são ignoradas", () => {
+    expect(parseRecipientEntries("a@x.org\n\nSó um nome\nb@x.org")).toEqual([{ email: "a@x.org" }, { email: "b@x.org" }]);
+    expect(parseRecipientEntries("  \n")).toEqual([]);
   });
 
   it("mensagens de erro claras (503/502/429/409)", () => {

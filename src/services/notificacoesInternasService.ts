@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { apiClient } from "@/lib/apiClient";
 import {
-  CsvImportSchema, HistoryPageSchema, ImportSummarySchema, NotifConfigSchema, OptOutResultSchema, RecipientPageSchema,
+  CsvImportSchema, HistoryPageSchema, ImportSummarySchema, NotifConfigSchema, RecipientPageSchema, RecipientUpdateSchema,
   ResendResultSchema, SuccessSchema, TestSentSchema,
   type CsvImportResult, type HistoryPage, type HistoryStatus, type ImportSummary, type NotifConfig, type NotifConfigInput,
-  type RecipientPage,
+  type RecipientEntry, type RecipientPage,
 } from "@/shared/notificacoesInternas";
 
 /** Notificações internas por e-mail (`/api/admin/captacao/notificacoes-internas`, só quem tem sistema.notificacoes.gerir). */
@@ -39,13 +39,15 @@ export const notificacoesInternasService = {
 
   listRecipients: (page = 1, pageSize = 20): Promise<RecipientPage> =>
     request(`/destinatarios${query({ page, pageSize })}`, RecipientPageSchema),
-  addRecipients: (emails: string[]): Promise<ImportSummary> =>
-    request("/destinatarios", ImportSummarySchema, json("POST", { emails })),
+  addRecipients: (entries: RecipientEntry[]): Promise<ImportSummary> =>
+    request("/destinatarios", ImportSummarySchema, json("POST", { emails: entries.map((e) => (e.nome ? { email: e.email, nome: e.nome } : e.email)) })),
   importUsers: (somenteAdmins: boolean): Promise<ImportSummary> =>
     request("/destinatarios/importar-usuarios", ImportSummarySchema, json("POST", { somenteAdmins })),
   importCsv: (csv: string, modo: "previa" | "confirmar"): Promise<CsvImportResult> =>
     request("/destinatarios/importar-csv", CsvImportSchema, json("POST", { csv, modo })),
-  setOptOut: (id: number, optOut: boolean) => request(`/destinatarios/${id}`, OptOutResultSchema, json("PATCH", { optOut })),
+  /** Altera descadastro e/ou nome (nome vazio limpa). */
+  updateRecipient: (id: number, patch: { optOut?: boolean; nome?: string | null }) =>
+    request(`/destinatarios/${id}`, RecipientUpdateSchema, json("PATCH", patch)),
   removeRecipient: (id: number) => request(`/destinatarios/${id}`, SuccessSchema, json("DELETE")),
 
   sendTest: (email: string) => request("/teste", TestSentSchema, json("POST", { email })),
