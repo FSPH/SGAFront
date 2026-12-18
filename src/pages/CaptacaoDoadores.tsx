@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { RefreshCw, Download, Phone, MessageCircle, X, Edit2, ChevronLeft, ChevronRight, CheckCircle2, RotateCcw, AlertCircle, UserCheck } from 'lucide-react'
+import { corDoTipo } from '@/lib/bloodType'
 
 // ─── Cores ───────────────────────────────────────────────────────────────────
 const SITUACAO_BADGE: Record<HemovidaSituacao, { cls: string; label: string }> = {
@@ -501,30 +502,29 @@ export default function CaptacaoDoadores() {
         <table className="w-full whitespace-nowrap text-[15px] text-slate-900 bg-white">
           <thead className="bg-slate-50 sticky top-0 z-10 border-b">
             <tr>
-              <th className="text-left px-5 py-3 font-medium">Nome</th>
-              <th className="text-center px-5 py-3 font-medium">Tipo</th>
-              <th className="text-center px-5 py-3 font-medium">Doacões</th>
-              <th className="text-left px-5 py-3 font-medium hidden md:table-cell">Última doação</th>
-              <th className="text-left px-5 py-3 font-medium hidden md:table-cell">Pode doar em</th>
-              <th className="text-center px-5 py-3 font-medium">Dias</th>
-              <th className="text-left px-5 py-3 font-medium">Situação</th>
-              <th className="text-left px-5 py-3 font-medium">Telefone</th>
-              <th className="text-center px-5 py-3 font-medium">Ações</th>
+              <th className="text-left px-3 py-3 font-medium">Nome</th>
+              <th className="text-center px-3 py-3 font-medium">Tipo</th>
+              <th className="text-center px-3 py-3 font-medium">Doacões</th>
+              <th className="text-left px-3 py-3 font-medium hidden md:table-cell">Pode doar em</th>
+              <th className="text-center px-3 py-3 font-medium">Dias</th>
+              <th className="text-left px-3 py-3 font-medium">Situação</th>
+              <th className="text-left px-3 py-3 font-medium">Telefone</th>
+              <th className="text-center px-3 py-3 font-medium">Ações</th>
             </tr>
           </thead>
           <tbody>
             {loading
               ? Array.from({ length: 8 }).map((_, i) => (
                   <tr key={i} className="border-t">
-                    <td className="px-5 py-2.5"><Skeleton className="h-4 w-40" /></td>
-                    <td className="px-5 py-2.5"><Skeleton className="h-4 w-8 mx-auto" /></td>
-                    <td className="px-5 py-2.5"><Skeleton className="h-4 w-10 mx-auto" /></td>
-                    <td className="px-5 py-2.5 hidden md:table-cell"><Skeleton className="h-4 w-20" /></td>
-                    <td className="px-5 py-2.5 hidden md:table-cell"><Skeleton className="h-4 w-20" /></td>
-                    <td className="px-5 py-2.5"><Skeleton className="h-4 w-10 mx-auto" /></td>
-                    <td className="px-5 py-2.5"><Skeleton className="h-5 w-20" /></td>
-                    <td className="px-5 py-2.5"><Skeleton className="h-4 w-28" /></td>
-                    <td className="px-5 py-2.5"><Skeleton className="h-7 w-16 mx-auto" /></td>
+                    <td className="px-3 py-2.5"><Skeleton className="h-4 w-40" /></td>
+                    <td className="px-3 py-2.5"><Skeleton className="h-4 w-8 mx-auto" /></td>
+                    <td className="px-3 py-2.5"><Skeleton className="h-4 w-10 mx-auto" /></td>
+                    <td className="px-3 py-2.5 hidden md:table-cell"><Skeleton className="h-4 w-20" /></td>
+                    <td className="px-3 py-2.5 hidden md:table-cell"><Skeleton className="h-4 w-20" /></td>
+                    <td className="px-3 py-2.5"><Skeleton className="h-4 w-10 mx-auto" /></td>
+                    <td className="px-3 py-2.5"><Skeleton className="h-5 w-20" /></td>
+                    <td className="px-3 py-2.5"><Skeleton className="h-4 w-28" /></td>
+                    <td className="px-3 py-2.5"><Skeleton className="h-7 w-16 mx-auto" /></td>
                   </tr>
                 ))
               : data.map((d) => {
@@ -537,12 +537,15 @@ export default function CaptacaoDoadores() {
                   const badge = SITUACAO_BADGE[d.situacao]
                   return (
                   <tr key={d.registro} className={`border-t h-16 hover:bg-slate-50 ${d.contatado ? 'opacity-60' : ''}`}>
-                    <td className="px-5 py-2.5">
+                    <td className="px-3 py-2.5">
                       <div className="font-medium uppercase leading-tight whitespace-nowrap">{d.nome}</div>
                       <div className="text-[12.5px] text-slate-600 whitespace-nowrap">
                         Reg. {d.registro}
                         {d.documento ? ` · Doc. ${d.documento.replace(/[^a-zA-Z0-9]/g, '')}` : ''}
                         {d.idade ? ` · ${d.idade} anos` : ''}
+                      </div>
+                      <div className="text-[12.5px] text-slate-600 whitespace-nowrap">
+                        Última doação: {d.ultimaDoacao ? new Date(d.ultimaDoacao + 'T00:00:00').toLocaleDateString('pt-BR') : '—'}
                       </div>
                       {d.contatado && d.contatadoEm && (
                         <div className="text-xs text-blue-600 mt-0.5">
@@ -550,41 +553,39 @@ export default function CaptacaoDoadores() {
                         </div>
                       )}
                     </td>
-                    <td className="px-5 py-2.5 text-center">
-                      <span className="font-bold">
+                    <td className="px-3 py-2.5 text-center">
+                      <span
+                        className="inline-flex min-w-[3rem] items-center justify-center rounded-full px-3 py-1 text-sm font-extrabold"
+                        style={{ background: corDoTipo(d.tipoSanguineo).bg, color: corDoTipo(d.tipoSanguineo).fg }}
+                      >
                         {d.tipoSanguineo || '?'}
                       </span>
                     </td>
-                    <td className="px-5 py-2.5 text-center">
+                    <td className="px-3 py-2.5 text-center">
                       <div className="font-medium">{d.doacoes}</div>
                       <div className="text-xs text-muted-foreground">{d.doacoes365 ?? 0} em 12 meses</div>
                     </td>
-                    <td className="px-5 py-2.5 hidden md:table-cell">
-                      {d.ultimaDoacao
-                        ? new Date(d.ultimaDoacao + 'T00:00:00').toLocaleDateString('pt-BR')
-                        : <span className="text-muted-foreground">—</span>}
-                    </td>
-                    <td className="px-5 py-2.5 hidden md:table-cell">
+                    <td className="px-3 py-2.5 hidden md:table-cell">
                       {d.proximaDoacao
                         ? new Date(d.proximaDoacao + 'T00:00:00').toLocaleDateString('pt-BR')
                         : <span className="text-muted-foreground">—</span>}
                     </td>
-                    <td className="px-5 py-2.5 text-center">
+                    <td className="px-3 py-2.5 text-center">
                       <div className={`text-[15px] font-bold ${diasCls}`}>{diasLabel}</div>
                     </td>
-                    <td className="px-5 py-2.5">
+                    <td className="px-3 py-2.5">
                       <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${badge.cls}`}>
                         {badge.label}
                       </span>
                     </td>
-                    <td className="px-5 py-2.5">
+                    <td className="px-3 py-2.5">
                       <span className={`${TEL_COLOR[d.telefoneStatus]} flex items-center gap-1`}>
                         <Phone className="h-3.5 w-3.5" />
                         {d.telefoneFormatado || <span className="text-muted-foreground italic">sem tel.</span>}
                       </span>
                       {d.telefoneMotivo && <div className="text-xs text-muted-foreground">{d.telefoneMotivo}</div>}
                     </td>
-                    <td className="px-5 py-2.5">
+                    <td className="px-3 py-2.5">
                       <div className="flex items-center justify-center gap-1">
                         {d.whatsapp && (
                           <a
@@ -623,7 +624,7 @@ export default function CaptacaoDoadores() {
             }
             {!loading && data.length === 0 && (
               <tr>
-                <td colSpan={9} className="p-6 text-center text-muted-foreground">Nenhum doador encontrado.</td>
+                <td colSpan={8} className="p-6 text-center text-muted-foreground">Nenhum doador encontrado.</td>
               </tr>
             )}
           </tbody>

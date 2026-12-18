@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useId } from 'react'
+import { corDoTipo } from '@/lib/bloodType'
 import { CaptacaoShell } from '@/components/captacao/CaptacaoShell'
 import { BloodDrop } from '@/components/captacao/BloodDrop'
 import { estoqueService } from '@/services/estoqueService'
@@ -525,6 +526,7 @@ function EstoqueCard({ item }: { item: EstoqueItem }) {
   const grupo = item.grupoabo.trim()
   const negativo = item.fatorrh.trim().includes('-')
   const qtd = fmtNum(item.quantidade)
+  const corTipo = corDoTipo(grupo)
   const temDetalhe = item.hemocomponentes && item.hemocomponentes.length > 1
 
   return (
@@ -549,15 +551,15 @@ function EstoqueCard({ item }: { item: EstoqueItem }) {
           padding: '4px 8px',
           boxSizing: 'border-box',
           borderRadius: 14,
-          background: '#E8F0FE',
+          background: corTipo.bg,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
           lineHeight: 1,
         }}>
-          <span style={{ color: '#1D4FBF', fontSize: 24, fontWeight: 800 }}>{grupo}</span>
-          <span aria-hidden="true" style={{ color: negativo ? '#E5484D' : '#16A34A', fontSize: 24, fontWeight: 800 }}>
+          <span style={{ color: corTipo.fg, fontSize: 24, fontWeight: 800 }}>{grupo}</span>
+          <span aria-hidden="true" style={{ color: corTipo.fg, fontSize: 24, fontWeight: 800 }}>
             {negativo ? '−' : '+'}
           </span>
           <span className="sr-only">{negativo ? ' negativo' : ' positivo'}</span>
