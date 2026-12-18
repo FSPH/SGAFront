@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { ApiError } from "@/lib/apiClient";
 import {
-  insertAtCursor, mapApiFields, msToSeconds, notifErrorMessage, parseRecipientEntries, renderPreview, secondsToMs, toDraft, toInput,
+  insertAtCursor, mapApiFields, msToSeconds, notifErrorMessage, parseRecipientEntries, renderPreview, usaVariavelNome, secondsToMs, toDraft, toInput,
   unknownVariables, validateDraft,
 } from "./notificacoesLogic";
 
@@ -74,5 +74,13 @@ describe("mensagem e utilitários", () => {
     expect(notifErrorMessage(new ApiError("x", 429, "RATE_LIMITED"))).toMatch(/Aguarde/);
     expect(notifErrorMessage(new ApiError("x", 409, "EMAIL_CONTENT_EXPIRED"))).toMatch(/expirou/);
     expect(notifErrorMessage(new Error("boom"))).toBe("boom");
+  });
+});
+
+describe("variável {{nome}}", () => {
+  it("preenche com nome fictício e detecta uso no texto", () => {
+    expect(renderPreview("Oi {{nome}}!")).toBe("Oi Maria Souza!");
+    expect(usaVariavelNome("x", "Oi {{ nome }}")).toBe(true);
+    expect(usaVariavelNome("sem", "variável")).toBe(false);
   });
 });

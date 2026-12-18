@@ -119,6 +119,9 @@ export function renderPreview(template: string): string {
   return template.replace(/\{\{\s*([^{}]*?)\s*\}\}/g, (m, key: string) => samples.get(key) ?? m);
 }
 
+/** O texto posiciona o nome com {{nome}}? Então o aviso não abre com a saudação automática. */
+export const usaVariavelNome = (...textos: string[]): boolean => textos.some((t) => /\{\{\s*nome\s*\}\}/.test(t));
+
 /** Insere `text` na posição do cursor (ou substitui a seleção) e devolve o novo valor e a posição do cursor. */
 export function insertAtCursor(value: string, start: number, end: number, text: string): { value: string; cursor: number } {
   return { value: value.slice(0, start) + text + value.slice(end), cursor: start + text.length };

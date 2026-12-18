@@ -28,6 +28,7 @@ export const TEMPLATE_VARIABLES = [
   { key: "minimo", label: "Mínimo", sample: "30" },
   { key: "ideal", label: "Ideal", sample: "60" },
   { key: "detectadoEm", label: "Detectado em", sample: "17/12/2026 08:30" },
+  { key: "nome", label: "Nome do destinatário", sample: "Maria Souza" },
 ] as const;
 
 export const NotifConfigSchema = z.object({
