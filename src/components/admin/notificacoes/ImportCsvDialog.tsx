@@ -3,23 +3,24 @@ import { FileUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { notificacoesInternasService } from "@/services/notificacoesInternasService";
-import { NOTIF_LIMITS, type CsvImportResult } from "@/shared/notificacoesInternas";
+import { NOTIF_LIMITS, type CsvImportResult, type NotifChannel } from "@/shared/notificacoesInternas";
 import { btnCls, errCls, helpCls } from "./shared";
+import { channelApi } from "./channels";
 import { CSV_REASON_TEXT, csvTooBig, notifErrorMessage } from "./notificacoesLogic";
 
 interface Props {
+  channel?: NotifChannel;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Chamado após confirmar a importação (para recarregar a lista). */
   onImported: (accepted: number) => void;
 }
 
-const PreviewSummary: React.FC<{ r: CsvImportResult }> = ({ r }) => (
+const PreviewSummary: React.FC<{ r: CsvImportResult; whatsapp: boolean }> = ({ r, whatsapp }) => (
   <div data-testid="csv-preview" className="flex flex-col gap-2 rounded-xl bg-slate-50 p-4 text-[13px]">
     <p className="font-bold">{r.totalLines} linha(s) analisada(s)</p>
     <ul className="list-disc pl-5">
-      <li>{r.accepted} e-mail(s) novo(s) aceito(s)</li>
+      <li>{r.accepted} {whatsapp ? "telefone(s)" : "e-mail(s)"} novo(s) aceito(s)</li>
       <li>{r.duplicates.alreadyRegistered} já cadastrado(s)</li>
       <li>{r.duplicates.lines.length} duplicado(s) no arquivo{r.duplicates.lines.length > 0 && ` (linhas ${r.duplicates.lines.join(", ")})`}</li>
       <li>{r.rejected.length} rejeitado(s)</li>
@@ -32,7 +33,8 @@ const PreviewSummary: React.FC<{ r: CsvImportResult }> = ({ r }) => (
   </div>
 );
 
-export const ImportCsvDialog: React.FC<Props> = ({ open, onOpenChange, onImported }) => {
+export const ImportCsvDialog: React.FC<Props> = ({ channel = "email", open, onOpenChange, onImported }) => {
+  const whatsapp = channel === "whatsapp";
   const [csv, setCsv] = useState("");
   const [preview, setPreview] = useState<CsvImportResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,12 +60,12 @@ export const ImportCsvDialog: React.FC<Props> = ({ open, onOpenChange, onImporte
     setBusy(true);
     setError(null);
     try {
-      const r = await notificacoesInternasService.importCsv(csv, modo);
+      const r = await channelApi(channel).importCsv(csv, modo);
       if (modo === "previa") { setPreview(r); return; }
       onImported(r.accepted);
       change(false);
     } catch (e) {
-      setError(notifErrorMessage(e, "Não foi possível processar o CSV."));
+      setError(notifErrorMessage(e, "Não foi possível processar o CSV.", channel));
     } finally {
       setBusy(false);
     }
@@ -74,16 +76,16 @@ export const ImportCsvDialog: React.FC<Props> = ({ open, onOpenChange, onImporte
       <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>Importar CSV</DialogTitle>
-          <DialogDescription>Um destinatário por linha, com colunas <strong>email</strong> e, opcionalmente, <strong>nome</strong> (cabeçalho na 1ª linha; sem cabeçalho, 1ª coluna e-mail e 2ª nome). Limites: {NOTIF_LIMITS.csvLines} linhas e {NOTIF_LIMITS.csvBytes / 1024} KB. Veja a prévia antes de confirmar.</DialogDescription>
+          <DialogDescription>Um destinatário por linha, com colunas <strong>{whatsapp ? "telefone" : "email"}</strong> e, opcionalmente, <strong>nome</strong> (cabeçalho na 1ª linha; sem cabeçalho, 1ª coluna {whatsapp ? "telefone" : "e-mail"} e 2ª nome). Limites: {NOTIF_LIMITS.csvLines} linhas e {NOTIF_LIMITS.csvBytes / 1024} KB. Veja a prévia antes de confirmar.</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
           <label htmlFor="notif-csv" className="text-[13px] font-semibold text-slate-700">Conteúdo do CSV</label>
           <Textarea id="notif-csv" rows={6} value={csv} onChange={(e) => edit(e.target.value)} aria-describedby="notif-csv-hint" />
-          <p id="notif-csv-hint" className={helpCls}>Ex.: email;nome ⏎ ana@hospital.org;Ana Souza. Cole o conteúdo ou escolha um arquivo.</p>
+          <p id="notif-csv-hint" className={helpCls}>Ex.: {whatsapp ? "telefone;nome ⏎ 82999998888;Ana Souza" : "email;nome ⏎ ana@hospital.org;Ana Souza"}. Cole o conteúdo ou escolha um arquivo.</p>
           <input ref={fileRef} type="file" accept=".csv,text/csv" className="sr-only" aria-label="Escolher arquivo CSV" tabIndex={-1} onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
           <div><Button type="button" variant="outline" className={btnCls} onClick={() => fileRef.current?.click()}><FileUp /> Escolher arquivo .csv</Button></div>
           {error && <p role="alert" className={errCls}>{error}</p>}
-          {preview && <PreviewSummary r={preview} />}
+          {preview && <PreviewSummary r={preview} whatsapp={whatsapp} />}
         </div>
         <DialogFooter>
           <Button variant="outline" className={btnCls} onClick={() => change(false)}>Cancelar</Button>

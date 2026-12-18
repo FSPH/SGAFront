@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ApiError } from "@/lib/apiClient";
 import {
-  NOTIF_LIMITS, TEMPLATE_VARIABLES, type CsvRejectReason, type HistoryStatus, type NotifConfig, type NotifConfigInput, type RecipientEntry,
+  CHANNEL_LIMITS, NOTIF_LIMITS, TEMPLATE_VARIABLES, type CsvRejectReason, type HistoryStatus, type NotifChannel, type NotifConfig, type NotifConfigInput, type RecipientEntry,
 } from "@/shared/notificacoesInternas";
 
 export const msToSeconds = (ms: number): number => Math.round(ms / 100) / 10;
@@ -43,17 +43,24 @@ const intIn = (min: number, max: number) =>
   z.number({ invalid_type_error: "Informe um número." }).int("Use um número inteiro.").min(min, `Mínimo ${min}.`).max(max, `Máximo ${max}.`);
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use o formato HH:MM.");
 
-const DraftSchema = z.object({
-  delayMinS: seconds,
-  delayMaxS: seconds,
-  batchSize: intIn(NOTIF_LIMITS.batchSize.min, NOTIF_LIMITS.batchSize.max),
-  maxPerHour: intIn(NOTIF_LIMITS.maxPerHour.min, NOTIF_LIMITS.maxPerHour.max),
-  windowStart: hhmm,
-  windowEnd: hhmm,
-  timezone: z.string().trim().min(1, "Informe o fuso horário."),
-  subject: z.string().trim().min(NOTIF_LIMITS.subject.min, `Mínimo ${NOTIF_LIMITS.subject.min} caracteres.`).max(NOTIF_LIMITS.subject.max, `Máximo ${NOTIF_LIMITS.subject.max} caracteres.`),
-  body: z.string().trim().min(NOTIF_LIMITS.body.min, `Mínimo ${NOTIF_LIMITS.body.min} caracteres.`).max(NOTIF_LIMITS.body.max, `Máximo ${NOTIF_LIMITS.body.max} caracteres.`),
-});
+const textIn = (min: number, max: number) =>
+  z.string().trim().min(min, `Mínimo ${min} caracteres.`).max(max, `Máximo ${max} caracteres.`);
+
+const draftSchema = (channel: NotifChannel) => {
+  const limits = CHANNEL_LIMITS[channel];
+  return z.object({
+    delayMinS: seconds,
+    delayMaxS: seconds,
+    batchSize: intIn(limits.batchSize.min, limits.batchSize.max),
+    maxPerHour: intIn(limits.maxPerHour.min, limits.maxPerHour.max),
+    windowStart: hhmm,
+    windowEnd: hhmm,
+    timezone: z.string().trim().min(1, "Informe o fuso horário."),
+    // Só o e-mail tem assunto.
+    subject: limits.subject ? textIn(limits.subject.min, limits.subject.max) : z.string(),
+    body: textIn(limits.body.min, limits.body.max),
+  });
+};
 
 /** Variáveis `{{x}}` do texto que não existem na lista permitida. */
 export function unknownVariables(text: string): string[] {
@@ -62,9 +69,9 @@ export function unknownVariables(text: string): string[] {
   return [...new Set(found.filter((k) => !known.has(k)))];
 }
 
-export function validateDraft(d: ConfigDraft): ConfigErrors {
+export function validateDraft(d: ConfigDraft, channel: NotifChannel = "email"): ConfigErrors {
   const errors: ConfigErrors = {};
-  const parsed = DraftSchema.safeParse({
+  const parsed = draftSchema(channel).safeParse({
     delayMinS: num(d.delayMinS), delayMaxS: num(d.delayMaxS), batchSize: num(d.batchSize), maxPerHour: num(d.maxPerHour),
     windowStart: d.windowStart, windowEnd: d.windowEnd, timezone: d.timezone, subject: d.subject, body: d.body,
   });
@@ -147,6 +154,7 @@ export function parseRecipientEntries(raw: string): RecipientEntry[] {
 
 export const CSV_REASON_TEXT: Record<CsvRejectReason, string> = {
   INVALID_EMAIL: "E-mail inválido",
+  INVALID_PHONE: "Telefone inválido",
   TOO_MANY_ROWS: "Excede o limite de linhas",
 };
 
@@ -165,19 +173,28 @@ const SEND_ERRORS: Record<string, string> = {
   OPERATOR_NOT_IDENTIFIED: "Não foi possível identificar o operador. Entre novamente no sistema.",
   INVALID_TRANSITION: "Este envio não pode mais ser reenviado (seu estado mudou).",
   EMAIL_CONTENT_EXPIRED: "O conteúdo deste e-mail expirou e não pode ser reenviado.",
+  CONTENT_EXPIRED: "O conteúdo desta mensagem expirou e não pode ser reenviado.",
+  WHATSAPP_DISABLED: "A Evolution API não está configurada no servidor.",
+};
+
+const sendFailedReason = (e: ApiError): string => {
+  const reason = (e.body as { reason?: unknown } | undefined)?.reason;
+  return typeof reason === "string" && reason ? ` (${reason})` : "";
 };
 
 /** Mensagem clara para erro de teste/importação/reenvio (503/502/429/403/409), com fallback na mensagem do back. */
-export function notifErrorMessage(e: unknown, fallback = "Não foi possível concluir a operação."): string {
+export function notifErrorMessage(e: unknown, fallback = "Não foi possível concluir a operação.", channel: NotifChannel = "email"): string {
   if (e instanceof ApiError) {
+    const whatsapp = channel === "whatsapp";
     if (e.code === "SEND_FAILED") {
-      const reason = (e.body as { reason?: unknown } | undefined)?.reason;
-      return `O servidor de e-mail recusou o envio${typeof reason === "string" && reason ? ` (${reason})` : ""}. Verifique o SMTP do sistema.`;
+      return whatsapp
+        ? `A Evolution recusou o envio${sendFailedReason(e)}. Verifique a conexão da instância no servidor.`
+        : `O servidor de e-mail recusou o envio${sendFailedReason(e)}. Verifique o SMTP do sistema.`;
     }
     if (e.code && SEND_ERRORS[e.code]) return SEND_ERRORS[e.code];
     if (e.status === 429) return SEND_ERRORS.RATE_LIMITED;
-    if (e.status === 503) return SEND_ERRORS.MAILER_DISABLED;
-    if (e.status === 502) return "Falha ao enviar pelo servidor de e-mail.";
+    if (e.status === 503) return whatsapp ? SEND_ERRORS.WHATSAPP_DISABLED : SEND_ERRORS.MAILER_DISABLED;
+    if (e.status === 502) return whatsapp ? "Falha ao enviar pela Evolution API." : "Falha ao enviar pelo servidor de e-mail.";
   }
   return e instanceof Error && e.message ? e.message : fallback;
 }

@@ -8,7 +8,7 @@ import { hasLocalRoutePermission } from "./localPermissions";
 
 afterEach(() => { local.value = true; });
 
-describe("permissão de notificações internas", () => {
+describe("permissão de notificações do sistema", () => {
   it("modo local exige sistema.notificacoes.gerir (rota e helper)", () => {
     expect(canManageInternalNotifications(["sistema.notificacoes.gerir"])).toBe(true);
     expect(canManageInternalNotifications(["sistema.consentimento.gerir"])).toBe(false);

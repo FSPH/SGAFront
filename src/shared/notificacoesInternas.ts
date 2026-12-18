@@ -11,6 +11,15 @@ export const NOTIF_LIMITS = {
   csvBytes: 200 * 1024,
 } as const;
 
+/** Canais de aviso (cada um tem seu módulo no back). */
+export type NotifChannel = "email" | "whatsapp";
+
+/** Limites por canal (o back continua sendo a autoridade). `subject` só existe no e-mail. */
+export const CHANNEL_LIMITS = {
+  email: { batchSize: NOTIF_LIMITS.batchSize, maxPerHour: NOTIF_LIMITS.maxPerHour, body: NOTIF_LIMITS.body, subject: NOTIF_LIMITS.subject },
+  whatsapp: { batchSize: { min: 1, max: 100 }, maxPerHour: { min: 1, max: 2000 }, body: { min: 3, max: 1000 }, subject: null },
+} as const;
+
 /** Variáveis aceitas nos templates (variável desconhecida => 400 no back). */
 export const TEMPLATE_VARIABLES = [
   { key: "tipoSanguineo", label: "Tipo sanguíneo", sample: "O-" },
@@ -50,6 +59,13 @@ export type Recipient = z.infer<typeof RecipientSchema>;
 const pageOf = <T extends z.ZodTypeAny>(item: T) =>
   z.object({ items: z.array(item), page: z.number(), pageSize: z.number(), total: z.number() });
 
+/** WhatsApp: o back devolve o telefone só com dígitos e DDI 55. */
+export const WaRecipientSchema = RecipientSchema.omit({ email: true }).extend({ telefone: z.string() });
+export type WaRecipient = z.infer<typeof WaRecipientSchema>;
+export const WaRecipientPageSchema = pageOf(WaRecipientSchema);
+export const WaConfigSchema = NotifConfigSchema.omit({ subject: true });
+export const WaStatusSchema = z.object({ configured: z.boolean() });
+
 export const RecipientPageSchema = pageOf(RecipientSchema);
 export type RecipientPage = z.infer<typeof RecipientPageSchema>;
 
@@ -60,7 +76,7 @@ export const ImportSummarySchema = z.object({
 });
 export type ImportSummary = z.infer<typeof ImportSummarySchema>;
 
-export const CsvRejectReasonSchema = z.enum(["INVALID_EMAIL", "TOO_MANY_ROWS"]);
+export const CsvRejectReasonSchema = z.enum(["INVALID_EMAIL", "INVALID_PHONE", "TOO_MANY_ROWS"]);
 export type CsvRejectReason = z.infer<typeof CsvRejectReasonSchema>;
 
 export const CsvImportSchema = z.object({

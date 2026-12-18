@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "@/lib/apiClient";
-import { notificacoesInternasService } from "@/services/notificacoesInternasService";
-import type { NotifConfig } from "@/shared/notificacoesInternas";
+import type { NotifChannel, NotifConfig } from "@/shared/notificacoesInternas";
+import { channelApi } from "./channels";
 import {
   mapApiFields, notifErrorMessage, toDraft, toInput, validateDraft, type ConfigDraft, type ConfigErrors,
 } from "./notificacoesLogic";
@@ -22,7 +22,8 @@ export interface ConfigForm {
 }
 
 /** Estado do formulário de configuração, compartilhado pelas abas Geral e Mensagem (um único PUT /config). */
-export function useConfigForm(): ConfigForm {
+export function useConfigForm(channel: NotifChannel = "email"): ConfigForm {
+  const api = channelApi(channel);
   const [config, setConfig] = useState<NotifConfig | null>(null);
   const [draft, setDraft] = useState<ConfigDraft | null>(null);
   const [errors, setErrors] = useState<ConfigErrors>({});
@@ -38,12 +39,12 @@ export function useConfigForm(): ConfigForm {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
     setLoadError(null);
-    notificacoesInternasService.getConfig()
+    api.getConfig()
       .then((c) => { if (!cancelled) { setConfig(c); setDraft(toDraft(c)); setDirty(false); } })
-      .catch((e: unknown) => { if (!cancelled) setLoadError(notifErrorMessage(e, "Não foi possível carregar a configuração.")); })
+      .catch((e: unknown) => { if (!cancelled) setLoadError(notifErrorMessage(e, "Não foi possível carregar a configuração.", channel)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [tick]);
+  }, [tick, api, channel]);
 
   const set = useCallback(<K extends keyof ConfigDraft>(key: K, value: ConfigDraft[K]) => {
     setDraft((d) => (d ? { ...d, [key]: value } : d));
@@ -54,7 +55,7 @@ export function useConfigForm(): ConfigForm {
 
   const save = useCallback(async () => {
     if (!draft) return;
-    const found = validateDraft(draft);
+    const found = validateDraft(draft, channel);
     setErrors(found);
     if (Object.keys(found).length > 0) {
       setFeedback({ tone: "error", text: "Corrija os campos destacados (nas abas Geral e Mensagem)." });
@@ -63,18 +64,18 @@ export function useConfigForm(): ConfigForm {
     setSaving(true);
     setFeedback(null);
     try {
-      const saved = await notificacoesInternasService.updateConfig(toInput(draft));
+      const saved = await api.updateConfig(toInput(draft));
       setConfig(saved);
       setDraft(toDraft(saved));
       setDirty(false);
       setFeedback({ tone: "ok", text: "Configuração salva." });
     } catch (e) {
       if (e instanceof ApiError && e.fields && Object.keys(e.fields).length > 0) setErrors(mapApiFields(e.fields));
-      setFeedback({ tone: "error", text: notifErrorMessage(e, "Não foi possível salvar a configuração.") });
+      setFeedback({ tone: "error", text: notifErrorMessage(e, "Não foi possível salvar a configuração.", channel) });
     } finally {
       setSaving(false);
     }
-  }, [draft]);
+  }, [draft, api, channel]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
   return { draft, config, errors, loading, loadError, saving, dirty, feedback, set, save, reload };

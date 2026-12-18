@@ -83,7 +83,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: ADMIN_ROUTES.totens, label: 'Totens', icon: Smartphone, access: ADMIN },
       { to: ADMIN_ROUTES.paineis, label: 'Painéis de TV', icon: Tv, access: ADMIN },
       { to: ADMIN_ROUTES.configuracoes, label: 'Configurações', icon: SlidersHorizontal, access: ADMIN },
-      { to: ADMIN_ROUTES.notificacoes, label: 'Notificações internas', icon: Bell, access: ADMIN },
+      { to: ADMIN_ROUTES.notificacoes, label: 'Notificações do Sistema', icon: Bell, access: ADMIN },
     ],
   },
   {
