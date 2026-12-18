@@ -23,13 +23,23 @@ const doador = (registro: string, nome: string, over: Partial<HemovidaDoador> = 
   whatsapp: `55119999${registro.padStart(5, '0')}`, contatado: false, contatadoEm: null, ...over,
 })
 
-const page = (data: HemovidaDoador[]): HemovidaPageResult => ({
-  data, total: data.length, page: 0, pageSize: 200, totalPages: 1,
-  counts: { CUMPRIDO: 0, PROXIMO: 0, AGUARDANDO: 0, total: 0, prontos: 0, ajuste: 0, invalidos: 0, contatados: 0, prontosNoCumprido: 0, mediaDiasAguardando: 0 },
-})
+const page = (data: HemovidaDoador[]): HemovidaPageResult => {
+  const comWhatsApp = data.filter((d) => Boolean(d.whatsapp)).length
+  return {
+    data, total: data.length, page: 0, pageSize: 200, totalPages: 1,
+    counts: {
+      CUMPRIDO: data.length, PROXIMO: 0, AGUARDANDO: 0, total: data.length, prontos: comWhatsApp,
+      ajuste: 0, invalidos: 0, contatados: 0, prontosNoCumprido: comWhatsApp, mediaDiasAguardando: 0,
+    },
+  }
+}
 
 const setup = (lista: HemovidaDoador[]) => {
-  donors.mockResolvedValue(page(lista))
+  donors.mockImplementation(async (params) => {
+    const search = (params?.search ?? '').toString().trim().toLowerCase()
+    const filtrado = search ? lista.filter((d) => d.nome.toLowerCase().includes(search)) : lista
+    return page(filtrado)
+  })
   const onClose = vi.fn()
   const onConvocado = vi.fn()
   render(<ConvocarDoadoresDialog open onClose={onClose} tipoSanguineo="O-" situacao="CRITICO" quantidadeEstoque={3} onConvocado={onConvocado} />)
@@ -42,7 +52,7 @@ describe('ConvocarDoadoresDialog', () => {
   it('busca só intervalo cumprido dos tipos compatíveis e estima os elegíveis com WhatsApp', async () => {
     setup([doador('1', 'Ana'), doador('2', 'Bia', { whatsapp: '' })])
     expect(await screen.findByText(/Cerca de 1 doador com WhatsApp/)).toBeInTheDocument()
-    expect(donors).toHaveBeenCalledWith({ tipo: 'O-', situacao: 'INTERVALO CUMPRIDO', page: 0, pageSize: 200 })
+    expect(donors).toHaveBeenCalledWith({ tipo: 'O-', situacao: 'INTERVALO CUMPRIDO', page: 0, pageSize: 1 })
     expect(btn('Continuar')).toBeDisabled()
   })
 
@@ -70,12 +80,13 @@ describe('ConvocarDoadoresDialog', () => {
     setup([doador('1', 'Ana'), doador('3', 'Caio')])
     fireEvent.click(await screen.findByLabelText(/Escolher pessoas específicas/))
     fireEvent.click(btn('Continuar'))
-    expect(screen.getAllByText(/^••••\d{4}$/)).toHaveLength(2)
+    expect(await screen.findAllByText(/^••••\d{4}$/)).toHaveLength(2)
     expect(screen.queryByText(/5511999900001/)).not.toBeInTheDocument()
     expect(btn('Continuar')).toBeDisabled()
 
     fireEvent.change(screen.getByLabelText('Buscar doador por nome'), { target: { value: 'cai' } })
-    expect(screen.queryByText('Ana')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Ana')).not.toBeInTheDocument())
+    expect(await screen.findByRole('checkbox', { name: 'Selecionar Caio' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar Caio' }))
     fireEvent.click(btn('Continuar'))
     expect(screen.getByRole('listitem')).toHaveTextContent('1 ignorado: elegíveis não selecionados')
@@ -141,15 +152,17 @@ describe('ConvocarDoadoresDialog', () => {
     setup([doador('1', 'Ana'), doador('3', 'Caio'), doador('5', 'Duda')])
     fireEvent.click(await screen.findByLabelText(/Escolher pessoas específicas/))
     fireEvent.click(btn('Continuar'))
+    expect(await screen.findByRole('checkbox', { name: 'Selecionar Ana' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar Ana' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar Caio' }))
     fireEvent.change(screen.getByLabelText('Buscar doador por nome'), { target: { value: 'duda' } })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar Duda' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Selecionar Duda' }))
     fireEvent.change(screen.getByLabelText('Buscar doador por nome'), { target: { value: '' } })
+    expect(await screen.findByRole('checkbox', { name: 'Selecionar Caio' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar Caio' })) // desmarca
     fireEvent.click(btn('Continuar'))
     fireEvent.click(btn('Voltar'))
-    expect(screen.getByRole('checkbox', { name: 'Selecionar Ana' })).toBeChecked()
+    expect(await screen.findByRole('checkbox', { name: 'Selecionar Ana' })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'Selecionar Caio' })).not.toBeChecked()
     fireEvent.click(btn('Continuar'))
     fireEvent.click(btn('Enviar 2 mensagens'))
@@ -163,8 +176,9 @@ describe('ConvocarDoadoresDialog', () => {
     setup([doador('1', 'Ana')])
     fireEvent.click(await screen.findByLabelText(/Escolher pessoas específicas/))
     fireEvent.click(btn('Continuar'))
+    await screen.findByRole('checkbox', { name: 'Selecionar Ana' })
     fireEvent.change(screen.getByLabelText('Buscar doador por nome'), { target: { value: 'zzz' } })
-    expect(screen.getByText('Nenhum doador elegível com esse nome.')).toBeInTheDocument()
+    expect(await screen.findByText('Nenhum doador encontrado com esse nome.')).toBeInTheDocument()
     expect(btn('Continuar')).toBeDisabled()
   })
 
@@ -177,13 +191,24 @@ describe('ConvocarDoadoresDialog', () => {
     for (const c of donors.mock.calls) expect(c[0]?.situacao).toBe('INTERVALO CUMPRIDO')
   })
 
-  it('pagina a busca por tipo até totalPages', async () => {
-    donors
-      .mockResolvedValueOnce({ ...page([doador('1', 'Ana')]), totalPages: 2 })
-      .mockResolvedValueOnce({ ...page([doador('2', 'Bia')]), page: 1, totalPages: 2 })
-    render(<ConvocarDoadoresDialog open onClose={vi.fn()} tipoSanguineo="O-" situacao="CRITICO" quantidadeEstoque={3} />)
-    expect(await screen.findByText(/Cerca de 2 doadores/)).toBeInTheDocument()
-    expect(donors).toHaveBeenNthCalledWith(2, { tipo: 'O-', situacao: 'INTERVALO CUMPRIDO', page: 1, pageSize: 200 })
+  it('pagina a lista do passo 2 (busca server-side, corte client-side) conforme avança a página', async () => {
+    const lista = Array.from({ length: 51 }, (_, i) =>
+      doador(String(i + 1), `Doador ${String(i + 1).padStart(2, '0')}`))
+    setup(lista)
+    fireEvent.click(await screen.findByLabelText(/Escolher pessoas específicas/))
+    fireEvent.click(btn('Continuar'))
+    await screen.findByRole('checkbox', { name: 'Selecionar Doador 01' })
+    await waitFor(() => expect(donors).toHaveBeenCalledWith(
+      expect.objectContaining({ tipo: 'O-', situacao: 'INTERVALO CUMPRIDO', search: undefined, page: 0, pageSize: 100 }),
+    ))
+    expect(screen.getByText('Página 1 de 2')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Próxima página' }))
+    await waitFor(() => expect(donors).toHaveBeenCalledWith(
+      expect.objectContaining({ tipo: 'O-', situacao: 'INTERVALO CUMPRIDO', search: undefined, page: 0, pageSize: 150 }),
+    ))
+    expect(await screen.findByText('Doador 51')).toBeInTheDocument()
+    expect(screen.queryByText('Doador 01')).not.toBeInTheDocument()
   })
 
   it('falha de rede ao carregar: mostra o erro e permite tentar de novo', async () => {

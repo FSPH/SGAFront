@@ -102,9 +102,9 @@ export function previaMensagem(tipo: string, hemocentro: string, primeiroNome = 
   )
 }
 
-/** O back recusa o disparo quando o envio por WhatsApp está desligado no servidor. */
+/** O back recusa o disparo quando o envio por WhatsApp está desligado no servidor (código dedicado ou 503). */
 export const isWhatsAppDesabilitado = (e: unknown): boolean =>
-  e instanceof ApiError && e.code === 'WHATSAPP_DISABLED'
+  e instanceof ApiError && (e.code === 'WHATSAPP_DISABLED' || e.status === 503)
 
 export const ENVIO_STATUS: Record<ConvocacaoEnvioStatus, { label: string; variant: 'success' | 'warning' | 'destructive' | 'secondary' }> = {
   PENDING: { label: 'Pendente', variant: 'secondary' },
