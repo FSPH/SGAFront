@@ -21,6 +21,10 @@ const makeForm = (over: Partial<ConfigForm> = {}): ConfigForm => ({
 });
 
 describe("MensagemTab", () => {
+  it("explica que vários tipos críticos viram um único e-mail", () => {
+    render(<MensagemTab form={makeForm()} />);
+    expect(screen.getByText(/um único e-mail/i)).toBeInTheDocument();
+  });
   it("mostra a pré-visualização com dados fictícios", () => {
     render(<MensagemTab form={makeForm()} />);
     expect(screen.getByTestId("preview-body")).toHaveTextContent("Estoque O-");

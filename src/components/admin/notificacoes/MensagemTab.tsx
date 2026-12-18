@@ -73,6 +73,10 @@ export const MensagemTab: React.FC<{ form: ConfigForm }> = ({ form }) => {
         <FormField id="notif-body" label="Corpo" error={errors.body} hint="De 3 a 5000 caracteres.">
           {(aria) => <Textarea {...aria} ref={refs.body} rows={8} value={draft.body} onFocus={() => setTarget("body")} onChange={(e) => form.set("body", e.target.value)} />}
         </FormField>
+        <p className={helpCls}>
+          Se mais de um tipo estiver crítico ao mesmo tempo, cada pessoa recebe <strong>um único e-mail</strong>: o corpo se repete para cada tipo (do mais grave ao menos grave) e,
+          no assunto, <code>{"{{tipoSanguineo}}"}</code> lista todos os tipos e <code>{"{{situacao}}"}</code> as situações envolvidas.
+        </p>
         <div role="group" aria-label="Variáveis disponíveis" className="flex flex-col gap-2">
           <span className={helpCls}>Inserir variável no {target === "subject" ? "assunto" : "corpo"}:</span>
           <div className="flex flex-wrap gap-2">
