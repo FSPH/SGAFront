@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDateTime } from "@/lib/format";
-import { notificacoesInternasService } from "@/services/notificacoesInternasService";
-import { HISTORY_STATUSES, type HistoryStatus } from "@/shared/notificacoesInternas";
+import { HISTORY_STATUSES, type HistoryStatus, type NotifChannel } from "@/shared/notificacoesInternas";
 import { Card, EmptyState, ErrorState, LoadingRows, Pager, btnCls, errCls, labelCls } from "./shared";
+import { channelApi } from "./channels";
 import { STATUS_LABEL, notifErrorMessage } from "./notificacoesLogic";
 import { useRemote } from "./useRemote";
 
@@ -15,10 +15,11 @@ const STATUS_VARIANT: Record<HistoryStatus, "default" | "secondary" | "destructi
   PENDING: "outline", SENDING: "secondary", SENT: "default", FAILED: "destructive",
 };
 
-export const HistoricoTab: React.FC = () => {
+export const HistoricoTab: React.FC<{ channel?: NotifChannel }> = ({ channel = "email" }) => {
+  const api = channelApi(channel);
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<HistoryStatus | "">("");
-  const load = useCallback(() => notificacoesInternasService.listHistory(page, PAGE_SIZE, status || undefined), [page, status]);
+  const load = useCallback(() => api.listHistory(page, PAGE_SIZE, status || undefined), [api, page, status]);
   const list = useRemote(load);
   const [resendingId, setResendingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -27,10 +28,10 @@ export const HistoricoTab: React.FC = () => {
     setResendingId(id);
     setError(null);
     try {
-      await notificacoesInternasService.resend(id);
+      await api.resend(id);
       list.reload();
     } catch (e) {
-      setError(notifErrorMessage(e, "Não foi possível reenviar."));
+      setError(notifErrorMessage(e, "Não foi possível reenviar.", channel));
     } finally {
       setResendingId(null);
     }
@@ -38,7 +39,7 @@ export const HistoricoTab: React.FC = () => {
 
   const data = list.data;
   return (
-    <Card title="Histórico de envios" description="E-mails enviados e na fila. Os destinatários aparecem mascarados.">
+    <Card title="Histórico de envios" description={`${channel === "whatsapp" ? "Mensagens enviadas" : "E-mails enviados"} e na fila. Os destinatários aparecem mascarados.`}>
       <div className="flex items-center gap-2">
         <label htmlFor="notif-status" className={labelCls}>Status</label>
         <select id="notif-status" value={status} onChange={(e) => { setStatus(e.target.value as HistoryStatus | ""); setPage(1); }} className="h-10 rounded-[10px] border border-input bg-white px-3 text-sm">

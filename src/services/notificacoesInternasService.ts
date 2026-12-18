@@ -1,37 +1,14 @@
-import { z } from "zod";
-import { apiClient } from "@/lib/apiClient";
 import {
   CsvImportSchema, HistoryPageSchema, ImportSummarySchema, NotifConfigSchema, RecipientPageSchema, RecipientUpdateSchema,
   ResendResultSchema, SuccessSchema, TestSentSchema,
   type CsvImportResult, type HistoryPage, type HistoryStatus, type ImportSummary, type NotifConfig, type NotifConfigInput,
   type RecipientEntry, type RecipientPage,
 } from "@/shared/notificacoesInternas";
+import { createRequest, json, query } from "./notificacoesHttp";
 
-/** Notificações internas por e-mail (`/api/admin/captacao/notificacoes-internas`, só quem tem sistema.notificacoes.gerir). */
+/** Notificações do Sistema por e-mail (`/api/admin/captacao/notificacoes-internas`, só quem tem sistema.notificacoes.gerir). */
 const BASE = "/api/admin/captacao/notificacoes-internas";
-
-async function request<S extends z.ZodTypeAny>(path: string, schema: S, init?: RequestInit): Promise<z.infer<S>> {
-  const raw = await apiClient<unknown>(`${BASE}${path}`, init);
-  const parsed = schema.safeParse(raw);
-  if (!parsed.success) {
-    // Só caminho e código: mensagens podem carregar e-mail da resposta.
-    console.error("Resposta de notificações internas fora do contrato:", parsed.error.issues.map((i) => ({ path: i.path.join("."), code: i.code })));
-    throw new Error("A resposta do servidor não corresponde ao formato esperado.");
-  }
-  return parsed.data;
-}
-
-const json = (method: string, body?: unknown): RequestInit => ({
-  method,
-  ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-});
-
-const query = (params: Record<string, string | number | undefined>) => {
-  const q = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") q.set(k, String(v));
-  const s = q.toString();
-  return s ? `?${s}` : "";
-};
+const request = createRequest(BASE);
 
 export const notificacoesInternasService = {
   getConfig: (): Promise<NotifConfig> => request("/config", NotifConfigSchema),
