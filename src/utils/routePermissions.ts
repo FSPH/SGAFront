@@ -71,15 +71,12 @@ export const NOTIFICACOES_PERMISSION = "sistema.notificacoes.gerir";
 export const canManageInternalNotifications = (permissions: string[] = readPermissions()): boolean =>
   isLocalAuth() ? permissions.includes(NOTIFICACOES_PERMISSION) : isAdminUser(permissions);
 
-<<<<<<< HEAD
 /** Faixas do estoque sanguíneo: o back exige `captacao.agendamentos.gerir` (barramento: nível gestão da Captação). */
 export const ESTOQUE_PARAMS_PERMISSION = "captacao.agendamentos.gerir";
 export const canEditEstoqueParams = (permissions: string[] = readPermissions()): boolean =>
   isLocalAuth() ? permissions.includes(ESTOQUE_PARAMS_PERMISSION) : captacaoAccess(permissions).management;
 
 
-=======
->>>>>>> 5a84726ac444315ab12062d4b5d18cc2aadc9519
 export interface CaptacaoAccess {
   management: boolean;
   /** Gestão também acessa o nível atendimento. */

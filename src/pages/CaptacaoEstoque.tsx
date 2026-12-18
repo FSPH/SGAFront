@@ -7,31 +7,17 @@ import { EstoqueParamsEditor } from '@/components/captacao/hemovida/EstoqueParam
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { canEditEstoqueParams } from '@/utils/routePermissions'
-import { RefreshCw, AlertTriangle, ChevronDown, Info, SlidersHorizontal, X } from 'lucide-react'
+import { SITUACAO_CONFIG, parseSituacao, fmtTipo, isSituacaoConvocavel } from '@/components/captacao/estoqueSituacao'
+import type { Situacao } from '@/components/captacao/estoqueSituacao'
+import { ConvocarDoadoresDialog } from '@/components/captacao/hemovida/ConvocarDoadoresDialog'
+import { ConvocacoesHistorico } from '@/components/captacao/hemovida/ConvocacoesHistorico'
+import { RefreshCw, AlertTriangle, ChevronDown, Info, SlidersHorizontal, Megaphone, X } from 'lucide-react'
 
 // ─── situação ──────────────────────────────────────────────────────────────
 
-type Situacao = 'emergencia' | 'critico' | 'alerta' | 'ideal' | 'outro'
 type Filtro = null | 'emergencia' | 'critico' | 'alerta' | 'ideal' | 'emergencia+critico'
 
-const SITUACAO_CONFIG: Record<Situacao, { label: string; bg: string; text: string }> = {
-  emergencia: { label: 'Emergência', bg: '#B42318', text: '#FFFFFF' },
-  critico:    { label: 'Crítico',    bg: '#FDECEA', text: '#9B1C13' },
-  alerta:     { label: 'Alerta',     bg: '#FEF3D6', text: '#8A4B00' },
-  ideal:      { label: 'Ideal',      bg: '#DDF4E4', text: '#11643A' },
-  outro:      { label: 'Outro',      bg: '#F3F5F8', text: '#374151' },
-}
-
 const SITUACAO_ORDER: Situacao[] = ['emergencia', 'critico', 'alerta', 'ideal', 'outro']
-
-function parseSituacao(s: string | null): Situacao {
-  const v = (s ?? '').toLowerCase()
-  if (v.includes('emerg'))               return 'emergencia'
-  if (v.includes('criti') || v === '0')  return 'critico'
-  if (v.includes('alert') || v.includes('baixo')) return 'alerta'
-  if (v.includes('ideal') || v.includes('adequ') || v.includes('ok') || v.includes('norm')) return 'ideal'
-  return 'outro'
-}
 
 // ─── ordenação ─────────────────────────────────────────────────────────────
 
@@ -65,11 +51,6 @@ function fmtNum(v: number | null): string {
   const n = Number(v)
   if (isNaN(n)) return '—'
   return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, '')
-}
-
-/** "O-" → "O−" (U+2212) para exibição. */
-function fmtTipo(tipo: string): string {
-  return tipo.replace(/-/g, '−')
 }
 
 const COLOR = {
@@ -108,6 +89,8 @@ const PAGE_CSS = `
 @media (max-width: 1279px) { .estoque-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 639px) { .estoque-grid { grid-template-columns: minmax(0, 1fr); } }
 .estoque-refresh:hover:not(:disabled) { background: #F3F5F8 !important; }
+.estoque-convocar { transition: filter .15s; }
+.estoque-convocar:hover { filter: brightness(.94); }
 @media (prefers-reduced-motion: reduce) {
   .estoque-anim, .estoque-anim * { animation: none !important; transition: none !important; }
 }
@@ -125,6 +108,8 @@ export default function CaptacaoEstoquePage() {
   const [filtro, setFiltro] = useState<Filtro>(null)
   const [legendaAberta, setLegendaAberta] = useState(false)
   const [aviso, setAviso] = useState<string | null>(null)
+  const [convocando, setConvocando] = useState<EstoqueItem | null>(null)
+  const [historicoKey, setHistoricoKey] = useState(0)
   const podeEditarFaixas = useMemo(() => canEditEstoqueParams(), [])
   const [faixasAbertas, setFaixasAbertas] = useState(false)
   const [faixasDirty, setFaixasDirty] = useState(false)
@@ -152,6 +137,11 @@ export default function CaptacaoEstoquePage() {
     const t = setTimeout(() => setAviso(null), 6000)
     return () => clearTimeout(t)
   }, [aviso])
+
+  const onConvocado = useCallback(({ totalDestinatarios: n }: { totalDestinatarios: number }) => {
+    setAviso(n === 1 ? '1 mensagem agendada' : `${n.toLocaleString('pt-BR')} mensagens agendadas`)
+    setHistoricoKey((k) => k + 1)
+  }, [])
 
   const load = useCallback(async (force = false) => {
     if (force) setRefreshing(true)
@@ -552,12 +542,14 @@ export default function CaptacaoEstoquePage() {
               ) : (
                 <ul className="estoque-grid" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
                   {itensFiltrados.map((item) => (
-                    <EstoqueCard key={item.tipoSanguineo} item={item} />
+                    <EstoqueCard key={item.tipoSanguineo} item={item} onConvocar={() => setConvocando(item)} />
                   ))}
                 </ul>
               )}
             </>
           )}
+
+          <ConvocacoesHistorico refreshKey={historicoKey} />
         </div>
       </CaptacaoShell>
 
@@ -590,6 +582,17 @@ export default function CaptacaoEstoquePage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+      )}
+
+      {convocando && (
+        <ConvocarDoadoresDialog
+          open
+          onClose={() => setConvocando(null)}
+          tipoSanguineo={convocando.tipoSanguineo}
+          situacao={convocando.situacao ?? ''}
+          quantidadeEstoque={Number(convocando.quantidade)}
+          onConvocado={onConvocado}
+        />
       )}
 
       <div aria-live="polite" role="status" style={{ position: 'fixed', right: 16, bottom: 16, zIndex: 60, maxWidth: 'calc(100vw - 32px)', fontFamily: "'Manrope', sans-serif" }}>
@@ -627,10 +630,11 @@ const HEMO_SIT_DOT: Record<Situacao, string> = {
 
 // ─── card ──────────────────────────────────────────────────────────────────
 
-function EstoqueCard({ item }: { item: EstoqueItem }) {
+function EstoqueCard({ item, onConvocar }: { item: EstoqueItem; onConvocar: () => void }) {
   const [aberto, setAberto] = useState(false)
   const headerId = useId()
   const sit = parseSituacao(item.situacao)
+  const convocavel = isSituacaoConvocavel(item.situacao)
   const cfg = SITUACAO_CONFIG[sit]
   const grupo = item.grupoabo.trim()
   const negativo = item.fatorrh.trim().includes('-')
@@ -843,6 +847,37 @@ function EstoqueCard({ item }: { item: EstoqueItem }) {
             </ul>
           )}
         </div>
+      )}
+
+      {/* e) convocação de doadores (só crítico/emergência) */}
+      {convocavel && (
+        <button
+          type="button"
+          className="estoque-btn estoque-convocar"
+          onClick={onConvocar}
+          aria-haspopup="dialog"
+          aria-label={`Chamar doadores para ${fmtTipo(item.tipoSanguineo)}`}
+          style={{
+            marginTop: 'auto',
+            minHeight: 44,
+            width: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            borderRadius: 10,
+            fontSize: 14,
+            fontWeight: 800,
+            fontFamily: 'inherit',
+            cursor: 'pointer',
+            ...(sit === 'emergencia'
+              ? { background: '#B42318', color: '#FFFFFF', border: '1px solid #B42318' }
+              : { background: '#FFF7F0', color: '#9A3412', border: '1px solid #FED7AA' }),
+          }}
+        >
+          <Megaphone size={16} aria-hidden="true" />
+          Chamar doadores
+        </button>
       )}
     </li>
   )
