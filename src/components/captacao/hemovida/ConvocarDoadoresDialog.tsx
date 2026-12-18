@@ -50,24 +50,14 @@ async function buscarPagina(
   search: string,
   page: number,
 ): Promise<{ doadores: HemovidaDoador[]; total: number }> {
-  const pageSize = LISTA_PAGE_SIZE
-  // Busca em paralelo para cada tipo compatível e mescla
-  const resultados = await Promise.all(tipos.map((tipo) =>
-    hemovidaService.getDonors({
-      tipo,
-      situacao: 'INTERVALO CUMPRIDO',
-      search: search.trim() || undefined,
-      page: 0,
-      // Carregamos mais do que o necessário para poder paginar client-side após merge
-      pageSize: pageSize * (page + 2),
-    })
-  ))
-  const todos = resultados.flatMap((r) => r.data)
-  // Ordena por nome para listagem consistente
-  todos.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
-  const total = todos.length
-  const slice = todos.slice(page * pageSize, (page + 1) * pageSize)
-  return { doadores: slice, total }
+  const resultado = await hemovidaService.getDonors({
+    tipo: tipos,
+    situacao: 'INTERVALO CUMPRIDO',
+    search: search.trim() || undefined,
+    page,
+    pageSize: LISTA_PAGE_SIZE,
+  })
+  return { doadores: resultado.data, total: resultado.total }
 }
 
 /** Convocação de doadores por WhatsApp para um tipo em estoque crítico/emergência (modo → lista → confirmação). */

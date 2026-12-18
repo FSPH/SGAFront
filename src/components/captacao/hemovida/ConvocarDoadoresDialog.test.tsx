@@ -34,11 +34,17 @@ const page = (data: HemovidaDoador[]): HemovidaPageResult => {
   }
 }
 
+/** Simula o back: filtra por busca, ordena por nome e pagina de verdade (data já ordenada/paginada). */
 const setup = (lista: HemovidaDoador[]) => {
   donors.mockImplementation(async (params) => {
     const search = (params?.search ?? '').toString().trim().toLowerCase()
     const filtrado = search ? lista.filter((d) => d.nome.toLowerCase().includes(search)) : lista
-    return page(filtrado)
+    const ordenado = [...filtrado].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+    const pageNum = params?.page ?? 0
+    const pageSize = params?.pageSize ?? ordenado.length
+    const slice = ordenado.slice(pageNum * pageSize, (pageNum + 1) * pageSize)
+    const result = page(ordenado)
+    return { ...result, data: slice, total: ordenado.length, page: pageNum, pageSize, totalPages: Math.max(1, Math.ceil(ordenado.length / pageSize)) }
   })
   const onClose = vi.fn()
   const onConvocado = vi.fn()
@@ -191,7 +197,7 @@ describe('ConvocarDoadoresDialog', () => {
     for (const c of donors.mock.calls) expect(c[0]?.situacao).toBe('INTERVALO CUMPRIDO')
   })
 
-  it('pagina a lista do passo 2 (busca server-side, corte client-side) conforme avança a página', async () => {
+  it('pagina a lista do passo 2 com 1 chamada por página (tipos compatíveis em CSV/array, pageSize fixo)', async () => {
     const lista = Array.from({ length: 51 }, (_, i) =>
       doador(String(i + 1), `Doador ${String(i + 1).padStart(2, '0')}`))
     setup(lista)
@@ -199,13 +205,13 @@ describe('ConvocarDoadoresDialog', () => {
     fireEvent.click(btn('Continuar'))
     await screen.findByRole('checkbox', { name: 'Selecionar Doador 01' })
     await waitFor(() => expect(donors).toHaveBeenCalledWith(
-      expect.objectContaining({ tipo: 'O-', situacao: 'INTERVALO CUMPRIDO', search: undefined, page: 0, pageSize: 100 }),
+      expect.objectContaining({ tipo: ['O-'], situacao: 'INTERVALO CUMPRIDO', search: undefined, page: 0, pageSize: 50 }),
     ))
     expect(screen.getByText('Página 1 de 2')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Próxima página' }))
     await waitFor(() => expect(donors).toHaveBeenCalledWith(
-      expect.objectContaining({ tipo: 'O-', situacao: 'INTERVALO CUMPRIDO', search: undefined, page: 0, pageSize: 150 }),
+      expect.objectContaining({ tipo: ['O-'], situacao: 'INTERVALO CUMPRIDO', search: undefined, page: 1, pageSize: 50 }),
     ))
     expect(await screen.findByText('Doador 51')).toBeInTheDocument()
     expect(screen.queryByText('Doador 01')).not.toBeInTheDocument()

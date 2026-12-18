@@ -9,7 +9,7 @@ export interface HemovidaPageParams {
   situacao?: HemovidaSituacao | '';
   telStatus?: TelefoneStatus | '';
   telGroup?: 'prontos' | 'ajuste' | '';
-  tipo?: string;
+  tipo?: string | string[];
   search?: string;
   hideContacted?: boolean;
   onlyContacted?: boolean;
@@ -48,7 +48,9 @@ export const hemovidaService = {
     if (params.situacao) qs.set('situacao', params.situacao);
     if (params.telStatus) qs.set('telStatus', params.telStatus);
     if (params.telGroup) qs.set('telGroup', params.telGroup);
-    if (params.tipo) qs.set('tipo', params.tipo);
+    if (params.tipo && (!Array.isArray(params.tipo) || params.tipo.length > 0)) {
+      qs.set('tipo', Array.isArray(params.tipo) ? params.tipo.join(',') : params.tipo);
+    }
     if (params.search) qs.set('search', params.search);
     if (params.hideContacted) qs.set('hideContacted', '1');
     if (params.onlyContacted) qs.set('onlyContacted', '1');
