@@ -8,7 +8,9 @@ import { CONVOCACOES_PAGE_SIZE, hemovidaConvocacaoService } from './hemovidaConv
 const api = vi.mocked(apiClient)
 const BASE = '/api/admin/captacao/hemovida/convocacoes'
 
-beforeEach(() => api.mockReset().mockResolvedValue({}))
+// `mockReset()`/`mockResolvedValue()` devolvem o próprio mock (encadeável); se o hook retornar isso, o
+// Vitest o trata como teardown implícito e chama `api()` de novo sozinho depois do teste — daí as chaves.
+beforeEach(() => { api.mockReset(); api.mockResolvedValue({}); })
 
 describe('hemovidaConvocacaoService', () => {
   it('convocar: POST na rota admin com só tipo/modo/registros (nunca telefone ou texto)', async () => {
@@ -29,6 +31,7 @@ describe('hemovidaConvocacaoService', () => {
   })
 
   it('listar: page base 0 e pageSize padrão na query', async () => {
+    api.mockResolvedValue({ data: [], total: 0 })
     await hemovidaConvocacaoService.listar()
     expect(api).toHaveBeenLastCalledWith(`${BASE}?page=0&pageSize=${CONVOCACOES_PAGE_SIZE}`)
     await hemovidaConvocacaoService.listar(3, 5)
@@ -36,6 +39,11 @@ describe('hemovidaConvocacaoService', () => {
   })
 
   it('detalhe: GET por id', async () => {
+    api.mockResolvedValue({
+      id: 9, tipoSanguineo: 'O-', situacaoEstoque: 'CRITICO', quantidadeEstoque: 3, modo: 'TODOS',
+      totalDestinatarios: 2, createdAt: '2026-01-01T00:00:00.000Z',
+      contadores: { PENDING: 1, SENDING: 0, SENT: 1, FAILED: 0 }, envios: [],
+    })
     await hemovidaConvocacaoService.detalhe(9)
     expect(api).toHaveBeenLastCalledWith(`${BASE}/9`)
   })

@@ -6,7 +6,9 @@ import { apiClient } from "@/lib/apiClient";
 import { estoqueParamsService, ESTOQUE_PARAM_FIELDS } from "./estoqueParamsService";
 
 const api = vi.mocked(apiClient);
-beforeEach(() => api.mockReset());
+// `mockReset()` devolve o próprio mock (encadeável); se o hook retornar isso, o Vitest o trata como
+// teardown implícito e chama `api()` de novo sozinho depois do teste — daí as chaves, para não retornar nada.
+beforeEach(() => { api.mockReset(); });
 
 describe("estoqueParamsService", () => {
   it("getParams faz GET na rota admin montada no backend (/api/admin/captacao + /hemovida/params)", async () => {
