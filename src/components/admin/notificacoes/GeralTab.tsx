@@ -5,6 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { CHANNEL_LIMITS, type NotifChannel } from "@/shared/notificacoesInternas";
 import { Card, EmptyState, ErrorState, FormField, LoadingRows, helpCls, labelCls } from "./shared";
 import { SaveBar } from "./SaveBar";
+import { ConvocacaoAutomaticaCard } from "./ConvocacaoAutomaticaCard";
 import { WhatsAppStatus, type EvolutionConfigured } from "./WhatsAppStatus";
 import { CHANNEL_INFO } from "./channels";
 import type { ConfigForm } from "./useConfigForm";
@@ -87,6 +88,7 @@ export const GeralTab: React.FC<Props> = ({ form, channel = "email", evolutionCo
         </div>
       </Card>
       <SaveBar form={form} />
+      {whatsapp && <ConvocacaoAutomaticaCard />}
     </div>
   );
 };

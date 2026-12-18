@@ -1,7 +1,7 @@
 import {
-  CsvImportSchema, HistoryPageSchema, ImportSummarySchema, RecipientUpdateSchema, ResendResultSchema, SuccessSchema, TestSentSchema,
+  ConvocacaoAutoSchema, CsvImportSchema, HistoryPageSchema, ImportSummarySchema, RecipientUpdateSchema, ResendResultSchema, SuccessSchema, TestSentSchema,
   WaConfigSchema, WaRecipientPageSchema, WaStatusSchema,
-  type CsvImportResult, type HistoryPage, type HistoryStatus, type ImportSummary, type NotifConfigInput,
+  type ConvocacaoAutoInput, type CsvImportResult, type HistoryPage, type HistoryStatus, type ImportSummary, type NotifConfigInput,
 } from "@/shared/notificacoesInternas";
 import { createRequest, json, query } from "./notificacoesHttp";
 
@@ -14,6 +14,9 @@ export interface WaContactEntry { telefone: string; nome?: string }
 
 export const notificacoesWhatsappService = {
   getStatus: () => request("/status", WaStatusSchema),
+
+  getConvocacaoAuto: () => request("/convocacao-automatica", ConvocacaoAutoSchema),
+  updateConvocacaoAuto: (input: ConvocacaoAutoInput) => request("/convocacao-automatica", ConvocacaoAutoSchema, json("PUT", input)),
 
   getConfig: () => request("/config", WaConfigSchema),
   updateConfig: (input: WaConfigInput) => request("/config", WaConfigSchema, json("PUT", input)),
