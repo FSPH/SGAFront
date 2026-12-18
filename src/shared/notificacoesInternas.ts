@@ -65,6 +65,16 @@ export const WaRecipientSchema = RecipientSchema.omit({ email: true }).extend({ 
 export type WaRecipient = z.infer<typeof WaRecipientSchema>;
 export const WaRecipientPageSchema = pageOf(WaRecipientSchema);
 export const WaConfigSchema = NotifConfigSchema.omit({ subject: true });
+/** Convocação automática de doadores (WhatsApp): chave + DDD que vai primeiro na fila ("" = sem prioridade). */
+export const ConvocacaoAutoSchema = z.object({
+  enabled: z.boolean(),
+  dddPrioritario: z.string(),
+  updatedAt: z.string().nullable(),
+  whatsappConfigured: z.boolean(),
+});
+export type ConvocacaoAuto = z.infer<typeof ConvocacaoAutoSchema>;
+export type ConvocacaoAutoInput = Pick<ConvocacaoAuto, "enabled" | "dddPrioritario">;
+
 export const WaStatusSchema = z.object({ configured: z.boolean() });
 
 export const RecipientPageSchema = pageOf(RecipientSchema);
