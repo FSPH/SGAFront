@@ -66,6 +66,17 @@ const hasAny = (permissions: string[], routes: readonly string[]) =>
 export const isAdminUser = (permissions: string[] = readPermissions()): boolean =>
   isLocalAuth() ? localIsAdmin(permissions) : hasAny(permissions, ADMIN_ROUTES);
 
+/** Notificações internas (e-mail de estoque crítico): modo local = permissão `sistema.notificacoes.gerir`; barramento só tem rotas, então exige o administrador. */
+export const NOTIFICACOES_PERMISSION = "sistema.notificacoes.gerir";
+export const canManageInternalNotifications = (permissions: string[] = readPermissions()): boolean =>
+  isLocalAuth() ? permissions.includes(NOTIFICACOES_PERMISSION) : isAdminUser(permissions);
+
+/** Faixas do estoque sanguíneo: o back exige `captacao.agendamentos.gerir` (barramento: nível gestão da Captação). */
+export const ESTOQUE_PARAMS_PERMISSION = "captacao.agendamentos.gerir";
+export const canEditEstoqueParams = (permissions: string[] = readPermissions()): boolean =>
+  isLocalAuth() ? permissions.includes(ESTOQUE_PARAMS_PERMISSION) : captacaoAccess(permissions).management;
+
+
 export interface CaptacaoAccess {
   management: boolean;
   /** Gestão também acessa o nível atendimento. */

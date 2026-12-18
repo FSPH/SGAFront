@@ -3,9 +3,11 @@ import { CaptacaoShell } from '@/components/captacao/CaptacaoShell'
 import { BloodDrop } from '@/components/captacao/BloodDrop'
 import { estoqueService } from '@/services/estoqueService'
 import type { EstoqueItem } from '@/services/estoqueService'
-import { EstoqueParamsModal } from '@/components/captacao/EstoqueParamsModal'
-import { hasRoutePermission, CAPTACAO_MANAGEMENT_PATH } from '@/utils/routePermissions'
-import { RefreshCw, AlertTriangle, ChevronDown, Info, Settings, CheckCircle2 } from 'lucide-react'
+import { EstoqueParamsEditor } from '@/components/captacao/hemovida/EstoqueParamsEditor'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { canEditEstoqueParams } from '@/utils/routePermissions'
+import { RefreshCw, AlertTriangle, ChevronDown, Info, SlidersHorizontal, X } from 'lucide-react'
 
 // ─── situação ──────────────────────────────────────────────────────────────
 
@@ -117,9 +119,34 @@ export default function CaptacaoEstoquePage() {
   const [refreshing, setRefreshing] = useState(false)
   const [filtro, setFiltro] = useState<Filtro>(null)
   const [legendaAberta, setLegendaAberta] = useState(false)
-  const [paramsAberto, setParamsAberto] = useState(false)
-  const [paramsSalvos, setParamsSalvos] = useState(false)
-  const podeConfigurar = useMemo(() => hasRoutePermission(CAPTACAO_MANAGEMENT_PATH), [])
+  const [aviso, setAviso] = useState<string | null>(null)
+  const podeEditarFaixas = useMemo(() => canEditEstoqueParams(), [])
+  const [faixasAbertas, setFaixasAbertas] = useState(false)
+  const [faixasDirty, setFaixasDirty] = useState(false)
+  const [confirmarDescarte, setConfirmarDescarte] = useState(false)
+
+  const fecharFaixas = useCallback(() => {
+    setFaixasAbertas(false)
+    setFaixasDirty(false)
+    setConfirmarDescarte(false)
+  }, [])
+
+  const onFaixasDirty = useCallback((dirty: boolean) => {
+    setFaixasDirty(dirty)
+    if (!dirty) setConfirmarDescarte(false)
+  }, [])
+
+  const pedirFecharFaixas = useCallback(() => {
+    if (faixasDirty) setConfirmarDescarte(true)
+    else fecharFaixas()
+  }, [faixasDirty, fecharFaixas])
+
+  // Aviso de sucesso some sozinho (o usuário também pode fechar antes).
+  useEffect(() => {
+    if (!aviso) return
+    const t = setTimeout(() => setAviso(null), 6000)
+    return () => clearTimeout(t)
+  }, [aviso])
 
   const load = useCallback(async (force = false) => {
     if (force) setRefreshing(true)
@@ -145,17 +172,6 @@ export default function CaptacaoEstoquePage() {
 
   useEffect(() => { load() }, [load])
 
-  // aviso de sucesso some sozinho após alguns segundos
-  useEffect(() => {
-    if (!paramsSalvos) return
-    const t = setTimeout(() => setParamsSalvos(false), 5000)
-    return () => clearTimeout(t)
-  }, [paramsSalvos])
-
-  const onParamsSalvos = useCallback(() => {
-    setParamsSalvos(true)
-    void load(true)
-  }, [load])
 
   /** Críticos + emergência, do mais escasso para o mais abastecido. */
   const criticos = useMemo(
@@ -218,11 +234,11 @@ export default function CaptacaoEstoquePage() {
         <RefreshCw size={15} aria-hidden="true" style={{ animation: refreshing ? 'estoque-spin 1s linear infinite' : 'none' }} />
         {refreshing ? 'Atualizando…' : 'Atualizar'}
       </button>
-      {podeConfigurar && (
+      {podeEditarFaixas && (
         <button
           type="button"
           className="estoque-btn estoque-refresh"
-          onClick={() => setParamsAberto(true)}
+          onClick={() => setFaixasAbertas(true)}
           aria-haspopup="dialog"
           style={{
             height: 44,
@@ -240,8 +256,8 @@ export default function CaptacaoEstoquePage() {
             fontFamily: 'inherit',
           }}
         >
-          <Settings size={15} aria-hidden="true" />
-          Configurar parâmetros
+          <SlidersHorizontal size={15} aria-hidden="true" />
+          Configurar faixas
         </button>
       )}
     </div>
@@ -257,21 +273,6 @@ export default function CaptacaoEstoquePage() {
         actions={headerActions}
       >
         <div className="estoque-anim" style={{ fontFamily: "'Manrope', sans-serif", color: COLOR.ink, background: '#F3F7FF', minHeight: '100%', padding: 24, margin: -24, borderRadius: 0 }}>
-
-          {/* ── sucesso ao salvar parâmetros ── */}
-          {paramsSalvos && (
-            <div
-              role="status"
-              style={{
-                display: 'flex', alignItems: 'center', gap: 10,
-                background: '#DDF4E4', border: '1px solid #9AD9B0', borderRadius: 12,
-                padding: '12px 16px', marginBottom: 16, color: '#11643A', fontSize: 14, fontWeight: 700,
-              }}
-            >
-              <CheckCircle2 size={18} aria-hidden="true" style={{ flexShrink: 0 }} />
-              Parâmetros de estoque salvos. Situações recalculadas.
-            </div>
-          )}
 
           {/* ── banner de alerta ── */}
           {!loading && !error && criticos.length > 0 && (
@@ -557,9 +558,56 @@ export default function CaptacaoEstoquePage() {
         </div>
       </CaptacaoShell>
 
-      {podeConfigurar && (
-        <EstoqueParamsModal open={paramsAberto} onOpenChange={setParamsAberto} onSaved={onParamsSalvos} />
+      {podeEditarFaixas && (
+        <Dialog open={faixasAbertas} onOpenChange={(open) => { if (!open) pedirFecharFaixas() }}>
+          <DialogContent className="w-[96vw] sm:w-full sm:max-w-[1040px] max-h-[90vh] overflow-y-auto p-4 sm:p-6 gap-5 custom-scrollbar">
+            <DialogHeader>
+              <DialogTitle className="font-black text-slate-800 leading-tight">Faixas de estoque por tipo sanguíneo</DialogTitle>
+              <DialogDescription>
+                Definem a situação (emergência, crítico, alerta, ideal) de cada tipo. Salve linha a linha; o estoque é recalculado em seguida.
+              </DialogDescription>
+            </DialogHeader>
+
+            {faixasAbertas && <EstoqueParamsEditor onSaved={() => void load(true)} onDirtyChange={onFaixasDirty} />}
+
+            <DialogFooter className="-mb-4 sm:-mb-6 pb-4 sm:pb-6 sm:items-center">
+              {confirmarDescarte ? (
+                <>
+                  <p role="alert" className="text-sm font-semibold text-amber-900 sm:mr-auto">Há alterações não salvas. Descartar?</p>
+                  <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-10" onClick={() => setConfirmarDescarte(false)}>
+                    Continuar editando
+                  </Button>
+                  <Button type="button" className="min-h-[44px] sm:min-h-10 bg-red-700 text-white hover:bg-red-800" onClick={fecharFaixas}>
+                    Descartar e fechar
+                  </Button>
+                </>
+              ) : (
+                <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-10" onClick={pedirFecharFaixas}>Fechar</Button>
+              )}
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
+
+      <div aria-live="polite" role="status" style={{ position: 'fixed', right: 16, bottom: 16, zIndex: 60, maxWidth: 'calc(100vw - 32px)', fontFamily: "'Manrope', sans-serif" }}>
+        {aviso && (
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 10, background: '#11643A', color: '#fff',
+            borderRadius: 12, padding: '12px 8px 12px 16px', boxShadow: '0 8px 24px rgba(16,24,40,.18)', fontSize: 14, fontWeight: 700,
+          }}>
+            <span>{aviso}</span>
+            <button
+              type="button"
+              className="estoque-btn estoque-btn-light"
+              aria-label="Fechar aviso"
+              onClick={() => setAviso(null)}
+              style={{ width: 44, height: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', color: '#fff', cursor: 'pointer', borderRadius: 8 }}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
     </>
   )
 }

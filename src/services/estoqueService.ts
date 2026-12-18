@@ -43,6 +43,22 @@ export interface EstoqueCriticosResult {
   itens: EstoqueCriticoItem[];
 }
 
+/** Faixas de estoque por tipo (tb_interface_params). `fatorrh` vem cru do banco ("P"/"N" ou "+"/"-"). */
+export interface EstoqueParam {
+  id_param: number;
+  grupoabo: string;
+  fatorrh: string;
+  estoque_min: number;
+  estoque_emergencia: number;
+  estoque_critico_min: number;
+  estoque_critico_max: number;
+  estoque_alerta_min: number;
+  estoque_alerta_max: number;
+  estoque_ideal: number;
+}
+
+export type ParamPatch = Partial<Omit<EstoqueParam, 'id_param' | 'grupoabo' | 'fatorrh'>>;
+
 export const estoqueService = {
   getEstoque: (atualizar = false): Promise<EstoqueResult> => {
     const qs = atualizar ? '?atualizar=1' : '';
@@ -50,4 +66,8 @@ export const estoqueService = {
   },
   getCriticos: (): Promise<EstoqueCriticosResult> =>
     apiClient('/api/admin/captacao/hemovida/estoque/criticos'),
+  getParams: (): Promise<EstoqueParam[]> =>
+    apiClient('/api/admin/captacao/hemovida/params'),
+  patchParam: (id: number, patch: ParamPatch): Promise<EstoqueParam> =>
+    apiClient(`/api/admin/captacao/hemovida/params/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
 };
