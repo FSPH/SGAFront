@@ -31,6 +31,7 @@
     "react": "19.0.0",
     "react-dom": "19.0.0",
     "react-router": "^7.5.3",
+    "read-excel-file": "^9.3.29",
     "recharts": "^3.8.1",
     "tailwind-merge": "^3.5.0",
     "zod": "^3.24.1"

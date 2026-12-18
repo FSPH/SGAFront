@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { NOTIF_LIMITS, type CsvImportResult, type NotifChannel } from "@/shared/notificacoesInternas";
 import { btnCls, errCls, helpCls } from "./shared";
 import { channelApi } from "./channels";
+import { isXlsx, xlsxToCsv } from "./planilha";
 import { CSV_REASON_TEXT, csvTooBig, notifErrorMessage } from "./notificacoesLogic";
 
 interface Props {
@@ -48,6 +49,10 @@ export const ImportCsvDialog: React.FC<Props> = ({ channel = "email", open, onOp
 
   const pickFile = (file: File | undefined) => {
     if (!file) return;
+    if (isXlsx(file)) {
+      xlsxToCsv(file).then(edit, () => setError("Não foi possível ler a planilha. Use um arquivo .xlsx válido (ou salve como CSV)."));
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => edit(typeof reader.result === "string" ? reader.result : "");
     reader.onerror = () => setError("Não foi possível ler o arquivo.");
@@ -55,7 +60,7 @@ export const ImportCsvDialog: React.FC<Props> = ({ channel = "email", open, onOp
   };
 
   const run = async (modo: "previa" | "confirmar") => {
-    if (!csv.trim()) { setError("Cole o conteúdo ou escolha um arquivo .csv."); return; }
+    if (!csv.trim()) { setError("Cole o conteúdo ou escolha um arquivo (.csv ou .xlsx)."); return; }
     if (csvTooBig(csv)) { setError(`O CSV excede ${NOTIF_LIMITS.csvBytes / 1024} KB.`); return; }
     setBusy(true);
     setError(null);
@@ -75,15 +80,15 @@ export const ImportCsvDialog: React.FC<Props> = ({ channel = "email", open, onOp
     <Dialog open={open} onOpenChange={change}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>Importar CSV</DialogTitle>
-          <DialogDescription>Um destinatário por linha, com colunas <strong>{whatsapp ? "telefone" : "email"}</strong> e, opcionalmente, <strong>nome</strong> (cabeçalho na 1ª linha; sem cabeçalho, 1ª coluna {whatsapp ? "telefone" : "e-mail"} e 2ª nome). Limites: {NOTIF_LIMITS.csvLines} linhas e {NOTIF_LIMITS.csvBytes / 1024} KB. Veja a prévia antes de confirmar.</DialogDescription>
+          <DialogTitle>Importar CSV ou planilha</DialogTitle>
+          <DialogDescription>Aceita CSV ou planilha Excel (.xlsx, 1ª aba). Um destinatário por linha, com colunas <strong>{whatsapp ? "telefone" : "email"}</strong> e, opcionalmente, <strong>nome</strong> (cabeçalho na 1ª linha; sem cabeçalho, 1ª coluna {whatsapp ? "telefone" : "e-mail"} e 2ª nome). Limites: {NOTIF_LIMITS.csvLines} linhas e {NOTIF_LIMITS.csvBytes / 1024} KB. Veja a prévia antes de confirmar.</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
           <label htmlFor="notif-csv" className="text-[13px] font-semibold text-slate-700">Conteúdo do CSV</label>
           <Textarea id="notif-csv" rows={6} value={csv} onChange={(e) => edit(e.target.value)} aria-describedby="notif-csv-hint" />
-          <p id="notif-csv-hint" className={helpCls}>Ex.: {whatsapp ? "telefone;nome ⏎ 82999998888;Ana Souza" : "email;nome ⏎ ana@hospital.org;Ana Souza"}. Cole o conteúdo ou escolha um arquivo.</p>
-          <input ref={fileRef} type="file" accept=".csv,text/csv" className="sr-only" aria-label="Escolher arquivo CSV" tabIndex={-1} onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
-          <div><Button type="button" variant="outline" className={btnCls} onClick={() => fileRef.current?.click()}><FileUp /> Escolher arquivo .csv</Button></div>
+          <p id="notif-csv-hint" className={helpCls}>Ex.: {whatsapp ? "telefone;nome ⏎ 82999998888;Ana Souza" : "email;nome ⏎ ana@hospital.org;Ana Souza"}. Cole o conteúdo ou escolha um arquivo .csv ou .xlsx.</p>
+          <input ref={fileRef} type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" aria-label="Escolher arquivo CSV ou planilha" tabIndex={-1} onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
+          <div><Button type="button" variant="outline" className={btnCls} onClick={() => fileRef.current?.click()}><FileUp /> Escolher arquivo (.csv, .xlsx)</Button></div>
           {error && <p role="alert" className={errCls}>{error}</p>}
           {preview && <PreviewSummary r={preview} whatsapp={whatsapp} />}
         </div>
