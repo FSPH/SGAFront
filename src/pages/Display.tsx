@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useParams } from "react-router";
 import { Volume2, Wifi, Users, Clock } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
+import { isAnnounceableCall } from "./displayCalls";
 import { DisplayState, TicketType } from "@/shared/types";
 import { API_FALLBACK } from "@/lib/apiClient";
 import { formatNameForSpeech } from "@/utils/speech";
@@ -267,7 +268,8 @@ export default function Display() {
       const callId = `${call.id}_${call.called_at}`;
       if (!seenCallsRef.current.has(callId)) {
         seenCallsRef.current.add(callId);
-        newQueueItems.push(call);
+        // Histórico (já finalizada/ausente/em atendimento) é marcado como visto mas não entra na fila: não anuncia nem destaca.
+        if (isAnnounceableCall(call)) newQueueItems.push(call);
       }
     }
 
