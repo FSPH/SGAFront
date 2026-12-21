@@ -34,7 +34,7 @@ export function useTicketTracking(ticketId: string | undefined): TrackingState {
 
   const { isConnected } = useWebSocket((m) => {
     if (["ticket_created", "ticket_called", "ticket_started", "ticket_finished", "ticket_next_step"].includes(m.type)) void load();
-  });
+  }, { resource: { ticketId } });
   useEffect(() => {
     const t = setInterval(() => void load(), isConnected ? 40_000 : 10_000);
     return () => clearInterval(t);
