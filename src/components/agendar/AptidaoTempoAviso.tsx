@@ -9,7 +9,7 @@ export const AptidaoTempoAviso: React.FC<{ result: AptidaoTempo | null }> = ({ r
   if (!result) return null;
   const inapto = result.status === "INAPTO_TEMPO" && result.proximaDoacao;
   const apto = result.status === "APTO";
-  const mae = result.found ? result.maeMascarada : null;
+  const mae = result.found && result.semCpfNoBanco ? result.maeMascarada : null;
   if (!inapto && !apto && !result.semCpfNoBanco && !mae) return null;
 
   return (

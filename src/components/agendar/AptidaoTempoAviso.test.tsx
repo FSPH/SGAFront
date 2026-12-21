@@ -31,11 +31,13 @@ describe("AptidaoTempoAviso", () => {
   });
 
   it("maeMascarada: pede para confirmar o nome da mãe (mascarado), sem inventar nada quando não há", () => {
-    const { rerender } = render(<AptidaoTempoAviso result={r({ status: "APTO", maeMascarada: "M**** D* S****" })} />);
+    const { rerender } = render(<AptidaoTempoAviso result={r({ status: "APTO", semCpfNoBanco: true, maeMascarada: "M**** D* S****" })} />);
     expect(screen.getByTestId("aptidao-mae").textContent).toContain("Confirme se esse é o nome da sua mãe:");
     expect(screen.getByTestId("aptidao-mae-nome").textContent).toBe("M**** D* S****");
     expect(screen.getByTestId("aptidao-mae").textContent).toContain("confira seus dados");
     rerender(<AptidaoTempoAviso result={r({ status: "APTO", maeMascarada: null })} />);
+    expect(screen.queryByTestId("aptidao-mae")).toBeNull();
+    rerender(<AptidaoTempoAviso result={r({ status: "APTO", semCpfNoBanco: false, maeMascarada: "M* S*" })} />);
     expect(screen.queryByTestId("aptidao-mae")).toBeNull();
     rerender(<AptidaoTempoAviso result={r({ found: false, maeMascarada: "X*" })} />);
     expect(screen.queryByTestId("aptidao-mae")).toBeNull();
