@@ -6,9 +6,11 @@ import { LIMITS, type PublicAgenda, type PublicQuestion } from "@/shared/captaca
 import {
   emailMode, fieldMode, needsGuardian, profileSaveStatus, questionErrorKey, todayInTz, type FormErrors, type FormState,
 } from "./agendarLogic";
+import { AptidaoTempoAviso } from "./AptidaoTempoAviso";
 import { CampaignQuestionsSection } from "./CampaignQuestionsSection";
 import { usePublicPage } from "./PublicPageContext";
 import { cardCls, focusRing, inputCls, labelCls } from "./styles";
+import { useAptidaoTempo } from "./useAptidaoTempo";
 
 interface DonorFormProps {
   agenda: PublicAgenda;
@@ -204,6 +206,7 @@ export const DonorForm: React.FC<DonorFormProps> = ({ agenda, form, errors, slot
   const guardian = needsGuardian(agenda, form.birthDate, slotDate);
   const profileStatus = profileSaveStatus(agenda, form, slotDate);
   const profileNote = profileStatus === "ok" ? "" : PROFILE_TEXT.notes[profileStatus];
+  const aptidao = useAptidaoTempo({ name: form.name, birthDate: birth ? form.birthDate : "", cpf: form.cpf, cpfField: Boolean(cpf) });
 
   return (
     <div className="space-y-5">
@@ -240,6 +243,7 @@ export const DonorForm: React.FC<DonorFormProps> = ({ agenda, form, errors, slot
             onChange={(v) => onChange({ birthDate: v })}
           />
         )}
+        <AptidaoTempoAviso result={aptidao} />
       </section>
 
       {agenda.campaignQuestions && (
