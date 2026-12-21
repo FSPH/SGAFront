@@ -33,15 +33,13 @@ interface Props {
   onConvocado?: (r: { id: number; totalDestinatarios: number }) => void
 }
 
-/** Busca total de doadores elegíveis (com WhatsApp) para os tipos informados. */
-async function buscarTotal(tipos: string[]): Promise<{ total: number; semWhatsApp: number }> {
-  const resultados = await Promise.all(tipos.map((tipo) =>
-    hemovidaService.getDonors({ tipo, situacao: 'INTERVALO CUMPRIDO', page: 0, pageSize: 1 })
-  ))
-  // counts.prontosNoCumprido = elegíveis com WhatsApp no INTERVALO CUMPRIDO daquele tipo
-  const total = resultados.reduce((s, r) => s + r.counts.prontosNoCumprido, 0)
-  const comIntervalo = resultados.reduce((s, r) => s + r.counts.CUMPRIDO, 0)
-  return { total, semWhatsApp: comIntervalo - total }
+/**
+ * Prévia da convocação numa ÚNICA chamada (mesma regra do envio no servidor): quantos receberiam agora (já sem cooldown e
+ * dentro do teto) e quantos cumprem o intervalo mas estão sem WhatsApp, somando os tipos compatíveis.
+ */
+async function buscarTotal(tipoSanguineo: string): Promise<{ total: number; semWhatsApp: number; bloqueada: boolean }> {
+  const r = await hemovidaService.getContagem(tipoSanguineo)
+  return { total: r.total.elegiveis, semWhatsApp: r.total.semWhatsapp, bloqueada: Boolean(r.sync?.convocacaoBloqueada) }
 }
 
 /** Busca uma página de doadores por nome (server-side), filtrando pelos tipos compatíveis. */
@@ -56,6 +54,8 @@ async function buscarPagina(
     search: search.trim() || undefined,
     page,
     pageSize: LISTA_PAGE_SIZE,
+    // Só a página: o servidor pré-filtra no banco e não calcula os contadores da tela de doadores.
+    contagens: false,
   })
   return { doadores: resultado.data, total: resultado.total }
 }
@@ -70,6 +70,7 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
   // ── passo 1: contagem ──
   const [totalElegiveis, setTotalElegiveis] = useState(0)
   const [semWhatsApp, setSemWhatsApp] = useState(0)
+  const [baseBloqueada, setBaseBloqueada] = useState(false)
   const [loadingContagem, setLoadingContagem] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
 
@@ -103,10 +104,11 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
     setLoadingContagem(true)
     setLoadError(null)
     try {
-      const { total, semWhatsApp: sw } = await buscarTotal(tiposCompativeis(tipoSanguineo))
+      const { total, semWhatsApp: sw, bloqueada } = await buscarTotal(tipoSanguineo)
       if (id !== reqId.current) return
       setTotalElegiveis(total)
       setSemWhatsApp(sw)
+      setBaseBloqueada(bloqueada)
     } catch (e) {
       if (id === reqId.current) setLoadError(errorMessage(e, 'Não foi possível carregar os doadores.'))
     } finally {
@@ -137,7 +139,7 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
     setPasso('modo'); setModo(null); setSelecionados(new Set())
     setBusca(''); setPagina(0); setResultados([]); setTotalResultados(0)
     setSendError(null); setWhatsappOff(false)
-    setTotalElegiveis(0); setSemWhatsApp(0); setLoadError(null); setListaError(null)
+    setTotalElegiveis(0); setSemWhatsApp(0); setBaseBloqueada(false); setLoadError(null); setListaError(null)
     passoAnterior.current = 'modo'
     void carregarContagem()
   }, [open, carregarContagem])
@@ -229,7 +231,7 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
 
   const podeContinuar = passo === 'modo' ? modo !== null && !loadingContagem && totalElegiveis > 0
     : passo === 'lista' ? selecionados.size > 0 : false
-  const podeEnviar = passo === 'confirmar' && !whatsappOff && !enviando && resumo.chamados > 0
+  const podeEnviar = passo === 'confirmar' && !whatsappOff && !baseBloqueada && !enviando && resumo.chamados > 0
 
   const tiposTexto = tipos.map(fmtTipo).join(', ')
 
@@ -254,6 +256,13 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
             </h3>
             <span className="text-xs font-semibold text-slate-600 whitespace-nowrap">Passo {numeroPasso} de {totalPassos}</span>
           </div>
+
+          {baseBloqueada && (
+            <div role="alert" className="flex gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              <AlertTriangle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <p><strong>A base de doadores está desatualizada.</strong> O envio fica bloqueado até a próxima atualização com o Hemovida. Use "Atualizar" na tela de Doadores ou tente mais tarde.</p>
+            </div>
+          )}
 
           {whatsappOff && (
             <div role="alert" className="flex gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">

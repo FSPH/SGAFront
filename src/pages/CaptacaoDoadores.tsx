@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { CaptacaoShell } from '@/components/captacao/CaptacaoShell'
 import { hemovidaService } from '@/services/hemovidaService'
 import type { HemovidaPageCounts, HemovidaPageParams } from '@/services/hemovidaService'
-import type { HemovidaDoador, HemovidaSituacao, TelefoneStatus } from '@/shared/hemovida'
+import type { HemovidaDoador, HemovidaSituacao, HemovidaSyncStatus, TelefoneStatus } from '@/shared/hemovida'
+import { avisoSync, mensagemSyncErro, mensagemSyncFim } from '@/components/captacao/hemovida/syncLogic'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
@@ -114,6 +115,10 @@ export default function CaptacaoDoadores() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  // Espelho de doadores no servidor: status (aviso de desatualizado) e feedback do "Atualizar".
+  const [sync, setSync] = useState<HemovidaSyncStatus | null>(null)
+  const [syncMsg, setSyncMsg] = useState<{ texto: string; erro: boolean } | null>(null)
+  const syncPoll = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // ─── Filtros ───
   const [filterSituacao, setFilterSituacao] = useState<HemovidaSituacao | ''>('')
@@ -156,11 +161,10 @@ export default function CaptacaoDoadores() {
 
   const abortRef = useRef<AbortController | null>(null)
 
-  const load = useCallback(async (params: HemovidaPageParams & { force?: boolean } = {}) => {
+  const load = useCallback(async (params: HemovidaPageParams = {}) => {
     abortRef.current?.abort()
     abortRef.current = new AbortController()
-    if (params.force) setRefreshing(true)
-    else setLoading(true)
+    setLoading(true)
     setError(null)
     try {
       const result = await hemovidaService.getDonors({
@@ -175,10 +179,10 @@ export default function CaptacaoDoadores() {
         onlyContacted: params.onlyContacted !== undefined ? params.onlyContacted : filterOnlyContacted,
         ddd: params.ddd !== undefined ? params.ddd : filterDdd,
         rhNeg: params.rhNeg !== undefined ? params.rhNeg : filterRhNeg,
-        atualizar: params.force,
       })
       setData(result.data)
-      setCounts(result.counts)
+      if (result.counts) setCounts(result.counts)
+      setSync(result.sync ?? null)
       setTotal(result.total)
       setTotalPages(result.totalPages)
     } catch (e) {
@@ -186,7 +190,6 @@ export default function CaptacaoDoadores() {
       setError(e instanceof Error ? e.message : 'Erro ao carregar doadores')
     } finally {
       setLoading(false)
-      setRefreshing(false)
     }
   }, [page, pageSize, filterSituacao, filterTelGroup, filterTelStatus, filterTipo, debouncedSearch, hideContacted, filterOnlyContacted, filterDdd, filterRhNeg])
 
@@ -194,6 +197,45 @@ export default function CaptacaoDoadores() {
     load({ page, situacao: filterSituacao, telGroup: filterTelGroup, telStatus: filterTelStatus, tipo: filterTipo, search: debouncedSearch, hideContacted, onlyContacted: filterOnlyContacted, ddd: filterDdd, rhNeg: filterRhNeg })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, pageSize, filterSituacao, filterTelGroup, filterTelStatus, filterTipo, debouncedSearch, hideContacted, filterOnlyContacted, filterDdd, filterRhNeg])
+
+  useEffect(() => () => { if (syncPoll.current) clearTimeout(syncPoll.current) }, [])
+
+  /** Acompanha a atualização no servidor (a cada 3 s, até ~2 min) e recarrega a lista ao terminar. */
+  function acompanharSync(restantes = 40) {
+    syncPoll.current = setTimeout(async () => {
+      try {
+        const st = await hemovidaService.getSyncStatus()
+        setSync(st)
+        if (st.emAndamento && restantes > 0) { acompanharSync(restantes - 1); return }
+        setRefreshing(false)
+        if (!st.emAndamento) {
+          setSyncMsg(mensagemSyncFim(st))
+          void load()
+        }
+      } catch {
+        setRefreshing(false)
+      }
+    }, 3000)
+  }
+
+  /** "Atualizar": pede o sync ao servidor (202) sem travar a tela; 409/429 viram aviso. */
+  async function handleSync() {
+    if (refreshing) return
+    setRefreshing(true)
+    setSyncMsg(null)
+    try {
+      await hemovidaService.syncNow()
+      setSyncMsg({ texto: 'Atualização com o Hemovida iniciada. A lista é recarregada quando terminar.', erro: false })
+      acompanharSync()
+    } catch (e) {
+      const m = mensagemSyncErro(e)
+      setSyncMsg({ texto: m.texto, erro: !m.emAndamento })
+      if (m.emAndamento) acompanharSync()
+      else setRefreshing(false)
+    }
+  }
+
+  const aviso = avisoSync(sync)
 
   function resetPage() { setPage(0) }
 
@@ -285,7 +327,7 @@ export default function CaptacaoDoadores() {
 
   const headerActions = (
     <div className="flex gap-2">
-      <Button variant="outline" size="sm" className="h-10 rounded-full px-4" onClick={() => load({ force: true })} disabled={refreshing}>
+      <Button variant="outline" size="sm" className="h-10 rounded-full px-4" onClick={() => void handleSync()} disabled={refreshing}>
         <RefreshCw className={`h-4 w-4 mr-1 ${refreshing ? 'animate-spin' : ''}`} />
         Atualizar
       </Button>
@@ -312,6 +354,16 @@ export default function CaptacaoDoadores() {
       subtitle="Doadores do hemovida elegíveis para doação com contato via WhatsApp."
       actions={headerActions}
     >
+      {aviso && (
+        <div role="status" className={`flex gap-2 rounded-xl border p-3 mb-3 text-sm ${aviso.grave ? 'border-red-200 bg-red-50 text-red-900' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <p><strong>{aviso.titulo}.</strong> {aviso.detalhe}</p>
+        </div>
+      )}
+      <div aria-live="polite">
+        {syncMsg && <p className={`mb-3 text-sm ${syncMsg.erro ? 'text-red-700' : 'text-slate-700'}`}>{syncMsg.texto}</p>}
+      </div>
+
       {/* ── Row 1: Cards de situação ── */}
       <section aria-label="Resumo" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
         {/* Card CUMPRIDO — destaque */}
@@ -447,7 +499,7 @@ export default function CaptacaoDoadores() {
       {/* ── Filtros ── */}
       <div className="flex flex-wrap gap-3 items-center mb-4">
         <Input
-          placeholder="Buscar por nome, documento, telefone ou registro"
+          placeholder="Buscar por nome, telefone ou registro"
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(0) }}
           className="w-96 rounded-full"
@@ -541,7 +593,6 @@ export default function CaptacaoDoadores() {
                       <div className="font-medium uppercase leading-tight whitespace-nowrap">{d.nome}</div>
                       <div className="text-[12.5px] text-slate-600 whitespace-nowrap">
                         Reg. {d.registro}
-                        {d.documento ? ` · Doc. ${d.documento.replace(/[^a-zA-Z0-9]/g, '')}` : ''}
                         {d.idade ? ` · ${d.idade} anos` : ''}
                       </div>
                       <div className="text-[12.5px] text-slate-600 whitespace-nowrap">
