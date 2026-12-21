@@ -4,7 +4,7 @@ import { AptidaoTempoAviso } from "./AptidaoTempoAviso";
 import { formatDateKey } from "./aptidaoTempoFormat";
 
 const r = (p: Partial<Parameters<typeof AptidaoTempoAviso>[0]["result"] & object> = {}) =>
-  ({ found: true, status: null, proximaDoacao: null, semCpfNoBanco: false, ...p }) as never;
+  ({ found: true, status: null, proximaDoacao: null, semCpfNoBanco: false, maeMascarada: null, ...p }) as never;
 
 describe("AptidaoTempoAviso", () => {
   afterEach(cleanup);
@@ -27,7 +27,18 @@ describe("AptidaoTempoAviso", () => {
     const t = screen.getByRole("status").textContent ?? "";
     expect(t).toContain("apto(a)");
     expect(t).toContain("Não encontramos CPF cadastrado");
-    expect(t).toContain("peça para cadastrar o seu CPF");
+    expect(t).toContain("peça ao cadastro (recepção) que inclua o seu CPF no seu cadastro");
+  });
+
+  it("maeMascarada: pede para confirmar o nome da mãe (mascarado), sem inventar nada quando não há", () => {
+    const { rerender } = render(<AptidaoTempoAviso result={r({ status: "APTO", maeMascarada: "M**** D* S****" })} />);
+    expect(screen.getByTestId("aptidao-mae").textContent).toContain("Confirme se esse é o nome da sua mãe:");
+    expect(screen.getByTestId("aptidao-mae-nome").textContent).toBe("M**** D* S****");
+    expect(screen.getByTestId("aptidao-mae").textContent).toContain("confira seus dados");
+    rerender(<AptidaoTempoAviso result={r({ status: "APTO", maeMascarada: null })} />);
+    expect(screen.queryByTestId("aptidao-mae")).toBeNull();
+    rerender(<AptidaoTempoAviso result={r({ found: false, maeMascarada: "X*" })} />);
+    expect(screen.queryByTestId("aptidao-mae")).toBeNull();
   });
 
   it("sem resultado ou sem nada a dizer: não renderiza", () => {

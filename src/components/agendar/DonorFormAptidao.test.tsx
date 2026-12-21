@@ -33,18 +33,19 @@ describe("DonorForm: aviso de aptidão por tempo", () => {
   afterEach(() => { cleanup(); vi.useRealTimers(); });
 
   it("mostra o aviso quando o back diz INAPTO_TEMPO e não bloqueia o formulário", async () => {
-    svc.aptidaoTempo.mockResolvedValue({ found: true, status: "INAPTO_TEMPO", proximaDoacao: "2027-01-05", semCpfNoBanco: true });
+    svc.aptidaoTempo.mockResolvedValue({ found: true, status: "INAPTO_TEMPO", proximaDoacao: "2027-01-05", semCpfNoBanco: true, maeMascarada: "M**** D* S****" });
     render(<Harness agenda={agenda} />);
     preencher();
     await flush();
     const aviso = screen.getByTestId("aptidao-tempo");
     expect(aviso.textContent).toContain("05/01/2027");
     expect(aviso.textContent).toContain("Não encontramos CPF cadastrado");
+    expect(screen.getByTestId("aptidao-mae-nome").textContent).toBe("M**** D* S****");
     expect(screen.getByLabelText(/nome/i)).not.toBeDisabled();
   });
 
   it("sem aviso quando o doador não foi encontrado, e nada quando o back falha", async () => {
-    svc.aptidaoTempo.mockResolvedValueOnce({ found: false, status: null, proximaDoacao: null, semCpfNoBanco: false });
+    svc.aptidaoTempo.mockResolvedValueOnce({ found: false, status: null, proximaDoacao: null, semCpfNoBanco: false, maeMascarada: null });
     render(<Harness agenda={agenda} />);
     preencher();
     await flush();

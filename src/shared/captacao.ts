@@ -852,6 +852,8 @@ export const AptidaoTempoSchema = z.object({
   status: z.enum(["APTO", "INAPTO_TEMPO"]).nullable(),
   proximaDoacao: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
   semCpfNoBanco: z.boolean(),
+  /** Nome da mãe com letras trocadas por "*" (só para o doador reconhecer; o nome inteiro nunca sai do back). */
+  maeMascarada: z.string().max(120).nullable(),
 }).strict();
 export type AptidaoTempo = z.infer<typeof AptidaoTempoSchema>;
 export interface AptidaoTempoInput { nome: string; birthDate: string; cpf?: string }

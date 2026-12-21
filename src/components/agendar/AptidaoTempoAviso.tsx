@@ -9,7 +9,8 @@ export const AptidaoTempoAviso: React.FC<{ result: AptidaoTempo | null }> = ({ r
   if (!result) return null;
   const inapto = result.status === "INAPTO_TEMPO" && result.proximaDoacao;
   const apto = result.status === "APTO";
-  if (!inapto && !apto && !result.semCpfNoBanco) return null;
+  const mae = result.found ? result.maeMascarada : null;
+  if (!inapto && !apto && !result.semCpfNoBanco && !mae) return null;
 
   return (
     <div role="status" aria-live="polite" data-testid="aptidao-tempo" className="space-y-2">
@@ -26,8 +27,15 @@ export const AptidaoTempoAviso: React.FC<{ result: AptidaoTempo | null }> = ({ r
       )}
       {result.semCpfNoBanco && (
         <p className={`${box} border-sky-200 bg-sky-50 text-sky-950`}>
-          Não encontramos CPF cadastrado para você no banco de doadores. Você pode continuar o agendamento; ao chegar ao local, peça para cadastrar o seu CPF.
+          Não encontramos CPF cadastrado para você no banco de doadores. Você pode continuar o agendamento; ao chegar ao local, peça ao cadastro (recepção) que inclua o seu CPF no seu cadastro.
         </p>
+      )}
+      {mae && (
+        <div className={`${box} border-slate-300 bg-slate-50 text-slate-900`} data-testid="aptidao-mae">
+          <p>Confirme se esse é o nome da sua mãe:</p>
+          <p className="my-1 font-mono text-base font-bold tracking-wide" data-testid="aptidao-mae-nome">{mae}</p>
+          <p className="text-xs text-slate-600">Se não for, confira seus dados (nome e data de nascimento).</p>
+        </div>
       )}
     </div>
   );

@@ -9,7 +9,7 @@ import { APTIDAO_DEBOUNCE_MS, buildAptidaoInput, useAptidaoTempo } from "./useAp
 const svc = vi.mocked(captacaoPublicService);
 const CPF = "52998224725";
 const base = { name: "Joana Silva", birthDate: "1990-05-10", cpf: "529.982.247-25", cpfField: true };
-const found = { found: true, status: "INAPTO_TEMPO" as const, proximaDoacao: "2027-01-05", semCpfNoBanco: false };
+const found = { found: true, status: "INAPTO_TEMPO" as const, proximaDoacao: "2027-01-05", semCpfNoBanco: false, maeMascarada: null };
 
 const flush = async (ms = APTIDAO_DEBOUNCE_MS) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
 
@@ -83,5 +83,17 @@ describe("useAptidaoTempo", () => {
     const { result } = renderHook(() => useAptidaoTempo(base));
     await flush();
     expect(result.current).toBeNull();
+  });
+});
+
+describe("AptidaoTempoSchema", () => {
+  it("exige maeMascarada (string ou null) e recusa campos extras", async () => {
+    const { AptidaoTempoSchema } = await import("@/shared/captacao");
+    const ok = { found: true, status: "APTO", proximaDoacao: null, semCpfNoBanco: false, maeMascarada: "M* S*" };
+    expect(AptidaoTempoSchema.safeParse(ok).success).toBe(true);
+    expect(AptidaoTempoSchema.safeParse({ ...ok, maeMascarada: null }).success).toBe(true);
+    const { maeMascarada: _omit, ...semMae } = ok;
+    expect(AptidaoTempoSchema.safeParse(semMae).success).toBe(false);
+    expect(AptidaoTempoSchema.safeParse({ ...ok, extra: 1 }).success).toBe(false);
   });
 });
