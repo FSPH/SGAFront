@@ -5,8 +5,8 @@ import {
   MANAGE_TOKEN_RE,
   PublicAgendaListSchema, PublicAgendaSchema, PublicAppointmentSchema, PublicAvailabilitySchema, PublicBookingResponseSchema,
   PublicConfirmResponseSchema, PublicEraseResponseSchema, PublicFiltersSchema,
-  DonorCodeResponseSchema, DonorEraseProfileResponseSchema, DonorVerifyResponseSchema,
-  type DonorCodeRequest, type DonorCodeVerifyInput, type DonorProfile,
+  AptidaoTempoSchema, DonorCodeResponseSchema, DonorEraseProfileResponseSchema, DonorVerifyResponseSchema,
+  type AptidaoTempo, type AptidaoTempoInput, type DonorCodeRequest, type DonorCodeVerifyInput, type DonorProfile,
   type PublicAgenda, type PublicAgendaList, type PublicAppointment, type PublicAvailability, type PublicBookingInput,
   type PublicBookingResponse, type PublicConfirmResponse, type PublicFilters,
 } from "@/shared/captacao";
@@ -109,6 +109,9 @@ export const captacaoPublicService = {
   erase: (token: string): Promise<{ deleted: true }> => request(tokenPath(token, "/excluir"), PublicEraseResponseSchema, post()),
 
   // Cadastro de doador: CPF, e-mail e código só trafegam no corpo do POST (nunca em URL, storage ou log).
+  /** Aviso informativo de aptidão por tempo (nome, nascimento e CPF só no corpo do POST). O chamador ignora qualquer falha. */
+  aptidaoTempo: (input: AptidaoTempoInput, signal?: AbortSignal): Promise<AptidaoTempo> =>
+    request(scoped("/doador/aptidao-tempo"), AptidaoTempoSchema, { ...post(input), signal }),
   /** Pede o código ao e-mail cadastrado. Resposta sempre igual (202), exista ou não o cadastro. */
   requestCode: (input: DonorCodeRequest): Promise<{ ok: true }> =>
     request(scoped("/doadores/codigo"), DonorCodeResponseSchema, post(input)),

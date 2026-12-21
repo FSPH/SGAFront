@@ -845,6 +845,18 @@ export const DonorProfileSchema = z.object({
 });
 export type DonorProfile = z.infer<typeof DonorProfileSchema>;
 export const DonorVerifyResponseSchema = z.object({ donor: DonorProfileSchema });
+
+/** Aptidão por TEMPO (consulta informativa ao cadastro do hemocentro; nunca bloqueia o agendamento). Estrito: fora do contrato = sem aviso. */
+export const AptidaoTempoSchema = z.object({
+  found: z.boolean(),
+  status: z.enum(["APTO", "INAPTO_TEMPO"]).nullable(),
+  proximaDoacao: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  semCpfNoBanco: z.boolean(),
+  /** Nome da mãe com letras trocadas por "*" (só para o doador reconhecer; o nome inteiro nunca sai do back). */
+  maeMascarada: z.string().max(120).nullable(),
+}).strict();
+export type AptidaoTempo = z.infer<typeof AptidaoTempoSchema>;
+export interface AptidaoTempoInput { nome: string; birthDate: string; cpf?: string }
 export const DonorEraseProfileResponseSchema = z.object({ erased: z.literal(true) });
 
 export type PublicAnswerValue = string | number | boolean | string[] | null;
