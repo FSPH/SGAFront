@@ -216,7 +216,7 @@ export default function Display() {
     if (["ticket_called", "display_update", "ticket_started", "ticket_finished", "ticket_next_step", "ticket_updated", "call:new", "ticket_created", "display_panels_updated"].includes(msg.type)) {
       void fetchState();
     }
-  });
+  }, { resource: { panelId } });
 
   useEffect(() => {
     const bootstrap = window.setTimeout(() => { void fetchState(); }, 0);
