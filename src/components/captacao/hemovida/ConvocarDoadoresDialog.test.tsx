@@ -1,19 +1,20 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-vi.mock('@/services/hemovidaService', () => ({ hemovidaService: { getDonors: vi.fn() } }))
+vi.mock('@/services/hemovidaService', () => ({ hemovidaService: { getDonors: vi.fn(), getContagem: vi.fn() } }))
 vi.mock('@/services/hemovidaConvocacaoService', () => ({ hemovidaConvocacaoService: { convocar: vi.fn() } }))
 
 import { hemovidaService } from '@/services/hemovidaService'
 import type { HemovidaPageResult } from '@/services/hemovidaService'
 import { hemovidaConvocacaoService } from '@/services/hemovidaConvocacaoService'
 import { ApiError } from '@/lib/apiClient'
-import type { HemovidaDoador } from '@/shared/hemovida'
+import type { HemovidaContagem, HemovidaDoador } from '@/shared/hemovida'
 import { ConvocarDoadoresDialog } from './ConvocarDoadoresDialog'
 
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 const donors = vi.mocked(hemovidaService.getDonors)
+const contagem = vi.mocked(hemovidaService.getContagem)
 const convocar = vi.mocked(hemovidaConvocacaoService.convocar)
 
 const doador = (registro: string, nome: string, over: Partial<HemovidaDoador> = {}): HemovidaDoador => ({
@@ -34,8 +35,23 @@ const page = (data: HemovidaDoador[]): HemovidaPageResult => {
   }
 }
 
+/** Prévia do back (GET /doadores/contagem): elegíveis = com WhatsApp; o resto cumpre o intervalo sem WhatsApp. */
+const previa = (lista: HemovidaDoador[], over: Partial<HemovidaContagem> = {}): HemovidaContagem => {
+  const elegiveis = lista.filter((d) => Boolean(d.whatsapp)).length
+  const item = { tipoSanguineo: 'O-', aptos: lista.length, semWhatsapp: lista.length - elegiveis, emCooldown: 0, elegiveis }
+  return {
+    tipoSanguineo: 'O-', tiposCompativeis: ['O-'], porTipo: [item], total: { ...item, limite: 0 },
+    sync: {
+      atualizadoEm: '2026-12-21T10:00:00.000Z', defasagemSegundos: 60, desatualizado: false, convocacaoBloqueada: false,
+      emAndamento: false, ultimoStatus: 'SUCESSO', ultimoErroCodigo: null, totalDoadores: lista.length, syncManualDisponivelEm: null,
+    },
+    ...over,
+  }
+}
+
 /** Simula o back: filtra por busca, ordena por nome e pagina de verdade (data já ordenada/paginada). */
 const setup = (lista: HemovidaDoador[]) => {
+  contagem.mockResolvedValue(previa(lista))
   donors.mockImplementation(async (params) => {
     const search = (params?.search ?? '').toString().trim().toLowerCase()
     const filtrado = search ? lista.filter((d) => d.nome.toLowerCase().includes(search)) : lista
@@ -55,11 +71,26 @@ const setup = (lista: HemovidaDoador[]) => {
 const btn = (name: string | RegExp) => screen.getByRole('button', { name })
 
 describe('ConvocarDoadoresDialog', () => {
-  it('busca só intervalo cumprido dos tipos compatíveis e estima os elegíveis com WhatsApp', async () => {
+  it('contagem do passo 1 numa ÚNICA chamada (prévia do servidor) com os elegíveis com WhatsApp', async () => {
     setup([doador('1', 'Ana'), doador('2', 'Bia', { whatsapp: '' })])
     expect(await screen.findByText(/Cerca de 1 doador com WhatsApp/)).toBeInTheDocument()
-    expect(donors).toHaveBeenCalledWith({ tipo: 'O-', situacao: 'INTERVALO CUMPRIDO', page: 0, pageSize: 1 })
+    expect(contagem).toHaveBeenCalledTimes(1)
+    expect(contagem).toHaveBeenCalledWith('O-')
+    // a contagem não usa mais a lista (antes: uma chamada por tipo somando contadores globais)
+    expect(donors).not.toHaveBeenCalled()
     expect(btn('Continuar')).toBeDisabled()
+  })
+
+  it('base de doadores desatualizada (convocação bloqueada no servidor): aviso e Enviar desabilitado', async () => {
+    const lista = [doador('1', 'Ana')]
+    setup(lista)
+    contagem.mockResolvedValue(previa(lista, { sync: { ...previa(lista).sync, desatualizado: true, convocacaoBloqueada: true } }))
+    cleanup()
+    render(<ConvocarDoadoresDialog open onClose={vi.fn()} tipoSanguineo="O-" situacao="CRITICO" quantidadeEstoque={3} />)
+    expect(await screen.findByText(/A base de doadores está desatualizada/)).toBeInTheDocument()
+    fireEvent.click(await screen.findByLabelText(/Chamar todos elegíveis/))
+    fireEvent.click(btn('Continuar'))
+    expect(btn('Enviar 1 mensagem')).toBeDisabled()
   })
 
   it('sem elegíveis: estado vazio explicando o critério', async () => {
@@ -188,13 +219,20 @@ describe('ConvocarDoadoresDialog', () => {
     expect(btn('Continuar')).toBeDisabled()
   })
 
-  it('tipo A+: busca cada tipo compatível (A+, A-, O+, O-) e nunca B/AB', async () => {
-    donors.mockResolvedValue(page([doador('1', 'Ana', { tipoSanguineo: 'A+' })]))
+  it('tipo A+: a contagem é pedida pelo tipo em falta (o servidor soma os compatíveis) e a lista usa só A+, A-, O+, O-', async () => {
+    const lista = [doador('1', 'Ana', { tipoSanguineo: 'A+' })]
+    contagem.mockResolvedValue(previa(lista, { tipoSanguineo: 'A+', tiposCompativeis: ['A+', 'A-', 'O+', 'O-'] }))
+    donors.mockResolvedValue(page(lista))
     render(<ConvocarDoadoresDialog open onClose={vi.fn()} tipoSanguineo="A+" situacao="CRITICO" quantidadeEstoque={3} />)
-    await screen.findByLabelText(/Chamar todos elegíveis/)
-    const tipos = donors.mock.calls.map((c) => c[0]?.tipo).sort()
-    expect(tipos).toEqual(['A+', 'A-', 'O+', 'O-'])
-    for (const c of donors.mock.calls) expect(c[0]?.situacao).toBe('INTERVALO CUMPRIDO')
+    fireEvent.click(await screen.findByLabelText(/Escolher pessoas específicas/))
+    fireEvent.click(btn('Continuar'))
+    await screen.findByRole('checkbox', { name: 'Selecionar Ana' })
+    expect(contagem).toHaveBeenCalledWith('A+')
+    for (const c of donors.mock.calls) {
+      expect(c[0]?.tipo).toEqual(['A+', 'A-', 'O+', 'O-'])
+      expect(c[0]?.situacao).toBe('INTERVALO CUMPRIDO')
+      expect(c[0]?.contagens).toBe(false)
+    }
   })
 
   it('pagina a lista do passo 2 com 1 chamada por página (tipos compatíveis em CSV/array, pageSize fixo)', async () => {
@@ -205,7 +243,7 @@ describe('ConvocarDoadoresDialog', () => {
     fireEvent.click(btn('Continuar'))
     await screen.findByRole('checkbox', { name: 'Selecionar Doador 01' })
     await waitFor(() => expect(donors).toHaveBeenCalledWith(
-      expect.objectContaining({ tipo: ['O-'], situacao: 'INTERVALO CUMPRIDO', search: undefined, page: 0, pageSize: 50 }),
+      expect.objectContaining({ tipo: ['O-'], situacao: 'INTERVALO CUMPRIDO', search: undefined, page: 0, pageSize: 50, contagens: false }),
     ))
     expect(screen.getByText('Página 1 de 2')).toBeInTheDocument()
 
@@ -218,10 +256,10 @@ describe('ConvocarDoadoresDialog', () => {
   })
 
   it('falha de rede ao carregar: mostra o erro e permite tentar de novo', async () => {
-    donors.mockRejectedValueOnce(new Error('sem conexão'))
+    contagem.mockRejectedValueOnce(new Error('sem conexão'))
     render(<ConvocarDoadoresDialog open onClose={vi.fn()} tipoSanguineo="O-" situacao="EMERGENCIA" quantidadeEstoque={0} />)
     expect(await screen.findByRole('alert')).toHaveTextContent('sem conexão')
-    donors.mockResolvedValue(page([doador('1', 'Ana')]))
+    contagem.mockResolvedValue(previa([doador('1', 'Ana')]))
     fireEvent.click(btn('Tentar de novo'))
     expect(await screen.findByText(/Cerca de 1 doador/)).toBeInTheDocument()
   })

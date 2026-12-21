@@ -1,5 +1,5 @@
 import { apiClient } from '@/lib/apiClient';
-import type { HemovidaDoador, HemovidaSituacao, TelefoneStatus } from '@/shared/hemovida';
+import type { HemovidaContagem, HemovidaDoador, HemovidaSituacao, HemovidaSyncStatus, TelefoneStatus } from '@/shared/hemovida';
 
 const BASE = '/api/admin/captacao/hemovida/doadores';
 
@@ -15,7 +15,8 @@ export interface HemovidaPageParams {
   onlyContacted?: boolean;
   ddd?: string;
   rhNeg?: boolean;
-  atualizar?: boolean;
+  /** false => o servidor não calcula os contadores do topo (só a página filtrada: mais leve). Padrão: calcula. */
+  contagens?: boolean;
 }
 
 export interface HemovidaPageCounts {
@@ -37,7 +38,16 @@ export interface HemovidaPageResult {
   page: number;
   pageSize: number;
   totalPages: number;
-  counts: HemovidaPageCounts;
+  /** null quando pedido com `contagens: false`. */
+  counts: HemovidaPageCounts | null;
+  /** Status do espelho de doadores (opcional: servidores antigos não mandam). */
+  sync?: HemovidaSyncStatus;
+}
+
+/** 202 do sync manual (a atualização roda no servidor; o resultado aparece no status). */
+export interface HemovidaSyncIniciado {
+  execucaoId: string;
+  emAndamento: boolean;
 }
 
 export const hemovidaService = {
@@ -56,10 +66,19 @@ export const hemovidaService = {
     if (params.onlyContacted) qs.set('onlyContacted', '1');
     if (params.ddd) qs.set('ddd', params.ddd);
     if (params.rhNeg) qs.set('rhNeg', '1');
-    if (params.atualizar) qs.set('atualizar', '1');
+    if (params.contagens === false) qs.set('contagens', '0');
     const q = qs.toString();
     return apiClient(`${BASE}${q ? '?' + q : ''}`);
   },
+
+  /** Prévia da convocação para o tipo em falta: contagem por tipo compatível + total, numa chamada. */
+  getContagem: (tipoSanguineo: string): Promise<HemovidaContagem> =>
+    apiClient(`${BASE}/contagem?${new URLSearchParams({ tipoSanguineo }).toString()}`),
+
+  getSyncStatus: (): Promise<HemovidaSyncStatus> => apiClient(`${BASE}/sync`),
+
+  /** Pede uma atualização da base agora: 202 (em andamento); ApiError 409 (já rodando) ou 429 (aguarde, com retryAfterSeconds). */
+  syncNow: (): Promise<HemovidaSyncIniciado> => apiClient(`${BASE}/sync`, { method: 'POST', body: JSON.stringify({}) }),
 
   updatePhone: (registro: string, numero: string): Promise<unknown> =>
     apiClient(`${BASE}/${registro}/telefone`, { method: 'PUT', body: JSON.stringify({ numero }) }),

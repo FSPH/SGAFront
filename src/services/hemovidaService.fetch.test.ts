@@ -64,3 +64,38 @@ describe("hemovidaService.getDonors: querystring real enviada ao fetch", () => {
     expect(url).toContain("tipo=A%2B%2CO-");
   });
 });
+
+describe("hemovidaService: espelho de doadores (contagem e sync)", () => {
+  it("contagens: false manda contagens=0; padrão não manda; atualizar não existe mais", async () => {
+    fetchMock.mockImplementation(async () => json(emptyPage));
+    await hemovidaService.getDonors({ tipo: ["O-"], contagens: false });
+    expect(sentUrl()).toContain("contagens=0");
+    await hemovidaService.getDonors({ tipo: ["O-"] });
+    expect(sentUrl()).not.toContain("contagens");
+    expect(sentUrl()).not.toContain("atualizar");
+  });
+
+  it("getContagem: uma chamada GET com o tipo em falta codificado", async () => {
+    fetchMock.mockResolvedValue(json({ total: { elegiveis: 3 } }));
+    await hemovidaService.getContagem("A+");
+    expect(sentUrl()).toMatch(/\/api\/admin\/captacao\/hemovida\/doadores\/contagem\?tipoSanguineo=A%2B$/);
+  });
+
+  it("getSyncStatus: GET /doadores/sync; syncNow: POST /doadores/sync", async () => {
+    fetchMock.mockResolvedValue(json({ emAndamento: false }));
+    await hemovidaService.getSyncStatus();
+    expect(sentUrl()).toMatch(/\/hemovida\/doadores\/sync$/);
+    fetchMock.mockResolvedValue(json({ execucaoId: "1", emAndamento: true }, 202));
+    expect(await hemovidaService.syncNow()).toEqual({ execucaoId: "1", emAndamento: true });
+    const [url, init] = fetchMock.mock.calls.at(-1) as [string, RequestInit];
+    expect(url).toMatch(/\/hemovida\/doadores\/sync$/);
+    expect(init.method).toBe("POST");
+  });
+
+  it("syncNow 429: ApiError com o Retry-After", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: "Aguarde", code: "SYNC_COOLDOWN" }), {
+      status: 429, headers: { "content-type": "application/json", "Retry-After": "120" },
+    }));
+    await expect(hemovidaService.syncNow()).rejects.toMatchObject({ status: 429, code: "SYNC_COOLDOWN", retryAfterSeconds: 120 });
+  });
+});
