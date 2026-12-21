@@ -5,8 +5,31 @@ interface WebSocketMessage {
   [key: string]: unknown;
 }
 
+/** Recurso que identifica a empresa quando NÃO há login (painel, totem, acompanhamento): o back exige um deles no handshake. */
+export interface WebSocketResource {
+  panelId?: number | string | null;
+  totemId?: number | string | null;
+  ticketId?: number | string | null;
+  unitId?: number | string | null;
+}
+
 interface UseWebSocketOptions {
   userId?: number | string | null;
+  resource?: WebSocketResource;
+}
+
+const RESOURCE_PARAMS = ['panelId', 'totemId', 'ticketId', 'unitId'] as const;
+
+/** Querystring do handshake: user_id (sessão) e/ou o recurso público; vazia => ''. */
+export function wsQuery(userId: string | null, resource?: WebSocketResource): string {
+  const params = new URLSearchParams();
+  if (userId) params.set('user_id', userId);
+  for (const key of RESOURCE_PARAMS) {
+    const v = resource?.[key];
+    if (v !== null && v !== undefined && String(v).trim() !== '') params.set(key, String(v).trim());
+  }
+  const q = params.toString();
+  return q ? `?${q}` : '';
 }
 
 export function useWebSocket(
@@ -31,6 +54,8 @@ export function useWebSocket(
       ? null
       : String(options.userId);
 
+  const query = wsQuery(normalizedUserId, options.resource);
+
   // Reconecta quando o usuário muda (ex.: perfil carregado depois da montagem),
   // para que o servidor saiba qual operador está nesta conexão.
   useEffect(() => {
@@ -42,7 +67,7 @@ export function useWebSocket(
       disconnectRef.current();
     };
 
-  }, [normalizedUserId]);
+  }, [query]);
 
   const connect = () => {
     // Não conectar se o componente foi desmontado
@@ -56,9 +81,7 @@ export function useWebSocket(
     // redireciona a rota /ws para o backend na porta 3001.
     const wsUrl = `${protocol}//${window.location.host}/ws`;
 
-    const urlWithParams = normalizedUserId
-      ? `${wsUrl}?user_id=${encodeURIComponent(normalizedUserId)}`
-      : wsUrl;
+    const urlWithParams = `${wsUrl}${query}`;
 
     try {
       const ws = new WebSocket(urlWithParams);

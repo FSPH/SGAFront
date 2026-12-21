@@ -112,7 +112,7 @@ export default function Totem() {
   const [customerName, setCustomerName] = useState('');
   const [showNameModal, setShowNameModal] = useState(false);
   const { showAlert, alertModal } = useAlert();
-  const { isConnected: isWSConnected, send: sendWS } = useWebSocket();
+  const { isConnected: isWSConnected, send: sendWS } = useWebSocket(undefined, { resource: totemId ? { totemId } : { unitId } });
   // Aponta o QR Code diretamente para o domínio público acessível externamente
   const ticketUrl = ticketId ? ticketTrackingUrl(ticketId) : '';
 

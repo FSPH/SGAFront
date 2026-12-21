@@ -47,4 +47,13 @@ describe("notificacoesWhatsappService", () => {
     api.mockResolvedValue({ configured: "sim" });
     await expect(svc.getStatus()).rejects.toThrow(/formato esperado/);
   });
+
+  it("convocação automática: GET e PUT em /convocacao-automatica", async () => {
+    const estado = { enabled: false, dddPrioritario: "79", updatedAt: null, whatsappConfigured: true };
+    api.mockResolvedValue(estado);
+    expect(await svc.getConvocacaoAuto()).toEqual(estado);
+    expect(api).toHaveBeenLastCalledWith(`${B}/convocacao-automatica`, undefined);
+    await svc.updateConvocacaoAuto({ enabled: true, dddPrioritario: "" });
+    expect(api).toHaveBeenLastCalledWith(`${B}/convocacao-automatica`, { method: "PUT", body: JSON.stringify({ enabled: true, dddPrioritario: "" }) });
+  });
 });
