@@ -4,19 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Monitor, ExternalLink, ArrowLeft, Tv } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { apiClient } from "@/lib/apiClient";
-
-interface DisplayPanel {
-  id: number;
-  name: string;
-  service_id: number | null;
-  service_name: string | null;
-  logo_url: string | null;
-  media_type: string;
-  media_url: string;
-  services?: { id: number; name: string }[];
-  rooms?: { id: number; name: string }[];
-}
+import { loadDisplayPanels, type DisplayPanel } from "@/services/displayPanelsService";
 
 export default function DisplayPanelsList() {
   const navigate = useNavigate();
@@ -26,8 +14,7 @@ export default function DisplayPanelsList() {
   useEffect(() => {
     async function fetchPanels() {
       try {
-        const data = await apiClient<DisplayPanel[]>("/api/admin/display-panels", { skipAuthRedirect: true });
-        setPanels(Array.isArray(data) ? data : []);
+        setPanels(await loadDisplayPanels());
       } catch (err) {
         console.error("Erro ao carregar painéis:", err);
       } finally {
@@ -144,6 +131,7 @@ export default function DisplayPanelsList() {
                       </Badge>
                     </div>
 
+                    {("services" in panel || "service_name" in panel) && (
                     <div className="flex flex-col gap-1 text-sm border-t pt-2 mt-2">
                       <span className="text-gray-600 font-semibold">
                         Serviços Vinculados:
@@ -173,6 +161,7 @@ export default function DisplayPanelsList() {
                         )}
                       </div>
                     </div>
+                    )}
 
                     {panel.rooms && panel.rooms.length > 0 && (
                       <div className="flex flex-col gap-1 text-sm border-t pt-2 mt-2">
