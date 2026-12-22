@@ -21,11 +21,8 @@ export function parseSituacao(s: string | null): Situacao {
   return 'outro'
 }
 
-/** Situações em que a convocação de doadores é oferecida. */
-export const isSituacaoConvocavel = (s: string | null): boolean => {
-  const sit = parseSituacao(s)
-  return sit === 'emergencia' || sit === 'critico'
-}
+/** Convocação de doadores sempre disponível, qualquer que seja a situação do estoque. */
+export const isSituacaoConvocavel = (_s: string | null): boolean => true
 
 /** "O-" → "O−" (U+2212) para exibição. */
 export function fmtTipo(tipo: string): string {
