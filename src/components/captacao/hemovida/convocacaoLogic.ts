@@ -1,5 +1,6 @@
 /** Regras puras da convocação de doadores por WhatsApp (sem React, testáveis). */
 import { ApiError } from '@/lib/apiClient'
+import { EMPTY, formatDateISO } from '@/lib/format'
 import type { HemovidaDoador } from '@/shared/hemovida'
 import type {
   ContadoresResposta, ConversaEstado, ConvocacaoEnvioStatus, ConvocacaoEnvioTipo, ConvocacaoModo,
@@ -100,6 +101,48 @@ export function resumoConvocacao(
 export function agendaIndisponivelErro(e: unknown): string | null {
   if (!(e instanceof ApiError) || e.code !== 'AGENDA_INDISPONIVEL') return null
   return e.fields?.agendaId || e.message || 'A agenda escolhida não pode receber convocações agora.'
+}
+
+/**
+ * Aviso do convite antecipado (doador ainda no intervalo entre doações), com a data a partir da qual pode doar quando conhecida.
+ * null quando o doador já pode doar.
+ */
+export function avisoConviteAntecipado(d: Pick<HemovidaDoador, 'situacao' | 'proximaDoacao'>): string | null {
+  if (d.situacao === 'INTERVALO CUMPRIDO') return null
+  const data = formatDateISO(d.proximaDoacao)
+  return data !== EMPTY
+    ? `Este doador ainda não cumpriu o intervalo entre doações; pode doar a partir de ${data}. O convite vai como antecipado.`
+    : 'Este doador ainda não cumpriu o intervalo entre doações. O convite vai como antecipado.'
+}
+
+/** Motivos de recusa do 422 SEM_DESTINATARIOS com texto próprio (singular, plural), na ordem em que aparecem. */
+const MOTIVO_SEM_DESTINATARIO: Record<string, [string, string]> = {
+  COOLDOWN: [
+    'recebeu uma convocação recentemente (aguarde o intervalo entre convocações)',
+    'receberam uma convocação recentemente (aguarde o intervalo entre convocações)',
+  ],
+  BLOQUEADO: ['pediu para não receber mais mensagens', 'pediram para não receber mais mensagens'],
+  SEM_WHATSAPP: ['está sem WhatsApp válido no cadastro', 'estão sem WhatsApp válido no cadastro'],
+  NAO_ENCONTRADO: [
+    'não foi encontrado na base de doadores (atualize a lista)',
+    'não foram encontrados na base de doadores (atualize a lista)',
+  ],
+}
+
+/**
+ * 422 SEM_DESTINATARIOS do disparo (corpo: `{ code, ignorados, ignoradosPorMotivo: { MOTIVO: n } }`): explica por que ninguém
+ * recebeu (cooldown, bloqueio, sem WhatsApp, fora da base); outros motivos caem no texto geral. null para qualquer outro erro.
+ */
+export function semDestinatarioMensagem(e: unknown): string | null {
+  if (!(e instanceof ApiError) || e.code !== 'SEM_DESTINATARIOS') return null
+  const body = e.body as { ignoradosPorMotivo?: Record<string, unknown> } | undefined
+  const porMotivo = body?.ignoradosPorMotivo ?? {}
+  const partes = Object.entries(MOTIVO_SEM_DESTINATARIO).flatMap(([motivo, [um, varios]]) => {
+    const n = Number(porMotivo[motivo] ?? 0)
+    return Number.isFinite(n) && n > 0 ? [`${plural(n, 'doador', 'doadores')} ${n === 1 ? um : varios}`] : []
+  })
+  if (partes.length === 0) return 'Nenhum doador elegível para esta convocação. Nenhuma mensagem foi agendada.'
+  return `Nenhuma mensagem foi agendada: ${partes.join('; ')}.`
 }
 
 /** O back recusa o disparo quando o envio por WhatsApp está desligado no servidor (código dedicado ou 503). */

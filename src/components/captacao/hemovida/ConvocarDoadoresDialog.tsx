@@ -16,8 +16,8 @@ import type { HemovidaDoador } from '@/shared/hemovida'
 import { errorMessage } from '../captacaoLogic'
 import { SITUACAO_CONFIG, fmtTipo, parseSituacao } from '../estoqueSituacao'
 import {
-  agendaIndisponivelErro, isWhatsAppDesabilitado, mascararTelefone, plural,
-  resumoConvocacao, temWhatsApp, tiposCompativeis, ultimos4,
+  agendaIndisponivelErro, avisoConviteAntecipado, isWhatsAppDesabilitado, mascararTelefone, normalizarTipo, plural,
+  resumoConvocacao, semDestinatarioMensagem, temWhatsApp, tiposCompativeis, ultimos4,
 } from './convocacaoLogic'
 
 /** Tamanho da página do passo 2 (server-side). */
@@ -25,14 +25,35 @@ const LISTA_PAGE_SIZE = 50
 
 type Passo = 'modo' | 'lista' | 'confirmar'
 
-interface Props {
+/** Doador do convite individual (tela de Doadores): o que o diálogo mostra e envia (só o `registro` vai para o servidor). */
+type DoadorUnico = Pick<HemovidaDoador, 'registro' | 'nome' | 'tipoSanguineo' | 'situacao' | 'proximaDoacao'>
+
+interface BaseProps {
   open: boolean
   onClose: () => void
+  onConvocado?: (r: { id: number; totalDestinatarios: number }) => void
+}
+
+/** Convocação pelo estoque (tela de Estoque): modo → lista → confirmação. */
+interface PropsEstoque extends BaseProps {
   tipoSanguineo: string
   situacao: string
   quantidadeEstoque: number
-  onConvocado?: (r: { id: number; totalDestinatarios: number }) => void
+  doadorUnico?: undefined
 }
+
+/**
+ * Convite individual (tela de Doadores): abre direto na confirmação, com o próprio doador selecionado (`individual: true` no envio).
+ * Aceita doador ainda no intervalo (convite antecipado); o servidor mantém cooldown, bloqueio e WhatsApp.
+ */
+interface PropsIndividual extends BaseProps {
+  doadorUnico: DoadorUnico
+  tipoSanguineo?: undefined
+  situacao?: undefined
+  quantidadeEstoque?: undefined
+}
+
+type Props = PropsEstoque | PropsIndividual
 
 interface Previa {
   total: number
@@ -77,10 +98,19 @@ async function buscarPagina(
   return { doadores: resultado.data, total: resultado.total }
 }
 
-/** Convocação de doadores por WhatsApp para um tipo em estoque crítico/emergência (modo → lista → confirmação). */
-export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSanguineo, situacao, quantidadeEstoque, onConvocado }) => {
-  const sit = parseSituacao(situacao)
+/**
+ * Convocação de doadores por WhatsApp para um tipo em estoque crítico/emergência (modo → lista → confirmação) ou, com `doadorUnico`,
+ * o convite individual da tela de Doadores (só a confirmação). Os dois usam o mesmo endpoint, que abre a conversa de resposta.
+ */
+export const ConvocarDoadoresDialog: React.FC<Props> = (props) => {
+  const { open, onClose, onConvocado } = props
+  const doadorUnico = props.doadorUnico ?? null
+  const registroUnico = doadorUnico?.registro ?? null
+  const tipoSanguineo = props.doadorUnico ? normalizarTipo(props.doadorUnico.tipoSanguineo) : props.tipoSanguineo
+  const quantidadeEstoque = props.doadorUnico ? 0 : props.quantidadeEstoque
+  const sit = parseSituacao(props.doadorUnico ? '' : props.situacao)
   const cfg = SITUACAO_CONFIG[sit]
+  const avisoAntecipado = doadorUnico ? avisoConviteAntecipado(doadorUnico) : null
   const tipoFmt = fmtTipo(tipoSanguineo)
   const tipos = useMemo(() => tiposCompativeis(tipoSanguineo), [tipoSanguineo])
 
@@ -184,16 +214,19 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
   // ── reset ao abrir/fechar ──
   useEffect(() => {
     if (!open) { reqId.current++; listReqId.current++; agendasReqId.current++; return }
-    setPasso('modo'); setModo(null); setSelecionados(new Set())
+    // Convite individual: direto na confirmação, com o próprio doador já selecionado.
+    const passoInicial: Passo = registroUnico ? 'confirmar' : 'modo'
+    setPasso(passoInicial); setModo(registroUnico ? 'SELECIONADOS' : null)
+    setSelecionados(registroUnico ? new Set([registroUnico]) : new Set())
     setBusca(''); setPagina(0); setResultados([]); setTotalResultados(0)
     setSendError(null); setWhatsappOff(false)
     setTotalElegiveis(0); setSemWhatsApp(0); setBloqueados(0); setMensagemExemplo('')
     setBaseBloqueada(false); setLoadError(null); setListaError(null)
     setAgendas([]); setAgendaId(null); setAgendaErro(null); setAgendasError(null)
-    passoAnterior.current = 'modo'
+    passoAnterior.current = passoInicial
     void carregarContagem()
     void carregarAgendas()
-  }, [open, carregarContagem, carregarAgendas])
+  }, [open, registroUnico, carregarContagem, carregarAgendas])
 
   // ── ao entrar no passo 2, carrega primeira página ──
   useEffect(() => {
@@ -242,9 +275,10 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
     return next
   })
 
-  const resumo = resumoConvocacao(modo ?? 'TODOS', {
-    elegiveis: totalElegiveis, semWhatsApp, selecionados: selecionados.size, bloqueados,
-  })
+  // Convite individual: 1 doador, sem a conta de "elegíveis não selecionados" do modo SELECIONADOS (não se aplica aqui).
+  const resumo = doadorUnico
+    ? { chamados: selecionados.size, ignorados: [] }
+    : resumoConvocacao(modo ?? 'TODOS', { elegiveis: totalElegiveis, semWhatsApp, selecionados: selecionados.size, bloqueados })
 
   const totalPassos = modo === 'TODOS' ? 2 : 3
   const numeroPasso = passo === 'modo' ? 1 : passo === 'lista' ? 2 : totalPassos
@@ -276,6 +310,7 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
         modo,
         ...(modo === 'SELECIONADOS' ? { registros: [...selecionados] } : {}),
         agendaId,
+        ...(doadorUnico ? { individual: true as const } : {}),
       })
       onConvocado?.(res)
       onClose()
@@ -286,7 +321,7 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
         setAgendaErro(erroAgenda)
         void carregarAgendas()
       } else if (isWhatsAppDesabilitado(e)) setWhatsappOff(true)
-      else setSendError(errorMessage(e, 'Não foi possível agendar as mensagens. Verifique a conexão e tente de novo.'))
+      else setSendError(semDestinatarioMensagem(e) ?? errorMessage(e, 'Não foi possível agendar as mensagens. Verifique a conexão e tente de novo.'))
     } finally {
       setEnviando(false)
     }
@@ -302,24 +337,43 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next && !enviando) onClose() }}>
       <DialogContent className="w-[94vw] sm:w-full sm:max-w-[760px] max-h-[90vh] overflow-y-auto p-4 sm:p-6 gap-5 custom-scrollbar">
-        <DialogHeader className="pr-10">
-          <DialogTitle className="font-black text-slate-800 flex flex-wrap items-center gap-2 leading-tight">
-            <Megaphone className="size-5 text-red-700 shrink-0" aria-hidden="true" />
-            Chamar doadores {tipoFmt}
-            <Badge className="h-6 px-2.5 text-xs font-bold" style={{ background: cfg.bg, color: cfg.text }}>{cfg.label}</Badge>
-          </DialogTitle>
-          <DialogDescription>
-            Estoque atual: {plural(quantidadeEstoque, 'bolsa', 'bolsas')}. A mensagem vai por WhatsApp para doadores com intervalo cumprido.
-          </DialogDescription>
-        </DialogHeader>
+        {doadorUnico ? (
+          <DialogHeader className="pr-10">
+            <DialogTitle className="font-black text-slate-800 flex flex-wrap items-center gap-2 leading-tight">
+              <Megaphone className="size-5 text-red-700 shrink-0" aria-hidden="true" />
+              Convidar {doadorUnico.nome}
+            </DialogTitle>
+            <DialogDescription>
+              Tipo sanguíneo {tipoFmt}. A mensagem vai por WhatsApp e o doador pode responder pela própria conversa.
+            </DialogDescription>
+          </DialogHeader>
+        ) : (
+          <DialogHeader className="pr-10">
+            <DialogTitle className="font-black text-slate-800 flex flex-wrap items-center gap-2 leading-tight">
+              <Megaphone className="size-5 text-red-700 shrink-0" aria-hidden="true" />
+              Chamar doadores {tipoFmt}
+              <Badge className="h-6 px-2.5 text-xs font-bold" style={{ background: cfg.bg, color: cfg.text }}>{cfg.label}</Badge>
+            </DialogTitle>
+            <DialogDescription>
+              Estoque atual: {plural(quantidadeEstoque, 'bolsa', 'bolsas')}. A mensagem vai por WhatsApp para doadores com intervalo cumprido.
+            </DialogDescription>
+          </DialogHeader>
+        )}
 
         <div className="space-y-4">
           <div className="flex items-baseline justify-between gap-2">
             <h3 ref={headingRef} tabIndex={-1} className="text-base font-black text-slate-800 outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded">
               {tituloPasso}
             </h3>
-            <span className="text-xs font-semibold text-slate-600 whitespace-nowrap">Passo {numeroPasso} de {totalPassos}</span>
+            {!doadorUnico && <span className="text-xs font-semibold text-slate-600 whitespace-nowrap">Passo {numeroPasso} de {totalPassos}</span>}
           </div>
+
+          {avisoAntecipado && (
+            <div role="note" className="flex gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              <AlertTriangle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <p>{avisoAntecipado}</p>
+            </div>
+          )}
 
           {baseBloqueada && (
             <div role="alert" className="flex gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
@@ -475,10 +529,16 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
           ) : (
             <div className="space-y-4">
               <section aria-label="Resumo" className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <p className="text-2xl font-black text-slate-800 tabular-nums">{plural(resumo.chamados, 'doador será chamado', 'doadores serão chamados')}</p>
-                <p className="mt-1 text-sm text-slate-600">
-                  Tipos incluídos: {tiposTexto}.{modo === 'TODOS' && ' Estimativa: a lista final é recalculada no momento do envio.'}
-                </p>
+                {doadorUnico ? (
+                  <p className="text-2xl font-black text-slate-800 tabular-nums">{plural(resumo.chamados, 'doador será convidado', 'doadores serão convidados')}</p>
+                ) : (
+                  <>
+                    <p className="text-2xl font-black text-slate-800 tabular-nums">{plural(resumo.chamados, 'doador será chamado', 'doadores serão chamados')}</p>
+                    <p className="mt-1 text-sm text-slate-600">
+                      Tipos incluídos: {tiposTexto}.{modo === 'TODOS' && ' Estimativa: a lista final é recalculada no momento do envio.'}
+                    </p>
+                  </>
+                )}
                 {resumo.ignorados.length > 0 && (
                   <ul className="mt-3 space-y-1 text-sm text-slate-700">
                     {resumo.ignorados.map((i) => (
@@ -504,7 +564,9 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
                   <div className="rounded-2xl rounded-tl-sm border border-green-200 bg-green-50 p-3 text-sm text-slate-800 whitespace-pre-line">
                     {mensagemExemplo}
                   </div>
-                  <p className="mt-1 text-xs text-slate-600">O nome é trocado pelo primeiro nome de cada doador.</p>
+                  <p className="mt-1 text-xs text-slate-600">
+                    {doadorUnico ? 'O nome é trocado pelo primeiro nome do doador.' : 'O nome é trocado pelo primeiro nome de cada doador.'}
+                  </p>
                 </section>
               )}
               {sendError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{sendError}</p>}
@@ -513,15 +575,15 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
         </div>
 
         <DialogFooter className="-mb-4 sm:-mb-6 pb-4 sm:pb-6">
-          {passo === 'modo' ? (
-            <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-10" onClick={onClose}>Cancelar</Button>
+          {passo === 'modo' || doadorUnico ? (
+            <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-10" disabled={enviando} onClick={onClose}>Cancelar</Button>
           ) : (
             <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-10" disabled={enviando} onClick={voltar}>Voltar</Button>
           )}
           {passo === 'confirmar' ? (
             <Button type="button" className="min-h-[44px] sm:min-h-10 bg-red-700 text-white hover:bg-red-800" disabled={!podeEnviar} onClick={() => void enviar()}>
               {enviando ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
-              {enviando ? 'Agendando…' : `Enviar ${plural(resumo.chamados, 'mensagem', 'mensagens')}`}
+              {enviando ? 'Agendando…' : doadorUnico ? 'Enviar convite' : `Enviar ${plural(resumo.chamados, 'mensagem', 'mensagens')}`}
             </Button>
           ) : (
             <Button type="button" className="min-h-[44px] sm:min-h-10" disabled={!podeContinuar} onClick={continuar}>Continuar</Button>

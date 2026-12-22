@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { ApiError } from '@/lib/apiClient'
 import type { HemovidaDoador } from '@/shared/hemovida'
 import {
-  agendaIndisponivelErro, filtrarPorNome, isWhatsAppDesabilitado, mascararTelefone, normalizarTipo, resumoConvocacao, resumoRespostas,
-  separarElegiveis, tiposCompativeis,
+  agendaIndisponivelErro, avisoConviteAntecipado, filtrarPorNome, isWhatsAppDesabilitado, mascararTelefone, normalizarTipo, resumoConvocacao, resumoRespostas,
+  semDestinatarioMensagem, separarElegiveis, tiposCompativeis,
 } from './convocacaoLogic'
 
 const d = (over: Partial<HemovidaDoador>): HemovidaDoador => ({
@@ -118,5 +118,54 @@ describe('convocacaoLogic', () => {
       .toEqual(['12 confirmaram', '3 recusaram', '1 bloqueou'])
     expect(resumoRespostas({ AGUARDANDO_RESPOSTA: 2, CONFIRMADA: 1, RECUSADA: 1, BLOQUEADA: 2, EXPIRADA: 1, SUBSTITUIDA: 2 }).map((i) => i.texto))
       .toEqual(['1 confirmou', '1 recusou', '2 bloquearam', '2 aguardando', '1 expirou', '2 substituídas'])
+  })
+})
+
+describe('semDestinatarioMensagem', () => {
+  const erro = (body: unknown, code = 'SEM_DESTINATARIOS') => new ApiError('Nenhum doador elegível', 422, code, undefined, undefined, body)
+
+  it.each([
+    ['COOLDOWN', '1 doador recebeu uma convocação recentemente (aguarde o intervalo entre convocações)'],
+    ['BLOQUEADO', '1 doador pediu para não receber mais mensagens'],
+    ['SEM_WHATSAPP', '1 doador está sem WhatsApp válido no cadastro'],
+    ['NAO_ENCONTRADO', '1 doador não foi encontrado na base de doadores (atualize a lista)'],
+  ])('%s (1 doador): texto específico no singular', (motivo, texto) => {
+    expect(semDestinatarioMensagem(erro({ ignoradosPorMotivo: { [motivo]: 1 } }))).toBe(`Nenhuma mensagem foi agendada: ${texto}.`)
+  })
+
+  it('vários motivos: plural e na ordem fixa (cooldown, bloqueio, sem WhatsApp, fora da base)', () => {
+    expect(semDestinatarioMensagem(erro({ ignoradosPorMotivo: { SEM_WHATSAPP: 3, COOLDOWN: 2 } }))).toBe(
+      'Nenhuma mensagem foi agendada: 2 doadores receberam uma convocação recentemente (aguarde o intervalo entre convocações); '
+      + '3 doadores estão sem WhatsApp válido no cadastro.',
+    )
+  })
+
+  it.each([
+    ['sem corpo', undefined],
+    ['sem motivos', { ignoradosPorMotivo: {} }],
+    ['só motivos sem texto próprio', { ignoradosPorMotivo: { NAO_APTO: 2, TIPO_INCOMPATIVEL: 1 } }],
+    ['contagem inválida', { ignoradosPorMotivo: { COOLDOWN: 'x' } }],
+  ])('%s: texto geral', (_l, body) => {
+    expect(semDestinatarioMensagem(erro(body))).toBe('Nenhum doador elegível para esta convocação. Nenhuma mensagem foi agendada.')
+  })
+
+  it('outro código ou erro que não é da API => null', () => {
+    expect(semDestinatarioMensagem(erro({ ignoradosPorMotivo: { COOLDOWN: 1 } }, 'DEMO_MODE'))).toBeNull()
+    expect(semDestinatarioMensagem(new Error('x'))).toBeNull()
+  })
+})
+
+describe('avisoConviteAntecipado', () => {
+  it('doador apto => null', () => {
+    expect(avisoConviteAntecipado({ situacao: 'INTERVALO CUMPRIDO', proximaDoacao: '2026-01-01' })).toBeNull()
+  })
+
+  it.each(['PROXIMO DO RETORNO', 'AGUARDANDO INTERVALO'] as const)('%s com data: informa a partir de quando pode doar', (situacao) => {
+    expect(avisoConviteAntecipado({ situacao, proximaDoacao: '2027-01-05' })).toContain('pode doar a partir de 05/01/2027')
+  })
+
+  it.each([null, 'lixo'])('sem data utilizável (%s): texto genérico', (proximaDoacao) => {
+    const aviso = avisoConviteAntecipado({ situacao: 'AGUARDANDO INTERVALO', proximaDoacao })
+    expect(aviso).toBe('Este doador ainda não cumpriu o intervalo entre doações. O convite vai como antecipado.')
   })
 })

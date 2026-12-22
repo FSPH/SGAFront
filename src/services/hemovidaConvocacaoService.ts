@@ -57,6 +57,11 @@ export interface ConvocarPayload {
   registros?: string[];
   /** Agenda cujo link vai na resposta SIM (obrigatória; 422 AGENDA_INDISPONIVEL se não for convocável). */
   agendaId: number;
+  /**
+   * Convite individual (tela de Doadores): só com modo SELECIONADOS e exatamente 1 registro. Aceita doador ainda no intervalo
+   * (convite antecipado) e não depende do estoque; quem só gere agendamentos alcança apenas este modo.
+   */
+  individual?: true;
 }
 
 /** Agenda que pode receber convocações agora (select do diálogo). */

@@ -2,9 +2,9 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { CaptacaoShell } from '@/components/captacao/CaptacaoShell'
 import { hemovidaService } from '@/services/hemovidaService'
 import type { HemovidaPageCounts, HemovidaPageParams } from '@/services/hemovidaService'
-import { ApiError } from '@/lib/apiClient'
 import type { HemovidaDoador, HemovidaSituacao, HemovidaSyncStatus, TelefoneStatus } from '@/shared/hemovida'
 import { avisoSync, mensagemSyncErro, mensagemSyncFim } from '@/components/captacao/hemovida/syncLogic'
+import { ConvocarDoadoresDialog } from '@/components/captacao/hemovida/ConvocarDoadoresDialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
@@ -36,47 +36,6 @@ function loadPageSize(): number {
 
 // Tipos sanguíneos fixos — os 8 grupos ABO/Rh
 const TIPOS_SANGUINEOS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
-
-const DEFAULT_TEMPLATE_CUMPRIDO =
-  'Olá, {primeiro_nome}! Aqui é do {hemocentro}.\n' +
-  'Sua última doação foi em {ultima_doacao} e você já pode doar sangue novamente. Seu sangue {tipo} pode ajudar a salvar até 4 vidas.\n' +
-  'Podemos contar com você? Responda esta mensagem para combinarmos o melhor dia.'
-
-const DEFAULT_TEMPLATE_AGUARDANDO =
-  'Olá, {primeiro_nome}! Aqui é do {hemocentro}.\n' +
-  'A partir de {proxima_doacao} você já poderá doar sangue novamente. Seu sangue {tipo} faz muita diferença para quem precisa.\n' +
-  'Podemos contar com você? Responda esta mensagem para agendarmos.'
-
-const VARIAVEIS: { tag: string; label: string }[] = [
-  { tag: '{primeiro_nome}', label: '{primeiro_nome}' },
-  { tag: '{nome}',          label: '{nome}' },
-  { tag: '{tipo}',          label: '{tipo}' },
-  { tag: '{ultima_doacao}', label: '{ultima_doacao}' },
-  { tag: '{proxima_doacao}',label: '{proxima_doacao}' },
-  { tag: '{dias}',          label: '{dias}' },
-  { tag: '{hemocentro}',    label: '{hemocentro}' },
-]
-
-function interpolar(template: string, doador: HemovidaDoador, hemocentro: string): string {
-  const primNome = doador.nome.split(' ')[0] ?? doador.nome
-  const fmtData = (iso: string | null) =>
-    iso ? new Date(iso + 'T00:00:00').toLocaleDateString('pt-BR') : ''
-  return template
-    .replace(/{primeiro_nome}/g, primNome)
-    .replace(/{nome}/g, doador.nome)
-    .replace(/{tipo}/g, doador.tipoSanguineo)
-    .replace(/{ultima_doacao}/g, fmtData(doador.ultimaDoacao))
-    .replace(/{proxima_doacao}/g, fmtData(doador.proximaDoacao))
-    .replace(/{dias}/g, doador.diasParaRetorno !== null ? String(Math.abs(doador.diasParaRetorno)) : '')
-    .replace(/{hemocentro}/g, hemocentro)
-    .replace(/{doacoes}/g, String(doador.doacoes))
-}
-
-/** Texto do convite deste doador (mesmos templates da prévia), enviado pela Evolution — nunca mais um link `wa.me` manual. */
-function mensagemConvite(doador: HemovidaDoador, tplCumprido: string, tplAguardando: string, hemocentro: string): string {
-  const tpl = doador.situacao === 'INTERVALO CUMPRIDO' ? tplCumprido : tplAguardando
-  return interpolar(tpl, doador, hemocentro)
-}
 
 function fmt(n: number) { return n.toLocaleString('pt-BR') }
 
@@ -127,24 +86,9 @@ export default function CaptacaoDoadores() {
   // ─── Modais ───
   const [phoneModal, setPhoneModal] = useState<{ doador: HemovidaDoador; numero: string } | null>(null)
   const [savingPhone, setSavingPhone] = useState(false)
-
-  function loadPrefs() {
-    try { return JSON.parse(localStorage.getItem('painelDoadores') ?? 'null') ?? {} } catch { return {} }
-  }
-  const [tplCumprido, setTplCumprido] = useState<string>(() => loadPrefs().tplCumprido ?? DEFAULT_TEMPLATE_CUMPRIDO)
-  const [tplAguardando, setTplAguardando] = useState<string>(() => loadPrefs().tplAguardando ?? DEFAULT_TEMPLATE_AGUARDANDO)
-  const [hemocentro, setHemocentro] = useState<string>(() => loadPrefs().hemocentro ?? 'hemocentro')
-  const [templateModal, setTemplateModal] = useState(false)
-  const [draftCumprido, setDraftCumprido] = useState(tplCumprido)
-  const [draftAguardando, setDraftAguardando] = useState(tplAguardando)
-  const [draftHemocentro, setDraftHemocentro] = useState(hemocentro)
-  // ─── Envio do convite pela Evolution ───
-  const [convidando, setConvidando] = useState<string | null>(null)
-  const [conviteErro, setConviteErro] = useState<{ registro: string; texto: string } | null>(null)
-  // campo de textarea focado para inserir variáveis
-  const [focusedField, setFocusedField] = useState<'cumprido' | 'aguardando'>('cumprido')
-  const refCumprido = useRef<HTMLTextAreaElement>(null)
-  const refAguardando = useRef<HTMLTextAreaElement>(null)
+  /** Convite individual: o mesmo diálogo/endpoint da convocação (abre a conversa para o doador responder). */
+  const [conviteAlvo, setConviteAlvo] = useState<HemovidaDoador | null>(null)
+  const [conviteMsg, setConviteMsg] = useState<string | null>(null)
 
   const abortRef = useRef<AbortController | null>(null)
 
@@ -242,26 +186,6 @@ export default function CaptacaoDoadores() {
     await hemovidaService.unmarkContacted(d.registro)
     setData((prev) => prev.map((x) => x.registro === d.registro ? { ...x, contatado: false, contatadoEm: null } : x))
   }
-  /** Convite pela Evolution: o backend envia e já marca "contatado"; erro vira aviso na linha (sem travar a lista). */
-  async function handleConvidar(d: HemovidaDoador) {
-    if (convidando) return
-    setConviteErro(null)
-    setConvidando(d.registro)
-    try {
-      await hemovidaService.enviarConvite(d.registro, mensagemConvite(d, tplCumprido, tplAguardando, hemocentro))
-      setData((prev) => prev.map((x) => x.registro === d.registro ? { ...x, contatado: true, contatadoEm: new Date().toISOString() } : x))
-    } catch (e) {
-      const texto = e instanceof ApiError
-        ? (e.code === 'WHATSAPP_DISABLED' ? 'Envio por WhatsApp não configurado'
-          : e.code === 'CONTATO_BLOQUEADO' ? 'Este doador pediu para não ser mais contatado'
-          : e.code === 'SEM_WHATSAPP' ? 'Doador sem WhatsApp válido'
-          : e.message || 'Não foi possível enviar o convite')
-        : 'Não foi possível enviar o convite'
-      setConviteErro({ registro: d.registro, texto })
-    } finally {
-      setConvidando(null)
-    }
-  }
   async function handleSavePhone() {
     if (!phoneModal) return
     setSavingPhone(true)
@@ -281,56 +205,11 @@ export default function CaptacaoDoadores() {
       x.registro === d.registro ? { ...x, telefoneStatus: 'invalido', telefoneNumero: '', whatsapp: '' } : x
     ))
   }
-  function openTemplateModal() {
-    setDraftCumprido(tplCumprido)
-    setDraftAguardando(tplAguardando)
-    setDraftHemocentro(hemocentro)
-    setFocusedField('cumprido')
-    setTemplateModal(true)
-  }
-
-  function saveTemplate() {
-    setTplCumprido(draftCumprido)
-    setTplAguardando(draftAguardando)
-    setHemocentro(draftHemocentro)
-    localStorage.setItem('painelDoadores', JSON.stringify({
-      tplCumprido: draftCumprido,
-      tplAguardando: draftAguardando,
-      hemocentro: draftHemocentro,
-    }))
-    setTemplateModal(false)
-  }
-
-  function restaurarPadrao() {
-    setDraftCumprido(DEFAULT_TEMPLATE_CUMPRIDO)
-    setDraftAguardando(DEFAULT_TEMPLATE_AGUARDANDO)
-  }
-
-  function inserirVariavel(tag: string) {
-    const ref = focusedField === 'cumprido' ? refCumprido : refAguardando
-    const setter = focusedField === 'cumprido' ? setDraftCumprido : setDraftAguardando
-    const el = ref.current
-    if (!el) return
-    const start = el.selectionStart ?? 0
-    const end = el.selectionEnd ?? 0
-    const val = el.value
-    const novo = val.slice(0, start) + tag + val.slice(end)
-    setter(novo)
-    setTimeout(() => {
-      el.focus()
-      el.setSelectionRange(start + tag.length, start + tag.length)
-    }, 0)
-  }
-
   const headerActions = (
     <div className="flex gap-2">
       <Button variant="outline" size="sm" className="h-10 rounded-full px-4" onClick={() => void handleSync()} disabled={refreshing}>
         <RefreshCw className={`h-4 w-4 mr-1 ${refreshing ? 'animate-spin' : ''}`} />
         Atualizar
-      </Button>
-      <Button variant="outline" size="sm" className="h-10 rounded-full px-4" onClick={openTemplateModal}>
-        <Edit2 className="h-4 w-4 mr-1" />
-        Mensagens
       </Button>
       <a href="/api/admin/captacao/hemovida/doadores/exportar.csv" download>
         <Button variant="outline" size="sm" className="h-10 rounded-full px-4">
@@ -359,6 +238,7 @@ export default function CaptacaoDoadores() {
       )}
       <div aria-live="polite">
         {syncMsg && <p className={`mb-3 text-sm ${syncMsg.erro ? 'text-red-700' : 'text-slate-700'}`}>{syncMsg.texto}</p>}
+        {conviteMsg && <p className="mb-3 text-sm text-slate-700">{conviteMsg}</p>}
       </div>
 
       {/* ── Row 1: Cards de situação ── */}
@@ -632,9 +512,6 @@ export default function CaptacaoDoadores() {
                         {d.telefoneFormatado || <span className="text-muted-foreground italic">sem tel.</span>}
                       </span>
                       {d.telefoneMotivo && <div className="text-xs text-muted-foreground">{d.telefoneMotivo}</div>}
-                      {conviteErro?.registro === d.registro && (
-                        <div className="text-xs text-red-600 mt-0.5">{conviteErro.texto}</div>
-                      )}
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="flex items-center justify-center gap-1">
@@ -642,10 +519,9 @@ export default function CaptacaoDoadores() {
                           <Button
                             size="sm" variant="outline" className="h-8 w-8 rounded-full p-0"
                             title="Convidar pelo WhatsApp"
-                            disabled={convidando === d.registro}
-                            onClick={() => void handleConvidar(d)}
+                            onClick={() => { setConviteMsg(null); setConviteAlvo(d) }}
                           >
-                            <MessageCircle className={`h-3 w-3 ${convidando === d.registro ? 'animate-pulse' : ''}`} />
+                            <MessageCircle className="h-3 w-3" />
                           </Button>
                         )}
                         <Button size="sm" variant="ghost" className="h-8 w-8 rounded-full p-0" title="Ajustar telefone"
@@ -747,106 +623,15 @@ export default function CaptacaoDoadores() {
         </DialogContent>
       </Dialog>
 
-      {/* ── Modal mensagens do convite ── */}
-      {templateModal && (() => {
-        const previewDoador = data[0] ?? null
-        const previewTpl = focusedField === 'cumprido' ? draftCumprido : draftAguardando
-        const previewTexto = previewDoador ? interpolar(previewTpl, previewDoador, draftHemocentro) : null
-
-        return (
-          <Dialog open onOpenChange={(o) => { if (!o) setTemplateModal(false) }}>
-            <DialogContent className="sm:max-w-3xl w-[92vw]">
-              <DialogHeader>
-                <DialogTitle>Mensagens do convite</DialogTitle>
-              </DialogHeader>
-
-              <div className="flex flex-col gap-5 max-h-[72vh] overflow-y-auto py-1 pr-1">
-
-                {/* Hemocentro — acima dos templates */}
-                <div className="flex flex-col gap-1">
-                  <label className="text-sm font-medium">
-                    Nome para <span className="font-mono text-xs">{'{hemocentro}'}</span>
-                  </label>
-                  <Input
-                    value={draftHemocentro}
-                    onChange={(e) => setDraftHemocentro(e.target.value)}
-                    placeholder="Ex: HEMOSE"
-                    className="w-56"
-                  />
-                </div>
-
-                {/* Template CUMPRIDO */}
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-sm font-medium">Para quem já pode doar</label>
-                  <textarea
-                    ref={refCumprido}
-                    rows={4}
-                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm resize-y focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    value={draftCumprido}
-                    onFocus={() => setFocusedField('cumprido')}
-                    onChange={(e) => setDraftCumprido(e.target.value)}
-                  />
-                </div>
-
-                {/* Template AGUARDANDO */}
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-sm font-medium">Para quem ainda está aguardando o intervalo</label>
-                  <textarea
-                    ref={refAguardando}
-                    rows={4}
-                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm resize-y focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    value={draftAguardando}
-                    onFocus={() => setFocusedField('aguardando')}
-                    onChange={(e) => setDraftAguardando(e.target.value)}
-                  />
-                </div>
-
-                {/* Chips de variáveis */}
-                <div className="flex flex-col gap-2">
-                  <p className="text-xs text-muted-foreground">Clique para inserir no campo selecionado:</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {VARIAVEIS.map(({ tag, label }) => (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => inserirVariavel(tag)}
-                        className="inline-flex items-center rounded-full border border-input bg-background px-3 py-1 text-xs font-mono text-foreground hover:bg-muted transition-colors"
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Prévia */}
-                <div className="flex flex-col gap-2">
-                  <p className="text-xs text-muted-foreground">Prévia com o primeiro doador da lista:</p>
-                  {previewTexto ? (
-                    <div className="flex justify-end">
-                      <div className="max-w-[80%] rounded-2xl rounded-tr-none bg-[#dcf8c6] px-4 py-3 text-sm text-slate-800 whitespace-pre-wrap shadow-sm leading-relaxed">
-                        {previewTexto}
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground italic">Carregue os doadores para ver a prévia.</p>
-                  )}
-                </div>
-
-              </div>
-
-              {/* Footer */}
-              <div className="flex items-center justify-between pt-4 border-t mt-1">
-                <Button variant="outline" size="sm" onClick={restaurarPadrao}>
-                  Restaurar textos padrão
-                </Button>
-                <Button onClick={saveTemplate} className="bg-red-600 hover:bg-red-700 text-white px-6">
-                  Concluir
-                </Button>
-              </div>
-            </DialogContent>
-          </Dialog>
-        )
-      })()}
+      {/* ── Convite individual: mesmo diálogo/endpoint da convocação; quem marca "contatado" é o worker após o envio ── */}
+      {conviteAlvo && (
+        <ConvocarDoadoresDialog
+          open
+          doadorUnico={conviteAlvo}
+          onClose={() => setConviteAlvo(null)}
+          onConvocado={() => setConviteMsg(`Convite agendado para ${conviteAlvo.nome}. A mensagem sai pelo WhatsApp em instantes.`)}
+        />
+      )}
     </CaptacaoShell>
   )
 }
