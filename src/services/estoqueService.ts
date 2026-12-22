@@ -59,6 +59,14 @@ export interface EstoqueParam {
 
 export type ParamPatch = Partial<Omit<EstoqueParam, 'id_param' | 'grupoabo' | 'fatorrh'>>;
 
+/** Textos de WhatsApp personalizados pela empresa (null = usa o padrão do código). */
+export interface MensagemTemplate {
+  convocacaoTexto: string | null;
+  respostaSimTexto: string | null;
+}
+
+export type MensagemTemplatePatch = Partial<MensagemTemplate>;
+
 export const estoqueService = {
   getEstoque: (atualizar = false): Promise<EstoqueResult> => {
     const qs = atualizar ? '?atualizar=1' : '';
@@ -70,4 +78,8 @@ export const estoqueService = {
     apiClient('/api/admin/captacao/hemovida/params'),
   patchParam: (id: number, patch: ParamPatch): Promise<EstoqueParam> =>
     apiClient(`/api/admin/captacao/hemovida/params/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  getMensagemTemplate: (): Promise<MensagemTemplate> =>
+    apiClient('/api/admin/captacao/hemovida/mensagens'),
+  patchMensagemTemplate: (patch: MensagemTemplatePatch): Promise<MensagemTemplate> =>
+    apiClient('/api/admin/captacao/hemovida/mensagens', { method: 'PATCH', body: JSON.stringify(patch) }),
 };
