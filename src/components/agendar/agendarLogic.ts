@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/apiClient";
+import { maskPhone } from "@/lib/masks";
 import {
   DONOR_NAME_RE, LAST_SLOTS_THRESHOLD, LIMITS, isValidCpf,
   type PublicAgenda, type PublicAgendaListItem, type PublicAnswerValue, type PublicBookingInput, type PublicCampaignAnswers, type PublicQuestion,
@@ -134,6 +135,23 @@ export const fieldMode = (agenda: PublicAgenda, field: "phone" | "cpf" | "birthD
   const mode = agenda.fields[field] as string | undefined;
   return mode === "REQUIRED" || mode === "OPTIONAL" ? mode : undefined;
 };
+/**
+ * Pré-preenchimento do formulário com dados já conhecidos do doador (cadastro recuperado, link da convocação): tudo continua
+ * editável; só os campos que a agenda pede. Telefone com DDI 55 vira o formato nacional mascarado; nascimento só "YYYY-MM-DD".
+ */
+export function donorPrefillPatch(
+  agenda: PublicAgenda, donor: { name?: string | null; phone?: string | null; birthDate?: string | null },
+): Partial<Pick<FormState, "name" | "phone" | "birthDate">> {
+  const patch: Partial<Pick<FormState, "name" | "phone" | "birthDate">> = {};
+  if (donor.name?.trim()) patch.name = donor.name.trim();
+  if (donor.phone && fieldMode(agenda, "phone")) {
+    const d = donor.phone.replace(/\D/g, "");
+    if (d) patch.phone = maskPhone(d.length > 11 && d.startsWith("55") ? d.slice(2) : d);
+  }
+  if (donor.birthDate && /^\d{4}-\d{2}-\d{2}$/.test(donor.birthDate) && fieldMode(agenda, "birthDate")) patch.birthDate = donor.birthDate;
+  return patch;
+}
+
 /** Política de e-mail; ausente = REQUIRED (default seguro, igual ao back). */
 export const emailMode = (agenda: PublicAgenda) => agenda.fields.email ?? "REQUIRED";
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 
 vi.mock('@/services/hemovidaConvocacaoService', () => ({
   CONVOCACOES_PAGE_SIZE: 20,
@@ -7,16 +7,25 @@ vi.mock('@/services/hemovidaConvocacaoService', () => ({
 }))
 
 import { hemovidaConvocacaoService } from '@/services/hemovidaConvocacaoService'
-import type { HemovidaConvocacao } from '@/services/hemovidaConvocacaoService'
+import type { HemovidaConvocacao, HemovidaConvocacaoEnvio } from '@/services/hemovidaConvocacaoService'
 import { ConvocacoesHistorico } from './ConvocacoesHistorico'
 
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 const svc = vi.mocked(hemovidaConvocacaoService)
 
-const conv = (id: number): HemovidaConvocacao => ({
+const SEM_RESPOSTAS = { AGUARDANDO_RESPOSTA: 0, CONFIRMADA: 0, RECUSADA: 0, BLOQUEADA: 0, EXPIRADA: 0, SUBSTITUIDA: 0 }
+
+const conv = (id: number, over: Partial<HemovidaConvocacao> = {}): HemovidaConvocacao => ({
   id, tipoSanguineo: 'A-', situacaoEstoque: 'EMERGENCIA', quantidadeEstoque: 1, modo: 'TODOS',
-  totalDestinatarios: 5, criadoEm: '2026-12-10T13:00:00Z', criadoPorNome: 'Operador', contadores: { PENDING: 1, SENT: 3, FAILED: 1 },
+  totalDestinatarios: 5, criadoEm: '2026-12-10T13:00:00Z', criadoPorNome: 'Operador',
+  agenda: { id: 3, name: 'Doação Centro' }, contadores: { PENDING: 1, SENT: 3, FAILED: 1, CANCELED: 0 }, respostas: SEM_RESPOSTAS,
+  ...over,
+})
+
+let envioId = 0
+const envio = (over: Partial<HemovidaConvocacaoEnvio> = {}): HemovidaConvocacaoEnvio => ({
+  id: ++envioId, registro: 'R1', tipo: 'CONVOCACAO', conversaEstado: null, status: 'SENT', sentAt: null, lastError: null, ...over,
 })
 
 describe('ConvocacoesHistorico', () => {
@@ -30,11 +39,11 @@ describe('ConvocacoesHistorico', () => {
     svc.listar.mockResolvedValue({ itens: [conv(7)], total: 1 })
     svc.detalhe.mockResolvedValue({
       convocacao: conv(7),
-      envios: [{ registro: 'R1', status: 'FAILED', sentAt: null, lastError: 'número inexistente' }],
+      envios: [envio({ status: 'FAILED', lastError: 'número inexistente' })],
     })
     render(<ConvocacoesHistorico />)
     expect(await screen.findByText('Operador')).toBeInTheDocument()
-    expect(screen.getByText(/3 enviados, 1 falhas, 1 pendentes/)).toBeInTheDocument()
+    expect(screen.getByText(/3 enviados, 1 falhas, 1 pendentes, 0 cancelados/)).toBeInTheDocument()
     const toggle = screen.getByRole('button', { name: /Ver envios/ })
     fireEvent.click(toggle)
     expect(await screen.findByText('R1')).toBeInTheDocument()
@@ -78,7 +87,7 @@ describe('ConvocacoesHistorico', () => {
 
   it('recolher e expandir de novo não refaz a consulta do detalhe (cache)', async () => {
     svc.listar.mockResolvedValue({ itens: [conv(7)], total: 1 })
-    svc.detalhe.mockResolvedValue({ convocacao: conv(7), envios: [{ registro: 'R1', status: 'SENT', sentAt: '2026-12-10T13:05:00Z', lastError: null }] })
+    svc.detalhe.mockResolvedValue({ convocacao: conv(7), envios: [envio({ sentAt: '2026-12-10T13:05:00Z' })] })
     render(<ConvocacoesHistorico />)
     fireEvent.click(await screen.findByRole('button', { name: /Ver envios/ }))
     expect(await screen.findByText('Enviado')).toBeInTheDocument()
@@ -94,7 +103,7 @@ describe('ConvocacoesHistorico', () => {
     svc.detalhe.mockResolvedValue({
       convocacao: conv(7),
       // mesmo que o back vazasse campos extras, a tela não os renderiza
-      envios: [{ registro: 'R1', status: 'PENDING', sentAt: null, lastError: null, telefone: '5579999990000', texto: 'Olá, Ana!' } as never],
+      envios: [{ ...envio({ status: 'PENDING' }), telefone: '5579999990000', texto: 'Olá, Ana!' } as never],
     })
     render(<ConvocacoesHistorico />)
     fireEvent.click(await screen.findByRole('button', { name: /Ver envios/ }))
@@ -111,5 +120,50 @@ describe('ConvocacoesHistorico', () => {
     rerender(<ConvocacoesHistorico refreshKey={1} />)
     expect(await screen.findByText('Página 1 de 3')).toBeInTheDocument()
     expect(svc.listar).toHaveBeenLastCalledWith(0)
+  })
+  it('mostra a agenda vinculada ("Sem agenda" nas antigas), cancelados e o resumo das respostas', async () => {
+    svc.listar.mockResolvedValue({
+      itens: [
+        conv(1, {
+          contadores: { PENDING: 0, SENT: 16, FAILED: 0, CANCELED: 2 },
+          respostas: { ...SEM_RESPOSTAS, CONFIRMADA: 12, RECUSADA: 3, BLOQUEADA: 1 },
+        }),
+        conv(2, { agenda: null, criadoPorNome: 'Outro' }),
+      ],
+      total: 2,
+    })
+    render(<ConvocacoesHistorico />)
+    expect(await screen.findByText('Doação Centro')).toBeInTheDocument()
+    expect(screen.getByText('Sem agenda')).toBeInTheDocument()
+    expect(screen.getByText(/16 enviados, 0 falhas, 0 pendentes, 2 cancelados/)).toBeInTheDocument()
+    expect(screen.getByText('12 confirmaram')).toBeInTheDocument()
+    expect(screen.getByText('3 recusaram')).toBeInTheDocument()
+    expect(screen.getByText('1 bloqueou')).toBeInTheDocument()
+    expect(screen.getByText('Sem respostas')).toBeInTheDocument()
+  })
+
+  it('envios: tipo (Convocação/Resposta), status Cancelado e o estado da conversa só na convocação, sem o texto do doador', async () => {
+    svc.listar.mockResolvedValue({ itens: [conv(7)], total: 1 })
+    svc.detalhe.mockResolvedValue({
+      convocacao: conv(7),
+      envios: [
+        envio({ registro: 'R1', conversaEstado: 'CONFIRMADA' }),
+        envio({ registro: 'R1', tipo: 'RESPOSTA_SIM', status: 'PENDING' }),
+        envio({ registro: 'R2', status: 'CANCELED', lastError: 'CONTATO_BLOQUEADO' }),
+        { ...envio({ registro: 'R3', conversaEstado: 'BLOQUEADA' }), respostaTexto: 'PARE de me mandar', motivoBloqueio: 'pediu para sair' } as never,
+      ],
+    })
+    render(<ConvocacoesHistorico />)
+    fireEvent.click(await screen.findByRole('button', { name: /Ver envios/ }))
+    const tabela = await screen.findByRole('table', { name: 'Envios da convocação' })
+    // duas linhas do mesmo registro (convocação + resposta automática) convivem
+    expect(within(tabela).getAllByText('R1')).toHaveLength(2)
+    expect(within(tabela).getAllByText('Convocação')).toHaveLength(3)
+    expect(within(tabela).getByText('Resposta')).toBeInTheDocument()
+    expect(within(tabela).getByText('Confirmado')).toBeInTheDocument()
+    expect(within(tabela).getByText('Bloqueado')).toBeInTheDocument()
+    expect(within(tabela).getByText('Cancelado')).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('PARE de me mandar')
+    expect(document.body.textContent).not.toContain('pediu para sair')
   })
 })

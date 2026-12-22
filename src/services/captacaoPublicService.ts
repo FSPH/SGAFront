@@ -3,10 +3,11 @@ import { ApiError, apiClient } from "@/lib/apiClient";
 import { resolveEmpresaSlug } from "@/lib/empresa";
 import {
   MANAGE_TOKEN_RE,
+  ConvocacaoPrefillSchema,
   PublicAgendaListSchema, PublicAgendaSchema, PublicAppointmentSchema, PublicAvailabilitySchema, PublicBookingResponseSchema,
   PublicConfirmResponseSchema, PublicEraseResponseSchema, PublicFiltersSchema,
   DonorCodeResponseSchema, DonorEraseProfileResponseSchema, DonorVerifyResponseSchema,
-  type DonorCodeRequest, type DonorCodeVerifyInput, type DonorProfile,
+  type ConvocacaoPrefill, type DonorCodeRequest, type DonorCodeVerifyInput, type DonorProfile,
   type PublicAgenda, type PublicAgendaList, type PublicAppointment, type PublicAvailability, type PublicBookingInput,
   type PublicBookingResponse, type PublicConfirmResponse, type PublicFilters,
 } from "@/shared/captacao";
@@ -101,6 +102,15 @@ export const captacaoPublicService = {
   resolveInviteShortCode: async (code: string): Promise<InviteShortResolve> => {
     if (!INVITE_SHORT_CODE_RE.test(code)) throw new ApiError("Convite indisponível", 404);
     return request(`/convite-curto/${code}`, InviteShortResolveSchema);
+  },
+
+  /**
+   * Prefill do link da convocação por WhatsApp (`cv`): agenda + nome/telefone/nascimento do doador. Token mal formado => o mesmo
+   * 404 LINK_INVALIDO sem ir à rede. O token vai só no caminho (nunca em log, query ou storage).
+   */
+  getConvocacaoPrefill: async (token: string): Promise<ConvocacaoPrefill> => {
+    if (!MANAGE_TOKEN_RE.test(token)) throw new ApiError("Link inválido ou expirado", 404, "LINK_INVALIDO");
+    return request(scoped(`/convocacao/${token}`), ConvocacaoPrefillSchema);
   },
 
   getAppointment: (token: string): Promise<PublicAppointment> => request(tokenPath(token), PublicAppointmentSchema),

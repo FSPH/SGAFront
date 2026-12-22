@@ -47,6 +47,8 @@ export interface HemovidaContagemTipo {
   /** Intervalo de doação cumprido. */
   aptos: number;
   semWhatsapp: number;
+  /** Pediram para não receber mais mensagens (bloqueio de contato): ficam de fora. */
+  bloqueados: number;
   /** Convocados recentemente (ficam de fora). */
   emCooldown: number;
   /** Receberiam a mensagem agora. */
@@ -56,6 +58,8 @@ export interface HemovidaContagemTipo {
 /** Resposta de GET /doadores/contagem: prévia da convocação numa única chamada (mesma regra do envio). */
 export interface HemovidaContagem {
   tipoSanguineo: string;
+  /** Como a mensagem chega ao doador, com um nome fictício (nunca o de um doador real). */
+  mensagemExemplo: string;
   tiposCompativeis: string[];
   porTipo: HemovidaContagemTipo[];
   /** `limite` = cortados pelo teto de destinatários. */

@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { ApiError } from '@/lib/apiClient'
 import type { HemovidaDoador } from '@/shared/hemovida'
 import {
-  filtrarPorNome, isWhatsAppDesabilitado, mascararTelefone, normalizarTipo, resumoConvocacao, separarElegiveis, tiposCompativeis,
+  agendaIndisponivelErro, filtrarPorNome, isWhatsAppDesabilitado, mascararTelefone, normalizarTipo, resumoConvocacao, resumoRespostas,
+  separarElegiveis, tiposCompativeis,
 } from './convocacaoLogic'
 
 const d = (over: Partial<HemovidaDoador>): HemovidaDoador => ({
@@ -94,5 +95,28 @@ describe('convocacaoLogic', () => {
     expect(isWhatsAppDesabilitado(new ApiError('x', 503))).toBe(true)
     expect(isWhatsAppDesabilitado(new ApiError('x', 500))).toBe(false)
     expect(isWhatsAppDesabilitado(new Error('rede'))).toBe(false)
+  })
+
+  it('resumo: bloqueados aparecem como ignorados (pediram para não receber mensagens)', () => {
+    expect(resumoConvocacao('TODOS', { elegiveis: 5, semWhatsApp: 0, selecionados: 0, bloqueados: 2 }).ignorados)
+      .toEqual([{ motivo: 'pediram para não receber mensagens', quantidade: 2 }])
+    expect(resumoConvocacao('TODOS', { elegiveis: 5, semWhatsApp: 0, selecionados: 0, bloqueados: 0 }).ignorados).toEqual([])
+  })
+
+  it('agendaIndisponivelErro: mensagem do campo agendaId, senão a geral; outros erros => null', () => {
+    expect(agendaIndisponivelErro(new ApiError('geral', 422, 'AGENDA_INDISPONIVEL', { agendaId: 'Agenda inativa' }))).toBe('Agenda inativa')
+    expect(agendaIndisponivelErro(new ApiError('geral', 422, 'AGENDA_INDISPONIVEL'))).toBe('geral')
+    expect(agendaIndisponivelErro(new ApiError('', 422, 'AGENDA_INDISPONIVEL'))).toMatch(/não pode receber convocações/)
+    expect(agendaIndisponivelErro(new ApiError('x', 422, 'SEM_DESTINATARIOS'))).toBeNull()
+    expect(agendaIndisponivelErro(new Error('rede'))).toBeNull()
+  })
+
+  it('resumoRespostas: só estados com conversa, na ordem confirmou → recusou → bloqueou → aguardando → expirou → substituída', () => {
+    const zero = { AGUARDANDO_RESPOSTA: 0, CONFIRMADA: 0, RECUSADA: 0, BLOQUEADA: 0, EXPIRADA: 0, SUBSTITUIDA: 0 }
+    expect(resumoRespostas(zero)).toEqual([])
+    expect(resumoRespostas({ ...zero, BLOQUEADA: 1, CONFIRMADA: 12, RECUSADA: 3 }).map((i) => i.texto))
+      .toEqual(['12 confirmaram', '3 recusaram', '1 bloqueou'])
+    expect(resumoRespostas({ AGUARDANDO_RESPOSTA: 2, CONFIRMADA: 1, RECUSADA: 1, BLOQUEADA: 2, EXPIRADA: 1, SUBSTITUIDA: 2 }).map((i) => i.texto))
+      .toEqual(['1 confirmou', '1 recusou', '2 bloquearam', '2 aguardando', '1 expirou', '2 substituídas'])
   })
 })

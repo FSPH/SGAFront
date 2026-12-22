@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter } from "react-router";
 
 vi.mock("@/services/captacaoPublicService", () => ({
-  captacaoPublicService: { getAgenda: vi.fn(), getAvailability: vi.fn(), book: vi.fn() },
+  captacaoPublicService: { getAgenda: vi.fn(), getAvailability: vi.fn(), book: vi.fn(), getConvocacaoPrefill: vi.fn() },
 }));
 vi.mock("./turnstileConfig", () => ({ turnstileSiteKey: vi.fn(() => "") }));
 vi.mock("./TurnstileWidget", () => ({
@@ -577,5 +577,77 @@ describe("AgendarFluxo: erros do envio", () => {
     submit();
     expect(await screen.findByText(/agenda foi atualizada/)).toBeInTheDocument();
     expect(svc.getAgenda).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("AgendarFluxo: link da convocação por WhatsApp (cv)", () => {
+  const CV = "C".repeat(43);
+  const agendaComCampos = () => makePublicAgenda({
+    fields: { name: "REQUIRED", email: "REQUIRED", phone: "OPTIONAL", birthDate: "OPTIONAL" },
+  });
+  const renderComToken = () => render(<MemoryRouter><AgendarFluxo slug="doacao-centro" convocacaoToken={CV} /></MemoryRouter>);
+
+  it("pré-preenche nome, telefone e nascimento (editáveis) e envia o convocacaoToken no POST", async () => {
+    svc.getAgenda.mockResolvedValue(agendaComCampos());
+    svc.getConvocacaoPrefill.mockResolvedValue({
+      agendaSlug: "doacao-centro", prefill: { name: "Ana Souza", phone: "5579999887766", birthDate: "1990-01-02" },
+    });
+    svc.book.mockResolvedValue(makeBooking());
+    renderComToken();
+    await pickSlot();
+    expect(svc.getConvocacaoPrefill).toHaveBeenCalledWith(CV);
+    expect(screen.getByLabelText(/Nome completo/)).toHaveValue("Ana Souza");
+    expect(screen.getByLabelText(/Telefone/)).toHaveValue("(79) 99988-7766");
+    expect(screen.getByLabelText(/Data de nascimento/)).toHaveValue("1990-01-02");
+    // continua editável pelo doador
+    expect(screen.getByLabelText(/Nome completo/)).not.toHaveAttribute("readonly");
+    type(/Nome completo/, "Ana Souza Lima");
+    expect(screen.getByLabelText(/Nome completo/)).toHaveValue("Ana Souza Lima");
+    type(/E-mail/, "ana@exemplo.com");
+    acceptPrivacy();
+    submit();
+    await screen.findByText("Agendamento realizado");
+    const body = svc.book.mock.calls[0][1];
+    expect(body.convocacaoToken).toBe(CV);
+    expect(body.donor).toEqual({ name: "Ana Souza Lima", email: "ana@exemplo.com", phone: "79999887766", birthDate: "1990-01-02" });
+  });
+
+  it("campos que a agenda não pede não são pré-preenchidos", async () => {
+    svc.getConvocacaoPrefill.mockResolvedValue({
+      agendaSlug: "doacao-centro", prefill: { name: "Ana Souza", phone: "5579999887766", birthDate: "1990-01-02" },
+    });
+    renderComToken();
+    await pickSlot();
+    expect(screen.getByLabelText(/Nome completo/)).toHaveValue("Ana Souza");
+    expect(screen.queryByLabelText(/Telefone/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Data de nascimento/)).not.toBeInTheDocument();
+  });
+
+  it("404 LINK_INVALIDO: segue com o formulário vazio, sem aviso, e o POST ainda leva o token (o back ignora)", async () => {
+    svc.getAgenda.mockResolvedValue(agendaComCampos());
+    svc.getConvocacaoPrefill.mockRejectedValue(new ApiError("Link inválido ou expirado", 404, "LINK_INVALIDO"));
+    svc.book.mockResolvedValue(makeBooking());
+    renderComToken();
+    await pickSlot();
+    await waitFor(() => expect(svc.getConvocacaoPrefill).toHaveBeenCalled());
+    expect(screen.getByLabelText(/Nome completo/)).toHaveValue("");
+    expect(screen.getByLabelText(/Telefone/)).toHaveValue("");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Link inválido/)).not.toBeInTheDocument();
+    await fillValid();
+    submit();
+    await screen.findByText("Agendamento realizado");
+    expect(svc.book.mock.calls[0][1].convocacaoToken).toBe(CV);
+  });
+
+  it("sem cv: não consulta o prefill e o POST não leva convocacaoToken", async () => {
+    svc.book.mockResolvedValue(makeBooking());
+    renderFlow();
+    await pickSlot();
+    await fillValid();
+    submit();
+    await screen.findByText("Agendamento realizado");
+    expect(svc.getConvocacaoPrefill).not.toHaveBeenCalled();
+    expect(svc.book.mock.calls[0][1]).not.toHaveProperty("convocacaoToken");
   });
 });

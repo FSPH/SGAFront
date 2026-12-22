@@ -65,15 +65,26 @@ export const WaRecipientSchema = RecipientSchema.omit({ email: true }).extend({ 
 export type WaRecipient = z.infer<typeof WaRecipientSchema>;
 export const WaRecipientPageSchema = pageOf(WaRecipientSchema);
 export const WaConfigSchema = NotifConfigSchema.omit({ subject: true });
-/** Convocação automática de doadores (WhatsApp): chave + DDD que vai primeiro na fila ("" = sem prioridade). */
+/** Por que o job automático NÃO convocaria agora (sem agenda / agenda que deixou de ser convocável). */
+export const BloqueioConvocacaoAutoSchema = z.enum(["AGENDA_AUSENTE", "AGENDA_INDISPONIVEL"]);
+export type BloqueioConvocacaoAuto = z.infer<typeof BloqueioConvocacaoAutoSchema>;
+
+/**
+ * Convocação automática de doadores (WhatsApp): chave + DDD que vai primeiro na fila ("" = sem prioridade) + a agenda do link da
+ * resposta SIM. `agendasElegiveis` = agendas convocáveis agora (o select da tela, já no GET: sem chamada extra).
+ */
 export const ConvocacaoAutoSchema = z.object({
   enabled: z.boolean(),
   dddPrioritario: z.string(),
+  agendaId: z.number().int().nullable(),
+  agenda: z.object({ id: z.number().int(), name: z.string(), slug: z.string(), status: z.string() }).nullable(),
+  bloqueio: BloqueioConvocacaoAutoSchema.nullable(),
+  agendasElegiveis: z.array(z.object({ id: z.number().int(), name: z.string() })),
   updatedAt: z.string().nullable(),
   whatsappConfigured: z.boolean(),
 });
 export type ConvocacaoAuto = z.infer<typeof ConvocacaoAutoSchema>;
-export type ConvocacaoAutoInput = Pick<ConvocacaoAuto, "enabled" | "dddPrioritario">;
+export type ConvocacaoAutoInput = Pick<ConvocacaoAuto, "enabled" | "dddPrioritario" | "agendaId">;
 
 export const WaStatusSchema = z.object({ configured: z.boolean() });
 
