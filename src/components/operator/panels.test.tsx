@@ -148,10 +148,15 @@ describe("RoomPicker", () => {
     const onUnit = vi.fn(), onService = vi.fn();
     render(<RoomPicker {...props} serviceId={null} onUnit={onUnit} onService={onService} />);
     expect(screen.getByText("Escolha a unidade e o serviço para ver as salas.")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Serviço"), { target: { value: "5" } });
+    // Radix Select no jsdom: faltam APIs de ponteiro/scroll que o menu usa ao abrir.
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => {};
+    Element.prototype.scrollIntoView ??= () => {};
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Serviço" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("option", { name: "Doação de sangue" }));
     expect(onService).toHaveBeenCalledWith(5);
-    fireEvent.change(screen.getByLabelText("Unidade"), { target: { value: "" } });
-    expect(onUnit).toHaveBeenCalledWith(null);
+    expect(screen.getByRole("combobox", { name: "Unidade" })).toHaveTextContent("HEMOSE");
+    expect(onUnit).not.toHaveBeenCalled();
   });
 });
 
