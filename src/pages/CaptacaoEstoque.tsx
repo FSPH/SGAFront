@@ -5,6 +5,7 @@ import { BloodDrop } from '@/components/captacao/BloodDrop'
 import { estoqueService } from '@/services/estoqueService'
 import type { EstoqueItem } from '@/services/estoqueService'
 import { EstoqueParamsEditor } from '@/components/captacao/hemovida/EstoqueParamsEditor'
+import { MensagemTemplateEditor } from '@/components/captacao/hemovida/MensagemTemplateEditor'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { canEditEstoqueParams } from '@/utils/routePermissions'
@@ -115,6 +116,7 @@ export default function CaptacaoEstoquePage() {
   const [faixasAbertas, setFaixasAbertas] = useState(false)
   const [faixasDirty, setFaixasDirty] = useState(false)
   const [confirmarDescarte, setConfirmarDescarte] = useState(false)
+  const [mensagensAbertas, setMensagensAbertas] = useState(false)
 
   const fecharFaixas = useCallback(() => {
     setFaixasAbertas(false)
@@ -254,6 +256,32 @@ export default function CaptacaoEstoquePage() {
         >
           <SlidersHorizontal size={15} aria-hidden="true" />
           Configurar faixas
+        </button>
+      )}
+      {podeEditarFaixas && (
+        <button
+          type="button"
+          className="estoque-btn estoque-refresh"
+          onClick={() => setMensagensAbertas(true)}
+          aria-haspopup="dialog"
+          style={{
+            height: 44,
+            padding: '0 18px',
+            border: '1px solid #D5D9E0',
+            borderRadius: 12,
+            background: '#fff',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            fontSize: 14,
+            fontWeight: 600,
+            color: COLOR.ink,
+            fontFamily: 'inherit',
+          }}
+        >
+          <Megaphone size={15} aria-hidden="true" />
+          Mensagens de WhatsApp
         </button>
       )}
     </div>
@@ -580,6 +608,25 @@ export default function CaptacaoEstoquePage() {
               ) : (
                 <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-10" onClick={pedirFecharFaixas}>Fechar</Button>
               )}
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {podeEditarFaixas && (
+        <Dialog open={mensagensAbertas} onOpenChange={setMensagensAbertas}>
+          <DialogContent className="w-[96vw] sm:w-full sm:max-w-[640px] max-h-[90vh] overflow-y-auto p-4 sm:p-6 gap-5 custom-scrollbar">
+            <DialogHeader>
+              <DialogTitle className="font-black text-slate-800 leading-tight">Mensagens de WhatsApp</DialogTitle>
+              <DialogDescription>
+                Textos enviados aos doadores por WhatsApp. Cada campo é salvo sozinho.
+              </DialogDescription>
+            </DialogHeader>
+
+            {mensagensAbertas && <MensagemTemplateEditor />}
+
+            <DialogFooter className="-mb-4 sm:-mb-6 pb-4 sm:pb-6 sm:items-center">
+              <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-10" onClick={() => setMensagensAbertas(false)}>Fechar</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

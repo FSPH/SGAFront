@@ -1,8 +1,8 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 vi.mock('@/services/hemovidaService', () => ({ hemovidaService: { getDonors: vi.fn(), getContagem: vi.fn() } }))
-vi.mock('@/services/hemovidaConvocacaoService', () => ({ hemovidaConvocacaoService: { convocar: vi.fn() } }))
+vi.mock('@/services/hemovidaConvocacaoService', () => ({ hemovidaConvocacaoService: { convocar: vi.fn(), listarAgendasConvocaveis: vi.fn() } }))
 
 import { hemovidaService } from '@/services/hemovidaService'
 import type { HemovidaPageResult } from '@/services/hemovidaService'
@@ -16,6 +16,19 @@ afterEach(() => { cleanup(); vi.clearAllMocks() })
 const donors = vi.mocked(hemovidaService.getDonors)
 const contagem = vi.mocked(hemovidaService.getContagem)
 const convocar = vi.mocked(hemovidaConvocacaoService.convocar)
+const agendasConvocaveis = vi.mocked(hemovidaConvocacaoService.listarAgendasConvocaveis)
+
+const AGENDAS = [
+  { id: 3, slug: 'doacao-centro', name: 'Doação Centro', unidade: 'Hemocentro', campanha: null },
+  { id: 4, slug: 'mutirao', name: 'Mutirão', unidade: null, campanha: { nome: 'Verão' } },
+]
+beforeEach(() => { agendasConvocaveis.mockResolvedValue(AGENDAS) })
+
+const MENSAGEM_EXEMPLO = 'Olá, Maria! O estoque de sangue O- do Hemocentro está em nível crítico.'
+
+/** Escolhe a agenda do link no passo de confirmação (obrigatória para enviar). */
+const escolherAgenda = async (id = '3') =>
+  fireEvent.change(await screen.findByLabelText('Agenda do link de agendamento'), { target: { value: id } })
 
 const doador = (registro: string, nome: string, over: Partial<HemovidaDoador> = {}): HemovidaDoador => ({
   registro, nome, documento: '', idade: 30, tipoSanguineo: 'O-', doacoes: 1, doacoes365: 1,
@@ -38,9 +51,9 @@ const page = (data: HemovidaDoador[]): HemovidaPageResult => {
 /** Prévia do back (GET /doadores/contagem): elegíveis = com WhatsApp; o resto cumpre o intervalo sem WhatsApp. */
 const previa = (lista: HemovidaDoador[], over: Partial<HemovidaContagem> = {}): HemovidaContagem => {
   const elegiveis = lista.filter((d) => Boolean(d.whatsapp)).length
-  const item = { tipoSanguineo: 'O-', aptos: lista.length, semWhatsapp: lista.length - elegiveis, emCooldown: 0, elegiveis }
+  const item = { tipoSanguineo: 'O-', aptos: lista.length, semWhatsapp: lista.length - elegiveis, bloqueados: 0, emCooldown: 0, elegiveis }
   return {
-    tipoSanguineo: 'O-', tiposCompativeis: ['O-'], porTipo: [item], total: { ...item, limite: 0 },
+    tipoSanguineo: 'O-', mensagemExemplo: MENSAGEM_EXEMPLO, tiposCompativeis: ['O-'], porTipo: [item], total: { ...item, limite: 0 },
     sync: {
       atualizadoEm: '2026-12-21T10:00:00.000Z', defasagemSegundos: 60, desatualizado: false, convocacaoBloqueada: false,
       emAndamento: false, ultimoStatus: 'SUCESSO', ultimoErroCodigo: null, totalDoadores: lista.length, syncManualDisponivelEm: null,
@@ -106,9 +119,10 @@ describe('ConvocarDoadoresDialog', () => {
     fireEvent.click(await screen.findByLabelText(/Chamar todos elegíveis/))
     fireEvent.click(btn('Continuar'))
     expect(screen.getByText('2 doadores serão chamados')).toBeInTheDocument()
+    await escolherAgenda()
     fireEvent.click(btn('Enviar 2 mensagens'))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
-    expect(convocar).toHaveBeenCalledWith({ tipoSanguineo: 'O-', modo: 'TODOS' })
+    expect(convocar).toHaveBeenCalledWith({ tipoSanguineo: 'O-', modo: 'TODOS', agendaId: 3 })
     expect(onConvocado).toHaveBeenCalledWith({ id: 9, totalDestinatarios: 2 })
   })
 
@@ -127,8 +141,9 @@ describe('ConvocarDoadoresDialog', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar Caio' }))
     fireEvent.click(btn('Continuar'))
     expect(screen.getByRole('listitem')).toHaveTextContent('1 ignorado: elegíveis não selecionados')
+    await escolherAgenda('4')
     fireEvent.click(btn('Enviar 1 mensagem'))
-    await waitFor(() => expect(convocar).toHaveBeenCalledWith({ tipoSanguineo: 'O-', modo: 'SELECIONADOS', registros: ['3'] }))
+    await waitFor(() => expect(convocar).toHaveBeenCalledWith({ tipoSanguineo: 'O-', modo: 'SELECIONADOS', registros: ['3'], agendaId: 4 }))
   })
 
   it('WhatsApp desligado no servidor: aviso e botão Enviar desabilitado', async () => {
@@ -136,6 +151,7 @@ describe('ConvocarDoadoresDialog', () => {
     const { onClose } = setup([doador('1', 'Ana')])
     fireEvent.click(await screen.findByLabelText(/Chamar todos elegíveis/))
     fireEvent.click(btn('Continuar'))
+    await escolherAgenda()
     fireEvent.click(btn('Enviar 1 mensagem'))
     expect(await screen.findByText(/está desativado no servidor/)).toBeInTheDocument()
     expect(btn('Enviar 1 mensagem')).toBeDisabled()
@@ -146,6 +162,7 @@ describe('ConvocarDoadoresDialog', () => {
     const r = setup(lista)
     fireEvent.click(await screen.findByLabelText(/Chamar todos elegíveis/))
     fireEvent.click(btn('Continuar'))
+    await escolherAgenda()
     return r
   }
 
@@ -202,10 +219,11 @@ describe('ConvocarDoadoresDialog', () => {
     expect(await screen.findByRole('checkbox', { name: 'Selecionar Ana' })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'Selecionar Caio' })).not.toBeChecked()
     fireEvent.click(btn('Continuar'))
+    await escolherAgenda()
     fireEvent.click(btn('Enviar 2 mensagens'))
     await waitFor(() => expect(convocar).toHaveBeenCalledTimes(1))
     const payload = convocar.mock.calls[0][0]
-    expect(payload).toEqual({ tipoSanguineo: 'O-', modo: 'SELECIONADOS', registros: ['1', '5'] })
+    expect(payload).toEqual({ tipoSanguineo: 'O-', modo: 'SELECIONADOS', registros: ['1', '5'], agendaId: 3 })
     expect(JSON.stringify(payload)).not.toMatch(/5511/)
   })
 
@@ -262,5 +280,76 @@ describe('ConvocarDoadoresDialog', () => {
     contagem.mockResolvedValue(previa([doador('1', 'Ana')]))
     fireEvent.click(btn('Tentar de novo'))
     expect(await screen.findByText(/Cerca de 1 doador/)).toBeInTheDocument()
+  })
+  it('sem agenda escolhida o envio fica desabilitado; escolher habilita; a lista mostra unidade e campanha', async () => {
+    setup([doador('1', 'Ana')])
+    fireEvent.click(await screen.findByLabelText(/Chamar todos elegíveis/))
+    fireEvent.click(btn('Continuar'))
+    const select = await screen.findByLabelText('Agenda do link de agendamento')
+    expect(select).toHaveValue('')
+    expect(btn('Enviar 1 mensagem')).toBeDisabled()
+    expect(within(select).getByRole('option', { name: 'Doação Centro · Hemocentro' })).toBeInTheDocument()
+    expect(within(select).getByRole('option', { name: 'Mutirão · Campanha Verão' })).toBeInTheDocument()
+    await escolherAgenda()
+    expect(btn('Enviar 1 mensagem')).toBeEnabled()
+    fireEvent.change(select, { target: { value: '' } })
+    expect(btn('Enviar 1 mensagem')).toBeDisabled()
+    expect(agendasConvocaveis).toHaveBeenCalledTimes(1)
+  })
+
+  it('nenhuma agenda convocável: explica e não deixa enviar', async () => {
+    agendasConvocaveis.mockResolvedValue([])
+    setup([doador('1', 'Ana')])
+    fireEvent.click(await screen.findByLabelText(/Chamar todos elegíveis/))
+    fireEvent.click(btn('Continuar'))
+    expect(await screen.findByText('Nenhuma agenda ativa para receber convocações')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Agenda do link de agendamento')).not.toBeInTheDocument()
+    expect(btn('Enviar 1 mensagem')).toBeDisabled()
+  })
+
+  it('falha ao carregar as agendas: alerta com tentar de novo', async () => {
+    agendasConvocaveis.mockRejectedValueOnce(new Error('sem rede'))
+    setup([doador('1', 'Ana')])
+    fireEvent.click(await screen.findByLabelText(/Chamar todos elegíveis/))
+    fireEvent.click(btn('Continuar'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('sem rede')
+    fireEvent.click(btn('Tentar de novo'))
+    expect(await screen.findByLabelText('Agenda do link de agendamento')).toBeInTheDocument()
+    expect(agendasConvocaveis).toHaveBeenCalledTimes(2)
+  })
+
+  it('422 AGENDA_INDISPONIVEL: erro no campo da agenda, recarrega a lista e bloqueia até escolher de novo', async () => {
+    convocar.mockRejectedValueOnce(new ApiError('A agenda escolhida não pode receber convocações agora', 422, 'AGENDA_INDISPONIVEL', { agendaId: 'Agenda inativa' }))
+    const { onClose, onConvocado } = await irParaConfirmarTodos([doador('1', 'Ana')])
+    fireEvent.click(btn('Enviar 1 mensagem'))
+    const select = await screen.findByLabelText('Agenda do link de agendamento')
+    await waitFor(() => expect(select).toHaveAttribute('aria-invalid', 'true'))
+    expect(screen.getByRole('alert')).toHaveTextContent('Agenda inativa')
+    expect(select).toHaveAccessibleDescription(/Agenda inativa/)
+    expect(btn('Enviar 1 mensagem')).toBeDisabled()
+    expect(agendasConvocaveis).toHaveBeenCalledTimes(2)
+    expect(onClose).not.toHaveBeenCalled()
+    expect(onConvocado).not.toHaveBeenCalled()
+    // escolher outra agenda limpa o erro e libera o envio
+    convocar.mockResolvedValue({ id: 2, totalDestinatarios: 1 })
+    await escolherAgenda('4')
+    expect(screen.queryByText('Agenda inativa')).not.toBeInTheDocument()
+    fireEvent.click(btn('Enviar 1 mensagem'))
+    await waitFor(() => expect(convocar).toHaveBeenLastCalledWith({ tipoSanguineo: 'O-', modo: 'TODOS', agendaId: 4 }))
+  })
+
+  it('prévia: mostra a mensagem de exemplo do servidor e quantos pediram para não receber mensagens', async () => {
+    const lista = [doador('1', 'Ana'), doador('3', 'Caio')]
+    setup(lista)
+    const base = previa(lista)
+    contagem.mockResolvedValue({ ...base, total: { ...base.total, bloqueados: 2 } })
+    cleanup()
+    render(<ConvocarDoadoresDialog open onClose={vi.fn()} tipoSanguineo="O-" situacao="CRITICO" quantidadeEstoque={3} />)
+    expect(await screen.findByText(/Ficam de fora 2 doadores que pediram para não receber mensagens/)).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText(/Chamar todos elegíveis/))
+    fireEvent.click(btn('Continuar'))
+    expect(screen.getByText('2 ignorados')).toBeInTheDocument()
+    expect(screen.getByText(/pediram para não receber mensagens/, { selector: 'li' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Prévia da mensagem' })).toHaveTextContent(MENSAGEM_EXEMPLO)
   })
 })

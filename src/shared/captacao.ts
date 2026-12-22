@@ -846,6 +846,15 @@ export const DonorProfileSchema = z.object({
 export type DonorProfile = z.infer<typeof DonorProfileSchema>;
 export const DonorVerifyResponseSchema = z.object({ donor: DonorProfileSchema });
 
+/**
+ * GET /e/:empresa/convocacao/:token (link da convocação por WhatsApp, `cv`): agenda + prefill do doador. Só nome, telefone e nascimento
+ * (nunca CPF/e-mail); cada campo é opcional (doador fora do espelho => `prefill: {}`). Token inválido/expirado => 404 LINK_INVALIDO.
+ */
+export const ConvocacaoPrefillSchema = z.object({
+  agendaSlug: z.string(),
+  prefill: z.object({ name: z.string().optional(), phone: z.string().optional(), birthDate: z.string().optional() }),
+});
+export type ConvocacaoPrefill = z.infer<typeof ConvocacaoPrefillSchema>;
 /** Aptidão por TEMPO (consulta informativa ao cadastro do hemocentro; nunca bloqueia o agendamento). Estrito: fora do contrato = sem aviso. */
 export const AptidaoTempoSchema = z.object({
   found: z.boolean(),
@@ -878,6 +887,8 @@ export interface PublicBookingInput {
   /** Honeypot: só é enviado se um robô o preencher. */
   /** Honeypot (nome não óbvio); sempre vazio para pessoas. */
   contact_ref?: string;
+  /** Token do link da convocação por WhatsApp (`cv`), só quando o agendamento vem desse link: o back marca o link como usado. */
+  convocacaoToken?: string;
 }
 
 export const PUBLIC_STATUS_LABEL: Record<AppointmentStatus, string> = {

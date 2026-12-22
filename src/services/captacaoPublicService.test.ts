@@ -126,3 +126,25 @@ describe("captacaoPublicService: cadastro de doador", () => {
     await expect(captacaoPublicService.verifyCode({ cpf: "52998224725", email: "a@b.com", code: "123456" })).rejects.toThrow();
   });
 });
+
+describe("captacaoPublicService: link da convocação (cv)", () => {
+  it("getConvocacaoPrefill: GET escopado pela empresa com o token só no caminho", async () => {
+    const resposta = { agendaSlug: "doacao-centro", prefill: { name: "Ana Souza", phone: "5579999990000", birthDate: "1990-01-02" } };
+    api.mockResolvedValue(resposta);
+    await expect(captacaoPublicService.getConvocacaoPrefill(TOKEN)).resolves.toEqual(resposta);
+    const [path, init] = lastCall();
+    expect(path).toBe(`/api/public/captacao/e/padrao/convocacao/${TOKEN}`);
+    expect(init).toMatchObject({ credentials: "omit", skipAuthRedirect: true });
+  });
+
+  it("getConvocacaoPrefill: prefill vazio (doador fora do espelho) segue o contrato", async () => {
+    api.mockResolvedValue({ agendaSlug: "doacao-centro", prefill: {} });
+    await expect(captacaoPublicService.getConvocacaoPrefill(TOKEN)).resolves.toEqual({ agendaSlug: "doacao-centro", prefill: {} });
+  });
+
+  it("getConvocacaoPrefill: token mal formado é recusado sem ir à rede", async () => {
+    await expect(captacaoPublicService.getConvocacaoPrefill("curto")).rejects.toThrow();
+    await expect(captacaoPublicService.getConvocacaoPrefill(`${TOKEN}/../x`)).rejects.toThrow();
+    expect(api).not.toHaveBeenCalled();
+  });
+});

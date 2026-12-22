@@ -21,7 +21,10 @@ const setup = (configured: boolean) => {
   vi.mocked(email.getConfig).mockResolvedValue({ ...base, subject: "Alerta" });
   vi.mocked(email.listRecipients).mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
   vi.mocked(wa.getStatus).mockResolvedValue({ configured });
-  vi.mocked(wa.getConvocacaoAuto).mockResolvedValue({ enabled: false, dddPrioritario: "79", updatedAt: null, whatsappConfigured: configured });
+  vi.mocked(wa.getConvocacaoAuto).mockResolvedValue({
+    enabled: false, dddPrioritario: "79", agendaId: null, agenda: null, bloqueio: "AGENDA_AUSENTE", agendasElegiveis: [],
+    updatedAt: null, whatsappConfigured: configured,
+  });
   vi.mocked(wa.getConfig).mockResolvedValue(base);
   vi.mocked(wa.listRecipients).mockResolvedValue({
     items: [{ id: 7, telefone: "5582999998888", nome: "Ana Souza", source: "CSV", optOut: false }], page: 1, pageSize: 20, total: 1,

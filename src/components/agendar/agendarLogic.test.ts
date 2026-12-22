@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { ApiError } from "@/lib/apiClient";
 import {
-  addDays, ageOn, buildBookingInput, dayWindow, describeBookingError, emptyForm, hasNextWindow, needsGuardian, profileSaveStatus, slotAvailabilityLabel, isLowAvailability,
+  addDays, ageOn, buildBookingInput, dayWindow, describeBookingError, donorPrefillPatch, emptyForm, hasNextWindow, needsGuardian, profileSaveStatus, slotAvailabilityLabel, isLowAvailability,
   todayInTz, validateForm, type FormState,
 } from "./agendarLogic";
 import { makePublicAgenda } from "./testFixtures";
@@ -213,4 +213,20 @@ describe("buildBookingInput: saveProfile", () => {
     if (status !== "ok") expect("saveProfile" in build(agenda, form)).toBe(false);
   });
   it("emptyForm começa desmarcado", () => expect(emptyForm().saveProfile).toBe(false));
+});
+
+describe("donorPrefillPatch (cadastro recuperado / link da convocação)", () => {
+  const completa = makePublicAgenda({ fields: { name: "REQUIRED", email: "REQUIRED", phone: "OPTIONAL", birthDate: "REQUIRED" } });
+
+  it("nome aparado; telefone com DDI 55 vira nacional mascarado; nascimento YYYY-MM-DD", () => {
+    expect(donorPrefillPatch(completa, { name: "  Ana  ", phone: "5579999887766", birthDate: "1990-01-02" }))
+      .toEqual({ name: "Ana", phone: "(79) 99988-7766", birthDate: "1990-01-02" });
+    expect(donorPrefillPatch(completa, { phone: "79999887766" })).toEqual({ phone: "(79) 99988-7766" });
+  });
+
+  it("só os campos que a agenda pede; vazio/inválido não entra", () => {
+    expect(donorPrefillPatch(makePublicAgenda(), { name: "Ana", phone: "5579999887766", birthDate: "1990-01-02" })).toEqual({ name: "Ana" });
+    expect(donorPrefillPatch(completa, { name: " ", phone: "", birthDate: "02/01/1990" })).toEqual({});
+    expect(donorPrefillPatch(completa, { name: null, phone: null, birthDate: null })).toEqual({});
+  });
 });

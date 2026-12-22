@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ChevronLeft, ChevronRight, Loader2, Megaphone, Search, Send, UserCheck, Users } from 'lucide-react'
+import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Loader2, Megaphone, Search, Send, UserCheck, Users } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -7,15 +7,16 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { selectCls } from '@/components/admin/crud/fieldClasses'
 import { formatDateISO } from '@/lib/format'
 import { hemovidaService } from '@/services/hemovidaService'
 import { hemovidaConvocacaoService } from '@/services/hemovidaConvocacaoService'
-import type { ConvocacaoModo } from '@/services/hemovidaConvocacaoService'
+import type { AgendaConvocavel, ConvocacaoModo } from '@/services/hemovidaConvocacaoService'
 import type { HemovidaDoador } from '@/shared/hemovida'
 import { errorMessage } from '../captacaoLogic'
 import { SITUACAO_CONFIG, fmtTipo, parseSituacao } from '../estoqueSituacao'
 import {
-  isWhatsAppDesabilitado, mascararTelefone, plural, previaMensagem,
+  agendaIndisponivelErro, isWhatsAppDesabilitado, mascararTelefone, plural,
   resumoConvocacao, temWhatsApp, tiposCompativeis, ultimos4,
 } from './convocacaoLogic'
 
@@ -33,13 +34,29 @@ interface Props {
   onConvocado?: (r: { id: number; totalDestinatarios: number }) => void
 }
 
+interface Previa {
+  total: number
+  semWhatsApp: number
+  /** Pediram para não receber mais mensagens (bloqueio de contato). */
+  bloqueados: number
+  /** A mensagem como chega ao doador, montada pelo servidor (nome fictício). */
+  mensagemExemplo: string
+  bloqueada: boolean
+}
+
 /**
- * Prévia da convocação numa ÚNICA chamada (mesma regra do envio no servidor): quantos receberiam agora (já sem cooldown e
- * dentro do teto) e quantos cumprem o intervalo mas estão sem WhatsApp, somando os tipos compatíveis.
+ * Prévia da convocação numa ÚNICA chamada (mesma regra do envio no servidor): quantos receberiam agora (já sem cooldown, bloqueio
+ * e dentro do teto), quantos cumprem o intervalo mas estão sem WhatsApp ou bloqueados, somando os tipos compatíveis.
  */
-async function buscarTotal(tipoSanguineo: string): Promise<{ total: number; semWhatsApp: number; bloqueada: boolean }> {
+async function buscarPrevia(tipoSanguineo: string): Promise<Previa> {
   const r = await hemovidaService.getContagem(tipoSanguineo)
-  return { total: r.total.elegiveis, semWhatsApp: r.total.semWhatsapp, bloqueada: Boolean(r.sync?.convocacaoBloqueada) }
+  return {
+    total: r.total.elegiveis,
+    semWhatsApp: r.total.semWhatsapp,
+    bloqueados: r.total.bloqueados ?? 0,
+    mensagemExemplo: r.mensagemExemplo ?? '',
+    bloqueada: Boolean(r.sync?.convocacaoBloqueada),
+  }
 }
 
 /** Busca uma página de doadores por nome (server-side), filtrando pelos tipos compatíveis. */
@@ -70,6 +87,8 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
   // ── passo 1: contagem ──
   const [totalElegiveis, setTotalElegiveis] = useState(0)
   const [semWhatsApp, setSemWhatsApp] = useState(0)
+  const [bloqueados, setBloqueados] = useState(0)
+  const [mensagemExemplo, setMensagemExemplo] = useState('')
   const [baseBloqueada, setBaseBloqueada] = useState(false)
   const [loadingContagem, setLoadingContagem] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -82,6 +101,13 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
   const [loadingLista, setLoadingLista] = useState(false)
   const [listaError, setListaError] = useState<string | null>(null)
 
+  // ── agenda do link da resposta SIM (obrigatória no envio) ──
+  const [agendas, setAgendas] = useState<AgendaConvocavel[]>([])
+  const [loadingAgendas, setLoadingAgendas] = useState(false)
+  const [agendasError, setAgendasError] = useState<string | null>(null)
+  const [agendaId, setAgendaId] = useState<number | null>(null)
+  const [agendaErro, setAgendaErro] = useState<string | null>(null)
+
   // ── fluxo ──
   const [passo, setPasso] = useState<Passo>('modo')
   const [modo, setModo] = useState<ConvocacaoModo | null>(null)
@@ -92,11 +118,13 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
 
   const reqId = useRef(0)
   const listReqId = useRef(0)
+  const agendasReqId = useRef(0)
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const passoAnterior = useRef<Passo>('modo')
   const buscaId = useId()
   const radioName = useId()
+  const agendaSelectId = useId()
 
   // ── carregar contagem (passo 1) ──
   const carregarContagem = useCallback(async () => {
@@ -104,17 +132,37 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
     setLoadingContagem(true)
     setLoadError(null)
     try {
-      const { total, semWhatsApp: sw, bloqueada } = await buscarTotal(tipoSanguineo)
+      const p = await buscarPrevia(tipoSanguineo)
       if (id !== reqId.current) return
-      setTotalElegiveis(total)
-      setSemWhatsApp(sw)
-      setBaseBloqueada(bloqueada)
+      setTotalElegiveis(p.total)
+      setSemWhatsApp(p.semWhatsApp)
+      setBloqueados(p.bloqueados)
+      setMensagemExemplo(p.mensagemExemplo)
+      setBaseBloqueada(p.bloqueada)
     } catch (e) {
       if (id === reqId.current) setLoadError(errorMessage(e, 'Não foi possível carregar os doadores.'))
     } finally {
       if (id === reqId.current) setLoadingContagem(false)
     }
   }, [tipoSanguineo])
+
+  // ── carregar agendas convocáveis (select da confirmação) ──
+  const carregarAgendas = useCallback(async () => {
+    const id = ++agendasReqId.current
+    setLoadingAgendas(true)
+    setAgendasError(null)
+    try {
+      const lista = await hemovidaConvocacaoService.listarAgendasConvocaveis()
+      if (id !== agendasReqId.current) return
+      setAgendas(lista)
+      // a agenda escolhida pode ter deixado de ser convocável entre uma carga e outra
+      setAgendaId((atual) => (atual !== null && lista.some((a) => a.id === atual) ? atual : null))
+    } catch (e) {
+      if (id === agendasReqId.current) setAgendasError(errorMessage(e, 'Não foi possível carregar as agendas.'))
+    } finally {
+      if (id === agendasReqId.current) setLoadingAgendas(false)
+    }
+  }, [])
 
   // ── carregar lista (passo 2, chamado no debounce ou paginação) ──
   const carregarLista = useCallback(async (search: string, page: number) => {
@@ -135,14 +183,17 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
 
   // ── reset ao abrir/fechar ──
   useEffect(() => {
-    if (!open) { reqId.current++; listReqId.current++; return }
+    if (!open) { reqId.current++; listReqId.current++; agendasReqId.current++; return }
     setPasso('modo'); setModo(null); setSelecionados(new Set())
     setBusca(''); setPagina(0); setResultados([]); setTotalResultados(0)
     setSendError(null); setWhatsappOff(false)
-    setTotalElegiveis(0); setSemWhatsApp(0); setBaseBloqueada(false); setLoadError(null); setListaError(null)
+    setTotalElegiveis(0); setSemWhatsApp(0); setBloqueados(0); setMensagemExemplo('')
+    setBaseBloqueada(false); setLoadError(null); setListaError(null)
+    setAgendas([]); setAgendaId(null); setAgendaErro(null); setAgendasError(null)
     passoAnterior.current = 'modo'
     void carregarContagem()
-  }, [open, carregarContagem])
+    void carregarAgendas()
+  }, [open, carregarContagem, carregarAgendas])
 
   // ── ao entrar no passo 2, carrega primeira página ──
   useEffect(() => {
@@ -192,7 +243,7 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
   })
 
   const resumo = resumoConvocacao(modo ?? 'TODOS', {
-    elegiveis: totalElegiveis, semWhatsApp, selecionados: selecionados.size,
+    elegiveis: totalElegiveis, semWhatsApp, selecionados: selecionados.size, bloqueados,
   })
 
   const totalPassos = modo === 'TODOS' ? 2 : 3
@@ -209,20 +260,32 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
     else setPasso('modo')
   }
 
+  const escolherAgenda = (valor: string) => {
+    setAgendaId(valor ? Number(valor) : null)
+    setAgendaErro(null)
+  }
+
   const enviar = async () => {
-    if (!modo || enviando) return
+    if (!modo || enviando || agendaId === null) return
     setEnviando(true)
     setSendError(null)
+    setAgendaErro(null)
     try {
       const res = await hemovidaConvocacaoService.convocar({
         tipoSanguineo,
         modo,
         ...(modo === 'SELECIONADOS' ? { registros: [...selecionados] } : {}),
+        agendaId,
       })
       onConvocado?.(res)
       onClose()
     } catch (e) {
-      if (isWhatsAppDesabilitado(e)) setWhatsappOff(true)
+      const erroAgenda = agendaIndisponivelErro(e)
+      if (erroAgenda) {
+        // a agenda deixou de ser convocável: aponta no campo e recarrega a lista (ela some do select)
+        setAgendaErro(erroAgenda)
+        void carregarAgendas()
+      } else if (isWhatsAppDesabilitado(e)) setWhatsappOff(true)
       else setSendError(errorMessage(e, 'Não foi possível agendar as mensagens. Verifique a conexão e tente de novo.'))
     } finally {
       setEnviando(false)
@@ -232,6 +295,7 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
   const podeContinuar = passo === 'modo' ? modo !== null && !loadingContagem && totalElegiveis > 0
     : passo === 'lista' ? selecionados.size > 0 : false
   const podeEnviar = passo === 'confirmar' && !whatsappOff && !baseBloqueada && !enviando && resumo.chamados > 0
+    && agendaId !== null && !agendaErro
 
   const tiposTexto = tipos.map(fmtTipo).join(', ')
 
@@ -281,6 +345,7 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
               loading={loadingContagem}
               elegiveis={totalElegiveis}
               semWhatsApp={semWhatsApp}
+              bloqueados={bloqueados}
               tiposTexto={tiposTexto}
               modo={modo}
               onModo={setModo}
@@ -422,13 +487,26 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
                   </ul>
                 )}
               </section>
-              <section aria-label="Prévia da mensagem">
-                <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">Prévia da mensagem</p>
-                <div className="rounded-2xl rounded-tl-sm border border-green-200 bg-green-50 p-3 text-sm text-slate-800 whitespace-pre-line">
-                  {previaMensagem(tipoFmt, cfg.label)}
-                </div>
-                <p className="mt-1 text-xs text-slate-600">O nome é trocado pelo primeiro nome de cada doador.</p>
-              </section>
+              <AgendaDoLink
+                selectId={agendaSelectId}
+                agendas={agendas}
+                loading={loadingAgendas}
+                error={agendasError}
+                agendaId={agendaId}
+                agendaErro={agendaErro}
+                disabled={enviando}
+                onChange={escolherAgenda}
+                onRetry={() => void carregarAgendas()}
+              />
+              {mensagemExemplo && (
+                <section aria-label="Prévia da mensagem">
+                  <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">Prévia da mensagem</p>
+                  <div className="rounded-2xl rounded-tl-sm border border-green-200 bg-green-50 p-3 text-sm text-slate-800 whitespace-pre-line">
+                    {mensagemExemplo}
+                  </div>
+                  <p className="mt-1 text-xs text-slate-600">O nome é trocado pelo primeiro nome de cada doador.</p>
+                </section>
+              )}
               {sendError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{sendError}</p>}
             </div>
           )}
@@ -454,17 +532,77 @@ export const ConvocarDoadoresDialog: React.FC<Props> = ({ open, onClose, tipoSan
   )
 }
 
+interface AgendaDoLinkProps {
+  selectId: string
+  agendas: AgendaConvocavel[]
+  loading: boolean
+  error: string | null
+  agendaId: number | null
+  agendaErro: string | null
+  disabled: boolean
+  onChange: (valor: string) => void
+  onRetry: () => void
+}
+
+/** "Doação Centro · Unidade Centro · Campanha Verão" (só o que existir). */
+const rotuloAgenda = (a: AgendaConvocavel) =>
+  [a.name, a.unidade, a.campanha ? `Campanha ${a.campanha.nome}` : null].filter(Boolean).join(' · ')
+
+/** Agenda cujo link vai na resposta SIM do doador (obrigatória para enviar). */
+function AgendaDoLink({ selectId, agendas, loading, error, agendaId, agendaErro, disabled, onChange, onRetry }: AgendaDoLinkProps) {
+  const hintId = `${selectId}-hint`
+  const errId = `${selectId}-err`
+  return (
+    <section aria-label="Agenda do link" className="space-y-1.5">
+      <label htmlFor={selectId} className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">
+        <CalendarDays className="size-3.5" aria-hidden="true" /> Agenda do link de agendamento
+      </label>
+      {error ? (
+        <div role="alert" className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+          <p>{error}</p>
+          <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" onClick={onRetry}>Tentar de novo</Button>
+        </div>
+      ) : loading && agendas.length === 0 ? (
+        <Skeleton role="status" aria-label="Carregando agendas" className="h-10 w-full" />
+      ) : agendas.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white/50 p-3 text-sm text-slate-600">
+          <p className="font-bold text-slate-800">Nenhuma agenda ativa para receber convocações</p>
+          <p className="mt-1">Ative uma agenda (ou abra as inscrições da campanha) na Captação para poder enviar.</p>
+        </div>
+      ) : (
+        <>
+          <select
+            id={selectId}
+            className={`${selectCls} min-h-[44px] sm:min-h-10`}
+            value={agendaId ?? ''}
+            disabled={disabled}
+            aria-invalid={agendaErro ? true : undefined}
+            aria-describedby={agendaErro ? `${hintId} ${errId}` : hintId}
+            onChange={(e) => onChange(e.target.value)}
+          >
+            <option value="">Escolha a agenda…</option>
+            {agendas.map((a) => <option key={a.id} value={a.id}>{rotuloAgenda(a)}</option>)}
+          </select>
+          <p id={hintId} className="text-xs text-slate-600">Quem responder SIM recebe o link para agendar nesta agenda.</p>
+          {agendaErro && <p id={errId} role="alert" className="text-sm font-bold text-red-700">{agendaErro}</p>}
+        </>
+      )}
+    </section>
+  )
+}
+
 interface PassoModoProps {
   loading: boolean
   elegiveis: number
   semWhatsApp: number
+  bloqueados: number
   tiposTexto: string
   modo: ConvocacaoModo | null
   onModo: (m: ConvocacaoModo) => void
   radioName: string
 }
 
-function PassoModo({ loading, elegiveis, semWhatsApp, tiposTexto, modo, onModo, radioName }: PassoModoProps) {
+function PassoModo({ loading, elegiveis, semWhatsApp, bloqueados, tiposTexto, modo, onModo, radioName }: PassoModoProps) {
   if (loading) {
     return (
       <div role="status" aria-label="Carregando doadores elegíveis" className="grid gap-3 sm:grid-cols-2">
@@ -486,6 +624,9 @@ function PassoModo({ loading, elegiveis, semWhatsApp, tiposTexto, modo, onModo, 
           <p className="mt-1">
             {plural(semWhatsApp, 'doador cumpre', 'doadores cumprem')} o intervalo, mas sem WhatsApp válido. Corrija os telefones na tela de Doadores.
           </p>
+        )}
+        {bloqueados > 0 && (
+          <p className="mt-1">{plural(bloqueados, 'doador pediu', 'doadores pediram')} para não receber mensagens.</p>
         )}
       </div>
     )
@@ -521,6 +662,7 @@ function PassoModo({ loading, elegiveis, semWhatsApp, tiposTexto, modo, onModo, 
       <p className="text-xs text-slate-600">
         Tipos compatíveis incluídos: {tiposTexto}.
         {semWhatsApp > 0 && ` ${plural(semWhatsApp, 'doador', 'doadores')} sem WhatsApp válido ficam de fora.`}
+        {bloqueados > 0 && ` Ficam de fora ${plural(bloqueados, 'doador que pediu', 'doadores que pediram')} para não receber mensagens.`}
       </p>
     </div>
   )

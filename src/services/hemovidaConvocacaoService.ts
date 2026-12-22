@@ -3,7 +3,23 @@ import { apiClient } from '@/lib/apiClient';
 const BASE = '/api/admin/captacao/hemovida/convocacoes';
 
 export type ConvocacaoModo = 'TODOS' | 'SELECIONADOS';
-export type ConvocacaoEnvioStatus = 'PENDING' | 'SENDING' | 'SENT' | 'FAILED';
+export type ConvocacaoEnvioStatus = 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'CANCELED';
+
+/** Tipo do envio no outbox: a convocação em si ou uma resposta automática da conversa com o doador. */
+export type ConvocacaoEnvioTipo =
+  | 'CONVOCACAO'
+  | 'RESPOSTA_SIM'
+  | 'RESPOSTA_SIM_SEM_AGENDA'
+  | 'RESPOSTA_NAO'
+  | 'PERMANENCIA_MANTIDA'
+  | 'REFORMULE'
+  | 'CONFIRMA_BLOQUEIO';
+
+/** Estado da conversa aberta por um envio de CONVOCACAO (mesmos valores de ESTADOS_CONVERSA no back). */
+export const CONVERSA_ESTADOS = ['AGUARDANDO_RESPOSTA', 'CONFIRMADA', 'RECUSADA', 'BLOQUEADA', 'EXPIRADA', 'SUBSTITUIDA'] as const;
+export type ConversaEstado = (typeof CONVERSA_ESTADOS)[number];
+
+export type ContadoresResposta = Record<ConversaEstado, number>;
 
 export interface HemovidaConvocacao {
   id: number;
@@ -15,11 +31,21 @@ export interface HemovidaConvocacao {
   criadoEm: string;
   /** Nome de quem disparou; opcional até o back expor (a tela mostra "—"). */
   criadoPorNome?: string | null;
-  contadores: { PENDING: number; SENT: number; FAILED: number };
+  /** Agenda do link da resposta SIM (null nas convocações antigas). */
+  agenda: { id: number; name: string } | null;
+  /** Só os envios de CONVOCACAO (PENDING já soma os SENDING). */
+  contadores: { PENDING: number; SENT: number; FAILED: number; CANCELED: number };
+  /** Estados das conversas (uma por convocação que chegou ao doador). */
+  respostas: ContadoresResposta;
 }
 
+/** Envio no histórico: nunca telefone, texto da mensagem, texto do doador ou motivo do bloqueio (LGPD). */
 export interface HemovidaConvocacaoEnvio {
+  id: number;
   registro: string;
+  tipo: ConvocacaoEnvioTipo;
+  /** Só nos envios de CONVOCACAO, depois do SENT. */
+  conversaEstado: ConversaEstado | null;
   status: ConvocacaoEnvioStatus;
   sentAt: string | null;
   lastError: string | null;
@@ -29,6 +55,17 @@ export interface ConvocarPayload {
   tipoSanguineo: string;
   modo: ConvocacaoModo;
   registros?: string[];
+  /** Agenda cujo link vai na resposta SIM (obrigatória; 422 AGENDA_INDISPONIVEL se não for convocável). */
+  agendaId: number;
+}
+
+/** Agenda que pode receber convocações agora (select do diálogo). */
+export interface AgendaConvocavel {
+  id: number;
+  slug: string;
+  name: string;
+  unidade: string | null;
+  campanha: { nome: string } | null;
 }
 
 export interface ConvocacaoListResult {
@@ -53,25 +90,51 @@ interface RawConvocacao {
   totalDestinatarios: number;
   createdAt: string;
   criadoPorNome?: string | null;
-  contadores: { PENDING: number; SENDING: number; SENT: number; FAILED: number };
+  agenda?: { id: number; name: string } | null;
+  contadores: Partial<Record<ConvocacaoEnvioStatus, number>>;
+  respostas?: Partial<ContadoresResposta>;
+}
+
+function adaptRespostas(raw: Partial<ContadoresResposta> = {}): ContadoresResposta {
+  return Object.fromEntries(CONVERSA_ESTADOS.map((e) => [e, raw[e] ?? 0])) as ContadoresResposta;
 }
 
 function adaptConvocacao(raw: RawConvocacao): HemovidaConvocacao {
-  const { createdAt, contadores, ...rest } = raw;
+  const { createdAt, contadores, respostas, agenda, ...rest } = raw;
   return {
     ...rest,
     criadoEm: createdAt,
+    agenda: agenda ?? null,
     contadores: {
       PENDING: (contadores.PENDING ?? 0) + (contadores.SENDING ?? 0),
       SENT: contadores.SENT ?? 0,
       FAILED: contadores.FAILED ?? 0,
+      CANCELED: contadores.CANCELED ?? 0,
     },
+    respostas: adaptRespostas(respostas),
+  };
+}
+
+/** Whitelist do envio: o que a tela pode mostrar (campos extras do back nunca chegam ao estado). */
+function adaptEnvio(raw: HemovidaConvocacaoEnvio): HemovidaConvocacaoEnvio {
+  return {
+    id: raw.id,
+    registro: raw.registro,
+    tipo: raw.tipo,
+    conversaEstado: raw.conversaEstado ?? null,
+    status: raw.status,
+    sentAt: raw.sentAt,
+    lastError: raw.lastError,
   };
 }
 
 export const hemovidaConvocacaoService = {
   convocar: (payload: ConvocarPayload): Promise<{ id: number; totalDestinatarios: number }> =>
     apiClient(BASE, { method: 'POST', body: JSON.stringify(payload) }),
+
+  /** Agendas da empresa que podem receber convocações agora (ativas e, se de campanha, abertas). */
+  listarAgendasConvocaveis: async (): Promise<AgendaConvocavel[]> =>
+    (await apiClient<{ data: AgendaConvocavel[] }>(`${BASE}/agendas`)).data,
 
   /** `page` começa em 0 (mesma convenção da lista de doadores). */
   listar: async (page = 0, pageSize = CONVOCACOES_PAGE_SIZE): Promise<ConvocacaoListResult> => {
@@ -82,10 +145,8 @@ export const hemovidaConvocacaoService = {
   },
 
   detalhe: async (id: number): Promise<ConvocacaoDetalhe> => {
-    const raw = await apiClient<RawConvocacao & { envios: HemovidaConvocacaoEnvio[]; contadores: HemovidaConvocacao['contadores'] }>(
-      `${BASE}/${id}`,
-    );
-    const { envios, contadores, ...rest } = raw;
-    return { convocacao: adaptConvocacao({ ...rest, contadores }), envios };
+    const raw = await apiClient<RawConvocacao & { envios: HemovidaConvocacaoEnvio[] }>(`${BASE}/${id}`);
+    const { envios, ...rest } = raw;
+    return { convocacao: adaptConvocacao(rest), envios: envios.map(adaptEnvio) };
   },
 };

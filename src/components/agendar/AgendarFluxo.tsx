@@ -4,9 +4,9 @@ import { AlertTriangle, ArrowLeft, ArrowRight, CalendarX2, Check, Info, Loader2,
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/apiClient";
 import { formatDateISO } from "@/lib/format";
-import { maskCPF, maskPhone } from "@/lib/masks";
+import { maskCPF } from "@/lib/masks";
 import { captacaoPublicService } from "@/services/captacaoPublicService";
-import type { DonorProfile, PublicAgenda, PublicAvailability, PublicBookingResponse, PublicSlot } from "@/shared/captacao";
+import type { ConvocacaoPrefill, DonorProfile, PublicAgenda, PublicAvailability, PublicBookingResponse, PublicSlot } from "@/shared/captacao";
 import { Comprovante } from "./Comprovante";
 import { DonorForm } from "./DonorForm";
 import { DonorRecovery } from "./DonorRecovery";
@@ -16,7 +16,7 @@ import { SlotPicker } from "./SlotPicker";
 import { TurnstileWidget } from "./TurnstileWidget";
 import { turnstileSiteKey } from "./turnstileConfig";
 import {
-  buildBookingInput, dayWindow, describeBookingError, describeReadError, donorRecoveryAvailable, emptyForm, fieldMode, formatSlotLong, hasNextWindow, isCampaignErrorKey, todayInTz,
+  buildBookingInput, dayWindow, describeBookingError, describeReadError, donorPrefillPatch, donorRecoveryAvailable, emptyForm, formatSlotLong, hasNextWindow, isCampaignErrorKey, todayInTz,
   validateForm, type FormErrors, type FormState,
 } from "./agendarLogic";
 import { cardCls, primaryBtn, secondaryBtn } from "./styles";
@@ -34,12 +34,17 @@ interface AgendarFluxoProps {
    * Nunca é exibido, logado nem guardado (só props/closures em memória).
    */
   inviteToken?: string;
+  /**
+   * Token do link da convocação por WhatsApp (`cv`): pré-preenche nome/telefone/nascimento (editáveis) e vai em `convocacaoToken` no
+   * POST. Link inválido/expirado não mostra erro: o formulário só segue vazio. Mesmo cuidado do convite: só em memória.
+   */
+  convocacaoToken?: string;
   /** Notifica o título (nome da agenda) para o cabeçalho da página. */
   onAgendaLoaded?: (agenda: PublicAgenda) => void;
 }
 
 /** Fluxo do doador: data/horário -> dados + consentimentos (+ CAPTCHA) -> comprovante. Nada é guardado em storage. */
-export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, inviteToken, onAgendaLoaded }) => {
+export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, inviteToken, convocacaoToken, onAgendaLoaded }) => {
   const { page: pageConfig } = usePublicPage();
   const [agenda, setAgenda] = useState<PublicAgenda | null>(null);
   const [agendaState, setAgendaState] = useState<"loading" | "ready" | "notfound" | "error">("loading");
@@ -67,6 +72,8 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, inviteToken, o
   const [result, setResult] = useState<PublicBookingResponse | null>(null);
   const bannerRef = useRef<HTMLDivElement>(null);
   const submitLock = useRef(false);
+  const [convocacaoPrefill, setConvocacaoPrefill] = useState<ConvocacaoPrefill["prefill"] | null>(null);
+  const prefillAplicado = useRef(false);
 
   const loadAgenda = useCallback(async (silent = false) => {
     if (!silent) setAgendaState("loading");
@@ -131,14 +138,29 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, inviteToken, o
   /** Preenche o formulário com o cadastro recuperado (tudo continua editável); só campos que a agenda pede. */
   const applyRecovered = useCallback((donor: DonorProfile, identity: { cpf: string; email: string }) => {
     if (!agenda) return;
-    const patch: Partial<FormState> = { name: donor.name, cpf: maskCPF(identity.cpf), email: identity.email };
-    if (donor.phone && fieldMode(agenda, "phone")) {
-      const d = donor.phone.replace(/\D/g, "");
-      patch.phone = maskPhone(d.length > 11 && d.startsWith("55") ? d.slice(2) : d);
-    }
-    if (donor.birthDate && fieldMode(agenda, "birthDate")) patch.birthDate = donor.birthDate;
-    patchForm(patch);
+    patchForm({ ...donorPrefillPatch(agenda, donor), cpf: maskCPF(identity.cpf), email: identity.email });
   }, [agenda, patchForm]);
+
+  // Link da convocação (`cv`): busca o prefill uma vez. 404 LINK_INVALIDO (ou qualquer falha) => formulário vazio, sem aviso.
+  useEffect(() => {
+    if (!convocacaoToken) return;
+    let cancelled = false;
+    captacaoPublicService.getConvocacaoPrefill(convocacaoToken)
+      .then((r) => { if (!cancelled) setConvocacaoPrefill(r.prefill); })
+      .catch(() => { /* link inválido/expirado não é falha para o doador: segue sem prefill */ });
+    return () => { cancelled = true; };
+  }, [convocacaoToken]);
+
+  // Aplica o prefill quando a agenda chega (precisa dos campos dela), uma vez e só nos campos ainda vazios (não apaga o que o doador digitou).
+  useEffect(() => {
+    if (!agenda || !convocacaoPrefill || prefillAplicado.current) return;
+    prefillAplicado.current = true;
+    const patch = donorPrefillPatch(agenda, convocacaoPrefill);
+    setForm((f) => {
+      const vazios = Object.fromEntries(Object.entries(patch).filter(([k]) => !f[k as keyof typeof patch]));
+      return { ...f, ...vazios };
+    });
+  }, [agenda, convocacaoPrefill]);
 
   const refreshCaptcha = () => { setCaptchaToken(null); setCaptchaReset((n) => n + 1); };
 
@@ -171,7 +193,9 @@ export const AgendarFluxo: React.FC<AgendarFluxoProps> = ({ slug, inviteToken, o
     setSubmitting(true);
     setBanner(null);
     try {
-      const res = await captacaoPublicService.book(agenda.slug, buildBookingInput(agenda, form, selectedSlot.start, slotDate, captchaToken), inviteToken);
+      const input = buildBookingInput(agenda, form, selectedSlot.start, slotDate, captchaToken);
+      if (convocacaoToken) input.convocacaoToken = convocacaoToken;
+      const res = await captacaoPublicService.book(agenda.slug, input, inviteToken);
       // Dado pessoal sai da memória do formulário; só o comprovante (e o manageToken, uma vez) permanece no estado.
       setForm(emptyForm());
       setResult(res);

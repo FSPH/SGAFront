@@ -49,11 +49,21 @@ describe("notificacoesWhatsappService", () => {
   });
 
   it("convocação automática: GET e PUT em /convocacao-automatica", async () => {
-    const estado = { enabled: false, dddPrioritario: "79", updatedAt: null, whatsappConfigured: true };
+    const estado = {
+      enabled: false, dddPrioritario: "79", agendaId: 3, agenda: { id: 3, name: "Doação Centro", slug: "doacao-centro", status: "ACTIVE" },
+      bloqueio: null, agendasElegiveis: [{ id: 3, name: "Doação Centro" }], updatedAt: null, whatsappConfigured: true,
+    };
     api.mockResolvedValue(estado);
     expect(await svc.getConvocacaoAuto()).toEqual(estado);
     expect(api).toHaveBeenLastCalledWith(`${B}/convocacao-automatica`, undefined);
-    await svc.updateConvocacaoAuto({ enabled: true, dddPrioritario: "" });
-    expect(api).toHaveBeenLastCalledWith(`${B}/convocacao-automatica`, { method: "PUT", body: JSON.stringify({ enabled: true, dddPrioritario: "" }) });
+    await svc.updateConvocacaoAuto({ enabled: true, dddPrioritario: "", agendaId: 3 });
+    expect(api).toHaveBeenLastCalledWith(`${B}/convocacao-automatica`, { method: "PUT", body: JSON.stringify({ enabled: true, dddPrioritario: "", agendaId: 3 }) });
+  });
+
+  it("convocação automática: bloqueio fora do contrato é rejeitado", async () => {
+    api.mockResolvedValue({
+      enabled: true, dddPrioritario: "79", agendaId: null, agenda: null, bloqueio: "OUTRO", agendasElegiveis: [], updatedAt: null, whatsappConfigured: true,
+    });
+    await expect(svc.getConvocacaoAuto()).rejects.toThrow(/formato esperado/);
   });
 });

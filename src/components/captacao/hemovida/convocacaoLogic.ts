@@ -1,7 +1,9 @@
 /** Regras puras da convocação de doadores por WhatsApp (sem React, testáveis). */
 import { ApiError } from '@/lib/apiClient'
 import type { HemovidaDoador } from '@/shared/hemovida'
-import type { ConvocacaoEnvioStatus, ConvocacaoModo } from '@/services/hemovidaConvocacaoService'
+import type {
+  ContadoresResposta, ConversaEstado, ConvocacaoEnvioStatus, ConvocacaoEnvioTipo, ConvocacaoModo,
+} from '@/services/hemovidaConvocacaoService'
 
 /** "a +" / "A−" → "A+" / "A-". */
 export const normalizarTipo = (tipo: string): string =>
@@ -78,7 +80,7 @@ export interface ResumoConvocacao {
 
 export function resumoConvocacao(
   modo: ConvocacaoModo,
-  dados: { elegiveis: number; semWhatsApp: number; selecionados: number },
+  dados: { elegiveis: number; semWhatsApp: number; selecionados: number; bloqueados?: number },
 ): ResumoConvocacao {
   const chamados = modo === 'TODOS' ? dados.elegiveis : dados.selecionados
   const ignorados: ResumoConvocacao['ignorados'] = []
@@ -88,29 +90,69 @@ export function resumoConvocacao(
   if (dados.semWhatsApp > 0) {
     ignorados.push({ motivo: 'sem WhatsApp válido no cadastro', quantidade: dados.semWhatsApp })
   }
+  if ((dados.bloqueados ?? 0) > 0) {
+    ignorados.push({ motivo: 'pediram para não receber mensagens', quantidade: dados.bloqueados ?? 0 })
+  }
   return { chamados, ignorados }
 }
 
-/**
- * Prévia exibida na confirmação — deve ser idêntica ao TEMPLATE_CONVOCACAO do backend.
- * Se o template mudar no back, atualizar aqui também.
- */
-export function previaMensagem(tipo: string, hemocentro: string, primeiroNome = 'Maria'): string {
-  return (
-    `Olá, ${primeiroNome}! O estoque de sangue ${tipo} do ${hemocentro} está em nível crítico e você já pode doar novamente. ` +
-    'Seu tipo sanguíneo é compatível e sua doação pode salvar vidas. Contamos com você!'
-  )
+/** 422 AGENDA_INDISPONIVEL do disparo: a mensagem do campo `agendaId` (ou a geral); null para qualquer outro erro. */
+export function agendaIndisponivelErro(e: unknown): string | null {
+  if (!(e instanceof ApiError) || e.code !== 'AGENDA_INDISPONIVEL') return null
+  return e.fields?.agendaId || e.message || 'A agenda escolhida não pode receber convocações agora.'
 }
 
 /** O back recusa o disparo quando o envio por WhatsApp está desligado no servidor (código dedicado ou 503). */
 export const isWhatsAppDesabilitado = (e: unknown): boolean =>
   e instanceof ApiError && (e.code === 'WHATSAPP_DISABLED' || e.status === 503)
 
-export const ENVIO_STATUS: Record<ConvocacaoEnvioStatus, { label: string; variant: 'success' | 'warning' | 'destructive' | 'secondary' }> = {
+export const ENVIO_STATUS: Record<ConvocacaoEnvioStatus, { label: string; variant: 'success' | 'warning' | 'destructive' | 'secondary' | 'outline' }> = {
   PENDING: { label: 'Pendente', variant: 'secondary' },
   SENDING: { label: 'Enviando', variant: 'warning' },
   SENT:    { label: 'Enviado',  variant: 'success' },
   FAILED:  { label: 'Falhou',   variant: 'destructive' },
+  CANCELED: { label: 'Cancelado', variant: 'outline' },
+}
+
+/** Tipo do envio: a convocação em si ou uma resposta automática da conversa (o texto nunca aparece). */
+export const ENVIO_TIPO_LABEL: Record<ConvocacaoEnvioTipo, string> = {
+  CONVOCACAO: 'Convocação',
+  RESPOSTA_SIM: 'Resposta',
+  RESPOSTA_SIM_SEM_AGENDA: 'Resposta',
+  RESPOSTA_NAO: 'Resposta',
+  PERMANENCIA_MANTIDA: 'Resposta',
+  REFORMULE: 'Resposta',
+  CONFIRMA_BLOQUEIO: 'Resposta',
+}
+
+/** Estado da conversa aberta pela convocação (só o estado: nunca o texto do doador nem o motivo do bloqueio). */
+export const CONVERSA_ESTADO: Record<ConversaEstado, { label: string; variant: 'success' | 'warning' | 'destructive' | 'secondary' | 'outline' }> = {
+  AGUARDANDO_RESPOSTA: { label: 'Aguardando resposta', variant: 'warning' },
+  CONFIRMADA:          { label: 'Confirmado',          variant: 'success' },
+  RECUSADA:            { label: 'Recusado',            variant: 'secondary' },
+  BLOQUEADA:           { label: 'Bloqueado',           variant: 'destructive' },
+  EXPIRADA:            { label: 'Expirado',            variant: 'outline' },
+  SUBSTITUIDA:         { label: 'Substituído',         variant: 'outline' },
+}
+
+/** Verbo do resumo de respostas por estado (singular, plural). */
+const RESPOSTA_RESUMO: Record<ConversaEstado, [string, string]> = {
+  CONFIRMADA:          ['confirmou', 'confirmaram'],
+  RECUSADA:            ['recusou', 'recusaram'],
+  BLOQUEADA:           ['bloqueou', 'bloquearam'],
+  AGUARDANDO_RESPOSTA: ['aguardando', 'aguardando'],
+  EXPIRADA:            ['expirou', 'expiraram'],
+  SUBSTITUIDA:         ['substituída', 'substituídas'],
+}
+
+/** Ordem do resumo: o que importa para a operação primeiro. */
+const ORDEM_RESUMO: readonly ConversaEstado[] = ['CONFIRMADA', 'RECUSADA', 'BLOQUEADA', 'AGUARDANDO_RESPOSTA', 'EXPIRADA', 'SUBSTITUIDA']
+
+/** "12 confirmaram · 3 recusaram · 1 bloqueou" (só os estados com contagem); [] se nenhuma conversa ainda. */
+export function resumoRespostas(respostas: ContadoresResposta): { estado: ConversaEstado; texto: string }[] {
+  return ORDEM_RESUMO
+    .filter((e) => (respostas[e] ?? 0) > 0)
+    .map((e) => ({ estado: e, texto: plural(respostas[e], ...RESPOSTA_RESUMO[e]) }))
 }
 
 export const MODO_LABEL: Record<ConvocacaoModo, string> = {

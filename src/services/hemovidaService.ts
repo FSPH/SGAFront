@@ -91,4 +91,12 @@ export const hemovidaService = {
 
   unmarkContacted: (registro: string): Promise<unknown> =>
     apiClient(`${BASE}/${registro}/contato`, { method: 'DELETE' }),
+
+  /**
+   * Convite pela Evolution (substitui o antigo link `wa.me` manual): o backend envia pelo telefone do espelho (nunca um que
+   * viesse daqui) e já marca "contatado" no sucesso. Erros possíveis: 503 WHATSAPP_DISABLED, 422 SEM_WHATSAPP,
+   * 409 CONTATO_BLOQUEADO (doador pediu para parar), 429 (freio por usuário, com retryAfterSeconds no corpo).
+   */
+  enviarConvite: (registro: string, mensagem: string): Promise<{ ok: true }> =>
+    apiClient(`${BASE}/${registro}/convite`, { method: 'POST', body: JSON.stringify({ mensagem }) }),
 };

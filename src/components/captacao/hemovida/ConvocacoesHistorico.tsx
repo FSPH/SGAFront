@@ -6,10 +6,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { EMPTY, formatDateTime } from '@/lib/format'
 import { CONVOCACOES_PAGE_SIZE, hemovidaConvocacaoService } from '@/services/hemovidaConvocacaoService'
-import type { HemovidaConvocacao, HemovidaConvocacaoEnvio } from '@/services/hemovidaConvocacaoService'
+import type { ConversaEstado, HemovidaConvocacao, HemovidaConvocacaoEnvio } from '@/services/hemovidaConvocacaoService'
 import { errorMessage } from '../captacaoLogic'
 import { SITUACAO_CONFIG, fmtTipo, parseSituacao } from '../estoqueSituacao'
-import { ENVIO_STATUS, MODO_LABEL } from './convocacaoLogic'
+import { CONVERSA_ESTADO, ENVIO_STATUS, ENVIO_TIPO_LABEL, MODO_LABEL, resumoRespostas } from './convocacaoLogic'
 
 interface Props {
   /** Muda a cada novo disparo: volta para a primeira página e recarrega. */
@@ -18,7 +18,32 @@ interface Props {
 
 type Detalhe = { loading: boolean; error: string | null; envios: HemovidaConvocacaoEnvio[] }
 
-const COLS = 6
+const COLS = 8
+
+/** Cor do resumo de respostas por estado (mesma paleta dos contadores de envio). */
+const RESPOSTA_COR: Record<ConversaEstado, string> = {
+  CONFIRMADA: 'text-[#11643A]',
+  RECUSADA: 'text-[#374151]',
+  BLOQUEADA: 'text-[#9B1C13]',
+  AGUARDANDO_RESPOSTA: 'text-[#92400E]',
+  EXPIRADA: 'text-[#6B7280]',
+  SUBSTITUIDA: 'text-[#6B7280]',
+}
+
+/** "12 confirmaram · 3 recusaram · 1 bloqueou" (só estados com conversa; nunca o texto do doador). */
+function ResumoRespostas({ respostas }: { respostas: HemovidaConvocacao['respostas'] }) {
+  const itens = resumoRespostas(respostas)
+  if (itens.length === 0) return <span className="text-[#6B7280]">Sem respostas</span>
+  return (
+    <span className="flex flex-wrap gap-x-1.5 gap-y-0.5">
+      {itens.map((i, idx) => (
+        <span key={i.estado} className={`whitespace-nowrap font-semibold ${RESPOSTA_COR[i.estado]}`}>
+          {i.texto}{idx < itens.length - 1 && <span className="font-normal text-[#9CA3AF]" aria-hidden="true"> ·</span>}
+        </span>
+      ))}
+    </span>
+  )
+}
 
 /** Histórico paginado das convocações por WhatsApp; a linha expande com o status de cada envio. */
 export const ConvocacoesHistorico: React.FC<Props> = ({ refreshKey = 0 }) => {
@@ -113,7 +138,9 @@ export const ConvocacoesHistorico: React.FC<Props> = ({ refreshKey = 0 }) => {
                   <TableHead>Data</TableHead>
                   <TableHead>Tipo</TableHead>
                   <TableHead>Modo</TableHead>
-                  <TableHead className="text-right">Enviados / Falhas / Pendentes</TableHead>
+                  <TableHead>Agenda</TableHead>
+                  <TableHead className="text-right">Enviados / Falhas / Pendentes / Cancelados</TableHead>
+                  <TableHead>Respostas</TableHead>
                   <TableHead>Disparado por</TableHead>
                   <TableHead className="w-12"><span className="sr-only">Detalhes</span></TableHead>
                 </TableRow>
@@ -135,14 +162,22 @@ export const ConvocacoesHistorico: React.FC<Props> = ({ refreshKey = 0 }) => {
                         <TableCell className="whitespace-nowrap text-[#374151]">
                           {MODO_LABEL[c.modo]} <span className="text-[#4B5563]">({c.totalDestinatarios.toLocaleString('pt-BR')})</span>
                         </TableCell>
+                        <TableCell className="max-w-[200px] truncate text-[#374151]" title={c.agenda?.name}>
+                          {c.agenda ? c.agenda.name : <span className="text-[#6B7280]">Sem agenda</span>}
+                        </TableCell>
                         <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums">
                           <span className="text-[#11643A]" title="Enviados">{c.contadores.SENT}</span>
                           <span className="text-[#9CA3AF]" aria-hidden="true"> / </span>
                           <span className="text-[#9B1C13]" title="Falhas">{c.contadores.FAILED}</span>
                           <span className="text-[#9CA3AF]" aria-hidden="true"> / </span>
                           <span className="text-[#4B5563]" title="Pendentes">{c.contadores.PENDING}</span>
-                          <span className="sr-only">: {c.contadores.SENT} enviados, {c.contadores.FAILED} falhas, {c.contadores.PENDING} pendentes</span>
+                          <span className="text-[#9CA3AF]" aria-hidden="true"> / </span>
+                          <span className="text-[#6B7280]" title="Cancelados (contato bloqueado antes do envio)">{c.contadores.CANCELED}</span>
+                          <span className="sr-only">
+                            : {c.contadores.SENT} enviados, {c.contadores.FAILED} falhas, {c.contadores.PENDING} pendentes, {c.contadores.CANCELED} cancelados
+                          </span>
                         </TableCell>
+                        <TableCell className="min-w-[140px] text-sm"><ResumoRespostas respostas={c.respostas} /></TableCell>
                         <TableCell className="max-w-[180px] truncate text-[#374151]">{c.criadoPorNome || EMPTY}</TableCell>
                         <TableCell>
                           <Button
@@ -212,18 +247,25 @@ function DetalheEnvios({ detalhe, onRetry }: { detalhe: Detalhe | undefined; onR
       <TableHeader>
         <TableRow>
           <TableHead>Registro</TableHead>
+          <TableHead>Tipo</TableHead>
           <TableHead>Status</TableHead>
+          <TableHead>Conversa</TableHead>
           <TableHead>Horário</TableHead>
           <TableHead className="hidden sm:table-cell">Erro</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {detalhe.envios.map((e) => {
-          const st = ENVIO_STATUS[e.status]
+          const st = ENVIO_STATUS[e.status] ?? { label: e.status, variant: 'outline' as const }
+          const conversa = e.tipo === 'CONVOCACAO' && e.conversaEstado ? CONVERSA_ESTADO[e.conversaEstado] : null
           return (
-            <TableRow key={e.registro}>
+            <TableRow key={e.id}>
               <TableCell className="font-mono text-[#1F2937]">{e.registro}</TableCell>
+              <TableCell>
+                <Badge variant={e.tipo === 'CONVOCACAO' ? 'outline' : 'secondary'}>{ENVIO_TIPO_LABEL[e.tipo] ?? 'Resposta'}</Badge>
+              </TableCell>
               <TableCell><Badge variant={st.variant}>{st.label}</Badge></TableCell>
+              <TableCell>{conversa ? <Badge variant={conversa.variant}>{conversa.label}</Badge> : <span className="text-[#6B7280]">{EMPTY}</span>}</TableCell>
               <TableCell className="whitespace-nowrap text-[#374151]">{formatDateTime(e.sentAt)}</TableCell>
               <TableCell className="hidden sm:table-cell max-w-[260px] truncate text-[#4B5563]" title={e.lastError ?? undefined}>{e.lastError || EMPTY}</TableCell>
             </TableRow>

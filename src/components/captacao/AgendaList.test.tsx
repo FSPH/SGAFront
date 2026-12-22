@@ -88,6 +88,18 @@ describe("AgendaList", () => {
     expect(await screen.findByText(/inative-a em vez de excluir/)).toBeInTheDocument();
   });
 
+  it("409 AGENDA_EM_CONVOCACAO: explica que a agenda está ligada a convocações", async () => {
+    vi.mocked(captacaoService.listAgendas).mockResolvedValue(agendas);
+    vi.mocked(captacaoService.deleteAgenda).mockRejectedValue(new ApiError(
+      "A agenda está ligada a convocações de doadores por WhatsApp; inative-a em vez de excluir", 409, "AGENDA_EM_CONVOCACAO",
+    ));
+    render(<AgendaList units={units} services={services} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Excluir agenda Doação Centro" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Sim, Excluir" }));
+    await waitFor(() => expect(captacaoService.deleteAgenda).toHaveBeenCalledWith(7));
+    expect(await screen.findByText(/ligada a convocações de doadores por WhatsApp/)).toBeInTheDocument();
+  });
+
   it("exclui com sucesso e remove o card", async () => {
     vi.mocked(captacaoService.listAgendas).mockResolvedValue(agendas);
     vi.mocked(captacaoService.deleteAgenda).mockResolvedValue({ success: true });
