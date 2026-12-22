@@ -693,7 +693,7 @@ export default function Display() {
 
                   {/* Nome do cliente */}
                   {current.customer_name && (
-                    <div className="shrink-0 font-black text-blue-700 tracking-tight my-1.5 uppercase line-clamp-2 break-words max-w-full px-2 leading-tight" style={{ fontSize: "clamp(0.9rem, min(2vw, 3.4vh), 1.75rem)" }}>
+                    <div className="shrink-0 font-black text-blue-700 tracking-tight my-1.5 uppercase line-clamp-2 break-words max-w-full px-2 leading-tight" style={{ fontSize: current.customer_name.length > 40 ? "clamp(0.8rem, min(1.55vw, 2.7vh), 1.4rem)" : "clamp(0.9rem, min(2vw, 3.4vh), 1.75rem)" }}>
                       {current.customer_name}
                     </div>
                   )}
@@ -783,20 +783,17 @@ export default function Display() {
 
                   {/* Número + Nome */}
                   <div className="flex flex-col items-center justify-center text-center my-auto min-w-0 w-full">
-                    {/* Número + selo lado a lado (quebra se faltar largura): senha prioritária não ganha linha extra */}
-                    <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 max-w-full">
-                      <span
-                        className="font-black tracking-tighter leading-none"
-                        style={{ color: ticket.color || "#2563eb", fontSize: "clamp(1.2rem, 2.2vw, 1.8rem)" }}
-                      >
-                        {ticket.ticket_number}
-                      </span>
-                      <PriorityBadge ticket={ticket} size="sm" />
-                    </div>
+                    <span
+                      className="font-black tracking-tighter leading-none"
+                      style={{ color: ticket.color || "#2563eb", fontSize: "clamp(1.2rem, 2.2vw, 1.8rem)" }}
+                    >
+                      {ticket.ticket_number}
+                    </span>
+                    <PriorityBadge ticket={ticket} size="sm" className="mt-0.5" />
                     {ticket.customer_name && (
                       <span
                         className="font-black text-slate-700 uppercase tracking-tight truncate max-w-full mt-0.5 leading-tight"
-                        style={{ fontSize: "clamp(8px, 0.65vw, 11px)" }}
+                        style={{ fontSize: "clamp(10px, 0.9vw, 15px)" }}
                       >
                         {ticket.customer_name}
                       </span>
