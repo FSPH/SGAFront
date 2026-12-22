@@ -181,6 +181,17 @@ describe('ConvocarDoadoresDialog', () => {
     expect(btn('Enviar 1 mensagem')).toBeEnabled()
   })
 
+  it('TODOS com 422 SEM_DESTINATARIOS por motivo: explica quantos ficaram de fora e por quê', async () => {
+    convocar.mockRejectedValue(new ApiError('Nenhum doador elegível', 422, 'SEM_DESTINATARIOS', undefined, undefined, {
+      code: 'SEM_DESTINATARIOS', ignorados: 3, ignoradosPorMotivo: { COOLDOWN: 2, BLOQUEADO: 1 },
+    }))
+    await irParaConfirmarTodos([doador('1', 'Ana')])
+    fireEvent.click(btn('Enviar 1 mensagem'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Nenhuma mensagem foi agendada: 2 doadores receberam uma convocação recentemente (aguarde o intervalo entre convocações); 1 doador pediu para não receber mais mensagens.',
+    )
+  })
+
   it('erro sem mensagem: texto padrão orientando tentar de novo', async () => {
     convocar.mockRejectedValue(new Error(''))
     await irParaConfirmarTodos([doador('1', 'Ana')])
@@ -351,5 +362,137 @@ describe('ConvocarDoadoresDialog', () => {
     expect(screen.getByText('2 ignorados')).toBeInTheDocument()
     expect(screen.getByText(/pediram para não receber mensagens/, { selector: 'li' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Prévia da mensagem' })).toHaveTextContent(MENSAGEM_EXEMPLO)
+  })
+})
+
+describe('ConvocarDoadoresDialog: convite individual (doadorUnico, tela de Doadores)', () => {
+  const unico = (over: Partial<HemovidaDoador> = {}) => {
+    const d = doador('7', 'ANA SOUZA', { tipoSanguineo: 'A+', ...over })
+    return { registro: d.registro, nome: d.nome, tipoSanguineo: d.tipoSanguineo, situacao: d.situacao, proximaDoacao: d.proximaDoacao }
+  }
+  const abrir = (over: Partial<HemovidaDoador> = {}) => {
+    contagem.mockResolvedValue(previa([doador('7', 'ANA SOUZA')]))
+    const onClose = vi.fn()
+    const onConvocado = vi.fn()
+    render(<ConvocarDoadoresDialog open doadorUnico={unico(over)} onClose={onClose} onConvocado={onConvocado} />)
+    return { onClose, onConvocado }
+  }
+
+  it('abre direto na confirmação: título com o nome, sem passos, sem estoque, sem Voltar e sem lista', async () => {
+    abrir()
+    expect(await screen.findByText('Confirme o envio')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /Convidar ANA SOUZA/ })).toBeInTheDocument()
+    expect(screen.queryByText(/Passo \d de \d/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Estoque atual/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Voltar' })).not.toBeInTheDocument()
+    expect(btn('Cancelar')).toBeInTheDocument()
+    expect(screen.getByText('1 doador será convidado')).toBeInTheDocument()
+    expect(screen.queryByText(/não selecionados/)).not.toBeInTheDocument()
+    // a prévia (mensagem/bloqueio da base) e as agendas continuam vindo do servidor; a lista de doadores não é carregada
+    expect(contagem).toHaveBeenCalledWith('A+')
+    expect(agendasConvocaveis).toHaveBeenCalled()
+    expect(donors).not.toHaveBeenCalled()
+    expect(screen.getByRole('region', { name: 'Prévia da mensagem' })).toHaveTextContent(MENSAGEM_EXEMPLO)
+  })
+
+  it('envia com individual: true, só o registro do doador e a agenda; avisa a página e fecha', async () => {
+    convocar.mockResolvedValue({ id: 11, totalDestinatarios: 1 })
+    const { onClose, onConvocado } = abrir()
+    await escolherAgenda('3')
+    fireEvent.click(btn('Enviar convite'))
+    await waitFor(() => expect(convocar).toHaveBeenCalledWith({
+      tipoSanguineo: 'A+', modo: 'SELECIONADOS', registros: ['7'], agendaId: 3, individual: true,
+    }))
+    await waitFor(() => expect(onConvocado).toHaveBeenCalledWith({ id: 11, totalDestinatarios: 1 }))
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('agenda continua obrigatória', async () => {
+    abrir()
+    expect(await screen.findByLabelText('Agenda do link de agendamento')).toBeInTheDocument()
+    expect(btn('Enviar convite')).toBeDisabled()
+  })
+
+  it('doador ainda no intervalo: aviso com a data em que pode doar (convite antecipado)', async () => {
+    abrir({ situacao: 'PROXIMO DO RETORNO', proximaDoacao: '2027-01-05' })
+    expect(await screen.findByRole('note')).toHaveTextContent('pode doar a partir de 05/01/2027')
+  })
+
+  it('doador apto: sem aviso de intervalo', async () => {
+    abrir()
+    await screen.findByText('Confirme o envio')
+    expect(screen.queryByRole('note')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['COOLDOWN', /recebeu uma convocação recentemente/],
+    ['BLOQUEADO', /pediu para não receber mais mensagens/],
+    ['SEM_WHATSAPP', /sem WhatsApp válido/],
+    ['NAO_ENCONTRADO', /não foi encontrado na base/],
+  ])('422 SEM_DESTINATARIOS por %s: mensagem específica, não fecha', async (motivo, texto) => {
+    convocar.mockRejectedValue(new ApiError('Nenhum doador elegível', 422, 'SEM_DESTINATARIOS', undefined, undefined, {
+      code: 'SEM_DESTINATARIOS', ignorados: 1, ignoradosPorMotivo: { [motivo]: 1 },
+    }))
+    const { onClose } = abrir()
+    await escolherAgenda('3')
+    fireEvent.click(btn('Enviar convite'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(texto)
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('erro genérico (5xx/rede) no envio: mensagem padrão, diálogo continua aberto e dá para tentar de novo', async () => {
+    convocar.mockRejectedValueOnce(new Error(''))
+    const { onClose, onConvocado } = abrir()
+    await escolherAgenda('3')
+    fireEvent.click(btn('Enviar convite'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível agendar as mensagens. Verifique a conexão e tente de novo.')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(onConvocado).not.toHaveBeenCalled()
+    expect(btn('Enviar convite')).toBeEnabled()
+  })
+
+  it('WhatsApp desligado no servidor (503): aviso e Enviar desabilitado', async () => {
+    convocar.mockRejectedValue(new ApiError('desligado', 503, 'WHATSAPP_DISABLED'))
+    const { onClose } = abrir()
+    await escolherAgenda('3')
+    fireEvent.click(btn('Enviar convite'))
+    expect(await screen.findByText(/O envio por WhatsApp está desativado no servidor/)).toBeInTheDocument()
+    expect(btn('Enviar convite')).toBeDisabled()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('agenda deixou de ser convocável (422 AGENDA_INDISPONIVEL): erro no campo, recarrega as agendas, não fecha', async () => {
+    convocar.mockRejectedValue(new ApiError('A agenda escolhida não pode receber convocações agora', 422, 'AGENDA_INDISPONIVEL', { agendaId: 'A agenda está inativa.' }))
+    const { onClose } = abrir()
+    await escolherAgenda('3')
+    expect(agendasConvocaveis).toHaveBeenCalledTimes(1)
+    fireEvent.click(btn('Enviar convite'))
+    expect(await screen.findByText('A agenda está inativa.')).toBeInTheDocument()
+    await waitFor(() => expect(agendasConvocaveis).toHaveBeenCalledTimes(2))
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('base de doadores desatualizada: convite individual também fica bloqueado', async () => {
+    const lista = [doador('7', 'ANA SOUZA')]
+    contagem.mockResolvedValue(previa(lista, { sync: { ...previa(lista).sync, desatualizado: true, convocacaoBloqueada: true } }))
+    render(<ConvocarDoadoresDialog open doadorUnico={unico()} onClose={vi.fn()} />)
+    expect(await screen.findByText(/A base de doadores está desatualizada/)).toBeInTheDocument()
+    await escolherAgenda('3')
+    expect(btn('Enviar convite')).toBeDisabled()
+  })
+
+  it('tipo do doador é normalizado antes de ir ao servidor (ex.: "a +" => "A+")', async () => {
+    convocar.mockResolvedValue({ id: 12, totalDestinatarios: 1 })
+    abrir({ tipoSanguineo: 'a +' })
+    await escolherAgenda('3')
+    fireEvent.click(btn('Enviar convite'))
+    await waitFor(() => expect(convocar).toHaveBeenCalledWith(expect.objectContaining({ tipoSanguineo: 'A+', individual: true })))
+  })
+
+  it('Cancelar fecha sem enviar', async () => {
+    const { onClose } = abrir()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar' }))
+    expect(onClose).toHaveBeenCalled()
+    expect(convocar).not.toHaveBeenCalled()
   })
 })

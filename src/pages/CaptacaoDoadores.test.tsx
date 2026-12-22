@@ -7,8 +7,17 @@ vi.mock('@/services/hemovidaService', () => ({
   hemovidaService: {
     getDonors: vi.fn(), getSyncStatus: vi.fn(), syncNow: vi.fn(),
     markContacted: vi.fn(), unmarkContacted: vi.fn(), updatePhone: vi.fn(), deletePhone: vi.fn(),
-    enviarConvite: vi.fn(),
   },
+}))
+// O diálogo real é testado em ConvocarDoadoresDialog.test.tsx: aqui só o contrato com a página (props e onConvocado).
+vi.mock('@/components/captacao/hemovida/ConvocarDoadoresDialog', () => ({
+  ConvocarDoadoresDialog: (p: { doadorUnico: { registro: string; nome: string }; onClose: () => void; onConvocado: (r: { id: number; totalDestinatarios: number }) => void }) => (
+    <div role="dialog" aria-label={`Convite ${p.doadorUnico.nome}`}>
+      <span>registro {p.doadorUnico.registro}</span>
+      <button onClick={() => p.onConvocado({ id: 1, totalDestinatarios: 1 })}>simular envio</button>
+      <button onClick={p.onClose}>simular fechar</button>
+    </div>
+  ),
 }))
 
 import { ApiError } from '@/lib/apiClient'
@@ -98,32 +107,39 @@ describe('CaptacaoDoadores: espelho de doadores', () => {
   })
 })
 
-describe('CaptacaoDoadores: convite pela Evolution (sem link wa.me manual)', () => {
-  it('clicar em "Convidar pelo WhatsApp" chama o backend e marca contatado no sucesso', async () => {
-    svc.getDonors.mockResolvedValue(pagina(SYNC, [doador()]))
-    svc.enviarConvite.mockResolvedValue({ ok: true })
+describe('CaptacaoDoadores: convite individual (mesmo diálogo/endpoint da convocação)', () => {
+  it('clicar em "Convidar pelo WhatsApp" abre o diálogo em modo individual com o doador da linha', async () => {
+    svc.getDonors.mockResolvedValue(pagina(SYNC, [doador({ registro: '9', nome: 'BIA LIMA', situacao: 'PROXIMO DO RETORNO' })]))
     renderPage()
-    const botao = await screen.findByTitle('Convidar pelo WhatsApp')
-    fireEvent.click(botao)
-    await waitFor(() => expect(svc.enviarConvite).toHaveBeenCalledWith('1', expect.any(String)))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    fireEvent.click(await screen.findByTitle('Convidar pelo WhatsApp'))
+    const dialogo = await screen.findByRole('dialog', { name: 'Convite BIA LIMA' })
+    expect(dialogo).toHaveTextContent('registro 9')
     expect(screen.queryByText(/wa\.me/)).not.toBeInTheDocument()
   })
 
-  it('contato bloqueado (409): mostra o aviso na linha, sem travar a tela', async () => {
+  it('convite agendado: avisa e NÃO marca contatado (quem marca é o worker após o envio)', async () => {
     svc.getDonors.mockResolvedValue(pagina(SYNC, [doador()]))
-    svc.enviarConvite.mockRejectedValue(new ApiError('parou', 409, 'CONTATO_BLOQUEADO'))
-    renderPage()
-    const botao = await screen.findByTitle('Convidar pelo WhatsApp')
-    fireEvent.click(botao)
-    expect(await screen.findByText(/pediu para não ser mais contatado/)).toBeInTheDocument()
-  })
-
-  it('WhatsApp desligado (503): aviso específico', async () => {
-    svc.getDonors.mockResolvedValue(pagina(SYNC, [doador()]))
-    svc.enviarConvite.mockRejectedValue(new ApiError('desligado', 503, 'WHATSAPP_DISABLED'))
     renderPage()
     fireEvent.click(await screen.findByTitle('Convidar pelo WhatsApp'))
-    expect(await screen.findByText(/não configurado/)).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'simular envio' }))
+    expect(await screen.findByText(/Convite agendado para ANA SOUZA/)).toBeInTheDocument()
+    expect(svc.markContacted).not.toHaveBeenCalled()
+    expect(screen.queryByText(/Contatado em/)).not.toBeInTheDocument()
+  })
+
+  it('fechar o diálogo remove-o da tela', async () => {
+    svc.getDonors.mockResolvedValue(pagina(SYNC, [doador()]))
+    renderPage()
+    fireEvent.click(await screen.findByTitle('Convidar pelo WhatsApp'))
+    fireEvent.click(await screen.findByRole('button', { name: 'simular fechar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('sem o antigo editor local de mensagens (botão "Mensagens")', async () => {
+    renderPage()
+    await waitFor(() => expect(svc.getDonors).toHaveBeenCalled())
+    expect(screen.queryByRole('button', { name: /Mensagens/ })).not.toBeInTheDocument()
   })
 
   it('sem doador com whatsapp: botão de convite não aparece (só os de telefone e contatado)', async () => {

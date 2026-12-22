@@ -99,21 +99,3 @@ describe("hemovidaService: espelho de doadores (contagem e sync)", () => {
     await expect(hemovidaService.syncNow()).rejects.toMatchObject({ status: 429, code: "SYNC_COOLDOWN", retryAfterSeconds: 120 });
   });
 });
-
-describe("hemovidaService.enviarConvite", () => {
-  it("POST com a mensagem no corpo, na URL do registro", async () => {
-    fetchMock.mockResolvedValue(json({ ok: true }));
-    await hemovidaService.enviarConvite("123", "Olá, Ana!");
-    const [url, init] = fetchMock.mock.calls.at(-1) as [string, RequestInit];
-    expect(url).toMatch(/\/hemovida\/doadores\/123\/convite$/);
-    expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body as string)).toEqual({ mensagem: "Olá, Ana!" });
-  });
-
-  it("409 CONTATO_BLOQUEADO: ApiError com o código", async () => {
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: "parou", code: "CONTATO_BLOQUEADO" }), {
-      status: 409, headers: { "content-type": "application/json" },
-    }));
-    await expect(hemovidaService.enviarConvite("123", "oi")).rejects.toMatchObject({ status: 409, code: "CONTATO_BLOQUEADO" });
-  });
-});
