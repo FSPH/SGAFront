@@ -638,7 +638,7 @@ export default function Display() {
                     <div className="bg-blue-600 w-8 h-6 flex items-center justify-center rounded-lg shadow-sm shrink-0">
                       <Users className="w-3 h-3 text-white" />
                     </div>
-                    <span className="font-black text-xs text-blue-800 tracking-tight truncate">SGA</span>
+                    <span className="font-black text-xs text-blue-800 tracking-tight truncate">SIGA</span>
                   </div>
                 )}
               </div>
