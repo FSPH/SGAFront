@@ -7,13 +7,14 @@ vi.mock('@/services/hemovidaService', () => ({
   hemovidaService: {
     getDonors: vi.fn(), getSyncStatus: vi.fn(), syncNow: vi.fn(),
     markContacted: vi.fn(), unmarkContacted: vi.fn(), updatePhone: vi.fn(), deletePhone: vi.fn(),
+    enviarConvite: vi.fn(),
   },
 }))
 
 import { ApiError } from '@/lib/apiClient'
 import { hemovidaService } from '@/services/hemovidaService'
 import type { HemovidaPageResult } from '@/services/hemovidaService'
-import type { HemovidaSyncStatus } from '@/shared/hemovida'
+import type { HemovidaDoador, HemovidaSyncStatus } from '@/shared/hemovida'
 import CaptacaoDoadores from './CaptacaoDoadores'
 
 const svc = vi.mocked(hemovidaService)
@@ -23,9 +24,18 @@ const SYNC: HemovidaSyncStatus = {
   emAndamento: false, ultimoStatus: 'SUCESSO', ultimoErroCodigo: null, totalDoadores: 0, syncManualDisponivelEm: null,
 }
 
-const pagina = (sync: HemovidaSyncStatus | undefined = SYNC): HemovidaPageResult => ({
-  data: [], total: 0, page: 0, pageSize: 50, totalPages: 1, sync,
+const pagina = (sync: HemovidaSyncStatus | undefined = SYNC, data: HemovidaDoador[] = []): HemovidaPageResult => ({
+  data, total: data.length, page: 0, pageSize: 50, totalPages: 1, sync,
   counts: { CUMPRIDO: 0, PROXIMO: 0, AGUARDANDO: 0, total: 0, prontos: 0, ajuste: 0, invalidos: 0, contatados: 0, prontosNoCumprido: 0, mediaDiasAguardando: 0 },
+})
+
+const doador = (over: Partial<HemovidaDoador> = {}): HemovidaDoador => ({
+  registro: '1', nome: 'ANA SOUZA', documento: '', idade: 30, tipoSanguineo: 'O+',
+  doacoes: 2, doacoes365: 1, ultimaDoacao: '2026-10-01', proximaDoacao: '2026-12-01',
+  diasParaRetorno: 0, situacao: 'INTERVALO CUMPRIDO',
+  telefoneOriginal: '79999990000', telefoneNumero: '79999990000', telefoneFormatado: '(79) 99999-0000',
+  telefoneStatus: 'ok', telefoneMotivo: '', whatsapp: '5579999990000',
+  contatado: false, contatadoEm: null, ...over,
 })
 
 const renderPage = () => render(<MemoryRouter><CaptacaoDoadores /></MemoryRouter>)
@@ -85,5 +95,41 @@ describe('CaptacaoDoadores: espelho de doadores', () => {
     expect(await screen.findByText(/Já há uma atualização em andamento/)).toBeInTheDocument()
     await act(async () => { await vi.advanceTimersByTimeAsync(3100) })
     expect(await screen.findByText(/Não foi possível atualizar com o Hemovida agora/)).toBeInTheDocument()
+  })
+})
+
+describe('CaptacaoDoadores: convite pela Evolution (sem link wa.me manual)', () => {
+  it('clicar em "Convidar pelo WhatsApp" chama o backend e marca contatado no sucesso', async () => {
+    svc.getDonors.mockResolvedValue(pagina(SYNC, [doador()]))
+    svc.enviarConvite.mockResolvedValue({ ok: true })
+    renderPage()
+    const botao = await screen.findByTitle('Convidar pelo WhatsApp')
+    fireEvent.click(botao)
+    await waitFor(() => expect(svc.enviarConvite).toHaveBeenCalledWith('1', expect.any(String)))
+    expect(screen.queryByText(/wa\.me/)).not.toBeInTheDocument()
+  })
+
+  it('contato bloqueado (409): mostra o aviso na linha, sem travar a tela', async () => {
+    svc.getDonors.mockResolvedValue(pagina(SYNC, [doador()]))
+    svc.enviarConvite.mockRejectedValue(new ApiError('parou', 409, 'CONTATO_BLOQUEADO'))
+    renderPage()
+    const botao = await screen.findByTitle('Convidar pelo WhatsApp')
+    fireEvent.click(botao)
+    expect(await screen.findByText(/pediu para não ser mais contatado/)).toBeInTheDocument()
+  })
+
+  it('WhatsApp desligado (503): aviso específico', async () => {
+    svc.getDonors.mockResolvedValue(pagina(SYNC, [doador()]))
+    svc.enviarConvite.mockRejectedValue(new ApiError('desligado', 503, 'WHATSAPP_DISABLED'))
+    renderPage()
+    fireEvent.click(await screen.findByTitle('Convidar pelo WhatsApp'))
+    expect(await screen.findByText(/não configurado/)).toBeInTheDocument()
+  })
+
+  it('sem doador com whatsapp: botão de convite não aparece (só os de telefone e contatado)', async () => {
+    svc.getDonors.mockResolvedValue(pagina(SYNC, [doador({ whatsapp: '' })]))
+    renderPage()
+    await waitFor(() => expect(svc.getDonors).toHaveBeenCalled())
+    expect(screen.queryByTitle('Convidar pelo WhatsApp')).not.toBeInTheDocument()
   })
 })

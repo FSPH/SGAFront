@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { CaptacaoShell } from '@/components/captacao/CaptacaoShell'
 import { hemovidaService } from '@/services/hemovidaService'
 import type { HemovidaPageCounts, HemovidaPageParams } from '@/services/hemovidaService'
+import { ApiError } from '@/lib/apiClient'
 import type { HemovidaDoador, HemovidaSituacao, HemovidaSyncStatus, TelefoneStatus } from '@/shared/hemovida'
 import { avisoSync, mensagemSyncErro, mensagemSyncFim } from '@/components/captacao/hemovida/syncLogic'
 import { Button } from '@/components/ui/button'
@@ -71,22 +72,10 @@ function interpolar(template: string, doador: HemovidaDoador, hemocentro: string
     .replace(/{doacoes}/g, String(doador.doacoes))
 }
 
-type WhatsAppMode = 'wame' | 'web' | 'app'
-
-const WA_OPCOES: { value: WhatsAppMode; label: string }[] = [
-  { value: 'wame', label: 'wa.me (escolhe automaticamente)' },
-  { value: 'web',  label: 'WhatsApp Web' },
-  { value: 'app',  label: 'Aplicativo WhatsApp do computador' },
-]
-
-function buildWhatsAppUrl(doador: HemovidaDoador, tplCumprido: string, tplAguardando: string, hemocentro: string, mode: WhatsAppMode): string {
+/** Texto do convite deste doador (mesmos templates da prévia), enviado pela Evolution — nunca mais um link `wa.me` manual. */
+function mensagemConvite(doador: HemovidaDoador, tplCumprido: string, tplAguardando: string, hemocentro: string): string {
   const tpl = doador.situacao === 'INTERVALO CUMPRIDO' ? tplCumprido : tplAguardando
-  const msg = interpolar(tpl, doador, hemocentro)
-  const num = doador.whatsapp
-  const txt = encodeURIComponent(msg)
-  if (mode === 'web')  return `https://web.whatsapp.com/send?phone=${num}&text=${txt}`
-  if (mode === 'app')  return `whatsapp://send?phone=${num}&text=${txt}`
-  return `https://wa.me/${num}?text=${txt}`
+  return interpolar(tpl, doador, hemocentro)
 }
 
 function fmt(n: number) { return n.toLocaleString('pt-BR') }
@@ -145,15 +134,13 @@ export default function CaptacaoDoadores() {
   const [tplCumprido, setTplCumprido] = useState<string>(() => loadPrefs().tplCumprido ?? DEFAULT_TEMPLATE_CUMPRIDO)
   const [tplAguardando, setTplAguardando] = useState<string>(() => loadPrefs().tplAguardando ?? DEFAULT_TEMPLATE_AGUARDANDO)
   const [hemocentro, setHemocentro] = useState<string>(() => loadPrefs().hemocentro ?? 'hemocentro')
-  const [autoMarcar, setAutoMarcar] = useState<boolean>(() => loadPrefs().autoMarcar !== false)
-  const [whatsappMode, setWhatsappMode] = useState<WhatsAppMode>(() => (loadPrefs().whatsappMode as WhatsAppMode) ?? 'wame')
-
   const [templateModal, setTemplateModal] = useState(false)
   const [draftCumprido, setDraftCumprido] = useState(tplCumprido)
   const [draftAguardando, setDraftAguardando] = useState(tplAguardando)
   const [draftHemocentro, setDraftHemocentro] = useState(hemocentro)
-  const [draftAutoMarcar, setDraftAutoMarcar] = useState(autoMarcar)
-  const [draftMode, setDraftMode] = useState<WhatsAppMode>(whatsappMode)
+  // ─── Envio do convite pela Evolution ───
+  const [convidando, setConvidando] = useState<string | null>(null)
+  const [conviteErro, setConviteErro] = useState<{ registro: string; texto: string } | null>(null)
   // campo de textarea focado para inserir variáveis
   const [focusedField, setFocusedField] = useState<'cumprido' | 'aguardando'>('cumprido')
   const refCumprido = useRef<HTMLTextAreaElement>(null)
@@ -251,13 +238,29 @@ export default function CaptacaoDoadores() {
   }
 
   // ─── Ações ───
-  async function handleMarkContacted(d: HemovidaDoador) {
-    await hemovidaService.markContacted(d.registro)
-    setData((prev) => prev.map((x) => x.registro === d.registro ? { ...x, contatado: true, contatadoEm: new Date().toISOString() } : x))
-  }
   async function handleUnmarkContacted(d: HemovidaDoador) {
     await hemovidaService.unmarkContacted(d.registro)
     setData((prev) => prev.map((x) => x.registro === d.registro ? { ...x, contatado: false, contatadoEm: null } : x))
+  }
+  /** Convite pela Evolution: o backend envia e já marca "contatado"; erro vira aviso na linha (sem travar a lista). */
+  async function handleConvidar(d: HemovidaDoador) {
+    if (convidando) return
+    setConviteErro(null)
+    setConvidando(d.registro)
+    try {
+      await hemovidaService.enviarConvite(d.registro, mensagemConvite(d, tplCumprido, tplAguardando, hemocentro))
+      setData((prev) => prev.map((x) => x.registro === d.registro ? { ...x, contatado: true, contatadoEm: new Date().toISOString() } : x))
+    } catch (e) {
+      const texto = e instanceof ApiError
+        ? (e.code === 'WHATSAPP_DISABLED' ? 'Envio por WhatsApp não configurado'
+          : e.code === 'CONTATO_BLOQUEADO' ? 'Este doador pediu para não ser mais contatado'
+          : e.code === 'SEM_WHATSAPP' ? 'Doador sem WhatsApp válido'
+          : e.message || 'Não foi possível enviar o convite')
+        : 'Não foi possível enviar o convite'
+      setConviteErro({ registro: d.registro, texto })
+    } finally {
+      setConvidando(null)
+    }
   }
   async function handleSavePhone() {
     if (!phoneModal) return
@@ -282,8 +285,6 @@ export default function CaptacaoDoadores() {
     setDraftCumprido(tplCumprido)
     setDraftAguardando(tplAguardando)
     setDraftHemocentro(hemocentro)
-    setDraftAutoMarcar(autoMarcar)
-    setDraftMode(whatsappMode)
     setFocusedField('cumprido')
     setTemplateModal(true)
   }
@@ -292,14 +293,10 @@ export default function CaptacaoDoadores() {
     setTplCumprido(draftCumprido)
     setTplAguardando(draftAguardando)
     setHemocentro(draftHemocentro)
-    setAutoMarcar(draftAutoMarcar)
-    setWhatsappMode(draftMode)
     localStorage.setItem('painelDoadores', JSON.stringify({
       tplCumprido: draftCumprido,
       tplAguardando: draftAguardando,
       hemocentro: draftHemocentro,
-      autoMarcar: draftAutoMarcar,
-      whatsappMode: draftMode,
     }))
     setTemplateModal(false)
   }
@@ -635,21 +632,21 @@ export default function CaptacaoDoadores() {
                         {d.telefoneFormatado || <span className="text-muted-foreground italic">sem tel.</span>}
                       </span>
                       {d.telefoneMotivo && <div className="text-xs text-muted-foreground">{d.telefoneMotivo}</div>}
+                      {conviteErro?.registro === d.registro && (
+                        <div className="text-xs text-red-600 mt-0.5">{conviteErro.texto}</div>
+                      )}
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="flex items-center justify-center gap-1">
                         {d.whatsapp && (
-                          <a
-                            href={buildWhatsAppUrl(d, tplCumprido, tplAguardando, hemocentro, whatsappMode)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={() => { if (autoMarcar) handleMarkContacted(d) }}
-                            title="Convidar via WhatsApp"
+                          <Button
+                            size="sm" variant="outline" className="h-8 w-8 rounded-full p-0"
+                            title="Convidar pelo WhatsApp"
+                            disabled={convidando === d.registro}
+                            onClick={() => void handleConvidar(d)}
                           >
-                            <Button size="sm" variant="outline" className="h-8 w-8 rounded-full p-0">
-                              <MessageCircle className="h-3 w-3" />
-                            </Button>
-                          </a>
+                            <MessageCircle className={`h-3 w-3 ${convidando === d.registro ? 'animate-pulse' : ''}`} />
+                          </Button>
                         )}
                         <Button size="sm" variant="ghost" className="h-8 w-8 rounded-full p-0" title="Ajustar telefone"
                           onClick={() => setPhoneModal({ doador: d, numero: d.telefoneNumero })}>
@@ -765,18 +762,6 @@ export default function CaptacaoDoadores() {
 
               <div className="flex flex-col gap-5 max-h-[72vh] overflow-y-auto py-1 pr-1">
 
-                {/* Linha 1: modo WhatsApp */}
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-sm font-medium">Abrir o WhatsApp em</label>
-                  <select
-                    value={draftMode}
-                    onChange={(e) => setDraftMode(e.target.value as WhatsAppMode)}
-                    className="w-full"
-                  >
-                    {WA_OPCOES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </select>
-                </div>
-
                 {/* Hemocentro — acima dos templates */}
                 <div className="flex flex-col gap-1">
                   <label className="text-sm font-medium">
@@ -846,17 +831,6 @@ export default function CaptacaoDoadores() {
                     <p className="text-xs text-muted-foreground italic">Carregue os doadores para ver a prévia.</p>
                   )}
                 </div>
-
-                {/* Auto-marcar */}
-                <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={draftAutoMarcar}
-                    onChange={(e) => setDraftAutoMarcar(e.target.checked)}
-                    className="h-4 w-4 accent-primary"
-                  />
-                  Marcar como contatado ao abrir o WhatsApp
-                </label>
 
               </div>
 
