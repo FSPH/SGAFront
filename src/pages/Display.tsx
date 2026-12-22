@@ -492,6 +492,11 @@ export default function Display() {
       ? (currentTime.getTime() - new Date(current.called_at || new Date()).getTime()) / 1000 < 15
       : false;
 
+  // Senha prioritária chamada: o card ganha selo + nome mais longos, então a senha encolhe (classe display-compact)
+  // para tudo caber sem cortar. O histórico cresce só quando algum card tem selo de prioridade.
+  const isPriorityCall = current?.is_priority === 1;
+  const historyHasPriority = displayHistory.some((t) => t?.is_priority === 1);
+
   // ---------- Render ----------
   return (
     <div className="fixed inset-0 bg-slate-50 text-slate-800 font-sans overflow-hidden select-none">
@@ -638,7 +643,7 @@ export default function Display() {
                     <div className="bg-blue-600 w-8 h-6 flex items-center justify-center rounded-lg shadow-sm shrink-0">
                       <Users className="w-3 h-3 text-white" />
                     </div>
-                    <span className="font-black text-xs text-blue-800 tracking-tight truncate">SGA</span>
+                    <span className="font-black text-xs text-blue-800 tracking-tight truncate">SIGA</span>
                   </div>
                 )}
               </div>
@@ -666,11 +671,11 @@ export default function Display() {
             </div>
 
             {/* ── Área da Senha Atual — ocupa todo o espaço restante ── */}
-            <div className="flex-1 min-h-0 flex flex-col items-center justify-center p-4 text-center">
+            <div className={`flex-1 min-h-0 flex flex-col items-center justify-center overflow-hidden p-4 text-center ${isPriorityCall ? "display-compact" : ""}`}>
               {current ? (
                 <>
                   {/* Label status */}
-                  <span className="font-black text-slate-400 uppercase tracking-[0.25em] mb-1 leading-none" style={{ fontSize: "clamp(8px, 0.8vw, 11px)" }}>
+                  <span className="shrink-0 font-black text-slate-400 uppercase tracking-[0.25em] mb-1 leading-none" style={{ fontSize: "clamp(8px, 0.8vw, 11px)" }}>
                     {isCalling ? (
                       <span className="text-blue-600 animate-pulse font-extrabold">Chamando Agora</span>
                     ) : (
@@ -680,7 +685,7 @@ export default function Display() {
 
                   {/* Número da senha */}
                   <span
-                    className="font-black leading-none tracking-tighter drop-shadow-sm"
+                    className="shrink-0 font-black leading-none tracking-tighter drop-shadow-sm"
                     style={{ color: current.color || "#1e293b", fontSize: "var(--ticket-font-size)" }}
                   >
                     {current.ticket_number}
@@ -688,23 +693,22 @@ export default function Display() {
 
                   {/* Nome do cliente */}
                   {current.customer_name && (
-                    <div className="font-black text-blue-700 tracking-tight my-2 uppercase truncate max-w-full px-2 leading-tight" style={{ fontSize: "clamp(1rem, 2vw, 1.75rem)" }}>
+                    <div className="shrink-0 font-black text-blue-700 tracking-tight my-1.5 uppercase line-clamp-2 break-words max-w-full px-2 leading-tight" style={{ fontSize: current.customer_name.length > 40 ? "clamp(0.8rem, min(1.55vw, 2.7vh), 1.4rem)" : "clamp(0.9rem, min(2vw, 3.4vh), 1.75rem)" }}>
                       {current.customer_name}
                     </div>
                   )}
 
-                  {/* Badges */}
-                  <div className="flex flex-wrap justify-center items-center gap-1.5 my-1">
+                  {/* Serviço + tipo de prioridade na mesma linha (quebra só se faltar largura): economiza altura.
+                      O selo de prioridade é texto + emoji, não só cor. */}
+                  <div className="shrink-0 flex flex-wrap justify-center items-center gap-1.5 my-1 max-w-full">
                     <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold border border-blue-100 uppercase tracking-tight" style={{ fontSize: "clamp(8px, 0.8vw, 12px)" }}>
                       {current.service_name}
                     </span>
+                    <PriorityBadge ticket={current} size="lg" />
                   </div>
 
-                  {/* Tipo de prioridade: destaque junto ao número chamado (texto + emoji, não só cor) */}
-                  <PriorityBadge ticket={current} size="lg" className="mt-1" />
-
                   {/* Local */}
-                  <div className="w-full flex flex-col items-center mt-2">
+                  <div className="shrink-0 w-full flex flex-col items-center mt-1.5">
                     <h3 className="font-black text-slate-400 uppercase tracking-widest mb-1" style={{ fontSize: "clamp(8px, 0.7vw, 11px)" }}>
                       Dirija-se para:
                     </h3>
@@ -740,7 +744,7 @@ export default function Display() {
           </div>
 
           {/* Grid 4 colunas */}
-          <div className="grid grid-cols-4 gap-2 md:gap-3" style={{ height: "clamp(90px, 14vh, 130px)" }}>
+          <div className="grid grid-cols-4 gap-2 md:gap-3" style={{ height: historyHasPriority ? "clamp(104px, 19vh, 150px)" : "clamp(90px, 14vh, 130px)" }}>
             {displayHistory.map((ticket, index) => {
               if (!ticket) {
                 return (
@@ -778,7 +782,7 @@ export default function Display() {
                   </div>
 
                   {/* Número + Nome */}
-                  <div className="flex flex-col items-center justify-center text-center my-auto">
+                  <div className="flex flex-col items-center justify-center text-center my-auto min-w-0 w-full">
                     <span
                       className="font-black tracking-tighter leading-none"
                       style={{ color: ticket.color || "#2563eb", fontSize: "clamp(1.2rem, 2.2vw, 1.8rem)" }}
@@ -789,7 +793,7 @@ export default function Display() {
                     {ticket.customer_name && (
                       <span
                         className="font-black text-slate-700 uppercase tracking-tight truncate max-w-full mt-0.5 leading-tight"
-                        style={{ fontSize: "clamp(8px, 0.65vw, 11px)" }}
+                        style={{ fontSize: "clamp(10px, 0.9vw, 15px)" }}
                       >
                         {ticket.customer_name}
                       </span>
@@ -862,8 +866,9 @@ export default function Display() {
       <style dangerouslySetInnerHTML={{
         __html: `
         :root {
-          --ticket-font-size: clamp(3rem, 10vw, 8rem);
-          --room-font-size: clamp(1.5rem, 4vw, 3.5rem);
+          /* min(vw, vh): em telas baixas (ex.: TV Android 960x540 CSS px) a altura limita, não só a largura */
+          --ticket-font-size: clamp(3rem, min(10vw, 15vh), 8rem);
+          --room-font-size: clamp(1.5rem, min(4vw, 6.5vh), 3.5rem);
           --header-height: clamp(60px, 10vh, 100px);
         }
 
@@ -885,6 +890,12 @@ export default function Display() {
           :root { font-size: 14px; }
           .p-4 { padding: 0.75rem; }
           .gap-4 { gap: 0.75rem; }
+        }
+
+        /* Senha prioritária: mais itens no card (selo + nome longo), então senha e sala encolhem um pouco */
+        .display-compact {
+          --ticket-font-size: clamp(2.5rem, min(8.5vw, 12vh), 6.5rem);
+          --room-font-size: clamp(1.25rem, min(3.4vw, 5vh), 3rem);
         }
 
         .animate-call {
