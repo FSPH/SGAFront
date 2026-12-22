@@ -69,14 +69,29 @@ export const WaConfigSchema = NotifConfigSchema.omit({ subject: true });
 export const BloqueioConvocacaoAutoSchema = z.enum(["AGENDA_AUSENTE", "AGENDA_INDISPONIVEL"]);
 export type BloqueioConvocacaoAuto = z.infer<typeof BloqueioConvocacaoAutoSchema>;
 
+/** Quem a convocação automática chama: só o tipo sanguíneo em falta, ou todos os tipos compatíveis (o mesmo tipo vai na frente). */
+export const TipoAlvoSchema = z.enum(["EXATO", "COMPATIVEIS"]);
+export type TipoAlvo = z.infer<typeof TipoAlvoSchema>;
+
+/** Limites dos parâmetros da fila (os mesmos do back). */
+export const CONVOCACAO_MAX_DESTINATARIOS = 500;
+export const CONVOCACAO_COOLDOWN_MAX_DIAS = 365;
+
 /**
  * Convocação automática de doadores (WhatsApp): chave + DDD que vai primeiro na fila ("" = sem prioridade) + a agenda do link da
- * resposta SIM. `agendasElegiveis` = agendas convocáveis agora (o select da tela, já no GET: sem chamada extra).
+ * resposta SIM + parâmetros da fila (tipo chamado, prioridade por frequência/recência, teto por convocação, cooldown; `cooldownDias`
+ * null = o do servidor). `agendasElegiveis` = agendas convocáveis agora (o select da tela, já no GET: sem chamada extra).
+ * Os parâmetros da fila têm padrão para tolerar um back que ainda não os devolve.
  */
 export const ConvocacaoAutoSchema = z.object({
   enabled: z.boolean(),
   dddPrioritario: z.string(),
   agendaId: z.number().int().nullable(),
+  tipoAlvo: TipoAlvoSchema.default("EXATO"),
+  priorizarFrequencia: z.boolean().default(true),
+  priorizarRecencia: z.boolean().default(true),
+  maxDestinatarios: z.number().int().default(CONVOCACAO_MAX_DESTINATARIOS),
+  cooldownDias: z.number().int().nullable().default(null),
   agenda: z.object({ id: z.number().int(), name: z.string(), slug: z.string(), status: z.string() }).nullable(),
   bloqueio: BloqueioConvocacaoAutoSchema.nullable(),
   agendasElegiveis: z.array(z.object({ id: z.number().int(), name: z.string() })),
@@ -84,7 +99,10 @@ export const ConvocacaoAutoSchema = z.object({
   whatsappConfigured: z.boolean(),
 });
 export type ConvocacaoAuto = z.infer<typeof ConvocacaoAutoSchema>;
-export type ConvocacaoAutoInput = Pick<ConvocacaoAuto, "enabled" | "dddPrioritario" | "agendaId">;
+export type ConvocacaoAutoInput = Pick<
+  ConvocacaoAuto,
+  "enabled" | "dddPrioritario" | "agendaId" | "tipoAlvo" | "priorizarFrequencia" | "priorizarRecencia" | "maxDestinatarios" | "cooldownDias"
+>;
 
 export const WaStatusSchema = z.object({ configured: z.boolean() });
 

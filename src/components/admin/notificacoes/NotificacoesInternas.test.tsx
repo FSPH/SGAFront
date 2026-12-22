@@ -22,7 +22,7 @@ const setup = (configured: boolean) => {
   vi.mocked(email.listRecipients).mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
   vi.mocked(wa.getStatus).mockResolvedValue({ configured });
   vi.mocked(wa.getConvocacaoAuto).mockResolvedValue({
-    enabled: false, dddPrioritario: "79", agendaId: null, agenda: null, bloqueio: "AGENDA_AUSENTE", agendasElegiveis: [],
+    enabled: false, dddPrioritario: "79", agendaId: null, tipoAlvo: "EXATO", priorizarFrequencia: true, priorizarRecencia: true, maxDestinatarios: 500, cooldownDias: null, agenda: null, bloqueio: "AGENDA_AUSENTE", agendasElegiveis: [],
     updatedAt: null, whatsappConfigured: configured,
   });
   vi.mocked(wa.getConfig).mockResolvedValue(base);

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { formatDateTime } from "@/lib/format";
-import type { BloqueioConvocacaoAuto, ConvocacaoAuto } from "@/shared/notificacoesInternas";
+import { CONVOCACAO_COOLDOWN_MAX_DIAS, CONVOCACAO_MAX_DESTINATARIOS, type BloqueioConvocacaoAuto, type ConvocacaoAuto, type TipoAlvo } from "@/shared/notificacoesInternas";
 import { selectCls } from "../crud/fieldClasses";
 import { ConfirmDialog } from "../crud/ConfirmDialog";
 import { Card, ErrorState, FormField, LoadingRows, btnCls, helpCls, labelCls } from "./shared";
@@ -23,6 +23,25 @@ function opcoesAgenda(saved: ConvocacaoAuto, agendaId: number | null): Array<{ i
   if (agendaId === null || elegiveis.some((a) => a.id === agendaId)) return elegiveis;
   const nome = saved.agenda?.id === agendaId ? saved.agenda.name : "Agenda salva";
   return [{ id: agendaId, name: `${nome} (indisponível)` }, ...elegiveis];
+}
+
+/** Opções de "quem chamar" (valor guardado no back). */
+const TIPO_ALVO_OPCOES: Array<{ value: TipoAlvo; label: string }> = [
+  { value: "EXATO", label: "Só o tipo sanguíneo em falta" },
+  { value: "COMPATIVEIS", label: "Todos os tipos compatíveis (o mesmo tipo vai na frente)" },
+];
+
+/** Resumo, em português, de como a fila vai funcionar com os parâmetros em edição. */
+function resumoFila(c: { tipoAlvo: TipoAlvo; ddd: string; priorizarFrequencia: boolean; priorizarRecencia: boolean; max: string; cooldown: string }): string {
+  const quem = c.tipoAlvo === "EXATO" ? "São chamados só os doadores do mesmo tipo do estoque crítico" : "São chamados os doadores de tipos compatíveis, começando pelos do mesmo tipo do estoque crítico";
+  const ordem = [
+    c.ddd ? `os do DDD ${c.ddd}` : null,
+    c.priorizarFrequencia ? "quem mais doou nos últimos 12 meses" : null,
+    c.priorizarRecencia ? "quem doou há menos tempo" : null,
+  ].filter(Boolean);
+  const fila = ordem.length > 0 ? ` A fila começa por ${ordem.join(", depois ")}.` : " A fila segue o total de doações de cada doador.";
+  const cooldown = c.cooldown === "" ? "pelo prazo padrão do servidor" : c.cooldown === "0" ? "sem espera (sempre que o estoque ficar crítico)" : `por ${c.cooldown} dia(s)`;
+  return `${quem}, todos aptos a doar.${fila} No máximo ${c.max || CONVOCACAO_MAX_DESTINATARIOS} doadores por convocação, 60 mensagens por hora, e o mesmo doador não recebe de novo ${cooldown}.`;
 }
 
 /** Chave da convocação automática de doadores (só no canal WhatsApp). */
@@ -45,10 +64,7 @@ export const ConvocacaoAutomaticaCard: React.FC = () => {
 
   return (
     <Card title={title} description="Quando um tipo sanguíneo fica crítico, o sistema convida sozinho os doadores aptos a doar, por WhatsApp.">
-      <p className={helpCls}>
-        A fila começa pelos doadores do mesmo tipo do estoque crítico, depois os do DDD prioritário e, dentro deles, quem mais doa. São no máximo
-        500 doadores por convocação, 60 mensagens por hora, e o mesmo doador não recebe de novo por 7 dias.
-      </p>
+      <p className={helpCls}>{resumoFila(c)}</p>
       {semEvolution && (
         <p role="alert" className="flex items-start gap-2 text-[13px] font-bold text-amber-800">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
@@ -65,9 +81,34 @@ export const ConvocacaoAutomaticaCard: React.FC = () => {
         <Switch id="conv-auto-enabled" checked={c.enabled} disabled={semEvolution && !c.enabled} onCheckedChange={(v) => c.edit({ enabled: v })} />
         <label htmlFor="conv-auto-enabled" className={labelCls}>{c.enabled ? "Ligada" : "Desligada"}</label>
       </div>
+      <FormField id="conv-auto-tipo" label="Quem chamar" hint="Vale para a convocação automática. No disparo manual você escolhe na própria tela." className="max-w-md">
+        {(aria) => (
+          <select {...aria} className={`${selectCls} h-12`} value={c.tipoAlvo} onChange={(e) => c.edit({ tipoAlvo: e.target.value as TipoAlvo })}>
+            {TIPO_ALVO_OPCOES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        )}
+      </FormField>
       <FormField id="conv-auto-ddd" label="DDD prioritário" hint="2 dígitos (ex.: 79). Vazio = sem prioridade por DDD." error={c.dddError} className="max-w-xs">
         {(aria) => <Input {...aria} className="h-12" inputMode="numeric" maxLength={2} value={c.ddd} onChange={(e) => c.edit({ ddd: e.target.value })} />}
       </FormField>
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-3">
+          <Switch id="conv-auto-frequencia" checked={c.priorizarFrequencia} onCheckedChange={(v) => c.edit({ priorizarFrequencia: v })} />
+          <label htmlFor="conv-auto-frequencia" className={labelCls}>Priorizar quem doa com frequência (doações nos últimos 12 meses)</label>
+        </div>
+        <div className="flex items-center gap-3">
+          <Switch id="conv-auto-recencia" checked={c.priorizarRecencia} onCheckedChange={(v) => c.edit({ priorizarRecencia: v })} />
+          <label htmlFor="conv-auto-recencia" className={labelCls}>Priorizar quem doou há menos tempo (histórico recente)</label>
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 md:max-w-2xl">
+        <FormField id="conv-auto-max" label="Máximo de doadores por convocação" hint={`De 1 a ${CONVOCACAO_MAX_DESTINATARIOS}. Quem passar do limite fica para a próxima.`} error={c.maxError}>
+          {(aria) => <Input {...aria} className="h-12" inputMode="numeric" maxLength={3} value={c.max} onChange={(e) => c.edit({ max: e.target.value })} />}
+        </FormField>
+        <FormField id="conv-auto-cooldown" label="Dias sem receber de novo" hint={`De 0 a ${CONVOCACAO_COOLDOWN_MAX_DIAS}. Vazio = prazo padrão do servidor.`} error={c.cooldownError}>
+          {(aria) => <Input {...aria} className="h-12" inputMode="numeric" maxLength={3} placeholder="Padrão" value={c.cooldown} onChange={(e) => c.edit({ cooldown: e.target.value })} />}
+        </FormField>
+      </div>
       <FormField id="conv-auto-agenda" label="Agenda do link de agendamento" hint={agendaHint} error={c.agendaError} className="max-w-md">
         {(aria) => (
           <select
@@ -83,7 +124,7 @@ export const ConvocacaoAutomaticaCard: React.FC = () => {
         )}
       </FormField>
       <div className="flex flex-wrap items-center gap-3">
-        <Button className={`${btnCls} min-h-12`} onClick={salvar} disabled={c.saving || !c.dirty || !!c.dddError || !!c.agendaError || (semEvolution && c.enabled)}>
+        <Button className={`${btnCls} min-h-12`} onClick={salvar} disabled={c.saving || !c.dirty || !!c.dddError || !!c.agendaError || !!c.maxError || !!c.cooldownError || (semEvolution && c.enabled)}>
           <Save /> {c.saving ? "Salvando..." : "Salvar"}
         </Button>
         <div aria-live="polite">
