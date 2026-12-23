@@ -92,7 +92,7 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, r
       ),
     },
     { key: "prefix", header: "Sigla", width: "minmax(0,0.5fr)", render: (s) => <strong className="text-[#1D4ED8]">{s.prefix}</strong> },
-    { key: "unit", header: "Unidade", width: "minmax(0,0.8fr)", hideWhenPanel: true, render: (s) => <span className="text-slate-700">{unitName(s.unit_id)}</span> },
+    { key: "unit", header: "Unidade", width: "minmax(0,0.8fr)", hideWhenPanel: true, render: (s) => <span className="block min-w-0 truncate text-slate-700" title={unitName(s.unit_id)}>{unitName(s.unit_id)}</span> },
     { key: "sla", header: "SLA", width: "minmax(0,0.6fr)", hideWhenPanel: true, render: (s) => <span className="text-slate-700">{s.sla_minutes} min</span> },
     { key: "normal", header: "Atend. normal", width: "minmax(0,0.9fr)", hideWhenPanel: true, render: (s) => <span className="text-slate-700">{normalModeLabel(s)}</span> },
     {

@@ -556,7 +556,7 @@ export default function CaptacaoDoadores() {
       </div>
 
       {/* ── Paginação ── */}
-      <div className="flex items-center justify-between pt-2 gap-2">
+      <div className="flex flex-wrap items-center justify-between pt-2 gap-2">
         <Button variant="outline" size="sm" disabled={page === 0 || loading} onClick={() => setPage(page - 1)}>
           <ChevronLeft className="h-4 w-4 mr-1" />
           Anterior

@@ -22,7 +22,7 @@ export default function WorkflowStepFields({ values, onChange, rooms, hasService
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4 items-end">
+      <div className="flex flex-col gap-3">
         <div className="space-y-1.5">
           <Label htmlFor="step-name" className="text-xs font-bold text-slate-600">Nome da etapa</Label>
           <Input
@@ -35,7 +35,7 @@ export default function WorkflowStepFields({ values, onChange, rooms, hasService
             className="h-11 rounded-xl bg-white font-semibold"
           />
         </div>
-        <div className="flex items-center gap-3 h-11 px-4 rounded-xl border border-slate-200 bg-white">
+        <div className="flex w-fit items-center gap-3 h-11 px-4 rounded-xl border border-slate-200 bg-white">
           <Switch id="step-optional" checked={values.is_optional} onCheckedChange={(c) => onChange({ ...values, is_optional: c })} className="data-[state=checked]:bg-amber-500" />
           <Label htmlFor="step-optional" className="text-sm font-bold text-slate-700 cursor-pointer">Pode ser pulada</Label>
         </div>
@@ -57,7 +57,7 @@ export default function WorkflowStepFields({ values, onChange, rooms, hasService
           )}
         </div>
         {rooms.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="group" aria-label="Locais de atendimento da etapa">
+          <div className="grid grid-cols-1 gap-2" role="group" aria-label="Locais de atendimento da etapa">
             {rooms.map((room) => {
               const selected = room.id !== undefined && values.room_ids.includes(room.id);
               return (
@@ -72,7 +72,7 @@ export default function WorkflowStepFields({ values, onChange, rooms, hasService
                   <span className={`w-5 h-5 rounded-md border-2 flex items-center justify-center flex-shrink-0 ${selected ? 'bg-indigo-600 border-indigo-600' : 'bg-white border-slate-300'}`}>
                     {selected && <Check className="w-3 h-3 text-white" />}
                   </span>
-                  <span className="font-bold text-slate-800 text-sm flex-1 truncate">{room.name}</span>
+                  <span title={room.name} className="font-bold text-slate-800 text-sm flex-1 min-w-0 truncate">{room.name}</span>
                   <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{room.room_type}</span>
                 </button>
               );
@@ -83,7 +83,7 @@ export default function WorkflowStepFields({ values, onChange, rooms, hasService
             <MapPin className="w-7 h-7 text-slate-300" />
             <p className="text-slate-500 font-semibold text-xs max-w-xs">
               {hasService
-                ? 'Nenhum guichê ou sala está vinculado a este serviço. Vincule em Salas e volte aqui.'
+                ? 'Nenhum guichê ou sala está vinculado a este serviço. Vincule em Serviços > Gerenciar salas e volte aqui.'
                 : 'Escolha o serviço do fluxo (passo 1) para listar os guichês e salas.'}
             </p>
           </div>

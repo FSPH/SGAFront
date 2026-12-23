@@ -34,3 +34,12 @@ describe("format pt-BR", () => {
     expect(formatDateISO("")).toBe(EMPTY);
   });
 });
+
+import { formatBucketLabel } from "./format";
+describe("formatBucketLabel (QA F08)", () => {
+  it("converte dia e mês ISO para o padrão brasileiro e preserva outros textos", () => {
+    expect(formatBucketLabel("2026-11-24")).toBe("24/11/2026");
+    expect(formatBucketLabel("2026-11")).toBe("11/2026");
+    expect(formatBucketLabel("Semana 3")).toBe("Semana 3");
+  });
+});
