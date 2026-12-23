@@ -1,3 +1,4 @@
+import { FilterSelect } from "@/components/ui/filter-select";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, GitBranch, Loader2, RefreshCw, SearchX, X } from 'lucide-react';
 import { adminService, type ActiveTicketDTO, type MoveDirection } from '@/services/adminService';
@@ -18,7 +19,6 @@ import {
   type SortOrder, type ViewMode,
 } from './ticketFlowLogic';
 
-const pillCls = 'h-10 rounded-full border border-input bg-white px-3.5 text-[13px] font-bold text-foreground';
 const scrollCls =
   'overflow-auto rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600';
 
@@ -216,15 +216,11 @@ export const AdminTicketFlow: React.FC<Props> = ({ selectedUnit, units = [], ser
   const header = (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <select aria-label="Unidade" className={`${pillCls} w-full sm:w-[210px]`} value={selectedUnit ?? ''}
-          onChange={(e) => { onUnitChange?.(e.target.value ? Number(e.target.value) : undefined); setServiceFilter(''); }}>
-          <option value="">Escolha a unidade</option>
-          {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-        </select>
-        <select aria-label="Serviço" className={`${pillCls} w-full sm:w-[190px]`} value={serviceFilter} disabled={selectedUnit == null} onChange={(e) => setServiceFilter(e.target.value)}>
-          <option value="">Todos os serviços</option>
-          {unitServices.map((sv) => <option key={sv.id} value={sv.id}>{sv.name}</option>)}
-        </select>
+        <FilterSelect aria-label="Unidade" className="w-full sm:w-[210px]" value={selectedUnit != null ? String(selectedUnit) : ''} emptyLabel="Escolha a unidade"
+          onChange={(v) => { onUnitChange?.(v ? Number(v) : undefined); setServiceFilter(''); }}
+          options={units.map((u) => ({ value: String(u.id), label: u.name }))} />
+        <FilterSelect aria-label="Serviço" className="w-full sm:w-[190px]" value={serviceFilter} disabled={selectedUnit == null} emptyLabel="Todos os serviços"
+          onChange={setServiceFilter} options={unitServices.map((sv) => ({ value: String(sv.id), label: sv.name }))} />
         <div className="relative min-w-[220px] flex-1">
           <input
             ref={searchRef}
@@ -276,11 +272,8 @@ export const AdminTicketFlow: React.FC<Props> = ({ selectedUnit, units = [], ser
           </ul>
           <div className="flex flex-col items-end gap-1">
             <label htmlFor="flow-sort" className="sr-only">Ordenar</label>
-            <select id="flow-sort" className={pillCls} value={effectiveSort} onChange={(e) => setSort(e.target.value as SortOrder)}>
-              {(view === 'list' ? (['stage', 'oldest', 'newest'] as const) : (['oldest', 'newest'] as const)).map((o) => (
-                <option key={o} value={o}>{SORT_LABELS[o]}</option>
-              ))}
-            </select>
+            <FilterSelect id="flow-sort" className="w-auto min-w-[10rem]" value={effectiveSort} onChange={(v) => setSort(v as SortOrder)}
+              options={(view === 'list' ? (['stage', 'oldest', 'newest'] as const) : (['oldest', 'newest'] as const)).map((o) => ({ value: o, label: SORT_LABELS[o] }))} />
             <p role="status" aria-live="polite" className="text-xs text-muted-foreground tabular-nums">
               {hasQuery ? `${visible.length} de ${allTickets.length} senhas` : `${allTickets.length} ${allTickets.length === 1 ? 'senha' : 'senhas'}`}
             </p>

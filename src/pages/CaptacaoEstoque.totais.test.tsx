@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@/components/captacao/CaptacaoShell", () => ({ CaptacaoShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/captacao/hemovida/ConvocacoesHistorico", () => ({ ConvocacoesHistorico: () => null }));
@@ -17,25 +17,26 @@ const item = (tipoSanguineo: string, quantidade: number) => ({
 });
 
 describe("CaptacaoEstoque: total de bolsas", () => {
-  it("o cartão do total é um botão e, ao clicar, mostra as bolsas por tipo geral (A, B, AB, O)", async () => {
+  it("clicar no total limpa o filtro ativo e mostra todos os tipos (sem abrir modal)", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
     vi.mocked(estoqueService.getEstoque).mockResolvedValue({
-      itens: [item("A+", 40), item("A-", 6), item("O+", 100), item("O-", 10), item("B+", 5), item("AB+", 3)],
-      total: 164, atualizadoEm: "2026-12-22T12:00:00.000Z",
+      itens: [item("A+", 40), item("O+", 100), item("O-", 2)],
+      total: 142, atualizadoEm: "2026-12-22T12:00:00.000Z",
     });
     render(<CaptacaoEstoquePage />);
-    const botao = await screen.findByRole("button", { name: /164 bolsas no total/ });
-    expect(botao).toHaveAttribute("aria-haspopup", "dialog");
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const botao = await screen.findByRole("button", { name: /142 bolsas no total/ });
+    const titulo = () => screen.getByRole("heading", { level: 2, name: /tipo|situa|cr[ií]tico|emerg|ideal|alerta/i });
+    expect(titulo()).toHaveTextContent("Por tipo sanguíneo");
+
+    // aplica um filtro de situação (cartões de contagem) e confere que o título muda
+    const filtros = screen.getAllByRole("button").filter((b) => b.hasAttribute("aria-pressed") && /Filtrar/.test(b.getAttribute("aria-label") ?? ""));
+    expect(filtros.length).toBeGreaterThan(0);
+    fireEvent.click(filtros[0]);
+    expect(titulo()).not.toHaveTextContent("Por tipo sanguíneo");
 
     fireEvent.click(botao);
-    const dialogo = await screen.findByRole("dialog", { name: "Bolsas por tipo geral" });
-    const linhas = within(dialogo).getAllByRole("listitem").map((li) => li.textContent);
-    expect(linhas).toHaveLength(4);
-    expect(linhas[0]).toContain("Tipo A");
-    expect(linhas[0]).toContain("Rh+ 40 · Rh− 6");
-    expect(linhas[0]).toContain("46");
-    expect(linhas[3]).toContain("Tipo O");
-    expect(linhas[3]).toContain("110");
-    expect(within(dialogo).getByText("164 bolsas")).toBeInTheDocument();
+    expect(titulo()).toHaveTextContent("Por tipo sanguíneo");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 });
