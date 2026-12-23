@@ -1,3 +1,4 @@
+import { FilterSelect } from "@/components/ui/filter-select";
 import React, { useId } from "react";
 import { X, Eraser } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -15,7 +16,8 @@ interface AnalyticsFiltersProps {
 }
 
 const fieldCls =
-  "w-full min-h-[44px] sm:min-h-9 text-[13px] font-semibold normal-case tracking-normal bg-white border border-input rounded-[10px] px-2.5 text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary";
+  "w-full min-h-[44px] sm:min-h-10 text-[13px] font-semibold normal-case tracking-normal bg-white border border-slate-200 shadow-sm rounded-xl px-3 text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary";
+const HORAS = Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${String(h).padStart(2, "0")}h` }));
 const labelCls = "block text-[11px] font-extrabold uppercase tracking-[0.06em] text-slate-500 mb-1";
 
 export const AnalyticsFilters: React.FC<AnalyticsFiltersProps> = ({ value, onChange, units, services }) => {
@@ -65,48 +67,31 @@ export const AnalyticsFilters: React.FC<AnalyticsFiltersProps> = ({ value, onCha
         </div>
         <div>
           <label htmlFor={`${uid}-unit`} className={labelCls}>Unidade</label>
-          <select id={`${uid}-unit`} className={fieldCls} value={value.unitId ?? ""} onChange={(e) => set({ unitId: num(e.target.value) })}>
-            <option value="">Todas</option>
-            {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-          </select>
+          <FilterSelect id={`${uid}-unit`} value={String(value.unitId ?? "")} onChange={(v) => set({ unitId: num(v) })} emptyLabel="Todas"
+            options={units.map((u) => ({ value: String(u.id), label: u.name }))} />
         </div>
         <div>
           <label htmlFor={`${uid}-service`} className={labelCls}>Serviço</label>
-          <select id={`${uid}-service`} className={fieldCls} value={value.serviceId ?? ""} onChange={(e) => set({ serviceId: num(e.target.value) })}>
-            <option value="">Todos</option>
-            {services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          <FilterSelect id={`${uid}-service`} value={String(value.serviceId ?? "")} onChange={(v) => set({ serviceId: num(v) })} emptyLabel="Todos"
+            options={services.map((s) => ({ value: String(s.id), label: s.name }))} />
         </div>
         <div>
           <label htmlFor={`${uid}-prio`} className={labelCls}>Prioridade</label>
-          <select id={`${uid}-prio`} className={fieldCls} value={value.priority}
-            onChange={(e) => set({ priority: e.target.value as AnalyticsFilterState["priority"] })}>
-            <option value="all">Todas</option>
-            <option value="priority">Prioritárias</option>
-            <option value="normal">Normais</option>
-          </select>
+          <FilterSelect id={`${uid}-prio`} value={value.priority} onChange={(v) => set({ priority: v as AnalyticsFilterState["priority"] })}
+            options={[{ value: "all", label: "Todas" }, { value: "priority", label: "Prioritárias" }, { value: "normal", label: "Normais" }]} />
         </div>
         <div>
           <label htmlFor={`${uid}-compare`} className={labelCls}>Comparar</label>
-          <select id={`${uid}-compare`} className={fieldCls} value={value.compare}
-            onChange={(e) => set({ compare: e.target.value as AnalyticsFilterState["compare"] })}>
-            <option value="none">Não comparar</option>
-            <option value="previous">Período anterior</option>
-          </select>
+          <FilterSelect id={`${uid}-compare`} value={value.compare} onChange={(v) => set({ compare: v as AnalyticsFilterState["compare"] })}
+            options={[{ value: "none", label: "Não comparar" }, { value: "previous", label: "Período anterior" }]} />
         </div>
         <div>
           <label htmlFor={`${uid}-hfrom`} className={labelCls}>Hora inicial</label>
-          <select id={`${uid}-hfrom`} className={fieldCls} value={value.hourFrom ?? ""} onChange={(e) => set({ hourFrom: num(e.target.value) })}>
-            <option value="">Dia todo</option>
-            {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, "0")}h</option>)}
-          </select>
+          <FilterSelect id={`${uid}-hfrom`} value={String(value.hourFrom ?? "")} onChange={(v) => set({ hourFrom: num(v) })} emptyLabel="Dia todo" options={HORAS} />
         </div>
         <div>
           <label htmlFor={`${uid}-hto`} className={labelCls}>Hora final</label>
-          <select id={`${uid}-hto`} className={fieldCls} value={value.hourTo ?? ""} onChange={(e) => set({ hourTo: num(e.target.value) })}>
-            <option value="">Dia todo</option>
-            {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, "0")}h</option>)}
-          </select>
+          <FilterSelect id={`${uid}-hto`} value={String(value.hourTo ?? "")} onChange={(v) => set({ hourTo: num(v) })} emptyLabel="Dia todo" options={HORAS} />
         </div>
       </div>
 

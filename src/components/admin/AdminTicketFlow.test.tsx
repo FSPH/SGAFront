@@ -10,6 +10,7 @@ import { useWebSocket } from "@/hooks/useWebSocket";
 import { adminService } from "@/services/adminService";
 import { ApiError } from "@/lib/apiClient";
 import { AdminTicketFlow } from "./AdminTicketFlow";
+import { SORT_LABELS } from "./ticketFlowLogic";
 
 const getActive = vi.mocked(adminService.getActiveTickets);
 const move = vi.mocked(adminService.moveTicketStep);
@@ -416,7 +417,12 @@ describe("AdminTicketFlow", () => {
       render(<AdminTicketFlow selectedUnit={1} />);
       await screen.findByText("M001");
       expect(col().querySelectorAll("li")[0]).toHaveTextContent("M001");
-      fireEvent.change(screen.getByLabelText("Ordenar"), { target: { value: "newest" } });
+      // Radix Select no jsdom: faltam APIs de ponteiro/scroll que o menu usa ao abrir.
+      Element.prototype.hasPointerCapture ??= () => false;
+      Element.prototype.releasePointerCapture ??= () => {};
+      Element.prototype.scrollIntoView ??= () => {};
+      fireEvent.keyDown(screen.getByRole("combobox", { name: "Ordenar" }), { key: "Enter" });
+      fireEvent.click(screen.getByRole("option", { name: SORT_LABELS.newest }));
       expect(col().querySelectorAll("li")[0]).toHaveTextContent("M005");
     });
 

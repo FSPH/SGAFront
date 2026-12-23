@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useId } from 'react'
-import { corDoTipo, GRUPO_ABO_COLORS } from '@/lib/bloodType'
-import { totaisPorGrupo } from '@/components/captacao/estoqueTotais'
+import { corDoTipo } from '@/lib/bloodType'
 import { CaptacaoShell } from '@/components/captacao/CaptacaoShell'
 import { BloodDrop } from '@/components/captacao/BloodDrop'
 import { estoqueService } from '@/services/estoqueService'
@@ -120,7 +119,6 @@ export default function CaptacaoEstoquePage() {
   const [faixasDirty, setFaixasDirty] = useState(false)
   const [confirmarDescarte, setConfirmarDescarte] = useState(false)
   const [mensagensAbertas, setMensagensAbertas] = useState(false)
-  const [totaisAbertos, setTotaisAbertos] = useState(false)
 
   const fecharFaixas = useCallback(() => {
     setFaixasAbertas(false)
@@ -405,9 +403,11 @@ export default function CaptacaoEstoquePage() {
                 <button
                   type="button"
                   className="estoque-btn estoque-btn-light estoque-total"
-                  aria-haspopup="dialog"
-                  aria-label={`${Math.round(total).toLocaleString('pt-BR')} bolsas no total. Ver por tipo geral`}
-                  onClick={() => setTotaisAbertos(true)}
+                  aria-label={`${Math.round(total).toLocaleString('pt-BR')} bolsas no total. Limpar filtros e mostrar todos os tipos`}
+                  onClick={() => {
+                    setFiltro(null)
+                    document.getElementById('estoque-lista-tipos')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+                  }}
                   style={{
                     minHeight: 112,
                     boxSizing: 'border-box',
@@ -482,7 +482,7 @@ export default function CaptacaoEstoquePage() {
               </div>
 
               {/* ── título + legenda ── */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+              <div id="estoque-lista-tipos" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
                   <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: COLOR.ink }} aria-live="polite">
                     {tituloLista}
@@ -647,21 +647,6 @@ export default function CaptacaoEstoquePage() {
           </DialogContent>
         </Dialog>
       )}
-
-      <Dialog open={totaisAbertos} onOpenChange={setTotaisAbertos}>
-        <DialogContent className="w-[96vw] sm:w-full sm:max-w-[560px] max-h-[90vh] overflow-y-auto p-4 sm:p-6 gap-5 custom-scrollbar">
-          <DialogHeader>
-            <DialogTitle className="font-black text-slate-800 leading-tight">Bolsas por tipo geral</DialogTitle>
-            <DialogDescription>
-              Total de bolsas de cada grupo sanguíneo (A, B, AB e O), somando o fator Rh positivo e negativo.
-            </DialogDescription>
-          </DialogHeader>
-          <TotaisPorGrupo itens={itens} />
-          <DialogFooter className="-mb-4 sm:-mb-6 pb-4 sm:pb-6 sm:items-center">
-            <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-10" onClick={() => setTotaisAbertos(false)}>Fechar</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {convocando && (
         <ConvocarDoadoresDialog
@@ -960,49 +945,5 @@ function EstoqueCard({ item, onConvocar }: { item: EstoqueItem; onConvocar: () =
         </button>
       )}
     </li>
-  )
-}
-
-// ─── totais por tipo geral (grupo ABO) ────────────────────────────────────
-const nBolsas = (n: number) => Math.round(n).toLocaleString('pt-BR')
-
-function TotaisPorGrupo({ itens }: { itens: EstoqueItem[] }) {
-  const linhas = useMemo(() => totaisPorGrupo(itens), [itens])
-  const geral = linhas.reduce((s, l) => s + l.total, 0)
-  return (
-    <div style={{ fontFamily: "'Manrope', sans-serif" }}>
-      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
-        {linhas.map(({ grupo, positivo, negativo, total }) => {
-          const cor = GRUPO_ABO_COLORS[grupo]
-          return (
-            <li
-              key={grupo}
-              style={{ display: 'flex', alignItems: 'center', gap: 14, border: '1px solid #E2E8F0', borderRadius: 14, padding: '12px 16px', background: '#fff' }}
-            >
-              <span
-                aria-hidden="true"
-                style={{ minWidth: 52, height: 52, borderRadius: 12, background: cor.bg, color: cor.fg, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, fontWeight: 800 }}
-              >
-                {grupo === '?' ? '—' : grupo}
-              </span>
-              <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
-                <span style={{ fontSize: 14, fontWeight: 700, color: '#334155' }}>{grupo === '?' ? 'Outros' : `Tipo ${grupo}`}</span>
-                <span style={{ fontSize: 13, fontWeight: 600, color: '#64748B', fontVariantNumeric: 'tabular-nums' }}>
-                  Rh+ {nBolsas(positivo)} · Rh− {nBolsas(negativo)}
-                </span>
-              </div>
-              <span style={{ fontSize: 28, fontWeight: 800, color: '#0F1729', letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>
-                {nBolsas(total)}
-                <span style={{ fontSize: 13, fontWeight: 600, color: '#64748B', marginLeft: 6, letterSpacing: 0 }}>{Math.round(total) === 1 ? 'bolsa' : 'bolsas'}</span>
-              </span>
-            </li>
-          )
-        })}
-      </ul>
-      <p style={{ margin: '14px 4px 0', fontSize: 14, fontWeight: 800, color: '#0F1729', display: 'flex', justifyContent: 'space-between' }}>
-        <span>Total geral</span>
-        <span style={{ fontVariantNumeric: 'tabular-nums' }}>{nBolsas(geral)} bolsas</span>
-      </p>
-    </div>
   )
 }
