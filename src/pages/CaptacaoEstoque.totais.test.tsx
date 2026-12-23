@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@/components/captacao/CaptacaoShell", () => ({ CaptacaoShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/captacao/hemovida/ConvocacoesHistorico", () => ({ ConvocacoesHistorico: () => null }));
-vi.mock("@/utils/routePermissions", () => ({ canEditEstoqueParams: () => false }));
+vi.mock("@/utils/routePermissions", () => ({ canEditEstoqueParams: () => false, canManageInternalNotifications: () => false }));
 vi.mock("@/services/estoqueService", () => ({ estoqueService: { getEstoque: vi.fn() } }));
 
 import { estoqueService } from "@/services/estoqueService";
