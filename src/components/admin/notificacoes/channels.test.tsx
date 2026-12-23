@@ -16,6 +16,13 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const cfg = { enabled: true, delayMinMs: 1000, delayMaxMs: 2000, batchSize: 5, maxPerHour: 50, windowStart: "08:00", windowEnd: "18:00", timezone: "America/Sao_Paulo", body: "Oi", updatedAt: null };
 
+describe("CHANNEL_INFO", () => {
+  it("só o WhatsApp tem a aba de convocação de doadores", () => {
+    expect(CHANNEL_INFO.whatsapp.hasConvocacaoDoadores).toBe(true);
+    expect(CHANNEL_INFO.email.hasConvocacaoDoadores).toBe(false);
+  });
+});
+
 describe("channelApi (WhatsApp)", () => {
   it("não envia assunto no PUT e normaliza telefone para contato", async () => {
     vi.mocked(wa.updateConfig).mockResolvedValue(cfg);

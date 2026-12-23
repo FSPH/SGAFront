@@ -7,10 +7,14 @@ vi.mock("@/services/notificacoesInternasService", () => ({
 vi.mock("@/services/notificacoesWhatsappService", () => ({
   notificacoesWhatsappService: { getConvocacaoAuto: vi.fn(), updateConvocacaoAuto: vi.fn(), getStatus: vi.fn(), getConfig: vi.fn(), listRecipients: vi.fn(), sendTest: vi.fn(), updateConfig: vi.fn() },
 }));
+vi.mock("@/services/estoqueService", () => ({
+  estoqueService: { getMensagemTemplate: vi.fn(), patchMensagemTemplate: vi.fn() },
+}));
 
 import { ApiError } from "@/lib/apiClient";
 import { notificacoesInternasService as email } from "@/services/notificacoesInternasService";
 import { notificacoesWhatsappService as wa } from "@/services/notificacoesWhatsappService";
+import { estoqueService } from "@/services/estoqueService";
 import { NotificacoesInternas } from "./NotificacoesInternas";
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -29,6 +33,7 @@ const setup = (configured: boolean) => {
   vi.mocked(wa.listRecipients).mockResolvedValue({
     items: [{ id: 7, telefone: "5582999998888", nome: "Ana Souza", source: "CSV", optOut: false }], page: 1, pageSize: 20, total: 1,
   });
+  vi.mocked(estoqueService.getMensagemTemplate).mockResolvedValue({ convocacaoTexto: null, respostaSimTexto: null, respostaNaoTexto: null });
 };
 
 /** Radix ativa a aba no mouseDown (não no click). */
@@ -52,6 +57,7 @@ describe("NotificacoesInternas: seletor de canal", () => {
     await screen.findByText("Ativar avisos por e-mail");
     expect(wa.getStatus).not.toHaveBeenCalled();
     expect(screen.queryByText(/Evolution/)).toBeNull();
+    expect(estoqueService.getMensagemTemplate).not.toHaveBeenCalled();
   });
 
   it("troca de canal por clique e pelas setas do teclado", async () => {
@@ -67,6 +73,116 @@ describe("NotificacoesInternas: seletor de canal", () => {
 });
 
 describe("WhatsApp", () => {
+  it("tem as mesmas quatro abas do e-mail; a Geral não mostra a convocação automática nem carrega os textos ao doador", async () => {
+    setup(true);
+    await goWhatsApp();
+    await screen.findByText("Ativar avisos por WhatsApp");
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Geral", "Destinatários", "Mensagem", "Histórico"]);
+    expect(screen.queryByRole("tab", { name: "Convocação de doadores" })).toBeNull();
+    expect(screen.queryByText("Convocação automática de doadores")).toBeNull();
+    expect(estoqueService.getMensagemTemplate).not.toHaveBeenCalled();
+  });
+
+  it("Mensagem: alerta da equipe primeiro e, abaixo, as mensagens aos doadores (card de convocação automática + editor)", async () => {
+    setup(true);
+    await goWhatsApp();
+    openTab(await screen.findByRole("tab", { name: "Mensagem" }));
+    await screen.findByTestId("body-counter");
+    expect(await screen.findByLabelText("Convocação por estoque crítico")).toBeInTheDocument();
+    await screen.findByText("Desligada"); // card da convocação automática já carregado
+    expect(screen.getByText("Convocação automática de doadores")).toBeInTheDocument();
+    expect(screen.getByText("Textos enviados aos doadores")).toBeInTheDocument();
+    const alerta = screen.getByRole("heading", { name: "Alerta de estoque para a equipe" });
+    const doadores = screen.getByRole("heading", { name: "Mensagens aos doadores" });
+    expect(alerta.compareDocumentPosition(doadores) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Mensagens aos doadores" })).toBeInTheDocument();
+    expect(estoqueService.getMensagemTemplate).toHaveBeenCalledTimes(1);
+  });
+
+  it("voltar para E-mail desmonta as mensagens aos doadores e reabre na Geral; a Mensagem do e-mail só tem o alerta", async () => {
+    setup(true);
+    await goWhatsApp();
+    openTab(await screen.findByRole("tab", { name: "Mensagem" }));
+    await screen.findByText("Textos enviados aos doadores");
+    fireEvent.click(screen.getByRole("radio", { name: /E-mail/ }));
+    await screen.findByText("Ativar avisos por e-mail");
+    expect(screen.getByRole("tab", { name: "Geral" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText("Textos enviados aos doadores")).toBeNull();
+    // o CONTEÚDO (editor + card) foi desmontado, não só escondido
+    expect(screen.queryByLabelText("Convocação por estoque crítico")).toBeNull();
+    expect(screen.queryByText("Convocação automática de doadores")).toBeNull();
+    expect(document.querySelector("#conv-auto-enabled")).toBeNull();
+    openTab("Mensagem");
+    expect(await screen.findByLabelText("Assunto")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Alerta de estoque para a equipe" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Mensagens aos doadores" })).toBeNull();
+    expect(screen.queryByText("Textos enviados aos doadores")).toBeNull();
+    expect(screen.queryByText("Convocação automática de doadores")).toBeNull();
+    expect(estoqueService.getMensagemTemplate).toHaveBeenCalledTimes(1);
+  });
+
+  it("trocar para E-mail com o GET dos textos ainda pendente: a resposta tardia não reaparece nem gera erro no console", async () => {
+    setup(true);
+    let resolver!: (t: { convocacaoTexto: string | null; respostaSimTexto: string | null; respostaNaoTexto: string | null }) => void;
+    vi.mocked(estoqueService.getMensagemTemplate).mockReturnValue(new Promise((r) => { resolver = r; }));
+    const consoleError = vi.spyOn(console, "error");
+    try {
+      await goWhatsApp();
+      openTab(await screen.findByRole("tab", { name: "Mensagem" }));
+      expect(await screen.findByLabelText("Carregando textos de WhatsApp")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("radio", { name: /E-mail/ }));
+      await screen.findByText("Ativar avisos por e-mail");
+      resolver({ convocacaoTexto: "Tardio {nome}", respostaSimTexto: null, respostaNaoTexto: null });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(screen.queryByLabelText("Convocação por estoque crítico")).toBeNull();
+      expect(screen.queryByText("Textos enviados aos doadores")).toBeNull();
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it("sair da aba Mensagem (mesmo canal) desmonta o editor; voltar recarrega os textos", async () => {
+    setup(true);
+    await goWhatsApp();
+    openTab(await screen.findByRole("tab", { name: "Mensagem" }));
+    await screen.findByLabelText("Convocação por estoque crítico");
+    openTab("Geral");
+    await screen.findByText("Ativar avisos por WhatsApp");
+    expect(screen.queryByLabelText("Convocação por estoque crítico")).toBeNull();
+    expect(screen.queryByText("Convocação automática de doadores")).toBeNull();
+    openTab("Mensagem");
+    await screen.findByLabelText("Convocação por estoque crítico");
+    expect(estoqueService.getMensagemTemplate).toHaveBeenCalledTimes(2);
+  });
+
+  it("403 nos textos não derruba o alerta nem o card de convocação automática; ao reabrir a aba com acesso, os campos aparecem", async () => {
+    setup(true);
+    vi.mocked(estoqueService.getMensagemTemplate).mockRejectedValueOnce(new ApiError("Sem permissão", 403, "FORBIDDEN"));
+    await goWhatsApp();
+    openTab(await screen.findByRole("tab", { name: "Mensagem" }));
+    expect(await screen.findByText("Seu perfil não tem acesso aos textos de convocação da Captação.")).toBeInTheDocument();
+    await screen.findByText("Desligada"); // o card (outra API) segue funcional
+    expect(screen.getByTestId("body-counter")).toBeInTheDocument(); // o alerta da equipe também
+    expect(screen.queryByLabelText("Convocação por estoque crítico")).toBeNull();
+    // permissão concedida depois, sem reload: reabrir a aba remonta o editor e o GET volta 200
+    openTab("Geral");
+    await screen.findByText("Ativar avisos por WhatsApp");
+    openTab("Mensagem");
+    expect(await screen.findByLabelText("Convocação por estoque crítico")).toBeInTheDocument();
+    expect(screen.queryByText("Seu perfil não tem acesso aos textos de convocação da Captação.")).toBeNull();
+  });
+
+  it("erro ao carregar o alerta não esconde as mensagens aos doadores", async () => {
+    setup(true);
+    vi.mocked(wa.getConfig).mockRejectedValue(new Error("falhou"));
+    await goWhatsApp();
+    openTab(await screen.findByRole("tab", { name: "Mensagem" }));
+    expect(await screen.findByLabelText("Convocação por estoque crítico")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Mensagens aos doadores" })).toBeInTheDocument();
+    expect(screen.queryByTestId("body-counter")).toBeNull();
+  });
+
   it("Evolution configurada: selo verde, texto de ajuda e dica de ritmo", async () => {
     setup(true);
     await goWhatsApp();

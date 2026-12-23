@@ -89,6 +89,15 @@ describe('MensagemTemplateEditor: carga', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     await screen.findByLabelText('Convocação por estoque crítico')
   })
+
+  it('403 na carga mostra aviso de acesso, sem "Tentar de novo" e sem os campos', async () => {
+    svc.getMensagemTemplate.mockRejectedValueOnce(new ApiError('Sem permissão', 403, 'FORBIDDEN'))
+    render(<MensagemTemplateEditor />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Seu perfil não tem acesso aos textos de convocação da Captação.')
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+    expect(screen.queryByLabelText('Convocação por estoque crítico')).toBeNull()
+    expect(svc.getMensagemTemplate).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('MensagemTemplateEditor: edição e salvamento', () => {
