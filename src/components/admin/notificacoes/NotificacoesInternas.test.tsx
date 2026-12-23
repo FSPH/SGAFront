@@ -8,16 +8,32 @@ vi.mock("@/services/notificacoesWhatsappService", () => ({
   notificacoesWhatsappService: { getConvocacaoAuto: vi.fn(), updateConvocacaoAuto: vi.fn(), getStatus: vi.fn(), getConfig: vi.fn(), listRecipients: vi.fn(), sendTest: vi.fn(), updateConfig: vi.fn() },
 }));
 vi.mock("@/services/estoqueService", () => ({
-  estoqueService: { getMensagemTemplate: vi.fn(), patchMensagemTemplate: vi.fn() },
+  estoqueService: { getMensagemTemplate: vi.fn(), getMensagemModelo: vi.fn(), patchMensagemTemplate: vi.fn() },
 }));
 
 import { ApiError } from "@/lib/apiClient";
 import { notificacoesInternasService as email } from "@/services/notificacoesInternasService";
 import { notificacoesWhatsappService as wa } from "@/services/notificacoesWhatsappService";
 import { estoqueService } from "@/services/estoqueService";
+import type { MensagemModelo, MensagemTemplate } from "@/services/estoqueService";
 import { NotificacoesInternas } from "./NotificacoesInternas";
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+const TEMPLATE_VAZIO: MensagemTemplate = {
+  convocacaoTexto: null, respostaSimTexto: null, respostaSimSemAgendaTexto: null,
+  respostaNaoTexto: null, permanenciaMantidaTexto: null, confirmaBloqueioTexto: null,
+};
+const campoModelo = { vars: [], padrao: "Padrão", sufixoFixo: null, nota: null };
+const MODELO: MensagemModelo = {
+  max: 1000,
+  campos: {
+    convocacaoTexto: campoModelo, respostaSimTexto: campoModelo, respostaSimSemAgendaTexto: campoModelo,
+    respostaNaoTexto: { ...campoModelo, sufixoFixo: "Quer continuar?" },
+    permanenciaMantidaTexto: { ...campoModelo, sufixoFixo: "Fixo." }, confirmaBloqueioTexto: { ...campoModelo, sufixoFixo: "Fixo." },
+  },
+  fixos: {},
+};
 
 const base = { enabled: true, delayMinMs: 1000, delayMaxMs: 2000, batchSize: 5, maxPerHour: 50, windowStart: "08:00", windowEnd: "18:00", timezone: "America/Sao_Paulo", body: "Estoque {{tipoSanguineo}}", updatedAt: null };
 
@@ -33,7 +49,8 @@ const setup = (configured: boolean) => {
   vi.mocked(wa.listRecipients).mockResolvedValue({
     items: [{ id: 7, telefone: "5582999998888", nome: "Ana Souza", source: "CSV", optOut: false }], page: 1, pageSize: 20, total: 1,
   });
-  vi.mocked(estoqueService.getMensagemTemplate).mockResolvedValue({ convocacaoTexto: null, respostaSimTexto: null, respostaNaoTexto: null });
+  vi.mocked(estoqueService.getMensagemTemplate).mockResolvedValue(TEMPLATE_VAZIO);
+  vi.mocked(estoqueService.getMensagemModelo).mockResolvedValue(MODELO);
 };
 
 /** Radix ativa a aba no mouseDown (não no click). */
@@ -123,7 +140,7 @@ describe("WhatsApp", () => {
 
   it("trocar para E-mail com o GET dos textos ainda pendente: a resposta tardia não reaparece nem gera erro no console", async () => {
     setup(true);
-    let resolver!: (t: { convocacaoTexto: string | null; respostaSimTexto: string | null; respostaNaoTexto: string | null }) => void;
+    let resolver!: (t: MensagemTemplate) => void;
     vi.mocked(estoqueService.getMensagemTemplate).mockReturnValue(new Promise((r) => { resolver = r; }));
     const consoleError = vi.spyOn(console, "error");
     try {
@@ -132,7 +149,7 @@ describe("WhatsApp", () => {
       expect(await screen.findByLabelText("Carregando textos de WhatsApp")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("radio", { name: /E-mail/ }));
       await screen.findByText("Ativar avisos por e-mail");
-      resolver({ convocacaoTexto: "Tardio {nome}", respostaSimTexto: null, respostaNaoTexto: null });
+      resolver({ ...TEMPLATE_VAZIO, convocacaoTexto: "Tardio {nome}" });
       await new Promise((r) => setTimeout(r, 0));
       expect(screen.queryByLabelText("Convocação por estoque crítico")).toBeNull();
       expect(screen.queryByText("Textos enviados aos doadores")).toBeNull();

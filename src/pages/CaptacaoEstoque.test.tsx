@@ -8,6 +8,7 @@ vi.mock('@/utils/routePermissions', () => perms)
 const svc = vi.hoisted(() => ({
   getEstoque: vi.fn(),
   getMensagemTemplate: vi.fn(),
+  getMensagemModelo: vi.fn(),
   patchMensagemTemplate: vi.fn(),
 }))
 vi.mock('@/services/estoqueService', () => ({ estoqueService: svc }))
@@ -61,5 +62,6 @@ describe('CaptacaoEstoque: textos ao doador movidos para Notificações do Siste
     await renderPage()
     expect(screen.queryByLabelText('Convocação por estoque crítico')).toBeNull()
     expect(svc.getMensagemTemplate).not.toHaveBeenCalled()
+    expect(svc.getMensagemModelo).not.toHaveBeenCalled()
   })
 })

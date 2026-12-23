@@ -59,15 +59,45 @@ export interface EstoqueParam {
 
 export type ParamPatch = Partial<Omit<EstoqueParam, 'id_param' | 'grupoabo' | 'fatorrh'>>;
 
-/** Textos de WhatsApp personalizados pela empresa (null = usa o padrão do código). */
+/** Textos de WhatsApp personalizados pela empresa (null = usa o padrão do código, ver `MensagemModelo`). */
 export interface MensagemTemplate {
   convocacaoTexto: string | null;
+  /** Resposta ao SIM quando há link de agendamento. */
   respostaSimTexto: string | null;
+  /** Resposta ao SIM quando a agenda da convocação não está mais disponível (leva a página geral de agendamento da empresa). */
+  respostaSimSemAgendaTexto: string | null;
   /** Preâmbulo da resposta ao "NÃO" da convocação; o sistema sempre completa com a pergunta fixa de permanência. */
   respostaNaoTexto: string | null;
+  /** Preâmbulo da confirmação de que o doador continua recebendo convocações (+ sufixo fixo). */
+  permanenciaMantidaTexto: string | null;
+  /** Preâmbulo da confirmação do bloqueio do contato (+ sufixo fixo); também enviado no PARAR. */
+  confirmaBloqueioTexto: string | null;
 }
 
+export type CampoMensagem = keyof MensagemTemplate;
+
 export type MensagemTemplatePatch = Partial<MensagemTemplate>;
+
+/** Metadados de um campo editável (estáticos, vindos do código do back). */
+export interface CampoModelo {
+  /** Variáveis aceitas no texto, sem as chaves (ex.: "nome"). */
+  vars: string[];
+  /** Tamanho máximo deste campo (menor nos preâmbulos com `sufixoFixo`); ausente = `MensagemModelo.max`. */
+  max?: number;
+  /** Texto padrão; nos campos com `sufixoFixo`, só o preâmbulo padrão. */
+  padrao: string;
+  /** Final da mensagem sempre acrescentado pelo sistema (não editável); null nos campos sem sufixo. */
+  sufixoFixo: string | null;
+  /** Observação opcional sobre quando o texto é usado. */
+  nota: string | null;
+}
+
+/** GET /mensagens/modelo: limites, padrões e textos fixos (não editáveis) da conversa com o doador. */
+export interface MensagemModelo {
+  max: number;
+  campos: Record<CampoMensagem, CampoModelo>;
+  fixos: Partial<Record<'REFORMULE' | 'REFORMULE_PERMANENCIA', string>>;
+}
 
 export const estoqueService = {
   getEstoque: (atualizar = false): Promise<EstoqueResult> => {
@@ -84,4 +114,6 @@ export const estoqueService = {
     apiClient('/api/admin/captacao/hemovida/mensagens'),
   patchMensagemTemplate: (patch: MensagemTemplatePatch): Promise<MensagemTemplate> =>
     apiClient('/api/admin/captacao/hemovida/mensagens', { method: 'PATCH', body: JSON.stringify(patch) }),
+  getMensagemModelo: (): Promise<MensagemModelo> =>
+    apiClient('/api/admin/captacao/hemovida/mensagens/modelo'),
 };
