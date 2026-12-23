@@ -20,6 +20,11 @@ export const CAMPAIGN_ACTION_TYPES = [
 export const CAMPAIGN_LOCATION_TYPES = ["UNIDADE_FIXA", "UNIDADE_MOVEL", "PARCEIRO"] as const;
 export const CAMPAIGN_AUDIENCE_KINDS = ["ABERTO", "FECHADO_PARCEIRO"] as const;
 export const BLOOD_TYPES = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
+/** As 27 UFs (26 estados + DF): única forma aceita no campo `state` do endereço (espelha BRAZIL_UFS do back). */
+export const BRAZIL_UFS = [
+  "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA",
+  "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
+] as const;
 /** Tipo de resposta de uma meta personalizada (espelha META_RESPONSE_TYPES do back). */
 export const META_RESPONSE_TYPES = ["LISTA", "SIM_NAO"] as const;
 export type MetaResponseType = (typeof META_RESPONSE_TYPES)[number];
@@ -310,7 +315,11 @@ export const CampaignDtoSchema = z.object({
   bookingOpensAt: nullableStr,
   bookingClosesAt: nullableStr,
   unitId: z.number(),
+  /** Nome resolvido pelo back ("Unidade removida" se a unidade não existe mais). */
+  unitName: z.string(),
   serviceId: z.number(),
+  /** Nome resolvido pelo back ("Serviço removido" se o serviço não existe mais). */
+  serviceName: z.string(),
   locationType: z.enum(CAMPAIGN_LOCATION_TYPES),
   addressLine: nullableStr,
   addressNumber: nullableStr,

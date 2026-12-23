@@ -45,6 +45,16 @@ export function reasonsError(list: readonly ReasonDraft[]): string | null {
 export const cleanReasons = (list: readonly ReasonDraft[]): ReasonDraft[] =>
   list.map((r) => ({ ...r, label: r.label.trim().replace(/\s+/g, " ") })).filter((r) => r.label !== "");
 
+/**
+ * A lista de motivos mudou desde que o formulário abriu? (Comparação depois de `cleanReasons`; ordem conta, pois o PUT
+ * grava na ordem enviada.) Sem mudança o PUT de motivos não é chamado; serviço novo sem motivo nunca chama.
+ */
+export function reasonsChanged(loaded: readonly ReasonDraft[], current: readonly ReasonDraft[]): boolean {
+  const a = cleanReasons(loaded);
+  const b = cleanReasons(current);
+  return a.length !== b.length || a.some((r, i) => r.id !== b[i].id || r.label !== b[i].label);
+}
+
 export const HEX_COLOR = /^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$/;
 
 /** Mensagem exibida depois de ativar/desativar. */

@@ -70,18 +70,25 @@ export function AdminHistoricoPage() {
   const [unit, setUnit] = useState<number | undefined>();
   const [service, setService] = useState<number | undefined>();
   const [search, setSearch] = useState('');
-  const [period, setPeriod] = useState<HistoryPeriod>('hoje');
+  const [period, setPeriod] = useState<HistoryPeriod>('today');
   const [custom, setCustom] = useState({ fromDate: '', fromTime: '00:00', toDate: '', toTime: '23:59' });
   const [applied, setApplied] = useState<{ from: string; to: string } | null>(null);
-  // O intervalo de "hoje/semana/mês/semestre" é calculado ao escolher (não a cada render, para não refazer a busca).
-  const [range, setRange] = useState(() => periodRange('hoje'));
+  const [invalid, setInvalid] = useState(false);
+  // O intervalo dos presets é calculado ao escolher (não a cada render, para não refazer a busca).
+  const [range, setRange] = useState(() => periodRange('today'));
 
   const pick = (p: HistoryPeriod) => {
     setPeriod(p);
-    if (p !== 'pers') setRange(periodRange(p));
+    if (p !== 'custom') setRange(periodRange(p));
   };
-  const apply = () => setApplied(customRange(custom.fromDate, custom.fromTime, custom.toDate, custom.toTime));
-  const effective = period === 'pers' ? applied ?? undefined : range;
+  // Período inválido (incompleto ou fim antes do início) não é aplicado: avisa e mantém o último período válido.
+  const apply = () => {
+    const next = customRange(custom.fromDate, custom.fromTime, custom.toDate, custom.toTime);
+    setInvalid(!next);
+    if (next) setApplied(next);
+  };
+  // Personalizado ainda não aplicado segue no último preset escolhido (nunca busca sem filtro de data).
+  const effective = period === 'custom' ? applied ?? range : range;
   const unitServices = services.filter((sv) => unit == null || sv.unit_id == null || sv.unit_id === unit);
 
   return (
@@ -104,9 +111,13 @@ export function AdminHistoricoPage() {
           ))}
         </div>
       </div>
-      {period === 'pers' && (
+      {period === 'custom' && (
         <div className="flex flex-wrap items-center justify-end gap-2.5">
-          {applied && <span className="mr-auto text-[12.5px] text-muted-foreground">Período personalizado aplicado.</span>}
+          {invalid ? (
+            <span role="alert" className="mr-auto text-[12.5px] font-semibold text-[#92400E]">Informe um intervalo válido (a data inicial não pode ser depois da final). A lista segue no último período aplicado.</span>
+          ) : (
+            <span className="mr-auto text-[12.5px] text-muted-foreground">{applied ? 'Período personalizado aplicado.' : 'Escolha as datas e clique em Aplicar. Até lá, a lista segue no período anterior.'}</span>
+          )}
           <span className="flex h-9 items-center gap-2 rounded-full border border-input bg-white px-3 text-[13px] font-bold">
             De
             <input aria-label="Data inicial" type="date" value={custom.fromDate} onChange={(e) => setCustom({ ...custom, fromDate: e.target.value })} className="border-none bg-transparent" />
@@ -118,7 +129,7 @@ export function AdminHistoricoPage() {
           <button type="button" onClick={apply} className="h-9 rounded-full bg-slate-900 px-3.5 text-[12.5px] font-bold text-white">Aplicar</button>
         </div>
       )}
-      <AdminTickets unitId={unit} serviceId={service} search={search} from={effective?.from} to={effective?.to} />
+      <AdminTickets unitId={unit} serviceId={service} search={search} from={effective.from} to={effective.to} />
     </AppShell>
   );
 }
