@@ -113,7 +113,7 @@ describe("AdminServices", () => {
     vi.mocked(adminService.toggleService).mockResolvedValue({});
     view();
     fireEvent.click(screen.getByRole("button", { name: "Desativar Doação de sangue" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Desativar", exact: true }));
+    fireEvent.click(await screen.findByRole("button", { name: "Desativar" }));
     expect(await screen.findByRole("status")).toHaveTextContent(/Doação de sangue desativado\. Deixa de gerar senhas/);
 
     fireEvent.click(screen.getByRole("button", { name: "Excluir Doação de sangue" }));

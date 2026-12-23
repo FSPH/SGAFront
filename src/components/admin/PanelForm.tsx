@@ -25,7 +25,8 @@ interface Props {
 }
 
 type Tab = "chamadas" | "midia";
-const DEFAULT_YT = "https://www.youtube.com/watch?v=jfKfPfyJRdk";
+/** Painel novo começa sem vídeo: o link padrão antigo estava indisponível ("Vídeo indisponível"). */
+const DEFAULT_YT = "";
 
 /** Formulário do painel lateral de Painéis de TV: aba Chamadas (unidade, serviços, salas) e aba Mídia. */
 export const PanelForm: React.FC<Props> = ({ panel, units, services, rooms, videos, onVideosChanged, onSaved, onCancel, onDeleteVideo }) => {

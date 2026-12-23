@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, ResponsiveContainer } from "recharts";
 import { analyticsService } from "@/services/analyticsService";
 import type { SlaGroup, SlaWorstItem } from "@/shared/types";
-import { formatDateTime, formatMinutes, formatNumber, formatPercent } from "@/lib/format";
+import { formatBucketLabel, formatDateTime, formatMinutes, formatNumber, formatPercent } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { AsyncBlock, SourceNotice } from "./AsyncBlock";
 import { ChartCard } from "./ChartCard";
@@ -73,7 +73,7 @@ export const SlaTab: React.FC<AnalyticsTabProps> = ({ params, paramsKey, valid }
             <ChartCard title="Evolução do SLA (% na meta)">
               <figure aria-label="Gráfico da evolução do percentual dentro da meta" className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={(data?.evolution ?? []).map((e) => ({ ...e, label: e.label ?? e.bucket }))}>
+                  <LineChart data={(data?.evolution ?? []).map((e) => ({ ...e, label: formatBucketLabel(e.label ?? e.bucket) }))}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                     <XAxis dataKey="label" {...AXIS_PROPS} />
                     <YAxis domain={[0, 100]} {...AXIS_PROPS} />

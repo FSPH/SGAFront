@@ -433,7 +433,7 @@ export default function CaptacaoDoadores() {
             <tr>
               <th className="text-left px-3 py-3 font-medium">Nome</th>
               <th className="text-center px-3 py-3 font-medium">Tipo</th>
-              <th className="text-center px-3 py-3 font-medium">Doacões</th>
+              <th className="text-center px-3 py-3 font-medium">Doações</th>
               <th className="text-left px-3 py-3 font-medium hidden md:table-cell">Pode doar em</th>
               <th className="text-center px-3 py-3 font-medium">Dias</th>
               <th className="text-left px-3 py-3 font-medium">Situação</th>

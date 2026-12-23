@@ -18,8 +18,9 @@ export default function AgendarAgendaPage() {
   const { slug = "" } = useParams<{ slug: string }>();
   const [params, setParams] = useSearchParams();
   const [name, setName] = useState<string | null>(null);
+  const [privacyNotice, setPrivacyNotice] = useState<string | null>(null);
   // Estável: o fluxo recarrega a agenda quando o callback muda (e tirar o `cv` da URL re-renderiza a página).
-  const onAgendaLoaded = useCallback((a: PublicAgenda) => setName(a.name), []);
+  const onAgendaLoaded = useCallback((a: PublicAgenda) => { setName(a.name); setPrivacyNotice(a.privacyNotice ?? null); }, []);
   const [convocacaoToken] = useState(() => {
     const cv = params.get(CONVOCACAO_QUERY_PARAM) ?? "";
     return MANAGE_TOKEN_RE.test(cv) ? cv : undefined;
@@ -33,7 +34,7 @@ export default function AgendarAgendaPage() {
   }, [params, setParams]);
 
   return (
-    <PublicShell title={name ?? "Agendar doação"} subtitle={name ? "Agendamento de doação" : undefined}>
+    <PublicShell title={name ?? "Agendar doação"} subtitle={name ? "Agendamento de doação" : undefined} privacyNotice={privacyNotice}>
       <Link to="/agendar" className={`${secondaryBtn} w-fit print:hidden`}><ArrowLeft className="w-4 h-4" aria-hidden="true" /> Todas as agendas</Link>
       <AgendarFluxo key={slug} slug={slug} convocacaoToken={convocacaoToken} onAgendaLoaded={onAgendaLoaded} />
     </PublicShell>

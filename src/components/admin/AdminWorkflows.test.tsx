@@ -105,7 +105,7 @@ describe("AdminWorkflows", () => {
     vi.mocked(adminService.toggleWorkflow).mockResolvedValue({});
     view();
     fireEvent.click(screen.getByRole("button", { name: "Desativar fluxo Fluxo coleta" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Desativar", exact: true }));
+    fireEvent.click(await screen.findByRole("button", { name: "Desativar" }));
     await waitFor(() => expect(adminService.toggleWorkflow).toHaveBeenCalledWith(5));
     fireEvent.click(screen.getByRole("button", { name: "Excluir fluxo Fluxo coleta" }));
     const dlg = await screen.findByRole("alertdialog");

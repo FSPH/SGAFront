@@ -57,6 +57,8 @@ describe("AdminDisplayPanels", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /Novo painel/ })[0]);
     const panel = screen.getByRole("complementary", { name: "Novo painel" });
     fireEvent.change(within(panel).getByLabelText("Nome do painel *"), { target: { value: "Painel triagem" } });
+    // painel novo começa sem vídeo (QA F25): o link precisa ser informado
+    fireEvent.change(within(panel).getByLabelText(/Link do vídeo/), { target: { value: "https://www.youtube.com/watch?v=jfKfPfyJRdk" } });
     expect(within(panel).getByText(/vai chamar senhas de todos os serviços da unidade/)).toBeInTheDocument();
     fireEvent.click(within(panel).getByRole("button", { name: "Salvar painel" }));
     await waitFor(() => expect(adminService.createDisplayPanel).toHaveBeenCalled());
@@ -152,7 +154,7 @@ describe("AdminDisplayPanels", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copiar link do painel Painel recepção" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/#\/display\/1$/)));
     fireEvent.click(screen.getByRole("button", { name: "Desativar painel Painel recepção" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Desativar", exact: true }));
+    fireEvent.click(await screen.findByRole("button", { name: "Desativar" }));
     await waitFor(() => expect(adminService.toggleDisplayPanel).toHaveBeenCalledWith(1));
     expect(await screen.findByRole("status")).toHaveTextContent(/link dele ficou fora do ar/);
     fireEvent.click(screen.getByRole("button", { name: "Excluir painel Painel recepção" }));
