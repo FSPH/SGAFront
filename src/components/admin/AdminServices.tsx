@@ -141,7 +141,7 @@ export const AdminServices: React.FC<AdminServicesProps> = ({ services, units, r
         </div>
         {panel && (
           <AsidePanel title={panel.service ? "Editar serviço" : "Novo serviço"} subtitle="O que o público escolhe no totem e na página de agendamento. As etapas ficam em Fluxos de atendimento." onClose={() => setPanel(null)}>
-            <ServiceForm key={panel.session} service={panel.service} units={units} priorities={priorities} onCancel={() => setPanel(null)}
+            <ServiceForm key={panel.session} service={panel.service} units={units} priorities={priorities} onCancel={() => setPanel(null)} onCreated={onRefresh}
               onSaved={() => { setNotice("Serviço salvo."); setPanel(null); onRefresh(); }} />
           </AsidePanel>
         )}

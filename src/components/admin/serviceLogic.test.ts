@@ -1,5 +1,21 @@
 import { describe, it, expect } from "vitest";
-import { cleanReasons, joinPriorityCodes, normalModeLabel, parsePriorityCodes, priorityWarning, reasonsError, roomsOfService, roomsSummary, toggleNotice } from "./serviceLogic";
+import { cleanReasons, joinPriorityCodes, normalModeLabel, parsePriorityCodes, priorityWarning, reasonsChanged, reasonsError, roomsOfService, roomsSummary, toggleNotice } from "./serviceLogic";
+
+describe("reasonsChanged", () => {
+  const loaded = [{ id: 1, label: "Desistiu" }, { id: 2, label: "Inapto" }];
+  it("lista igual (até com espaços extras e motivos em branco) não mudou", () => {
+    expect(reasonsChanged([], [])).toBe(false);
+    expect(reasonsChanged([], [{ label: "   " }])).toBe(false);
+    expect(reasonsChanged(loaded, [{ id: 1, label: " Desistiu " }, { id: 2, label: "Inapto" }, { label: "" }])).toBe(false);
+  });
+  it("incluir, remover, renomear ou reordenar mudou", () => {
+    expect(reasonsChanged([], [{ label: "Novo" }])).toBe(true);
+    expect(reasonsChanged(loaded, [...loaded, { label: "Outro" }])).toBe(true);
+    expect(reasonsChanged(loaded, [loaded[0]])).toBe(true);
+    expect(reasonsChanged(loaded, [{ id: 1, label: "Desistência" }, loaded[1]])).toBe(true);
+    expect(reasonsChanged(loaded, [loaded[1], loaded[0]])).toBe(true);
+  });
+});
 
 describe("serviceLogic", () => {
   it("modo normal e resumo de salas", () => {

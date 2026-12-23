@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useParams } from "react-router";
 import { Volume2, Wifi, Users, Clock } from "lucide-react";
 import { useWebSocket } from "@/hooks/useWebSocket";
-import { isAnnounceableCall } from "./displayCalls";
+import { displayCardStatus, isAnnounceableCall, isClosedCall } from "./displayCalls";
 import { DisplayState, TicketType } from "@/shared/types";
 import { API_FALLBACK } from "@/lib/apiClient";
 import { formatNameForSpeech } from "@/utils/speech";
@@ -435,12 +435,7 @@ export default function Display() {
     }
   }
 
-  const isFinished = activeCallFresh
-    ? ["finished", "finalizado", "atendido", "absent", "ausente", "concluido", "unfit"].includes(activeCallFresh.status?.toLowerCase() || "")
-    || (activeCallFresh as any).is_finished
-    || (activeCallFresh as any).concluido
-    || (activeCallFresh as any).atendido
-    : false;
+  const isFinished = activeCallFresh ? isClosedCall(activeCallFresh) : false;
 
   const current = (activeCallFresh && !isFinished) ? activeCallFresh : data?.currentCall;
   const next = data?.nextCalls || [];
@@ -449,38 +444,6 @@ export default function Display() {
   const formatTime = (iso?: string | null) => {
     if (!iso) return "--:--";
     return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-  };
-
-  const getCardStatus = (ticket: TicketType | any) => {
-    const s = ticket.status?.toLowerCase();
-    if (
-      s === "finished" ||
-      s === "finalizado" ||
-      s === "atendido" ||
-      s === "concluido" ||
-      s === "unfit" ||
-      ticket.atendido === true || ticket.is_finished === true || ticket.concluido === true
-    ) {
-      return { label: "ATENDIDO", tone: "bg-[#DCFCE7] text-[#15803D] border-[#15803D]/20" };
-    }
-    if (
-      s === "in_service" ||
-      s === "inservice" ||
-      s === "em_atendimento" ||
-      ticket.emAtendimento === true
-    ) {
-      return { label: "EM ATENDIMENTO", tone: "bg-[#DBEAFE] text-[#1D4ED8] border-[#1D4ED8]/20" };
-    }
-    if (s === "called" || s === "chamado") {
-      return { label: "CHAMADO", tone: "bg-[#FEF9C3] text-[#854D0E] border-[#854D0E]/20" };
-    }
-    if (s === "absent" || s === "ausente") {
-      return { label: "AUSENTE", tone: "bg-rose-100 text-rose-700 border-rose-200" };
-    }
-    if (s === "paused" || s === "pausado") {
-      return { label: "PAUSADO", tone: "bg-amber-100 text-amber-700 border-amber-200" };
-    }
-    return { label: "EM ESPERA", tone: "bg-slate-100 text-slate-700 border-slate-200" };
   };
 
   const displayHistory: (TicketType | null)[] = [...historyItems];
@@ -755,7 +718,7 @@ export default function Display() {
                 );
               }
               const isNewest = index === 0;
-              const statusData = getCardStatus(ticket);
+              const statusData = displayCardStatus(ticket);
               return (
                 <div
                   key={ticket.id}

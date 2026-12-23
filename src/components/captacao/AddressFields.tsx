@@ -3,17 +3,8 @@ import { Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCepLookup, type CepStatus } from "@/hooks/useCepLookup";
-import { describeCepFill, formatZip, mergeCepAddress, type AddressValues } from "./addressLogic";
+import { describeCepFill, formatZip, mergeCepAddress, type AddressLimits, type AddressValues } from "./addressLogic";
 import { FormField, inputCls } from "./FormField";
-
-/** Limites de texto do endereço (os mesmos da campanha e do parceiro no back). */
-export interface AddressLimits {
-  addressLine: number;
-  addressNumber: number;
-  addressComplement: number;
-  district: number;
-  city: number;
-}
 
 interface AddressFieldsProps {
   values: AddressValues;

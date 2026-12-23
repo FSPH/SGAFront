@@ -7,7 +7,7 @@ import {
   type PartnerDto, type PartnerInput, type PartnerRef, type PartnerUpdate,
 } from "@/shared/captacaoParceiro";
 import { validateCNPJ } from "@/shared/validationUtils";
-import { ADDRESS_KEYS, toAddressValues, type AddressValues } from "../addressLogic";
+import { ADDRESS_KEYS, addressErrors, toAddressValues, type AddressValues } from "../addressLogic";
 import { apiFields, errorMessage } from "../captacaoLogic";
 
 // ─── Formulário ─────────────────────────────────────────────────────────────
@@ -89,16 +89,7 @@ export function validateParceiroForm(f: ParceiroFormValues): Record<string, stri
   if (email && (email.length > L.email || !EMAIL_RE.test(email))) e.coordinatorEmail = "E-mail inválido";
   const phone = f.coordinatorPhone.trim();
   if (phone && !PHONE_RE.test(phone)) e.coordinatorPhone = "Telefone inválido";
-  const text = (key: keyof AddressValues, max: number) => {
-    if (f[key].trim().length > max) e[key] = `Até ${max} caracteres`;
-  };
-  text("addressLine", L.addressLine);
-  text("addressNumber", L.addressNumber);
-  text("addressComplement", L.addressComplement);
-  text("district", L.district);
-  text("city", L.city);
-  if (f.state.trim() && !/^[A-Za-z]{2}$/.test(f.state.trim())) e.state = "Use a sigla da UF (2 letras)";
-  if (f.zip.trim() && digitsOf(f.zip).length !== 8) e.zip = "CEP deve ter 8 dígitos";
+  Object.assign(e, addressErrors(f, L));
   return e;
 }
 

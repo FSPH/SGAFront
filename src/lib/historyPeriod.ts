@@ -1,21 +1,46 @@
-export type HistoryPeriod = 'hoje' | 'semana' | 'mes' | 'semestre' | 'pers';
+import { PRESET_LABELS, presetRange, type PeriodPreset } from './periodPresets';
+
+/** Períodos do Histórico: os presets do Analytics (mesma janela) + "Semestre", extensão própria do histórico. */
+export type HistoryPeriod = Extract<PeriodPreset, 'today' | '7d' | '30d' | 'month' | 'custom'> | 'semester';
+
+const SHARED: Exclude<HistoryPeriod, 'custom' | 'semester'>[] =['today', '7d', '30d', 'month'];
 
 export const HISTORY_PERIODS: { key: HistoryPeriod; label: string }[] = [
-  { key: 'hoje', label: 'Hoje' },
-  { key: 'semana', label: 'Semana' },
-  { key: 'mes', label: 'Mês' },
-  { key: 'semestre', label: 'Semestre' },
-  { key: 'pers', label: 'Personalizado' },
+  ...SHARED.map((key) => ({ key, label: PRESET_LABELS[key] })),
+  { key: 'semester', label: 'Semestre' },
+  { key: 'custom', label: PRESET_LABELS.custom },
 ];
 
-/** Período do histórico: hoje desde 00:00; semana, mês e semestre terminam agora (7 dias, 1 mês e 6 meses atrás). */
-export function periodRange(period: Exclude<HistoryPeriod, 'pers'>, now: Date = new Date()): { from: string; to: string } {
-  const start = new Date(now);
-  if (period === 'hoje') start.setHours(0, 0, 0, 0);
-  else if (period === 'semana') start.setDate(start.getDate() - 7);
-  else if (period === 'mes') start.setMonth(start.getMonth() - 1);
-  else start.setMonth(start.getMonth() - 6);
-  return { from: start.toISOString(), to: now.toISOString() };
+/** "AAAA-MM-DD" -> meia-noite local desse dia. */
+const startOfLocalDay = (iso: string): Date => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+
+/**
+ * `date` deslocada `months` meses (hora local preservada). Se o dia não existe no mês de destino (ex.: 31/08 - 6 => fevereiro),
+ * usa o último dia dele, em vez de "rolar" para o mês seguinte como o `setMonth` faz (31/08 viraria 03/03).
+ */
+function addMonthsClamped(date: Date, months: number): Date {
+  const year = date.getFullYear();
+  const month = date.getMonth() + months;
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  return new Date(
+    year, month, Math.min(date.getDate(), lastDay),
+    date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds(),
+  );
+}
+
+/**
+ * Janela do histórico, terminando agora. Hoje, 7 dias, 30 dias e Este mês começam à meia-noite local do primeiro dia do
+ * preset do Analytics (`presetRange`), então cobrem os mesmos dias que lá. Semestre volta 6 meses a partir de agora
+ * (no último dia do mês de destino quando o dia de hoje não existe nele).
+ */
+export function periodRange(period: Exclude<HistoryPeriod, 'custom'>, now: Date = new Date()): { from: string; to: string } {
+  if (period === 'semester') {
+    return { from: addMonthsClamped(now, -6).toISOString(), to: now.toISOString() };
+  }
+  return { from: startOfLocalDay(presetRange(period, now).from).toISOString(), to: now.toISOString() };
 }
 
 /** Período personalizado ("AAAA-MM-DD" + "HH:mm"); null se faltar parte ou o fim vier antes do início. */

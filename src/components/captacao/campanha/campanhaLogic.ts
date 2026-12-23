@@ -14,7 +14,7 @@ import {
   DEFAULT_REQUIRED_CHOICES, apiFields, askedFieldsOf, choicesOf, effectiveFieldChoice, errorMessage, isPositiveInt, slugify, toIntOrNull, todayKey,
   type FieldChoice, type FormState as AgendaFormState,
 } from "../captacaoLogic";
-import { formatZip, isAddressBlank, sameAddress, toAddressValues, type AddressValues } from "../addressLogic";
+import { addressErrors, formatZip, isAddressBlank, sameAddress, toAddressValues, type AddressValues } from "../addressLogic";
 import { emptyGoalsForm, goalsToForm, goalsToPayload, validateGoals, type GoalsForm } from "./campanhaGoals";
 
 // ─── Formulário ─────────────────────────────────────────────────────────────
@@ -307,14 +307,8 @@ export function validateCampanhaForm(f: CampanhaForm): Record<string, string> {
   // Local
   if (!f.unitId) e.unitId = "Selecione a unidade";
   if (!f.serviceId) e.serviceId = "Selecione o serviço";
-  text("addressLine", L.addressLine);
-  text("addressNumber", L.addressNumber);
-  text("addressComplement", L.addressComplement);
-  text("district", L.district);
-  text("city", L.city);
+  Object.assign(e, addressErrors(f, L));
   text("locationNotes", L.locationNotes);
-  if (f.state.trim() && !/^[A-Za-z]{2}$/.test(f.state.trim())) e.state = "Use a sigla da UF (2 letras)";
-  if (f.zip.trim() && f.zip.replace(/\D/g, "").length !== 8) e.zip = "CEP deve ter 8 dígitos";
 
   // Metas
   const donors = parseInt0(f.goalDonors);

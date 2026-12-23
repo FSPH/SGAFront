@@ -10,7 +10,7 @@ import { adminService, type PriorityType, type Service, type Unit } from "@/serv
 import { ServiceSchema } from "@/shared/types";
 import { inputCls, selectCls } from "./crud/fieldClasses";
 import { Field, Notice, ToggleRow } from "./crud/fields";
-import { HEX_COLOR, MAX_REASON_LENGTH, cleanReasons, joinPriorityCodes, parsePriorityCodes, priorityWarning, reasonsError, type ReasonDraft } from "./serviceLogic";
+import { HEX_COLOR, MAX_REASON_LENGTH, cleanReasons, joinPriorityCodes, parsePriorityCodes, priorityWarning, reasonsChanged, reasonsError, type ReasonDraft } from "./serviceLogic";
 
 interface ServiceFormProps {
   service: Service | null;
@@ -18,13 +18,17 @@ interface ServiceFormProps {
   priorities: PriorityType[];
   onSaved: () => void;
   onCancel: () => void;
+  /** Chamado logo depois do POST que cria o serviço (para a lista já mostrá-lo, mesmo se os motivos falharem). */
+  onCreated?: () => void;
 }
 
 const link = "font-bold text-[#1D4ED8] hover:underline";
 const DEFAULT_COLOR = "#2563EB";
 
 /** Formulário do painel lateral de Serviços: dados da senha, prioridades atendidas e motivos de finalização do serviço. */
-export const ServiceForm: React.FC<ServiceFormProps> = ({ service, units, priorities, onSaved, onCancel }) => {
+export const ServiceForm: React.FC<ServiceFormProps> = ({ service, units, priorities, onSaved, onCancel, onCreated }) => {
+  // Id do serviço já gravado: depois do POST, um novo envio edita (PUT) este id em vez de criar outro serviço.
+  const [savedId, setSavedId] = useState<number | undefined>(service?.id);
   const [unitId, setUnitId] = useState<number>(service?.unit_id ?? units[0]?.id ?? 0);
   const [name, setName] = useState(service?.name ?? "");
   const [prefix, setPrefix] = useState(service?.prefix ?? "");
@@ -33,6 +37,8 @@ export const ServiceForm: React.FC<ServiceFormProps> = ({ service, units, priori
   const [allowNormal, setAllowNormal] = useState(service?.allow_normal !== false);
   const [codes, setCodes] = useState<string[]>(() => parsePriorityCodes(service?.priority_criteria));
   const [reasons, setReasons] = useState<ReasonDraft[]>([]);
+  // Motivos como estavam ao abrir o painel: só regrava (PUT) se a lista mudou.
+  const [loadedReasons, setLoadedReasons] = useState<ReasonDraft[]>([]);
   const [newReason, setNewReason] = useState("");
   const [reasonsLoaded, setReasonsLoaded] = useState(!service?.id);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -42,7 +48,13 @@ export const ServiceForm: React.FC<ServiceFormProps> = ({ service, units, priori
     if (service?.id === undefined) return;
     let alive = true;
     adminService.getServiceCancelReasons(service.id)
-      .then((list) => { if (alive) { setReasons(list.map((r) => ({ id: r.id, label: r.label }))); setReasonsLoaded(true); } })
+      .then((list) => {
+        if (!alive) return;
+        const loaded = list.map((r) => ({ id: r.id, label: r.label }));
+        setReasons(loaded);
+        setLoadedReasons(loaded);
+        setReasonsLoaded(true);
+      })
       .catch(() => { if (alive) setErrors((e) => ({ ...e, reasons: "Não foi possível carregar os motivos. Feche e abra o painel para tentar de novo." })); });
     return () => { alive = false; };
   }, [service?.id]);
@@ -68,7 +80,7 @@ export const ServiceForm: React.FC<ServiceFormProps> = ({ service, units, priori
     const clean = cleanReasons(reasons);
     const payload = { name: name.trim(), prefix: prefix.trim().toUpperCase(), color, sla_minutes: Number(sla), priority_criteria: joinPriorityCodes(selected), unit_id: unitId || null, allow_normal: allowNormal };
     const found: Record<string, string> = {};
-    const parsed = ServiceSchema.safeParse({ ...payload, id: service?.id });
+    const parsed = ServiceSchema.safeParse({ ...payload, id: savedId });
     if (!parsed.success) for (const i of parsed.error.issues) if (i.path[0] && !found[String(i.path[0])]) found[String(i.path[0])] = i.message;
     if (!HEX_COLOR.test(color)) found.color = "Use uma cor no formato #2563EB.";
     if (!Number.isInteger(payload.sla_minutes) && !found.sla_minutes) found.sla_minutes = "Informe os minutos em número inteiro.";
@@ -80,21 +92,42 @@ export const ServiceForm: React.FC<ServiceFormProps> = ({ service, units, priori
     if (first) { document.getElementById(`svc-${first}`)?.focus(); return; }
     setSaving(true);
     try {
-      let id = service?.id;
-      if (id !== undefined) await adminService.updateService(id, payload);
-      else id = ((await adminService.createService(payload)) as { id: number }).id;
-      // Só mexe nos motivos se a lista carregou (senão um erro de rede apagaria o catálogo).
-      if (id !== undefined && reasonsLoaded) await adminService.saveServiceCancelReasons(id, clean);
+      let id: number;
+      let created = false;
+      try {
+        if (savedId !== undefined) {
+          id = savedId;
+          await adminService.updateService(id, payload);
+        } else {
+          id = ((await adminService.createService(payload)) as { id: number }).id;
+          created = true;
+          setSavedId(id);
+          onCreated?.();
+        }
+      } catch (err) {
+        setErrors({ form: errorMessage(err, "Não foi possível salvar o serviço.") });
+        return;
+      }
+      // Só mexe nos motivos se a lista carregou (senão um erro de rede apagaria o catálogo) e se ela mudou.
+      if (reasonsLoaded && reasonsChanged(loadedReasons, clean)) {
+        try {
+          await adminService.saveServiceCancelReasons(id, clean);
+        } catch {
+          // O serviço já está gravado: o form segue editando esse id e um novo "Salvar" só tenta os motivos de novo (sem duplicar).
+          setErrors({ form: `${created ? "Serviço criado" : "Dados do serviço salvos"}; não foi possível salvar os motivos de finalização. Confira a lista e clique em Salvar para tentar de novo.` });
+          return;
+        }
+      }
       onSaved();
-    } catch (err) {
-      setErrors({ form: errorMessage(err, "Não foi possível salvar o serviço.") });
     } finally {
       setSaving(false);
     }
   };
 
+  const editing = savedId !== undefined;
+
   return (
-    <form onSubmit={(e) => void submit(e)} noValidate aria-label={service ? "Editar serviço" : "Novo serviço"} className="flex flex-col gap-3.5">
+    <form onSubmit={(e) => void submit(e)} noValidate aria-label={editing ? "Editar serviço" : "Novo serviço"} className="flex flex-col gap-3.5">
       <div className="grid grid-cols-2 gap-3">
         <Field id="svc-unit_id" label="Unidade responsável *" wide error={errors.unit_id} hint="O serviço só aparece nos totens e salas desta unidade.">
           {(aria) => (
