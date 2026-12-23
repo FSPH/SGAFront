@@ -63,7 +63,7 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({ units, services 
         <div className="no-print flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground" data-testid="analytics-period">Período: {periodLabel(filters)}</p>
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-            <TabsList className="h-auto max-w-full justify-start gap-0 overflow-x-auto rounded-full border border-input bg-white p-[3px]">
+            <TabsList className="h-auto w-fit max-w-full flex-wrap justify-start gap-0 overflow-visible rounded-full border border-input bg-white p-[3px]">
               <TabsTrigger value="overview" className={subTriggerCls}>Visão geral</TabsTrigger>
               <TabsTrigger value="performance" className={subTriggerCls}>Desempenho</TabsTrigger>
               <TabsTrigger value="operators" className={subTriggerCls}>Operadores</TabsTrigger>
