@@ -165,6 +165,7 @@ export const ENVIO_TIPO_LABEL: Record<ConvocacaoEnvioTipo, string> = {
   RESPOSTA_NAO: 'Resposta',
   PERMANENCIA_MANTIDA: 'Resposta',
   REFORMULE: 'Resposta',
+  REFORMULE_PERMANENCIA: 'Resposta',
   CONFIRMA_BLOQUEIO: 'Resposta',
 }
 

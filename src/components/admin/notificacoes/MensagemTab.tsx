@@ -106,7 +106,7 @@ const MensagensDoadores: React.FC = () => (
     <ConvocacaoAutomaticaCard />
     <Card
       title="Textos enviados aos doadores"
-      description="Mensagens que o doador recebe no WhatsApp: a convocação e as respostas ao SIM e ao NÃO. Não é o alerta da equipe, acima."
+      description="Mensagens que o doador recebe no WhatsApp: a convocação e as respostas automáticas da conversa. Não é o alerta da equipe, acima."
     >
       <MensagemTemplateEditor />
     </Card>

@@ -13,6 +13,7 @@ export type ConvocacaoEnvioTipo =
   | 'RESPOSTA_NAO'
   | 'PERMANENCIA_MANTIDA'
   | 'REFORMULE'
+  | 'REFORMULE_PERMANENCIA'
   | 'CONFIRMA_BLOQUEIO';
 
 /** Estado da conversa aberta por um envio de CONVOCACAO (mesmos valores de ESTADOS_CONVERSA no back). */

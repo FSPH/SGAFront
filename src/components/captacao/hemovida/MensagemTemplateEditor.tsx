@@ -1,77 +1,98 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, Lock } from 'lucide-react'
+import { Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ApiError } from '@/lib/apiClient'
+import { cn } from '@/lib/utils'
 import { estoqueService } from '@/services/estoqueService'
-import type { MensagemTemplate, MensagemTemplatePatch } from '@/services/estoqueService'
+import type { CampoMensagem, MensagemModelo, MensagemTemplate, MensagemTemplatePatch } from '@/services/estoqueService'
 import { errorMessage } from '../captacaoLogic'
+import { MensagemCampo, TextoTravado } from './MensagemCampo'
+import { CAMPOS_MENSAGEM, TEMPLATE_VAZIO } from './mensagemTemplateLogic'
 
-interface FieldConfig {
-  field: keyof MensagemTemplate
-  label: string
-  vars: readonly string[]
-  placeholder: string
-  rows: number
-  /** Orientação extra exibida abaixo do label (ligada ao textarea via aria-describedby). */
-  aviso?: string
-}
-
-/** Espelha SUFIXO_RESPOSTA_NAO_FIXO do back (domain/convocacaoRespostaTexto.ts): sempre acrescentado ao preâmbulo, não editável. */
-const PERGUNTA_PERMANENCIA_FIXA =
-  'Você quer continuar recebendo nossas convocações? Responda SIM para continuar ou NÃO para parar de receber.'
-
-const FIELDS: readonly FieldConfig[] = [
-  {
-    field: 'convocacaoTexto',
+/** Rótulo e gatilho (em linguagem de quem opera a captação) de cada campo; padrões, variáveis e finais fixos vêm do /modelo. */
+const CAMPO_UI: Record<CampoMensagem, { label: string; quando: string; rows: number }> = {
+  convocacaoTexto: {
     label: 'Convocação por estoque crítico',
-    vars: ['nome', 'tipo', 'hemocentro'],
-    placeholder: 'Texto padrão do sistema (usa {nome}, {tipo} e {hemocentro}).',
+    quando: 'Primeira mensagem: enviada quando o doador é chamado para doar.',
     rows: 4,
   },
-  {
-    field: 'respostaSimTexto',
-    label: 'Resposta ao "sim" (com o link de agendamento)',
-    vars: ['link'],
-    placeholder: 'Texto padrão do sistema (usa {link}).',
+  respostaSimTexto: {
+    label: 'Resposta ao SIM, com link de agendamento',
+    quando: 'Enviada quando o doador quer doar e há link de agendamento disponível.',
     rows: 3,
   },
-  {
-    field: 'respostaNaoTexto',
-    label: 'Preâmbulo da resposta ao "não" (antes da pergunta de permanência)',
-    vars: [],
-    placeholder: 'Texto padrão do sistema: "Tudo bem, obrigado por responder."',
+  respostaSimSemAgendaTexto: {
+    label: 'Resposta ao SIM, quando a agenda desta convocação acabou',
+    quando: 'Enviada quando o doador quer doar, mas a agenda desta convocação não está mais disponível.',
     rows: 3,
-    aviso:
-      `Você edita só o início da mensagem. O sistema sempre completa com a pergunta fixa: "${PERGUNTA_PERMANENCIA_FIXA}" (o NÃO bloqueia o contato). Não use links.`,
   },
-]
+  respostaNaoTexto: {
+    label: 'Resposta ao NÃO',
+    quando: 'Enviada quando o doador não quer doar agora. Termina com a pergunta se ele quer continuar recebendo convocações.',
+    rows: 2,
+  },
+  permanenciaMantidaTexto: {
+    label: 'Confirmação de que continua recebendo',
+    quando: 'Enviada quando o doador responde que quer continuar recebendo convocações.',
+    rows: 2,
+  },
+  confirmaBloqueioTexto: {
+    label: 'Confirmação de que não será mais contactado',
+    quando: 'Enviada quando o doador pede para não ser mais contactado, nesta pergunta ou mandando PARAR a qualquer momento.',
+    rows: 2,
+  },
+}
 
-const MAX = 1000
-
-const VAZIO: MensagemTemplate = { convocacaoTexto: null, respostaSimTexto: null, respostaNaoTexto: null }
-
-type Draft = Record<keyof MensagemTemplate, string>
+type Draft = Record<CampoMensagem, string>
 
 const toDraft = (t: MensagemTemplate): Draft =>
-  Object.fromEntries(FIELDS.map((f) => [f.field, t[f.field] ?? ''])) as Draft
+  Object.fromEntries(CAMPOS_MENSAGEM.map((c) => [c, t[c] ?? ''])) as Draft
+
+/** Uma etapa da conversa (numerada), com o gatilho dela. */
+const Etapa: React.FC<{ n: number; titulo: string; descricao: string; children: React.ReactNode }> = ({ n, titulo, descricao, children }) => {
+  const tituloId = `mensagem-etapa-${n}`
+  return (
+    <section aria-labelledby={tituloId} className="space-y-4 rounded-xl border border-slate-200 p-4 sm:p-5">
+      <div className="flex gap-3">
+        <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-full bg-slate-800 text-sm font-bold text-white">{n}</span>
+        <div className="min-w-0 space-y-0.5">
+          <h3 id={tituloId} className="text-[15px] font-extrabold text-slate-900">
+            <span className="sr-only">Etapa {n}: </span>{titulo}
+          </h3>
+          <p className="text-[13px] text-slate-600">{descricao}</p>
+        </div>
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/** Um caminho possível dentro da etapa (ex.: "Se responder SIM"); a cor da borda é só reforço, o título diz o caminho. */
+const Caminho: React.FC<{ titulo: string; tom: 'sim' | 'nao'; children: React.ReactNode }> = ({ titulo, tom, children }) => (
+  <div className={cn('space-y-4 border-l-4 pl-3 sm:pl-4', tom === 'sim' ? 'border-emerald-500' : 'border-amber-500')}>
+    <h4 className="text-sm font-extrabold text-slate-800">{titulo}</h4>
+    {children}
+  </div>
+)
 
 /**
- * Edição dos textos de WhatsApp personalizados pela empresa (um campo por item de FIELDS: convocação,
- * resposta ao SIM com link e preâmbulo da resposta ao NÃO; a pergunta de permanência é fixa). Cada campo salva
- * sozinho e, no sucesso, só o rascunho dele é atualizado (os rascunhos não salvos dos outros campos ficam como estão);
- * a validação de conteúdo (variáveis, links) é do servidor e volta como erro no próprio campo.
+ * Textos de WhatsApp da conversa com o doador, organizados pelo fluxo: convocação → resposta (SIM/NÃO) → pergunta de
+ * permanência (só para quem disse NÃO). Padrões, variáveis, finais fixos, textos de "não entendi" e o limite vêm do
+ * GET /mensagens/modelo (nada disso é copiado no front). Cada campo salva sozinho e, no sucesso, só o rascunho dele é
+ * atualizado (os rascunhos não salvos dos outros ficam como estão). Os avisos enquanto digita são antecipação; a validação
+ * de verdade é a do servidor (422), que volta como erro no próprio campo.
  */
 export const MensagemTemplateEditor: React.FC = () => {
-  const [template, setTemplate] = useState<MensagemTemplate>(VAZIO)
-  const [drafts, setDrafts] = useState<Draft>(() => toDraft(VAZIO))
+  const [template, setTemplate] = useState<MensagemTemplate>(TEMPLATE_VAZIO)
+  const [modelo, setModelo] = useState<MensagemModelo | null>(null)
+  const [drafts, setDrafts] = useState<Draft>(() => toDraft(TEMPLATE_VAZIO))
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [semAcesso, setSemAcesso] = useState(false)
-  const [saving, setSaving] = useState<Partial<Record<keyof MensagemTemplate, boolean>>>({})
-  const [fieldError, setFieldError] = useState<Partial<Record<keyof MensagemTemplate, string>>>({})
-  const [savedAt, setSavedAt] = useState<Partial<Record<keyof MensagemTemplate, Date>>>({})
+  const [saving, setSaving] = useState<Partial<Record<CampoMensagem, boolean>>>({})
+  const [fieldError, setFieldError] = useState<Partial<Record<CampoMensagem, string>>>({})
+  const [savedAt, setSavedAt] = useState<Partial<Record<CampoMensagem, Date>>>({})
   const [readOnlyMsg, setReadOnlyMsg] = useState<string | null>(null)
 
   const carregar = useCallback(async () => {
@@ -79,8 +100,9 @@ export const MensagemTemplateEditor: React.FC = () => {
     setLoadError(null)
     setSemAcesso(false)
     try {
-      const t = await estoqueService.getMensagemTemplate()
+      const [t, m] = await Promise.all([estoqueService.getMensagemTemplate(), estoqueService.getMensagemModelo()])
       setTemplate(t)
+      setModelo(m)
       setDrafts(toDraft(t))
     } catch (e) {
       // 403: o perfil acessa a tela que hospeda o editor, mas não a permissão da Captação por trás da rota; tentar de novo não resolve.
@@ -94,21 +116,24 @@ export const MensagemTemplateEditor: React.FC = () => {
   useEffect(() => { void carregar() }, [carregar])
 
   const dirty = useMemo(
-    () => Object.fromEntries(FIELDS.map((f) => [f.field, drafts[f.field].trim() !== (template[f.field] ?? '')])) as Record<keyof MensagemTemplate, boolean>,
+    () => Object.fromEntries(CAMPOS_MENSAGEM.map((c) => [c, drafts[c].trim() !== (template[c] ?? '')])) as Record<CampoMensagem, boolean>,
     [drafts, template],
   )
 
-  const alterar = (field: keyof MensagemTemplate, valor: string) => {
+  const limparErro = (field: CampoMensagem) =>
+    setFieldError((prev) => { if (!(field in prev)) return prev; const n = { ...prev }; delete n[field]; return n })
+
+  const alterar = (field: CampoMensagem, valor: string) => {
     setDrafts((prev) => ({ ...prev, [field]: valor }))
-    setFieldError((prev) => { if (!(field in prev)) return prev; const n = { ...prev }; delete n[field]; return n })
+    limparErro(field)
   }
 
-  const desfazer = (field: keyof MensagemTemplate) => {
+  const desfazer = (field: CampoMensagem) => {
     setDrafts((prev) => ({ ...prev, [field]: template[field] ?? '' }))
-    setFieldError((prev) => { if (!(field in prev)) return prev; const n = { ...prev }; delete n[field]; return n })
+    limparErro(field)
   }
 
-  const salvar = async (field: keyof MensagemTemplate) => {
+  const salvar = async (field: CampoMensagem) => {
     if (!dirty[field] || saving[field] || readOnlyMsg) return
     setSaving((s) => ({ ...s, [field]: true }))
     try {
@@ -133,7 +158,7 @@ export const MensagemTemplateEditor: React.FC = () => {
   if (loading) {
     return (
       <div aria-busy="true" aria-label="Carregando textos de WhatsApp" className="space-y-3">
-        {FIELDS.map((f) => <Skeleton key={f.field} className="h-24 w-full" />)}
+        {[0, 1, 2].map((i) => <Skeleton key={i} className="h-32 w-full" />)}
       </div>
     )
   }
@@ -147,19 +172,43 @@ export const MensagemTemplateEditor: React.FC = () => {
     )
   }
 
-  if (loadError) {
+  if (loadError || !modelo) {
     return (
       <div role="alert" className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-        <p>{loadError}</p>
+        <p>{loadError ?? 'Não foi possível carregar os textos de WhatsApp.'}</p>
         <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-9" onClick={() => void carregar()}>Tentar de novo</Button>
       </div>
     )
   }
 
+  const campo = (field: CampoMensagem) => (
+    <MensagemCampo
+      field={field}
+      label={CAMPO_UI[field].label}
+      quando={CAMPO_UI[field].quando}
+      rows={CAMPO_UI[field].rows}
+      modelo={modelo.campos[field]}
+      max={modelo.campos[field].max ?? modelo.max}
+      valor={drafts[field]}
+      personalizado={(template[field] ?? null) !== null}
+      dirty={dirty[field]}
+      salvo={!!savedAt[field]}
+      saving={!!saving[field]}
+      readOnly={!!readOnlyMsg}
+      error={fieldError[field]}
+      onChange={(v) => alterar(field, v)}
+      onDesfazer={() => desfazer(field)}
+      onSalvar={() => void salvar(field)}
+    />
+  )
+
+  const naoEntendi = (texto: string | undefined) =>
+    texto ? <TextoTravado titulo="Se a resposta não for entendida, o sistema pede para responder de novo (texto fixo)" texto={texto} /> : null
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <p className="text-sm text-slate-600">
-        Textos enviados pelo WhatsApp aos doadores. Deixe em branco para usar o texto padrão do sistema.
+        A conversa com o doador segue as etapas abaixo. Deixe um texto em branco para usar o padrão do sistema; as partes com cadeado são fixas.
       </p>
 
       {readOnlyMsg && (
@@ -169,70 +218,37 @@ export const MensagemTemplateEditor: React.FC = () => {
         </div>
       )}
 
-      {FIELDS.map((f) => {
-        const valor = drafts[f.field]
-        const err = fieldError[f.field]
-        const salvo = savedAt[f.field]
-        const emAndamento = !!saving[f.field]
-        const descId = `mensagem-template-${f.field}-desc`
-        return (
-          <div key={f.field} className="space-y-1.5">
-            <label htmlFor={`mensagem-template-${f.field}`} className="block text-sm font-bold text-slate-800">
-              {f.label}
-            </label>
-            <div id={descId} className="space-y-1 text-xs text-slate-500">
-              {f.aviso && <p className="text-slate-600">{f.aviso}</p>}
-              <p>{f.vars.length > 0 ? `Variáveis permitidas: ${f.vars.map((v) => `{${v}}`).join(', ')}` : 'Sem variáveis'}</p>
-            </div>
-            <Textarea
-              id={`mensagem-template-${f.field}`}
-              rows={f.rows}
-              maxLength={MAX}
-              value={valor}
-              placeholder={f.placeholder}
-              disabled={!!readOnlyMsg || emAndamento}
-              aria-describedby={descId}
-              aria-invalid={!!err || undefined}
-              onChange={(e) => alterar(f.field, e.target.value)}
-              className={err ? 'border-red-400' : undefined}
-            />
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0 flex-1 text-xs">
-                {err ? (
-                  <p role="alert" className="font-semibold text-red-700">{err}</p>
-                ) : salvo && !dirty[f.field] ? (
-                  <p className="flex items-center gap-1 font-semibold text-green-800">
-                    <Check className="size-3.5" aria-hidden="true" />
-                    Salvo
-                  </p>
-                ) : (
-                  <span className="text-slate-400">{valor.length}/{MAX}</span>
-                )}
-              </div>
-              <div className="flex shrink-0 gap-1.5">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={!dirty[f.field] || emAndamento || !!readOnlyMsg}
-                  onClick={() => desfazer(f.field)}
-                >
-                  Desfazer
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  loading={emAndamento}
-                  disabled={!dirty[f.field] || !!readOnlyMsg}
-                  onClick={() => void salvar(f.field)}
-                >
-                  Salvar
-                </Button>
-              </div>
-            </div>
-          </div>
-        )
-      })}
+      <Etapa n={1} titulo="Convocação" descricao="O doador recebe o convite para doar e responde se quer ou não.">
+        {campo('convocacaoTexto')}
+      </Etapa>
+
+      <Etapa n={2} titulo="Resposta à convocação" descricao="O que o sistema envia de acordo com a resposta do doador.">
+        <Caminho tom="sim" titulo="Se responder SIM (quer doar)">
+          {campo('respostaSimTexto')}
+          {campo('respostaSimSemAgendaTexto')}
+        </Caminho>
+        <Caminho tom="nao" titulo="Se responder NÃO (não quer doar agora)">
+          {campo('respostaNaoTexto')}
+        </Caminho>
+        {naoEntendi(modelo.fixos.REFORMULE)}
+      </Etapa>
+
+      <Etapa
+        n={3}
+        titulo="Pergunta: quer continuar recebendo convocações?"
+        descricao="Só para quem respondeu NÃO na etapa 2. O doador responde de novo."
+      >
+        <Caminho tom="sim" titulo="Se responder SIM (quer continuar recebendo)">
+          {campo('permanenciaMantidaTexto')}
+        </Caminho>
+        <Caminho tom="nao" titulo="Se responder NÃO (não quer mais ser contactado)">
+          <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            O contato é bloqueado e deixa de receber convocações de todas as empresas.
+          </p>
+          {campo('confirmaBloqueioTexto')}
+        </Caminho>
+        {naoEntendi(modelo.fixos.REFORMULE_PERMANENCIA)}
+      </Etapa>
     </div>
   )
 }
