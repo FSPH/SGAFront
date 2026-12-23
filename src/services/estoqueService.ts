@@ -63,6 +63,8 @@ export type ParamPatch = Partial<Omit<EstoqueParam, 'id_param' | 'grupoabo' | 'f
 export interface MensagemTemplate {
   convocacaoTexto: string | null;
   respostaSimTexto: string | null;
+  /** Preâmbulo da resposta ao "NÃO" da convocação; o sistema sempre completa com a pergunta fixa de permanência. */
+  respostaNaoTexto: string | null;
 }
 
 export type MensagemTemplatePatch = Partial<MensagemTemplate>;

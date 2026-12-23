@@ -14,7 +14,13 @@ interface FieldConfig {
   vars: readonly string[]
   placeholder: string
   rows: number
+  /** Orientação extra exibida abaixo do label (ligada ao textarea via aria-describedby). */
+  aviso?: string
 }
+
+/** Espelha SUFIXO_RESPOSTA_NAO_FIXO do back (domain/convocacaoRespostaTexto.ts): sempre acrescentado ao preâmbulo, não editável. */
+const PERGUNTA_PERMANENCIA_FIXA =
+  'Você quer continuar recebendo nossas convocações? Responda SIM para continuar ou NÃO para parar de receber.'
 
 const FIELDS: readonly FieldConfig[] = [
   {
@@ -31,21 +37,35 @@ const FIELDS: readonly FieldConfig[] = [
     placeholder: 'Texto padrão do sistema (usa {link}).',
     rows: 3,
   },
+  {
+    field: 'respostaNaoTexto',
+    label: 'Preâmbulo da resposta ao "não" (antes da pergunta de permanência)',
+    vars: [],
+    placeholder: 'Texto padrão do sistema: "Tudo bem, obrigado por responder."',
+    rows: 3,
+    aviso:
+      `Você edita só o início da mensagem. O sistema sempre completa com a pergunta fixa: "${PERGUNTA_PERMANENCIA_FIXA}" (o NÃO bloqueia o contato). Não use links.`,
+  },
 ]
 
 const MAX = 1000
 
+const VAZIO: MensagemTemplate = { convocacaoTexto: null, respostaSimTexto: null, respostaNaoTexto: null }
+
 type Draft = Record<keyof MensagemTemplate, string>
 
-const toDraft = (t: MensagemTemplate): Draft => ({
-  convocacaoTexto: t.convocacaoTexto ?? '',
-  respostaSimTexto: t.respostaSimTexto ?? '',
-})
+const toDraft = (t: MensagemTemplate): Draft =>
+  Object.fromEntries(FIELDS.map((f) => [f.field, t[f.field] ?? ''])) as Draft
 
-/** Edição dos textos de WhatsApp (convocação e resposta SIM com link) personalizados pela empresa: cada campo salva sozinho. */
+/**
+ * Edição dos textos de WhatsApp personalizados pela empresa (um campo por item de FIELDS: convocação,
+ * resposta ao SIM com link e preâmbulo da resposta ao NÃO; a pergunta de permanência é fixa). Cada campo salva
+ * sozinho e, no sucesso, só o rascunho dele é atualizado (os rascunhos não salvos dos outros campos ficam como estão);
+ * a validação de conteúdo (variáveis, links) é do servidor e volta como erro no próprio campo.
+ */
 export const MensagemTemplateEditor: React.FC = () => {
-  const [template, setTemplate] = useState<MensagemTemplate>({ convocacaoTexto: null, respostaSimTexto: null })
-  const [drafts, setDrafts] = useState<Draft>({ convocacaoTexto: '', respostaSimTexto: '' })
+  const [template, setTemplate] = useState<MensagemTemplate>(VAZIO)
+  const [drafts, setDrafts] = useState<Draft>(() => toDraft(VAZIO))
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState<Partial<Record<keyof MensagemTemplate, boolean>>>({})
@@ -92,7 +112,8 @@ export const MensagemTemplateEditor: React.FC = () => {
       const patch: MensagemTemplatePatch = { [field]: valor === '' ? null : valor }
       const atualizado = await estoqueService.patchMensagemTemplate(patch)
       setTemplate(atualizado)
-      setDrafts(toDraft(atualizado))
+      // só o campo salvo: sobrescrever todos apagaria o que foi digitado e ainda não salvo nos outros campos
+      setDrafts((prev) => ({ ...prev, [field]: atualizado[field] ?? '' }))
       setSavedAt((s) => ({ ...s, [field]: new Date() }))
     } catch (e) {
       if (e instanceof ApiError && e.status === 403) {
@@ -146,9 +167,10 @@ export const MensagemTemplateEditor: React.FC = () => {
             <label htmlFor={`mensagem-template-${f.field}`} className="block text-sm font-bold text-slate-800">
               {f.label}
             </label>
-            <p id={descId} className="text-xs text-slate-500">
-              Variáveis permitidas: {f.vars.map((v) => `{${v}}`).join(', ')}
-            </p>
+            <div id={descId} className="space-y-1 text-xs text-slate-500">
+              {f.aviso && <p className="text-slate-600">{f.aviso}</p>}
+              <p>{f.vars.length > 0 ? `Variáveis permitidas: ${f.vars.map((v) => `{${v}}`).join(', ')}` : 'Sem variáveis'}</p>
+            </div>
             <Textarea
               id={`mensagem-template-${f.field}`}
               rows={f.rows}
