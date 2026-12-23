@@ -5,10 +5,11 @@ import { BloodDrop } from '@/components/captacao/BloodDrop'
 import { estoqueService } from '@/services/estoqueService'
 import type { EstoqueItem } from '@/services/estoqueService'
 import { EstoqueParamsEditor } from '@/components/captacao/hemovida/EstoqueParamsEditor'
-import { MensagemTemplateEditor } from '@/components/captacao/hemovida/MensagemTemplateEditor'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { canEditEstoqueParams } from '@/utils/routePermissions'
+import { Link } from 'react-router'
+import { canEditEstoqueParams, canManageInternalNotifications } from '@/utils/routePermissions'
+import { ADMIN_ROUTES } from '@/lib/adminRoutes'
 import { SITUACAO_CONFIG, parseSituacao, fmtTipo, isSituacaoConvocavel } from '@/components/captacao/estoqueSituacao'
 import type { Situacao } from '@/components/captacao/estoqueSituacao'
 import { ConvocarDoadoresDialog } from '@/components/captacao/hemovida/ConvocarDoadoresDialog'
@@ -115,10 +116,11 @@ export default function CaptacaoEstoquePage() {
   const [convocando, setConvocando] = useState<EstoqueItem | null>(null)
   const [historicoKey, setHistoricoKey] = useState(0)
   const podeEditarFaixas = useMemo(() => canEditEstoqueParams(), [])
+  // Os textos enviados aos doadores ficam em Notificações do Sistema; só aponta para lá quem tem acesso à página.
+  const podeVerNotificacoes = useMemo(() => canManageInternalNotifications(), [])
   const [faixasAbertas, setFaixasAbertas] = useState(false)
   const [faixasDirty, setFaixasDirty] = useState(false)
   const [confirmarDescarte, setConfirmarDescarte] = useState(false)
-  const [mensagensAbertas, setMensagensAbertas] = useState(false)
 
   const fecharFaixas = useCallback(() => {
     setFaixasAbertas(false)
@@ -260,31 +262,26 @@ export default function CaptacaoEstoquePage() {
           Configurar faixas
         </button>
       )}
-      {podeEditarFaixas && (
-        <button
-          type="button"
-          className="estoque-btn estoque-refresh"
-          onClick={() => setMensagensAbertas(true)}
-          aria-haspopup="dialog"
+      {podeVerNotificacoes && (
+        <Link
+          to={ADMIN_ROUTES.notificacoes}
+          className="estoque-btn"
           style={{
-            height: 44,
-            padding: '0 18px',
-            border: '1px solid #D5D9E0',
-            borderRadius: 12,
-            background: '#fff',
-            cursor: 'pointer',
-            display: 'flex',
+            minHeight: 44,
+            display: 'inline-flex',
             alignItems: 'center',
-            gap: 8,
-            fontSize: 14,
+            gap: 6,
+            fontSize: 13,
             fontWeight: 600,
-            color: COLOR.ink,
-            fontFamily: 'inherit',
+            color: COLOR.link,
+            textDecoration: 'underline',
+            textUnderlineOffset: 3,
+            borderRadius: 8,
           }}
         >
-          <Megaphone size={15} aria-hidden="true" />
-          Mensagens de WhatsApp
-        </button>
+          <Megaphone size={14} aria-hidden="true" />
+          Textos do WhatsApp: Notificações do Sistema
+        </Link>
       )}
     </div>
   )
@@ -624,25 +621,6 @@ export default function CaptacaoEstoquePage() {
               ) : (
                 <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-10" onClick={pedirFecharFaixas}>Fechar</Button>
               )}
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
-
-      {podeEditarFaixas && (
-        <Dialog open={mensagensAbertas} onOpenChange={setMensagensAbertas}>
-          <DialogContent className="w-[96vw] sm:w-full sm:max-w-[640px] max-h-[90vh] overflow-y-auto p-4 sm:p-6 gap-5 custom-scrollbar">
-            <DialogHeader>
-              <DialogTitle className="font-black text-slate-800 leading-tight">Mensagens de WhatsApp</DialogTitle>
-              <DialogDescription>
-                Textos enviados aos doadores por WhatsApp. Cada campo é salvo sozinho.
-              </DialogDescription>
-            </DialogHeader>
-
-            {mensagensAbertas && <MensagemTemplateEditor />}
-
-            <DialogFooter className="-mb-4 sm:-mb-6 pb-4 sm:pb-6 sm:items-center">
-              <Button type="button" variant="outline" className="min-h-[44px] sm:min-h-10" onClick={() => setMensagensAbertas(false)}>Fechar</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

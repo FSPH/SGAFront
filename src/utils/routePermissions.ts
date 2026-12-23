@@ -66,7 +66,7 @@ const hasAny = (permissions: string[], routes: readonly string[]) =>
 export const isAdminUser = (permissions: string[] = readPermissions()): boolean =>
   isLocalAuth() ? localIsAdmin(permissions) : hasAny(permissions, ADMIN_ROUTES);
 
-/** Notificações do Sistema (e-mail e WhatsApp de estoque crítico): modo local = permissão `sistema.notificacoes.gerir`; barramento só tem rotas, então exige o administrador. */
+/** Notificações do Sistema (avisos de estoque crítico por e-mail/WhatsApp e convocação de doadores por WhatsApp): modo local = permissão `sistema.notificacoes.gerir`; barramento só tem rotas, então exige o administrador. */
 export const NOTIFICACOES_PERMISSION = "sistema.notificacoes.gerir";
 export const canManageInternalNotifications = (permissions: string[] = readPermissions()): boolean =>
   isLocalAuth() ? permissions.includes(NOTIFICACOES_PERMISSION) : isAdminUser(permissions);

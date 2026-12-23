@@ -76,17 +76,19 @@ export interface ChannelInfo {
   formatContact: (contato: string) => string;
   hasSubject: boolean;
   canImportUsers: boolean;
+  /** Na aba Mensagem, mostra também as mensagens aos doadores (convocação automática + textos enviados ao doador). */
+  hasConvocacaoDoadores: boolean;
 }
 
 export const CHANNEL_INFO: Record<NotifChannel, ChannelInfo> = {
   email: {
     label: "E-mail", unitPlural: "e-mails", contactLabel: "E-mail", contactPlaceholder: "ana@hospital.org, Ana Souza\nbruno@hospital.org, Bruno Lima",
     parse: (raw) => parseRecipientEntries(raw).map(({ email, nome }) => ({ contato: email, ...(nome ? { nome } : {}) })),
-    formatContact: (c) => c, hasSubject: true, canImportUsers: true,
+    formatContact: (c) => c, hasSubject: true, canImportUsers: true, hasConvocacaoDoadores: false,
   },
   whatsapp: {
     label: "WhatsApp", unitPlural: "mensagens", contactLabel: "Telefone", contactPlaceholder: "82 99999-8888, Ana Souza\nBruno Lima <82988887777>",
     parse: (raw) => parsePhoneEntries(raw).map(({ telefone, nome }) => ({ contato: telefone, ...(nome ? { nome } : {}) })),
-    formatContact: formatPhone, hasSubject: false, canImportUsers: false,
+    formatContact: formatPhone, hasSubject: false, canImportUsers: false, hasConvocacaoDoadores: true,
   },
 };

@@ -68,6 +68,7 @@ export const MensagemTemplateEditor: React.FC = () => {
   const [drafts, setDrafts] = useState<Draft>(() => toDraft(VAZIO))
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [semAcesso, setSemAcesso] = useState(false)
   const [saving, setSaving] = useState<Partial<Record<keyof MensagemTemplate, boolean>>>({})
   const [fieldError, setFieldError] = useState<Partial<Record<keyof MensagemTemplate, string>>>({})
   const [savedAt, setSavedAt] = useState<Partial<Record<keyof MensagemTemplate, Date>>>({})
@@ -76,12 +77,15 @@ export const MensagemTemplateEditor: React.FC = () => {
   const carregar = useCallback(async () => {
     setLoading(true)
     setLoadError(null)
+    setSemAcesso(false)
     try {
       const t = await estoqueService.getMensagemTemplate()
       setTemplate(t)
       setDrafts(toDraft(t))
     } catch (e) {
-      setLoadError(errorMessage(e, 'Não foi possível carregar os textos de WhatsApp.'))
+      // 403: o perfil acessa a tela que hospeda o editor, mas não a permissão da Captação por trás da rota; tentar de novo não resolve.
+      if (e instanceof ApiError && e.status === 403) setSemAcesso(true)
+      else setLoadError(errorMessage(e, 'Não foi possível carregar os textos de WhatsApp.'))
     } finally {
       setLoading(false)
     }
@@ -130,6 +134,15 @@ export const MensagemTemplateEditor: React.FC = () => {
     return (
       <div aria-busy="true" aria-label="Carregando textos de WhatsApp" className="space-y-3">
         {FIELDS.map((f) => <Skeleton key={f.field} className="h-24 w-full" />)}
+      </div>
+    )
+  }
+
+  if (semAcesso) {
+    return (
+      <div role="alert" className="flex gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+        <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <span>Seu perfil não tem acesso aos textos de convocação da Captação.</span>
       </div>
     )
   }

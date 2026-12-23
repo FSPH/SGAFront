@@ -21,7 +21,10 @@ function useEvolutionStatus(channel: NotifChannel): EvolutionConfigured | undefi
   return status.error ? "error" : status.data;
 }
 
-/** Abas de um canal (Geral, Destinatários, Mensagem, Histórico). Remontar ao trocar de canal zera o estado das abas. */
+/**
+ * Abas de um canal (Geral, Destinatários, Mensagem, Histórico). No WhatsApp, a aba Mensagem também traz as mensagens aos doadores.
+ * Remontar ao trocar de canal zera o estado das abas.
+ */
 export const ChannelPanel: React.FC<{ channel: NotifChannel }> = ({ channel }) => {
   const form = useConfigForm(channel);
   const evolutionConfigured = useEvolutionStatus(channel);
