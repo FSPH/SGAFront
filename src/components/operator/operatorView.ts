@@ -10,6 +10,7 @@ export interface HistoryItem {
   status: string;
   _display_status?: string;
   finish_reason?: string | null;
+  notes?: string | null;
   startedAt?: string | null;
   finishedAt?: string | null;
   updatedAt?: string | null;
@@ -27,6 +28,14 @@ const clock = (iso: string | null | undefined) =>
   iso ? new Date(parseServerDate(iso)).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "";
 
 /** Classifica e descreve um item do histórico: avançou/concluiu, ausente ou finalizado com motivo. */
+/** Motivo em texto livre: só fica nas notas ("[CANCELADO]: motivo"), pois o evento guarda apenas o motivo catalogado. */
+export function motivoDasNotas(notes?: string | null): string | null {
+  if (!notes) return null;
+  const todos = [...notes.matchAll(/\[CANCELADO\]:[ \t]*([^\n]+)/g)];
+  const ultimo = todos[todos.length - 1]?.[1]?.trim();
+  return ultimo || null;
+}
+
 export function describeHistory(h: HistoryItem): { kind: HistoryKind; info: string } {
   const status = h._display_status || h.status;
   const end = h.finishedAt ?? h.updatedAt ?? null;
@@ -37,7 +46,7 @@ export function describeHistory(h: HistoryItem): { kind: HistoryKind; info: stri
   const join = (head: string) => (tail ? `${head} · ${tail}` : head);
 
   if (status === "absent") return { kind: "aus", info: join("Ausente ao chamado") };
-  if (status === "cancelled") return { kind: "fin", info: join(`Finalizado: ${h.finish_reason?.toLowerCase() ?? "sem motivo informado"}`) };
+  if (status === "cancelled") return { kind: "fin", info: join(`Finalizado: ${(h.finish_reason ?? motivoDasNotas(h.notes))?.toLowerCase() ?? "sem motivo informado"}`) };
   if (status === "unfit") return { kind: "fin", info: join(`Finalizado: ${h.finish_reason?.toLowerCase() ?? "inapto"}`) };
   if (status === "finished") return { kind: "ok", info: join("Concluído") };
   return { kind: "ok", info: join("Encaminhado") };

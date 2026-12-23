@@ -1,4 +1,5 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ShieldCheck } from "lucide-react";
 import sgaLogo from "@/asssets/logos/logo-sga.png";
 import { cn } from "@/lib/utils";
@@ -10,6 +11,8 @@ interface PublicShellProps {
   /** Sem `title`, usa o título da página configurada (primeira tela). */
   title?: string;
   subtitle?: string;
+  /** Texto vigente do aviso de privacidade (páginas de uma agenda): o rodapé o abre numa janela. */
+  privacyNotice?: string | null;
   children: React.ReactNode;
 }
 
@@ -22,7 +25,8 @@ export const embedStyle = (color: string, corners: "retos" | "suaves" | "arredon
 
 const footerLink = "inline-flex min-h-6 items-center font-semibold text-slate-700 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600";
 
-function Inner({ title, subtitle, children }: PublicShellProps) {
+function Inner({ title, subtitle, privacyNotice, children }: PublicShellProps) {
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const { page, loaded } = usePublicPage();
   // Dentro de um iframe (agendamento incorporado): visual compacto, parâmetros do código gerado e só em site autorizado.
   const framed = isFramed();
@@ -86,8 +90,13 @@ function Inner({ title, subtitle, children }: PublicShellProps) {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <span className="font-semibold text-slate-700">{`© ${new Date().getFullYear()} ${brand}`}</span>
               <nav aria-label="Privacidade" className="flex flex-wrap gap-x-4 sm:ml-auto">
-                <Link to="/agendar/consultar" className={footerLink}>Aviso de privacidade</Link>
-                <Link to="/agendar/consultar" className={footerLink}>Apagar meu cadastro</Link>
+                {privacyNotice ? (
+                  <button type="button" onClick={() => setPrivacyOpen(true)} className={footerLink}>Aviso de privacidade</button>
+                ) : (
+                  // Sem agenda aberta não há texto para mostrar: o aviso vigente fica na página de cada agenda.
+                  <Link to="/agendar" className={footerLink} title="O aviso de privacidade aparece na página de cada agenda">Aviso de privacidade</Link>
+                )}
+                <Link to="/agendar/consultar?acao=apagar" className={footerLink}>Apagar meu cadastro</Link>
               </nav>
             </div>
             <p className="flex items-start gap-1.5 text-xs">
@@ -96,6 +105,17 @@ function Inner({ title, subtitle, children }: PublicShellProps) {
             </p>
           </div>
         </footer>
+      )}
+      {privacyNotice && (
+        <Dialog open={privacyOpen} onOpenChange={setPrivacyOpen}>
+          <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Aviso de privacidade</DialogTitle>
+              <DialogDescription className="sr-only">Texto vigente do aviso de privacidade</DialogDescription>
+            </DialogHeader>
+            <p className="whitespace-pre-line text-sm text-slate-700">{privacyNotice}</p>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

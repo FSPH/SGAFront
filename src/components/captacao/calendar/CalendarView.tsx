@@ -10,6 +10,8 @@ import { TimeGrid } from "./TimeGrid";
 import { matchesName, minutesOfDay, periodTitle, shiftAnchor, visibleRange, type CalendarMode } from "./calendarLogic";
 
 interface CalendarViewProps {
+  /** Data (AAAA-MM-DD) escolhida na lista: o calendário abre na semana/dia dela (padrão: hoje). */
+  initialDate?: string;
   /** Filtros da tela. */
   unitId: string;
   status: AppointmentStatus | "";
@@ -30,9 +32,9 @@ const defaultMode = (): CalendarMode => {
 };
 
 /** Calendário (Dia | Semana | Mês) dos agendamentos: mês usa o resumo; dia/semana usam os itens do período visível. */
-export const CalendarView: React.FC<CalendarViewProps> = ({ unitId, status, q, reloadToken, unitName, renderActions }) => {
+export const CalendarView: React.FC<CalendarViewProps> = ({ initialDate, unitId, status, q, reloadToken, unitName, renderActions }) => {
   const [mode, setMode] = useState<CalendarMode>(defaultMode);
-  const [anchor, setAnchor] = useState(() => todayKey());
+  const [anchor, setAnchor] = useState(() => initialDate || todayKey());
   const [retry, setRetry] = useState(0);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [now, setNow] = useState(() => new Date());

@@ -91,7 +91,7 @@ export const GeneralStep: React.FC<GeneralStepProps> = ({ form, errors, patch, u
         <Label htmlFor={fieldId("slug")} className={formLabelCls}>Endereço público (slug) *</Label>
         <Input {...errProps("slug", true)} value={form.slug} maxLength={80} className={`${inputCls("slug")} font-mono`}
           onChange={(e) => { onSlugTouched(); patch({ slug: e.target.value.toLowerCase() }); }} />
-        <p id={`${fieldId("slug")}-hint`} className={hintCls}>Usado pelo site: /agendas/{form.slug || "…"}. Mudar quebra links já divulgados.</p>
+        <p id={`${fieldId("slug")}-hint`} className={hintCls}>Usado pelo site: /agendar/{form.slug || "…"}. Mudar quebra links já divulgados.</p>
         {renderErr("slug")}
       </div>
       <div className="space-y-1.5">

@@ -433,7 +433,7 @@ export default function CaptacaoDoadores() {
             <tr>
               <th className="text-left px-3 py-3 font-medium">Nome</th>
               <th className="text-center px-3 py-3 font-medium">Tipo</th>
-              <th className="text-center px-3 py-3 font-medium">Doacões</th>
+              <th className="text-center px-3 py-3 font-medium">Doações</th>
               <th className="text-left px-3 py-3 font-medium hidden md:table-cell">Pode doar em</th>
               <th className="text-center px-3 py-3 font-medium">Dias</th>
               <th className="text-left px-3 py-3 font-medium">Situação</th>
@@ -556,7 +556,7 @@ export default function CaptacaoDoadores() {
       </div>
 
       {/* ── Paginação ── */}
-      <div className="flex items-center justify-between pt-2 gap-2">
+      <div className="flex flex-wrap items-center justify-between pt-2 gap-2">
         <Button variant="outline" size="sm" disabled={page === 0 || loading} onClick={() => setPage(page - 1)}>
           <ChevronLeft className="h-4 w-4 mr-1" />
           Anterior

@@ -30,6 +30,7 @@ describe("AdminUnits", () => {
     vi.mocked(adminService.toggleUnit).mockImplementation(() => new Promise<never>((res) => { finish = () => res(undefined as never); }));
     render(<AdminUnits units={units as never} onRefresh={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Desativar unidade HEMOSE · Hemocentro" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Desativar" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Desativar unidade HEMOSE · Hemocentro" })).toBeDisabled());
     expect(screen.getByRole("button", { name: "Excluir unidade HEMOSE · Hemocentro" })).toBeDisabled();
     finish();

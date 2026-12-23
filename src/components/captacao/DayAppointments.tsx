@@ -247,7 +247,7 @@ export const DayAppointments: React.FC<DayAppointmentsProps> = ({ units, canMana
       </div>
 
       {view === "calendar" ? (
-        <CalendarView unitId={unitId} status={status} q={q} reloadToken={calendarTick} unitName={unitName} renderActions={renderActions} />
+        <CalendarView initialDate={date} unitId={unitId} status={status} q={q} reloadToken={calendarTick} unitName={unitName} renderActions={renderActions} />
       ) : (
         <div className="min-w-0 flex-1 space-y-4">
       <AsyncBlock loading={loading} error={error} onRetry={load} skeletonClassName="h-48" empty={!!data && data.items.length === 0}

@@ -4,7 +4,7 @@ import {
 } from "recharts";
 import { analyticsService } from "@/services/analyticsService";
 import type { TimeseriesPoint } from "@/shared/types";
-import { formatMinutes, formatNumber, formatPercent } from "@/lib/format";
+import { formatBucketLabel, formatMinutes, formatNumber, formatPercent } from "@/lib/format";
 import { AsyncBlock, SourceNotice } from "./AsyncBlock";
 import { ChartCard } from "./ChartCard";
 import { CHART_COLORS, AXIS_PROPS } from "./chartTheme";
@@ -26,11 +26,11 @@ export const PerformanceTab: React.FC<AnalyticsTabProps> = ({ params, paramsKey,
 
   const points = data?.points ?? [];
   const prev = data?.previousPoints;
-  const chartData = points.map((p, i) => ({ ...p, prevWaitAvg: prev?.[i]?.waitAvg ?? null, prevIssued: prev?.[i]?.issued ?? null }));
+  const chartData = points.map((p, i) => ({ ...p, label: formatBucketLabel(p.label), prevWaitAvg: prev?.[i]?.waitAvg ?? null, prevIssued: prev?.[i]?.issued ?? null }));
   const hasAny = points.some((p) => p.issued > 0);
 
   const columns: Column<TimeseriesPoint>[] = [
-    { key: "label", header: "Período", sortValue: (r) => r.bucket, render: (r) => r.label },
+    { key: "label", header: "Período", sortValue: (r) => r.bucket, render: (r) => formatBucketLabel(r.label) },
     { key: "issued", header: "Emitidas", align: "right", sortValue: (r) => r.issued, render: (r) => formatNumber(r.issued) },
     { key: "finished", header: "Concluídas", align: "right", sortValue: (r) => r.finished, render: (r) => formatNumber(r.finished) },
     { key: "absent", header: "Não comp.", align: "right", sortValue: (r) => r.absent, render: (r) => formatNumber(r.absent) },

@@ -155,7 +155,7 @@ export const AgendaList: React.FC<AgendaListProps> = ({ units, services }) => {
                       className={`${small} border-primary bg-accent text-secondary-foreground hover:bg-accent/70`}>
                       Editar
                     </Button>
-                    {a.status === "INACTIVE" ? (
+                    {a.status !== "ACTIVE" ? (
                       <Button type="button" variant="outline" onClick={() => void setStatus(a, "ACTIVE")} aria-label={`Ativar agenda ${a.name}`} className={`${small} border-green-300 text-green-800`}>Ativar</Button>
                     ) : (
                       <Button type="button" variant="outline" onClick={() => void setStatus(a, "INACTIVE")} aria-label={`Desativar agenda ${a.name}`} className={`${small} border-amber-300 text-amber-800`}>Desativar</Button>

@@ -84,7 +84,7 @@ export default function QuickAccess() {
     return (
         <div className="min-h-screen bg-background text-foreground md:pl-[var(--sidebar-w,15rem)] pt-16 md:pt-0">
             <Navbar />
-            <main className="mx-auto flex max-w-[1400px] flex-col gap-3.5 px-3 py-6 sm:px-8">
+            <main className="mx-auto flex w-full min-w-0 max-w-[1400px] flex-col gap-3.5 overflow-x-hidden px-3 py-6 sm:px-8">
                 <PageHeader
                     title="Painel"
                     subtitle={
@@ -100,7 +100,7 @@ export default function QuickAccess() {
                                 aria-label="Unidade"
                                 value={unitId ?? ''}
                                 onChange={(e) => { setUnitId(e.target.value ? Number(e.target.value) : undefined); setServiceId(undefined); }}
-                                className="h-10 rounded-full border border-input bg-white px-3.5 text-[13px] font-bold"
+                                className="h-10 max-w-full rounded-full border border-input bg-white px-3.5 text-[13px] font-bold"
                             >
                                 <option value="">Todas as unidades</option>
                                 {units.map((u) => (
@@ -111,7 +111,7 @@ export default function QuickAccess() {
                                 aria-label="Serviço"
                                 value={serviceId ?? ''}
                                 onChange={(e) => setServiceId(e.target.value ? Number(e.target.value) : undefined)}
-                                className="h-10 rounded-full border border-input bg-white px-3.5 text-[13px] font-bold"
+                                className="h-10 max-w-full rounded-full border border-input bg-white px-3.5 text-[13px] font-bold"
                             >
                                 <option value="">Todos os serviços</option>
                                 {unitServices.map((sv) => (
