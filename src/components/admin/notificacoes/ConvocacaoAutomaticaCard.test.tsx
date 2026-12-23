@@ -16,8 +16,70 @@ const AGENDA = { id: 3, name: "Doação Centro", slug: "doacao-centro", status: 
 const ELEGIVEIS = [{ id: 3, name: "Doação Centro" }, { id: 4, name: "Mutirão" }];
 
 const estado = (over: Partial<ConvocacaoAuto> = {}): ConvocacaoAuto => ({
-  enabled: false, dddPrioritario: "79", agendaId: 3, agenda: AGENDA, bloqueio: null, agendasElegiveis: ELEGIVEIS,
+  enabled: false, dddPrioritario: "79", agendaId: 3, tipoAlvo: "EXATO", priorizarFrequencia: true, priorizarRecencia: true, maxDestinatarios: 500, cooldownDias: null, agenda: AGENDA, bloqueio: null, agendasElegiveis: ELEGIVEIS,
   updatedAt: null, whatsappConfigured: true, ...over,
+});
+
+/** O que o cartão envia no PUT: os padrões do estado() + o que mudou. */
+const salvarCom = (over: Record<string, unknown>) => ({
+  enabled: false, dddPrioritario: "79", agendaId: 3, tipoAlvo: "EXATO", priorizarFrequencia: true, priorizarRecencia: true, maxDestinatarios: 500, cooldownDias: null, ...over,
+});
+
+describe("ConvocacaoAutomaticaCard: parâmetros da fila", () => {
+  it("mostra os parâmetros carregados e o resumo da fila", async () => {
+    vi.mocked(wa.getConvocacaoAuto).mockResolvedValue(estado({ tipoAlvo: "COMPATIVEIS", priorizarRecencia: false, maxDestinatarios: 120, cooldownDias: 14 }));
+    render(<ConvocacaoAutomaticaCard />);
+    expect(await screen.findByLabelText("Quem chamar")).toHaveValue("COMPATIVEIS");
+    expect(screen.getByLabelText(/Priorizar quem doa com frequência/)).toBeChecked();
+    expect(screen.getByLabelText(/Priorizar quem doou há menos tempo/)).not.toBeChecked();
+    expect(screen.getByLabelText("Máximo de doadores por convocação")).toHaveValue("120");
+    expect(screen.getByLabelText("Dias sem receber de novo")).toHaveValue("14");
+    expect(screen.getByText(/São chamados os doadores de tipos compatíveis/)).toBeInTheDocument();
+    expect(screen.getByText(/No máximo 120 doadores por convocação.*por 14 dia\(s\)/)).toBeInTheDocument();
+  });
+
+  it("padrão: só o tipo exato, ambas as prioridades ligadas, teto 500 e cooldown vazio (padrão do servidor)", async () => {
+    vi.mocked(wa.getConvocacaoAuto).mockResolvedValue(estado());
+    render(<ConvocacaoAutomaticaCard />);
+    expect(await screen.findByLabelText("Quem chamar")).toHaveValue("EXATO");
+    expect(screen.getByLabelText("Dias sem receber de novo")).toHaveValue("");
+    expect(screen.getByText(/pelo prazo padrão do servidor/)).toBeInTheDocument();
+  });
+
+  it("editar os parâmetros habilita o Salvar e grava todos no PUT (cooldown vazio vira null)", async () => {
+    vi.mocked(wa.getConvocacaoAuto).mockResolvedValue(estado());
+    vi.mocked(wa.updateConvocacaoAuto).mockResolvedValue(estado({ tipoAlvo: "COMPATIVEIS", priorizarFrequencia: false, maxDestinatarios: 50, cooldownDias: 0 }));
+    render(<ConvocacaoAutomaticaCard />);
+    fireEvent.change(await screen.findByLabelText("Quem chamar"), { target: { value: "COMPATIVEIS" } });
+    fireEvent.click(screen.getByLabelText(/Priorizar quem doa com frequência/));
+    fireEvent.change(screen.getByLabelText("Máximo de doadores por convocação"), { target: { value: "50" } });
+    fireEvent.change(screen.getByLabelText("Dias sem receber de novo"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(wa.updateConvocacaoAuto).toHaveBeenCalledWith(salvarCom({ tipoAlvo: "COMPATIVEIS", priorizarFrequencia: false, maxDestinatarios: 50, cooldownDias: 0 })));
+    fireEvent.change(await screen.findByLabelText("Dias sem receber de novo"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(wa.updateConvocacaoAuto).toHaveBeenLastCalledWith(salvarCom({ tipoAlvo: "COMPATIVEIS", priorizarFrequencia: false, maxDestinatarios: 50, cooldownDias: null })));
+  });
+
+  it.each([["0"], ["501"], [""]])("teto %j é inválido: mostra erro e bloqueia o Salvar", async (valor) => {
+    vi.mocked(wa.getConvocacaoAuto).mockResolvedValue(estado());
+    render(<ConvocacaoAutomaticaCard />);
+    fireEvent.change(await screen.findByLabelText("Máximo de doadores por convocação"), { target: { value: valor } });
+    expect(screen.getByText("Informe um número de 1 a 500.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled();
+  });
+
+  it("cooldown acima de 365 é inválido; só dígitos são aceitos", async () => {
+    vi.mocked(wa.getConvocacaoAuto).mockResolvedValue(estado());
+    render(<ConvocacaoAutomaticaCard />);
+    const campo = await screen.findByLabelText("Dias sem receber de novo");
+    fireEvent.change(campo, { target: { value: "400" } });
+    expect(screen.getByText("Informe de 0 a 365 dias ou deixe vazio.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled();
+    fireEvent.change(campo, { target: { value: "1a2" } });
+    expect(campo).toHaveValue("12");
+    expect(screen.getByRole("button", { name: "Salvar" })).toBeEnabled();
+  });
 });
 
 describe("ConvocacaoAutomaticaCard", () => {
@@ -33,12 +95,12 @@ describe("ConvocacaoAutomaticaCard", () => {
     vi.mocked(wa.getConvocacaoAuto).mockResolvedValue(estado());
     vi.mocked(wa.updateConvocacaoAuto).mockResolvedValue(estado({ enabled: true }));
     render(<ConvocacaoAutomaticaCard />);
-    fireEvent.click(await screen.findByRole("switch"));
+    fireEvent.click(await screen.findByRole("switch", { name: /^(Ligada|Desligada)$/ }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     expect(await screen.findByText(/próximo ciclo \(até ~5 min\)/)).toBeInTheDocument();
     expect(wa.updateConvocacaoAuto).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Ligar" }));
-    await waitFor(() => expect(wa.updateConvocacaoAuto).toHaveBeenCalledWith({ enabled: true, dddPrioritario: "79", agendaId: 3 }));
+    await waitFor(() => expect(wa.updateConvocacaoAuto).toHaveBeenCalledWith(salvarCom({ enabled: true })));
     expect(await screen.findByText("Convocação automática salva.")).toBeInTheDocument();
     expect(screen.getByText("Ligada")).toBeInTheDocument();
   });
@@ -47,10 +109,10 @@ describe("ConvocacaoAutomaticaCard", () => {
     vi.mocked(wa.getConvocacaoAuto).mockResolvedValue(estado({ enabled: true }));
     vi.mocked(wa.updateConvocacaoAuto).mockResolvedValue(estado({ dddPrioritario: "" }));
     render(<ConvocacaoAutomaticaCard />);
-    fireEvent.click(await screen.findByRole("switch"));
+    fireEvent.click(await screen.findByRole("switch", { name: /^(Ligada|Desligada)$/ }));
     fireEvent.change(screen.getByLabelText("DDD prioritário"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
-    await waitFor(() => expect(wa.updateConvocacaoAuto).toHaveBeenCalledWith({ enabled: false, dddPrioritario: "", agendaId: 3 }));
+    await waitFor(() => expect(wa.updateConvocacaoAuto).toHaveBeenCalledWith(salvarCom({ enabled: false, dddPrioritario: "" })));
   });
 
   it("DDD inválido mostra erro e bloqueia o Salvar", async () => {
@@ -86,7 +148,7 @@ describe("ConvocacaoAutomaticaCard", () => {
     vi.mocked(wa.getConvocacaoAuto).mockResolvedValue(estado({ whatsappConfigured: false }));
     render(<ConvocacaoAutomaticaCard />);
     expect(await screen.findByText(/Evolution não está configurada/)).toBeInTheDocument();
-    expect(screen.getByRole("switch")).toBeDisabled();
+    expect(screen.getByRole("switch", { name: /^(Ligada|Desligada)$/ })).toBeDisabled();
   });
   it("mostra a agenda salva no select e na ajuda; trocar a agenda grava o novo agendaId", async () => {
     vi.mocked(wa.getConvocacaoAuto).mockResolvedValue(estado({ enabled: true }));
@@ -98,7 +160,7 @@ describe("ConvocacaoAutomaticaCard", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     fireEvent.change(select, { target: { value: "4" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
-    await waitFor(() => expect(wa.updateConvocacaoAuto).toHaveBeenCalledWith({ enabled: true, dddPrioritario: "79", agendaId: 4 }));
+    await waitFor(() => expect(wa.updateConvocacaoAuto).toHaveBeenCalledWith(salvarCom({ enabled: true, agendaId: 4 })));
     expect(await screen.findByText(/Agenda salva: Mutirão/)).toBeInTheDocument();
   });
 
@@ -108,7 +170,7 @@ describe("ConvocacaoAutomaticaCard", () => {
     // desligada: o bloqueio não vira alerta (o job não roda)
     expect(await screen.findByText("Desligada")).toBeInTheDocument();
     expect(screen.queryByText(/Convocação automática parada/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.click(screen.getByRole("switch", { name: /^(Ligada|Desligada)$/ }));
     expect(screen.getByText(/Escolha a agenda do link de agendamento para ligar/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Agenda do link de agendamento"), { target: { value: "4" } });

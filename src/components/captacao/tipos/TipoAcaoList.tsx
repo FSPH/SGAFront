@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
-import { Plus, Tag, X, Info } from "lucide-react";
+import { Plus, Tag, Info } from "lucide-react";
+import { AsidePanel } from "@/components/admin/crud/AsidePanel";
 import { AsyncBlock } from "@/components/analytics/AsyncBlock";
 import { Button } from "@/components/ui/button";
 import { useAlert } from "@/hooks/useAlert";
@@ -137,18 +138,10 @@ export const TipoAcaoList: React.FC = () => {
         </div>
 
         {panel && (
-          <aside aria-label={panel.type ? "Editar tipo de ação" : "Novo tipo de ação"} className="flex w-full flex-none flex-col gap-3.5 rounded-2xl border border-border bg-card p-[22px] lg:w-[400px]">
-            <div className="flex items-start gap-2.5">
-              <div className="flex flex-1 flex-col gap-1">
-                <strong className="text-[17px]">{panel.type ? "Editar tipo de ação" : "Novo tipo de ação"}</strong>
-                <span className="text-[12.5px] text-muted-foreground">O nome aparece como opção nas campanhas. A descrição ajuda a equipe a escolher o tipo certo.</span>
-              </div>
-              <button type="button" aria-label="Fechar painel" onClick={() => setPanel(null)} className="flex size-[34px] flex-none items-center justify-center rounded-full bg-background">
-                <X className="size-4" aria-hidden="true" />
-              </button>
-            </div>
+          <AsidePanel title={panel.type ? "Editar tipo de ação" : "Novo tipo de ação"} widthClass="lg:w-[400px]" closeLabel="Fechar painel" onClose={() => setPanel(null)}
+            subtitle="O nome aparece como opção nas campanhas. A descrição ajuda a equipe a escolher o tipo certo.">
             <TipoAcaoForm key={panel.session} type={panel.type} allTypes={types} onSaved={(saved) => { setPanel((p) => (p ? { ...p, type: saved } : p)); void reload(); }} onCancel={() => setPanel(null)} />
-          </aside>
+          </AsidePanel>
         )}
       </div>
 

@@ -1,5 +1,6 @@
-/** Lógica pura do bloco de endereço (campanha e parceiro): CEP em exibição, mescla do resultado do CEP e comparação. */
+/** Lógica pura do bloco de endereço (campanha e parceiro): CEP em exibição, mescla do resultado do CEP, comparação e validação. */
 import { formatCep, type CepAddress } from "@/services/cepService";
+import { BRAZIL_UFS } from "@/shared/captacaoCampanha";
 
 /** Campos de endereço de um formulário (tudo texto, como nos campos controlados). */
 export interface AddressValues {
@@ -13,6 +14,31 @@ export interface AddressValues {
 }
 
 export const ADDRESS_KEYS = ["addressLine", "addressNumber", "addressComplement", "district", "city", "state", "zip"] as const satisfies readonly (keyof AddressValues)[];
+
+/** Limites de texto do endereço (os mesmos da campanha e do parceiro no back). */
+export interface AddressLimits {
+  addressLine: number;
+  addressNumber: number;
+  addressComplement: number;
+  district: number;
+  city: number;
+}
+
+const UF_SET: ReadonlySet<string> = new Set(BRAZIL_UFS);
+
+/** Sigla de uma das 27 UFs (sem diferenciar maiúsculas/minúsculas; espaços nas pontas são ignorados). */
+export const isBrazilUf = (s: string): boolean => UF_SET.has(s.trim().toUpperCase());
+
+/** Erros do bloco de endereço (todos os campos são opcionais): tamanho dos textos, UF entre as 27 siglas e CEP com 8 dígitos. */
+export function addressErrors(f: AddressValues, limits: AddressLimits): Partial<Record<keyof AddressValues, string>> {
+  const e: Partial<Record<keyof AddressValues, string>> = {};
+  for (const key of ["addressLine", "addressNumber", "addressComplement", "district", "city"] as const) {
+    if (f[key].trim().length > limits[key]) e[key] = `Até ${limits[key]} caracteres`;
+  }
+  if (f.state.trim() && !isBrazilUf(f.state)) e.state = "Informe uma UF válida (ex.: SP, SE)";
+  if (f.zip.trim() && f.zip.replace(/\D/g, "").length !== 8) e.zip = "CEP deve ter 8 dígitos";
+  return e;
+}
 
 /** CEP em exibição: 12345-678 (só dígitos, até 8). */
 export const formatZip = formatCep;

@@ -487,6 +487,8 @@ export default function Operator() {
         return;
       }
       setNotes("");
+      // A senha recém-chamada passa a ser a ativa (uma pausada não fica selecionada).
+      if (typeof data?.ticket?.id === "number") setActiveTicketId(data.ticket.id);
       fetchState();
     } catch (error) {
       handleActionError("calling next ticket", error);
@@ -649,6 +651,8 @@ export default function Operator() {
         method: "POST",
         body: JSON.stringify({
           notes: finalNotes,
+          // Observação digitada em "Nova observação": vai separada do motivo para não se perder ao finalizar.
+          observation: notes.trim() || undefined,
           cancel_reason_id: (!isOther && selectedCancelReasonId) ? selectedCancelReasonId : undefined,
           operator_name: getUserFullName(),
         }),
@@ -656,6 +660,7 @@ export default function Operator() {
       setShowCancelDialog(false);
       setSelectedCancelReasonId(null);
       setCancelReasonOther("");
+      setNotes("");
       fetchState();
     } catch (error) {
       handleActionError("cancelling service", error);

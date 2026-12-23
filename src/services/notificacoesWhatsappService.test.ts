@@ -50,14 +50,20 @@ describe("notificacoesWhatsappService", () => {
 
   it("convocação automática: GET e PUT em /convocacao-automatica", async () => {
     const estado = {
-      enabled: false, dddPrioritario: "79", agendaId: 3, agenda: { id: 3, name: "Doação Centro", slug: "doacao-centro", status: "ACTIVE" },
+      enabled: false, dddPrioritario: "79", agendaId: 3, tipoAlvo: "EXATO", priorizarFrequencia: true, priorizarRecencia: true, maxDestinatarios: 500, cooldownDias: null, agenda: { id: 3, name: "Doação Centro", slug: "doacao-centro", status: "ACTIVE" },
       bloqueio: null, agendasElegiveis: [{ id: 3, name: "Doação Centro" }], updatedAt: null, whatsappConfigured: true,
     };
     api.mockResolvedValue(estado);
     expect(await svc.getConvocacaoAuto()).toEqual(estado);
     expect(api).toHaveBeenLastCalledWith(`${B}/convocacao-automatica`, undefined);
-    await svc.updateConvocacaoAuto({ enabled: true, dddPrioritario: "", agendaId: 3 });
-    expect(api).toHaveBeenLastCalledWith(`${B}/convocacao-automatica`, { method: "PUT", body: JSON.stringify({ enabled: true, dddPrioritario: "", agendaId: 3 }) });
+    const entrada = { enabled: true, dddPrioritario: "", agendaId: 3, tipoAlvo: "COMPATIVEIS" as const, priorizarFrequencia: false, priorizarRecencia: true, maxDestinatarios: 80, cooldownDias: 14 };
+    await svc.updateConvocacaoAuto(entrada);
+    expect(api).toHaveBeenLastCalledWith(`${B}/convocacao-automatica`, { method: "PUT", body: JSON.stringify(entrada) });
+  });
+
+  it("convocação automática: back sem os parâmetros da fila usa os padrões (EXATO, fila por frequência e recência, teto 500, cooldown do servidor)", async () => {
+    api.mockResolvedValue({ enabled: false, dddPrioritario: "79", agendaId: null, agenda: null, bloqueio: null, agendasElegiveis: [], updatedAt: null, whatsappConfigured: true });
+    expect(await svc.getConvocacaoAuto()).toMatchObject({ tipoAlvo: "EXATO", priorizarFrequencia: true, priorizarRecencia: true, maxDestinatarios: 500, cooldownDias: null });
   });
 
   it("convocação automática: bloqueio fora do contrato é rejeitado", async () => {

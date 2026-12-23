@@ -23,7 +23,7 @@ describe("CampanhaList", () => {
   it("lista as campanhas em tabela com status efetivo, tipo, unidade, período e progresso da meta", async () => {
     list.mockResolvedValue(page([
       makeListItem(),
-      makeListItem({ id: 4, name: "Estoque Crítico", campaignCode: "CRITICO", status: "ACTIVE", effectiveStatus: "ENDED", actionTypeId: 6, actionTypeName: "Estoque crítico", unitId: 2, serviceId: 20 }),
+      makeListItem({ id: 4, name: "Estoque Crítico", campaignCode: "CRITICO", status: "ACTIVE", effectiveStatus: "ENDED", actionTypeId: 6, actionTypeName: "Estoque crítico", unitId: 2, unitName: "Unidade Norte", serviceId: 20, serviceName: "Triagem Norte" }),
     ]));
     renderList();
     const cards = within(await screen.findByRole("list", { name: "Campanhas" })).getAllByRole("listitem");
@@ -36,6 +36,19 @@ describe("CampanhaList", () => {
     // O badge usa o status EFETIVO: ACTIVE com período vencido aparece como Encerrada.
     expect(within(cards[1]).getByText("Encerrada")).toBeInTheDocument();
     expect(within(cards[1]).queryByText("Ativa")).not.toBeInTheDocument();
+  });
+
+  it("mostra os nomes de unidade e serviço que o back manda, inclusive os de item removido", async () => {
+    list.mockResolvedValue(page([
+      // Nome vindo do back vence a lista local (unidade 1 aqui é "Hemocentro"): o front não resolve mais por id.
+      makeListItem({ unitName: "Hemocentro Regional", serviceName: "Doação de sangue" }),
+      makeListItem({ id: 7, name: "Antiga", unitId: 99, unitName: "Unidade removida", serviceId: 98, serviceName: "Serviço removido" }),
+    ]));
+    renderList();
+    const cards = within(await screen.findByRole("list", { name: "Campanhas" })).getAllByRole("listitem");
+    expect(cards[0]).toHaveTextContent("Hemocentro Regional · Doação de sangue");
+    expect(cards[1]).toHaveTextContent("Unidade removida · Serviço removido");
+    expect(cards[1]).not.toHaveTextContent("#99");
   });
 
   it("mostra os indicadores agregados da página e avisa quando a meta é superada", async () => {

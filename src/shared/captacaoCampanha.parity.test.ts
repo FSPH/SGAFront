@@ -4,7 +4,7 @@ import { existsSync } from "fs";
 import { join } from "path";
 import { pathToFileURL } from "url";
 import {
-  BLOOD_TYPES, CAMPAIGN_ACTION_TYPES, GOAL_LIMITS, META_RESPONSE_TYPES, SIM_NAO_OPTIONS, CAMPAIGN_AUDIENCE_KINDS, CAMPAIGN_CODE_RE, CAMPAIGN_LIMITS, CAMPAIGN_LOCATION_TYPES, CAMPAIGN_STATUSES,
+  BLOOD_TYPES, BRAZIL_UFS, CAMPAIGN_ACTION_TYPES, GOAL_LIMITS, META_RESPONSE_TYPES, SIM_NAO_OPTIONS, CAMPAIGN_AUDIENCE_KINDS, CAMPAIGN_CODE_RE, CAMPAIGN_LIMITS, CAMPAIGN_LOCATION_TYPES, CAMPAIGN_STATUSES,
   CAMPAIGN_TRANSITIONS, CampaignIndicatorsSchema, campaignBlocksOffer, campaignInvariantErrors, isHttpsUrl,
   type CampaignInvariantState,
 } from "./captacaoCampanha";
@@ -33,6 +33,7 @@ type Back = {
   CAMPAIGN_LOCATION_TYPES: readonly string[];
   CAMPAIGN_AUDIENCE_KINDS: readonly string[];
   BLOOD_TYPES: readonly string[];
+  BRAZIL_UFS?: readonly string[];
   CAMPAIGN_CODE_RE: RegExp;
   CAMPAIGN_TRANSITIONS: Record<string, readonly string[]>;
   CampaignInputSchema: Safe & { _def: { schema: { shape: Record<string, unknown> } } };
@@ -42,7 +43,7 @@ type Back = {
   campaignBlocksOffer: (c: unknown, today: string, now: Date) => boolean;
   campaignIndicators: (g: { goalDonors: number; goalAppointments: number | null }, c: { totalAgendas: number; byStatus: Record<string, number> }) => unknown;
 };
-type BackCaptacao = { LIMITS: { campaign: Record<string, unknown>; age: unknown; adultAge: number; actionType: unknown } };
+type BackCaptacao = { LIMITS: { campaign: Record<string, unknown>; age: unknown; adultAge: number; actionType: unknown }; BRAZIL_UFS?: readonly string[] };
 type BackMetas = { GOAL_LIMITS: Record<string, number>; META_RESPONSE_TYPES: readonly string[]; SIM_NAO_OPTIONS: readonly string[] };
 type BackTipoAcao = { ActionTypeInputSchema: Safe; ActionTypeUpdateSchema: Safe };
 
@@ -68,6 +69,12 @@ describe.runIf(hasBack)("espelho do front (shared/captacaoCampanha.ts) x contrat
       expect([...CAMPAIGN_LOCATION_TYPES]).toEqual([...back.CAMPAIGN_LOCATION_TYPES]);
       expect([...CAMPAIGN_AUDIENCE_KINDS]).toEqual([...back.CAMPAIGN_AUDIENCE_KINDS]);
       expect([...BLOOD_TYPES]).toEqual([...back.BLOOD_TYPES]);
+    });
+
+    it("as 27 UFs aceitas são as mesmas do back (BRAZIL_UFS)", () => {
+      const backUfs = back.BRAZIL_UFS ?? backCap.BRAZIL_UFS;
+      expect(backUfs, "o back deve exportar BRAZIL_UFS (captacaoCampanha.ts ou captacao.ts)").toBeDefined();
+      expect([...BRAZIL_UFS].sort()).toEqual([...(backUfs ?? [])].sort());
     });
 
     it("regex do código e máquina de estados idênticas", () => {
@@ -171,6 +178,8 @@ describe.runIf(hasBack)("espelho do front (shared/captacaoCampanha.ts) x contrat
       ["fuso inválido", { timezone: "Nao/Existe" }, false],
       ["UF com 3 letras", { state: "SPP" }, false],
       ["UF minúscula é normalizada", { state: "sp" }, true],
+      ["UF inexistente", { state: "ZZ" }, false],
+      ["UF minúscula de Sergipe", { state: "se" }, true],
       ["CEP curto", { zip: "123" }, false],
       ["CEP com máscara", { zip: "01001-000" }, true],
       ["complemento no limite", { addressComplement: "x".repeat(100) }, true],

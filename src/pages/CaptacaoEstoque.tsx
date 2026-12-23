@@ -84,6 +84,8 @@ const PAGE_CSS = `
 .estoque-btn { outline: none; }
 .estoque-btn:focus-visible { outline: 3px solid #1F2937; outline-offset: 2px; }
 .estoque-btn-light:focus-visible { outline: 3px solid #FFFFFF; outline-offset: 2px; }
+.estoque-total { transition: filter .15s, box-shadow .15s; }
+.estoque-total:hover { filter: brightness(1.06); box-shadow: 0 4px 12px rgba(37,99,235,.28); }
 .estoque-counter { transition: border-color .15s, box-shadow .15s; }
 .estoque-counter:hover { box-shadow: 0 2px 6px rgba(16,24,40,.08); }
 .estoque-k5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
@@ -395,21 +397,35 @@ export default function CaptacaoEstoquePage() {
             <>
               {/* ── summary strip ── */}
               <div className="estoque-k5" style={{ marginBottom: 28 }}>
-                <div style={{
-                  minHeight: 112,
-                  boxSizing: 'border-box',
-                  background: 'linear-gradient(135deg,#2563EB,#5B8CF0)',
-                  borderRadius: 14,
-                  padding: '16px 22px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                }}>
+                <button
+                  type="button"
+                  className="estoque-btn estoque-btn-light estoque-total"
+                  aria-label={`${Math.round(total).toLocaleString('pt-BR')} bolsas no total. Limpar filtros e mostrar todos os tipos`}
+                  onClick={() => {
+                    setFiltro(null)
+                    document.getElementById('estoque-lista-tipos')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+                  }}
+                  style={{
+                    minHeight: 112,
+                    boxSizing: 'border-box',
+                    background: 'linear-gradient(135deg,#2563EB,#5B8CF0)',
+                    border: 'none',
+                    borderRadius: 14,
+                    padding: '16px 22px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    justifyContent: 'center',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    fontFamily: 'inherit',
+                  }}
+                >
                   <span style={{ fontSize: 52, fontWeight: 800, color: '#fff', lineHeight: 1, letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums' }}>
                     {Math.round(total).toLocaleString('pt-BR')}
                   </span>
-                  <span style={{ fontSize: 14, color: '#fff', fontWeight: 600, marginTop: 6 }}>bolsas no total</span>
-                </div>
+                  <span aria-hidden="true" style={{ fontSize: 14, color: '#fff', fontWeight: 600, marginTop: 6 }}>bolsas no total</span>
+                </button>
 
                 {CONTADORES.map(({ key, label, color }) => {
                   const isActive = filtro === key
@@ -463,7 +479,7 @@ export default function CaptacaoEstoquePage() {
               </div>
 
               {/* ── título + legenda ── */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+              <div id="estoque-lista-tipos" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
                   <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: COLOR.ink }} aria-live="polite">
                     {tituloLista}

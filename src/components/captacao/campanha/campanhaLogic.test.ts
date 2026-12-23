@@ -149,8 +149,11 @@ describe("validateCampanhaForm (espelha o zod e as invariantes do back)", () => 
     expect(validateCampanhaForm(valid({ materialUrls: Array.from({ length: 21 }, (_, i) => `https://a.org/${i}`).join("\n") })).materialUrls).toMatch(/No máximo 20/);
   });
 
-  it("UF com 2 letras, CEP com 8 dígitos", () => {
+  it("UF entre as 27 siglas (minúscula aceita e normalizada), CEP com 8 dígitos", () => {
     expect(validateCampanhaForm(valid({ state: "SPP" })).state).toBeDefined();
+    expect(validateCampanhaForm(valid({ state: "ZZ" })).state).toBe("Informe uma UF válida (ex.: SP, SE)");
+    expect(validateCampanhaForm(valid({ state: "se" })).state).toBeUndefined();
+    expect(toPayload(valid({ state: "se" })).state).toBe("SE");
     expect(validateCampanhaForm(valid({ state: "" })).state).toBeUndefined();
     expect(validateCampanhaForm(valid({ zip: "123" })).zip).toBe("CEP deve ter 8 dígitos");
     expect(validateCampanhaForm(valid({ zip: "12345-678" })).zip).toBeUndefined();

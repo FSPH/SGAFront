@@ -27,7 +27,7 @@ const priorities = [
   { id: 2, name: "PCD", code: "PCD", is_active: 1, priority_level: 2 },
   { id: 3, name: "Lactante", code: "LACT", is_active: 0, priority_level: 1 },
 ];
-const view = () => render(<MemoryRouter><AdminServices services={services as never} units={units as never} rooms={rooms as never} priorities={priorities as never} onRefresh={() => {}} /></MemoryRouter>);
+const view = (onRefresh = () => {}) => render(<MemoryRouter><AdminServices services={services as never} units={units as never} rooms={rooms as never} priorities={priorities as never} onRefresh={onRefresh} /></MemoryRouter>);
 
 describe("AdminServices", () => {
   it("tabela com unidade, SLA, atendimento normal e resumo de salas", () => {
@@ -92,6 +92,84 @@ describe("AdminServices", () => {
     expect(adminService.saveServiceCancelReasons).not.toHaveBeenCalled();
   });
 
+  const openNew = (onRefresh?: () => void) => {
+    view(onRefresh);
+    fireEvent.click(screen.getByRole("button", { name: /Novo serviço/ }));
+    const panel = screen.getByRole("complementary", { name: "Novo serviço" });
+    fireEvent.change(within(panel).getByLabelText("Nome do serviço *"), { target: { value: "Plaquetas" } });
+    fireEvent.change(within(panel).getByLabelText("Sigla da senha *"), { target: { value: "PL" } });
+    return panel;
+  };
+
+  it("novo serviço sem motivo: cria uma vez e nunca chama o PUT de motivos", async () => {
+    vi.mocked(adminService.createService).mockResolvedValue({ id: 77 } as never);
+    const onRefresh = vi.fn();
+    const panel = openNew(onRefresh);
+    fireEvent.click(within(panel).getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Serviço salvo.")).toBeInTheDocument();
+    expect(adminService.createService).toHaveBeenCalledTimes(1);
+    expect(adminService.createService).toHaveBeenCalledWith(expect.objectContaining({ name: "Plaquetas", prefix: "PL", unit_id: 1 }));
+    expect(adminService.saveServiceCancelReasons).not.toHaveBeenCalled();
+    expect(onRefresh).toHaveBeenCalled();
+  });
+
+  it("novo serviço com motivo: se o PUT de motivos falhar, avisa sucesso parcial e o reenvio edita o mesmo id (não duplica)", async () => {
+    vi.mocked(adminService.createService).mockResolvedValue({ id: 77 } as never);
+    vi.mocked(adminService.updateService).mockResolvedValue({});
+    vi.mocked(adminService.saveServiceCancelReasons).mockRejectedValueOnce(new Error("rede")).mockResolvedValueOnce([]);
+    const panel = openNew();
+    fireEvent.change(within(panel).getByLabelText("Novo motivo"), { target: { value: "Desistiu" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Adicionar" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Salvar" }));
+
+    expect(await within(panel).findByRole("alert")).toHaveTextContent("Serviço criado; não foi possível salvar os motivos de finalização.");
+    expect(adminService.createService).toHaveBeenCalledTimes(1);
+    expect(adminService.saveServiceCancelReasons).toHaveBeenCalledWith(77, [{ label: "Desistiu" }]);
+    // O painel segue aberto, agora editando o serviço criado.
+    expect(within(panel).getByRole("form", { name: "Editar serviço" })).toBeInTheDocument();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Serviço salvo.")).toBeInTheDocument();
+    expect(adminService.createService).toHaveBeenCalledTimes(1);
+    expect(adminService.updateService).toHaveBeenCalledWith(77, expect.objectContaining({ name: "Plaquetas", prefix: "PL" }));
+    expect(adminService.saveServiceCancelReasons).toHaveBeenCalledTimes(2);
+    expect(adminService.saveServiceCancelReasons).toHaveBeenLastCalledWith(77, [{ label: "Desistiu" }]);
+  });
+
+  it("duplo submit real: com a criação pendente, novos cliques/submits não criam outro serviço nem regravam motivos", async () => {
+    let resolveCreate!: (v: unknown) => void;
+    vi.mocked(adminService.createService).mockReturnValue(new Promise((r) => { resolveCreate = r; }) as never);
+    vi.mocked(adminService.saveServiceCancelReasons).mockResolvedValue([]);
+    const panel = openNew();
+    fireEvent.change(within(panel).getByLabelText("Novo motivo"), { target: { value: "Desistiu" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Adicionar" }));
+    const save = within(panel).getByRole("button", { name: "Salvar" });
+    fireEvent.click(save);
+    fireEvent.click(save);
+    // Mesmo contornando o botão (Enter num campo dispara submit direto no form), o guard do handler segura.
+    fireEvent.submit(within(panel).getByRole("form", { name: "Novo serviço" }));
+    expect(adminService.createService).toHaveBeenCalledTimes(1);
+
+    resolveCreate({ id: 77 });
+    expect(await screen.findByText("Serviço salvo.")).toBeInTheDocument();
+    expect(adminService.createService).toHaveBeenCalledTimes(1);
+    expect(adminService.saveServiceCancelReasons).toHaveBeenCalledTimes(1);
+    expect(adminService.saveServiceCancelReasons).toHaveBeenCalledWith(77, [{ label: "Desistiu" }]);
+  });
+
+  it("edição sem mexer nos motivos não regrava a lista", async () => {
+    vi.mocked(adminService.getServiceCancelReasons).mockResolvedValue([{ id: 1, label: "Usuário desistiu", is_active: 1, sort_order: 0 }]);
+    vi.mocked(adminService.updateService).mockResolvedValue({});
+    view();
+    fireEvent.click(screen.getByRole("button", { name: "Editar Doação de sangue" }));
+    const panel = screen.getByRole("complementary", { name: "Editar serviço" });
+    await within(panel).findByDisplayValue("Usuário desistiu");
+    fireEvent.change(within(panel).getByLabelText("Nome do serviço *"), { target: { value: "Doação" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(adminService.updateService).toHaveBeenCalledWith(4, expect.objectContaining({ name: "Doação" })));
+    expect(adminService.saveServiceCancelReasons).not.toHaveBeenCalled();
+  });
+
   it("valida sigla, SLA e motivo repetido sem gravar", async () => {
     vi.mocked(adminService.getServiceCancelReasons).mockResolvedValue([]);
     view();
@@ -113,6 +191,7 @@ describe("AdminServices", () => {
     vi.mocked(adminService.toggleService).mockResolvedValue({});
     view();
     fireEvent.click(screen.getByRole("button", { name: "Desativar Doação de sangue" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Desativar" }));
     expect(await screen.findByRole("status")).toHaveTextContent(/Doação de sangue desativado\. Deixa de gerar senhas/);
 
     fireEvent.click(screen.getByRole("button", { name: "Excluir Doação de sangue" }));

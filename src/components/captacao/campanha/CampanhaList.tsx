@@ -70,8 +70,6 @@ export const CampanhaList: React.FC<CampanhaListProps> = ({ units, services }) =
   // eslint-disable-next-line react-hooks/set-state-in-effect -- busca ao montar/trocar filtro (padrão do projeto)
   useEffect(() => { void load(); }, [load]);
 
-  const unitName = (id: number) => units.find((u) => u.id === id)?.name ?? `Unidade #${id}`;
-  const serviceName = (id: number) => services.find((s) => s.id === id)?.name ?? `Serviço #${id}`;
   const filterServices = useMemo(() => services.filter((s) => !unitFilter || s.unit_id === Number(unitFilter)), [services, unitFilter]);
   const items = useMemo(() => data?.items ?? [], [data]);
   const totals = useMemo(() => aggregateIndicators(items), [items]);
@@ -164,7 +162,7 @@ export const CampanhaList: React.FC<CampanhaListProps> = ({ units, services }) =
                 <li key={c.id} className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-100 py-3 text-[13.5px] first:border-t-0 ${GRID}`}>
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <strong className="break-words">{c.name}</strong>
-                    <span className="text-xs text-slate-600">{c.campaignCode} · {formatDateISO(c.startsOn)} a {formatDateISO(c.endsOn)} · {unitName(c.unitId)} · {serviceName(c.serviceId)}</span>
+                    <span className="text-xs text-slate-600">{c.campaignCode} · {formatDateISO(c.startsOn)} a {formatDateISO(c.endsOn)} · {c.unitName} · {c.serviceName}</span>
                     {alertCount > 0 && <span className="self-start rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-800">{alertCount} alerta{alertCount > 1 ? "s" : ""}</span>}
                   </span>
                   <span className="text-slate-700">{c.actionTypeName}</span>

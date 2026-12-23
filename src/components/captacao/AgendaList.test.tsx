@@ -119,12 +119,12 @@ describe("AgendaList", () => {
     expect(await screen.findByRole("dialog", { name: "Buscar agendamentos de um titular" })).toBeInTheDocument();
   });
 
-  it("cada agenda tem Editar, Desativar (ou Ativar, se inativa) e Excluir", async () => {
+  it("cada agenda tem Editar, Desativar (ativa) ou Ativar (rascunho e inativa) e Excluir", async () => {
     vi.mocked(captacaoService.listAgendas).mockResolvedValue([...agendas, makeAgenda({ id: 9, name: "Parada", slug: "parada", status: "INACTIVE" })]);
     render(<AgendaList units={units} services={services} />);
     const cards = within(await screen.findByRole("list", { name: "Agendas" })).getAllByRole("listitem");
     expect(within(cards[0]).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Editar", "Desativar", "Excluir"]);
-    expect(within(cards[1]).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Editar", "Desativar", "Excluir"]);
+    expect(within(cards[1]).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Editar", "Ativar", "Excluir"]);
     expect(within(cards[2]).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Editar", "Ativar", "Excluir"]);
   });
 

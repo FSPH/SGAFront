@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { adminService, Ticket } from '@/services/adminService';
 import { SummaryBadges } from './TicketHistoryBadges';
 import { TicketDetailsAside } from './TicketDetailsAside';
-import { formatClock, formatMinutes, formatOperator, historyStatus } from './ticketHistoryLogic';
+import { formatDateTime, formatMinutes, formatOperator, historyStatus } from './ticketHistoryLogic';
 
 interface AdminTicketsProps {
   unitId?: number;
@@ -39,7 +39,7 @@ export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, serviceId, s
         to,
       });
       setTickets(data.tickets);
-      setTotalPages(data.pages);
+      setTotalPages(Math.max(1, data.pages));
       setTotalItems(data.total);
     } catch (error) {
       console.error('Error fetching tickets:', error);
@@ -62,7 +62,7 @@ export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, serviceId, s
     <div className="flex flex-col items-start gap-4 lg:flex-row">
       <section aria-label="Tabela de histórico de atendimentos" className="w-full min-w-0 flex-1 rounded-[14px] border border-border bg-card px-4 pb-2.5 pt-1.5">
         <div aria-hidden="true" className={`hidden py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-slate-500 ${GRID}`}>
-          <span>Senha</span><span>Usuário</span><span>Serviço</span><span>Horário</span><span>Status</span><span>Iniciou por</span><span>Finalizou por</span><span>Espera</span><span>Atendimento</span>
+          <span>Senha</span><span>Usuário</span><span>Serviço</span><span>Data e hora</span><span>Status</span><span>Iniciou por</span><span>Finalizou por</span><span>Espera</span><span>Atendimento</span>
         </div>
 
         {isLoading && tickets.length === 0 && (
@@ -91,7 +91,7 @@ export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, serviceId, s
                   </span>
                   <span className={t.customer_name ? 'font-bold' : 'italic text-slate-500'}>{t.customer_name?.trim() || 'Não informado'}</span>
                   <span>{t.service_name}</span>
-                  <span>{formatClock(t.created_at)}</span>
+                  <span>{formatDateTime(t.created_at)}</span>
                   <span><span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11.5px] font-extrabold ${st.chip}`}>{st.label}</span></span>
                   <span>{formatOperator(t.summary?.started_by)}</span>
                   <span>{formatOperator(t.summary?.finished_by)}</span>
@@ -106,12 +106,12 @@ export const AdminTickets: React.FC<AdminTicketsProps> = ({ unitId, serviceId, s
         <nav aria-label="Paginação do histórico" className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
           <span className="text-xs text-muted-foreground">Mostrando {tickets.length} de {totalItems} registros</span>
           <div className="flex items-center gap-2">
-            <button type="button" aria-label="Página anterior" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}
+            <button type="button" aria-label="Página anterior" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}
               className="flex size-9 items-center justify-center rounded-full border border-input bg-white disabled:opacity-40">
               <ChevronLeft className="size-4" aria-hidden="true" />
             </button>
             <span className="rounded-full border border-input bg-white px-3 py-1.5 text-xs font-bold tabular-nums">{page} / {totalPages}</span>
-            <button type="button" aria-label="Próxima página" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages}
+            <button type="button" aria-label="Próxima página" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages}
               className="flex size-9 items-center justify-center rounded-full border border-input bg-white disabled:opacity-40">
               <ChevronRight className="size-4" aria-hidden="true" />
             </button>

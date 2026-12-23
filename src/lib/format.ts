@@ -61,3 +61,12 @@ export function formatDateTime(iso: string | null | undefined, timeZone?: string
 
 export const WEEKDAYS_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"] as const;
 export const formatHour = (h: number) => `${String(h).padStart(2, "0")}h`;
+
+/** Rótulo de período do Analytics: "2026-11-24" -> "24/11/2026", "2026-11" -> "11/2026"; outros textos passam como vieram. */
+export function formatBucketLabel(label: string | null | undefined): string {
+  if (!label) return EMPTY;
+  const dia = /^(\d{4})-(\d{2})-(\d{2})$/.exec(label);
+  if (dia) return `${dia[3]}/${dia[2]}/${dia[1]}`;
+  const mes = /^(\d{4})-(\d{2})$/.exec(label);
+  return mes ? `${mes[2]}/${mes[1]}` : label;
+}

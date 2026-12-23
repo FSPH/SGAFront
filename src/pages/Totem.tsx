@@ -81,6 +81,8 @@ export default function Totem() {
   const [selectedPriority, setSelectedPriority] = useState<string | null>(null);
   const firstServiceRef = useRef<HTMLButtonElement>(null);
   const generateBtnRef = useRef<HTMLButtonElement>(null);
+  /** Trava síncrona: o estado `generating` só vale no próximo render e deixaria o clique duplo gerar duas senhas. */
+  const geraSenhaEmCurso = useRef(false);
 
   // Habilita navegação por controle remoto (teclas de seta)
   useTVNavigation();
@@ -243,6 +245,8 @@ export default function Totem() {
 
   const handleGenerateTicket = async (nameOverride?: string) => {
     if (!selectedService || selectedService.id === undefined || selectedPriority === null) return;
+    if (geraSenhaEmCurso.current) return;
+    geraSenhaEmCurso.current = true;
     setGenerating(true);
     setShowNameModal(false);
     try {
@@ -279,6 +283,7 @@ export default function Totem() {
       const errorMessage = error instanceof Error ? error.message : 'Não foi possível gerar a senha. Tente novamente.';
       showAlert({ title: 'Erro ao Gerar Senha', description: errorMessage, type: 'error' });
     } finally {
+      geraSenhaEmCurso.current = false;
       setGenerating(false);
     }
   };
@@ -928,7 +933,7 @@ export default function Totem() {
               type="button"
               tabIndex={0}
               onClick={() => handleGenerateTicket(customerName)}
-              disabled={customerName.trim().length < 3}
+              disabled={customerName.trim().length < 3 || generating}
               className={`focusable-totem flex-1 h-12 sm:h-14 rounded-2xl font-black text-xs sm:text-sm uppercase tracking-wider transition-all duration-300 flex items-center justify-center shadow-lg cursor-pointer ${customerName.trim().length < 3
                 ? 'bg-slate-100 border-2 border-slate-200 text-slate-300 cursor-not-allowed shadow-none'
                 : 'bg-gradient-to-r from-emerald-600 to-green-600 text-white hover:scale-[1.01] active:scale-95 shadow-emerald-100'
