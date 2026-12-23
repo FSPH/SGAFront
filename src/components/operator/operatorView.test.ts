@@ -21,6 +21,9 @@ describe("describeHistory", () => {
     expect(describeHistory(h({ id: 4, status: "cancelled", finish_reason: "Usuário desistiu" }))).toMatchObject({ kind: "fin" });
     expect(describeHistory(h({ id: 4, status: "cancelled", finish_reason: "Usuário desistiu" })).info).toMatch(/^Finalizado: usuário desistiu/);
     expect(describeHistory(h({ id: 5, status: "cancelled" })).info).toMatch(/^Finalizado: sem motivo informado/);
+    // texto livre: só nas notas (QA F27)
+    const livre = h({ id: 6, status: "cancelled", notes: "[01/01/2027 10:00 — Ana]\nobs\n\n[01/01/2027 10:01 — Ana]\n[CANCELADO]: Doador foi embora" });
+    expect(describeHistory(livre).info).toMatch(/^Finalizado: doador foi embora/);
     expect(describeHistory(h({ id: 6, status: "unfit" })).info).toMatch(/^Finalizado: inapto/);
   });
 });

@@ -93,6 +93,7 @@ describe("AdminTotems", () => {
     vi.mocked(adminService.toggleTotem).mockResolvedValue({});
     await view();
     fireEvent.click(screen.getByRole("button", { name: "Desativar totem Totem principal" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Desativar", exact: true }));
     await waitFor(() => expect(adminService.toggleTotem).toHaveBeenCalledWith(1));
     expect(await screen.findByRole("status")).toHaveTextContent(/link dele ficou fora do ar/);
     fireEvent.click(screen.getByRole("button", { name: "Excluir totem Totem principal" }));

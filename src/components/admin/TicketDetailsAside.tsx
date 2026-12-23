@@ -1,4 +1,5 @@
 import React from 'react';
+import { useEscapeClose } from '@/components/admin/crud/useEscapeClose';
 import { X } from 'lucide-react';
 import type { Ticket } from '@/services/adminService';
 import { TicketTimelinePanel } from '@/components/admin/TicketTimelinePanel';
@@ -22,6 +23,7 @@ interface Props {
 /** Painel lateral "Detalhes do atendimento" do Histórico: dados da senha e rastreabilidade (resumo, etapas e linha do tempo). */
 export const TicketDetailsAside: React.FC<Props> = ({ ticket, onClose }) => {
   const st = historyStatus(ticket.status);
+  useEscapeClose(onClose);
   return (
     <aside aria-label="Detalhes do atendimento" className="flex w-full flex-none flex-col gap-3.5 rounded-2xl border border-border bg-card p-[22px] lg:w-[360px]">
       <div className="flex items-center gap-2.5">

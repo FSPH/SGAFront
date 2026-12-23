@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Building2, ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
+import { Building2, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { AsidePanel } from "@/components/admin/crud/AsidePanel";
 import { Button } from "@/components/ui/button";
 import { AsyncBlock } from "@/components/analytics/AsyncBlock";
 import { useAlert } from "@/hooks/useAlert";
@@ -205,21 +206,11 @@ export const ParceiroList: React.FC = () => {
         </div>
 
         {panelOpen && (
-          <aside aria-label={editing ? "Editar parceiro" : "Novo parceiro"} className="flex w-full flex-none flex-col gap-3.5 rounded-2xl border border-border bg-card p-[22px] lg:w-[420px]">
-            <div className="flex items-start gap-2.5">
-              <div className="flex flex-1 flex-col gap-1">
-                <strong className="text-[17px]">{editing ? "Editar parceiro" : "Novo parceiro"}</strong>
-                <span className="text-[12.5px] text-muted-foreground">
-                  {editing ? "As alterações valem para as campanhas que já usam este parceiro." : "Só o nome é obrigatório. O parceiro fica disponível para esta e para as próximas campanhas."}
-                </span>
-              </div>
-              <button type="button" aria-label="Recolher painel" onClick={closePanel} className="flex size-[34px] flex-none items-center justify-center rounded-full bg-background">
-                <X className="size-4" aria-hidden="true" />
-              </button>
-            </div>
+          <AsidePanel title={editing ? "Editar parceiro" : "Novo parceiro"} widthClass="lg:w-[420px]" onClose={closePanel}
+            subtitle={editing ? "As alterações valem para as campanhas que já usam este parceiro." : "Só o nome é obrigatório. O parceiro fica disponível para esta e para as próximas campanhas."}>
             <ParceiroForm key={editing?.id ?? "novo"} partner={editing} onCancel={closePanel}
               onSaved={(p) => { const wasEditing = editing !== null; closePanel(); done(wasEditing ? "Parceiro atualizado" : "Parceiro cadastrado", wasEditing ? `"${p.name}" foi atualizado.` : `"${p.name}" já pode ser escolhido nas campanhas.`); }} />
-          </aside>
+          </AsidePanel>
         )}
       </div>
       {alertModal}

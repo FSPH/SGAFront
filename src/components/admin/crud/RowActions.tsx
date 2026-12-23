@@ -1,4 +1,8 @@
-import React from "react";
+import React, { useState } from "react";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -32,15 +36,33 @@ interface RowActionsProps {
 }
 
 /** Editar | Ativar/Desativar | Excluir, na ordem e nas cores do protótipo. */
-export const RowActions: React.FC<RowActionsProps> = ({ subject, onEdit, active = true, onToggle, onDelete, before, disabled, locked, lockedHint }) => (
+export const RowActions: React.FC<RowActionsProps> = ({ subject, onEdit, active = true, onToggle, onDelete, before, disabled, locked, lockedHint }) => {
+  // Desativar tira o item de uso na hora (totem, agendamento...): pede confirmação. Ativar segue com um clique.
+  const [confirmarDesativar, setConfirmarDesativar] = useState(false);
+  return (
   <>
     {before}
     <RowButton tone="edit" disabled={disabled} onClick={onEdit} aria-label={`Editar ${subject}`}>Editar</RowButton>
     {onToggle && (
-      <RowButton tone={active ? "warn" : "ok"} disabled={disabled || locked} title={locked ? lockedHint : undefined} onClick={onToggle} aria-label={`${active ? "Desativar" : "Ativar"} ${subject}`}>
+      <RowButton tone={active ? "warn" : "ok"} disabled={disabled || locked} title={locked ? lockedHint : undefined} onClick={active ? () => setConfirmarDesativar(true) : onToggle} aria-label={`${active ? "Desativar" : "Ativar"} ${subject}`}>
         {active ? "Desativar" : "Ativar"}
       </RowButton>
     )}
     {onDelete && <RowButton tone="danger" disabled={disabled || locked} title={locked ? lockedHint : undefined} onClick={onDelete} aria-label={`Excluir ${subject}`}>Excluir</RowButton>}
+    <AlertDialog open={confirmarDesativar} onOpenChange={setConfirmarDesativar}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Desativar {subject}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            O item deixa de ser oferecido nas telas de uso (totem, agendamento e painéis). Você pode ativá-lo de novo a qualquer momento.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogAction onClick={() => onToggle?.()}>Desativar</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </>
-);
+  );
+};

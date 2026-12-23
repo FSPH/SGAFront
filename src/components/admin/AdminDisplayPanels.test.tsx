@@ -152,6 +152,7 @@ describe("AdminDisplayPanels", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copiar link do painel Painel recepção" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/#\/display\/1$/)));
     fireEvent.click(screen.getByRole("button", { name: "Desativar painel Painel recepção" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Desativar", exact: true }));
     await waitFor(() => expect(adminService.toggleDisplayPanel).toHaveBeenCalledWith(1));
     expect(await screen.findByRole("status")).toHaveTextContent(/link dele ficou fora do ar/);
     fireEvent.click(screen.getByRole("button", { name: "Excluir painel Painel recepção" }));
