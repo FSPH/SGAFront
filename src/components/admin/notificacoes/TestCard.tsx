@@ -41,7 +41,7 @@ export const TestCard: React.FC<Props> = ({ channel, dirty, evolutionConfigured 
   return (
     <Card
       title={whatsapp ? "Enviar mensagem de teste" : "Enviar e-mail de teste"}
-      description={`${whatsapp ? "Usa a Evolution API do servidor." : "Usa o SMTP do sistema."} O teste usa a mensagem já salva.`}
+      description={whatsapp ? "Usa a Evolution API do servidor. O teste usa a mensagem já salva." : "Usa o SMTP do sistema e o estoque real deste momento, com o assunto já salvo."}
     >
       <div className="flex flex-wrap items-end gap-3">
         <FormField id="notif-test-contato" label={whatsapp ? "Telefone de destino" : "E-mail de destino"} className="min-w-64 flex-1">
@@ -54,7 +54,7 @@ export const TestCard: React.FC<Props> = ({ channel, dirty, evolutionConfigured 
         </Button>
       </div>
       {whatsapp && evolutionConfigured === false && <p className={helpCls}>O teste fica indisponível enquanto a Evolution não estiver configurada no servidor.</p>}
-      {dirty && <p className={helpCls}>Há alterações não salvas: salve antes para testar a nova mensagem.</p>}
+      {dirty && <p className={helpCls}>Há alterações não salvas: salve antes para testar {whatsapp ? "a nova mensagem" : "o novo assunto"}.</p>}
       {result && <p role={result.ok ? "status" : "alert"} className={result.ok ? "text-[13px] font-bold text-green-700" : errCls}>{result.text}</p>}
     </Card>
   );

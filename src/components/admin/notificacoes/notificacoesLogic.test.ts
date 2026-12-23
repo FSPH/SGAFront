@@ -70,6 +70,7 @@ describe("mensagem e utilitários", () => {
 
   it("mensagens de erro claras (503/502/429/409)", () => {
     expect(notifErrorMessage(new ApiError("x", 503, "MAILER_DISABLED"))).toMatch(/SMTP/);
+    expect(notifErrorMessage(new ApiError("x", 503, "ESTOQUE_INDISPONIVEL"))).toMatch(/estoque/);
     expect(notifErrorMessage(new ApiError("x", 502, "SEND_FAILED", undefined, undefined, { reason: "auth" }))).toMatch(/\(auth\)/);
     expect(notifErrorMessage(new ApiError("x", 429, "RATE_LIMITED"))).toMatch(/Aguarde/);
     expect(notifErrorMessage(new ApiError("x", 409, "EMAIL_CONTENT_EXPIRED"))).toMatch(/expirou/);

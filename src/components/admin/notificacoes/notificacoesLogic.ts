@@ -172,6 +172,7 @@ export const sourceLabel = (s: string): string => SOURCE_LABEL[s] ?? s;
 
 const SEND_ERRORS: Record<string, string> = {
   MAILER_DISABLED: "O sistema não tem SMTP configurado. Configure o e-mail do sistema antes de testar.",
+  ESTOQUE_INDISPONIVEL: "Não foi possível ler o estoque de sangue agora. Tente de novo em instantes.",
   RATE_LIMITED: "Muitas tentativas seguidas. Aguarde um pouco e tente novamente.",
   OPERATOR_NOT_IDENTIFIED: "Não foi possível identificar o operador. Entre novamente no sistema.",
   INVALID_TRANSITION: "Este envio não pode mais ser reenviado (seu estado mudou).",
